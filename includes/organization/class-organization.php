@@ -19,7 +19,7 @@ final class Organization {
 	/**
 	 * Kinds of business the settings offer: Organization, or LocalBusiness and some of its types on schema.org.
 	 */
-	public const TYPES = array( 'Organization', 'LocalBusiness', 'HomeAndConstructionBusiness', 'GeneralContractor', 'Electrician', 'Plumber', 'HVACBusiness', 'RoofingContractor', 'HousePainter', 'AutoRepair', 'Restaurant', 'Store', 'HealthAndBeautyBusiness', 'LodgingBusiness' );
+	public const TYPES = array( 'Organization', 'LocalBusiness', 'HomeAndConstructionBusiness', 'GeneralContractor', 'Electrician', 'Plumber', 'HVACBusiness', 'RoofingContractor', 'HousePainter', 'AutoRepair', 'Restaurant', 'Store', 'HealthAndBeautyBusiness', 'LodgingBusiness', 'ProfessionalService', 'LegalService', 'AccountingService', 'FinancialService', 'RealEstateAgent' );
 
 	/**
 	 * Days of opening hours, as schema.org names them, in the order of the week.
@@ -355,6 +355,16 @@ final class Organization {
 	}
 
 	/**
+	 * Address of the published page of the profile of a person (people()), '' without one.
+	 *
+	 * @param string $name Name of the person.
+	 */
+	public static function page( string $name ): string {
+		$profile = self::profile( $name );
+		return $profile && $profile['page'] && 'publish' === get_post_status( $profile['page'] ) ? (string) get_permalink( $profile['page'] ) : '';
+	}
+
+	/**
 	 * The @id of a person: the address of the site with #person- and the name as slug. The founder of the organization,
 	 * the author of an article and the main entity of a profile page share it.
 	 *
@@ -377,7 +387,7 @@ final class Organization {
 	 */
 	public static function person( string $name, string $url = '', array $extra = array() ): array {
 		$profile = self::profile( $name );
-		$page    = $profile && $profile['page'] && 'publish' === get_post_status( $profile['page'] ) ? (string) get_permalink( $profile['page'] ) : '';
+		$page    = self::page( $name );
 		$node    = array(
 			'@type' => 'Person',
 			'@id'   => self::person_id( $name ),

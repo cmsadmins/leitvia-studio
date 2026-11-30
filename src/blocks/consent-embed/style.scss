@@ -1,7 +1,7 @@
 // Size of the placeholder and of the iframe after consent: the same aspect ratio or fixed height for both, so loading
 // the content moves nothing below it (Consent_Embed::render()). The placeholder itself is styled by consent-settings.
 .wp-block-leitvia-consent-embed {
-	iframe {
+	:is(iframe, video, audio) {
 		display: block;
 		width: 100%;
 		height: auto;
@@ -9,7 +9,7 @@
 	}
 
 	@each $name, $ratio in ("16-9": "16 / 9", "4-3": "4 / 3", "1-1": "1 / 1", "9-16": "9 / 16") {
-		&.is-ratio-#{$name} :is(.leitvia-consent__placeholder, iframe) {
+		&.is-ratio-#{$name} :is(.leitvia-consent__placeholder, iframe, video) {
 			aspect-ratio: #{$ratio};
 		}
 	}
@@ -20,7 +20,7 @@
 		margin-inline: auto;
 	}
 
-	&.has-fixed-height :is(.leitvia-consent__placeholder, iframe) {
+	&.has-fixed-height :is(.leitvia-consent__placeholder, iframe, video) {
 		height: var(--leitvia-embed-height, 37.5rem);
 	}
 }

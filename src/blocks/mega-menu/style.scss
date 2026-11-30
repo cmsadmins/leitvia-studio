@@ -128,7 +128,8 @@
 // The card keeps a width of its own beside the columns (300 px), so its text and button never break word by word; the
 // other columns share the rest. Below 1200 px four columns and a card leave too little room for one-line entries:
 // the columns go two by two, a card stays beside them, narrower (15 rem) and over both rows, so the panel stays low
-// enough for 1024 x 768 without scrolling inside; five columns without a card go two by two.
+// enough for 1024 x 768 without scrolling inside. Five link columns and more go three by three (3 + 2), a card takes
+// the free cell of the second row, so the columns keep about 300 px for an entry with its price and need two rows.
 @media (min-width: 782px) {
 	.wp-block-leitvia-mega-menu__panel .wp-block-columns > .wp-block-column:has(> .is-style-card-accent):not(:only-child) {
 		flex: 0 0 18.75rem;
@@ -144,6 +145,10 @@
 		}
 	}
 
+	.wp-block-leitvia-mega-menu__panel .wp-block-columns:has(> .wp-block-column:nth-child(5)):not(:has(> .wp-block-column > .is-style-card-accent)) > .wp-block-column {
+		flex-basis: calc(33.33% - var(--wp--preset--spacing--l, 2rem));
+	}
+
 	.wp-block-leitvia-mega-menu__panel .wp-block-columns:has(> .wp-block-column:nth-child(5)):has(> .wp-block-column > .is-style-card-accent) {
 		display: grid;
 		grid-template-columns: 1fr 1fr 15rem;
@@ -151,6 +156,16 @@
 		> .wp-block-column:has(> .is-style-card-accent) {
 			grid-row: 1 / span 2;
 			grid-column: 3;
+		}
+	}
+
+	.wp-block-leitvia-mega-menu__panel .wp-block-columns:has(> .wp-block-column:nth-child(6)):has(> .wp-block-column > .is-style-card-accent) {
+		grid-template-columns: repeat(3, 1fr);
+		row-gap: var(--wp--preset--spacing--s, 1rem);
+
+		> .wp-block-column:has(> .is-style-card-accent) {
+			grid-row: auto;
+			grid-column: auto;
 		}
 	}
 }
@@ -248,6 +263,30 @@ $head-row: ".wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-co
 	}
 }
 
+// The desktop panel fades in and moves 0.5rem into place in 180 ms, and back out when it closes (display: none waits
+// for the end through allow-discrete). Only with view.js (data-ready), without reduced motion and Motion off, never in
+// the overlay; browsers without @starting-style open at once. Focus and Escape stay as they are (view.js).
+$panel-motion: ":root:not(.leitvia-motion-off) body:not(.leitvia-motion-off) .wp-block-leitvia-mega-menu[data-ready] > .wp-block-leitvia-mega-menu__panel:not(.is-menu-open *)";
+
+@media (prefers-reduced-motion: no-preference) {
+	#{$panel-motion} {
+		transition: opacity 180ms ease-out, transform 180ms ease-out, display 180ms allow-discrete;
+
+		&[hidden] {
+			opacity: 0;
+			transform: translateY(-0.5rem);
+			pointer-events: none;
+		}
+	}
+
+	@starting-style {
+		#{$panel-motion}:not([hidden]) {
+			opacity: 0;
+			transform: translateY(-0.5rem);
+		}
+	}
+}
+
 // A tall panel scrolls inside itself, so no link of it ends up below the window (WCAG 2.4.11).
 .wp-block-navigation .wp-block-leitvia-mega-menu__panel {
 	box-sizing: border-box;
@@ -308,12 +347,28 @@ $head-row: ".wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-co
 }
 
 // Overlay: the panel is a collapsible section in the flow of the menu. The selectors outweigh core's overlay rules
-// (four classes), which stack every item in a column.
+// (four classes), which stack every item in a column. Label and chevron stand where the navigation of the overlay
+// puts its items, as core aligns them: centred in a centred menu, at the start in a left-aligned one, such as the
+// menu patterns of a template part navigation-overlay.
 $overlay: ".wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation__responsive-container-content";
 
 #{$overlay} .wp-block-navigation-item.wp-block-leitvia-mega-menu {
 	flex-flow: row wrap;
-	justify-content: center;
+	justify-content: var(--navigation-layout-justification-setting, center);
+}
+
+// In a template part as open menu (core/navigation-overlay-close) the chevron fills a box of 1.5rem on the line of its
+// label, as large as the submenu chevrons of a theme that gives them that box (Leitvia).
+.wp-block-navigation__overlay-container .wp-block-leitvia-mega-menu__toggle {
+	align-self: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+
+	svg {
+		inline-size: 100%;
+		block-size: 100%;
+		margin-block-start: 0.075em;
+	}
 }
 
 .is-menu-open .wp-block-leitvia-mega-menu__panel {
@@ -385,7 +440,7 @@ $overlay: ".wp-block-navigation__responsive-container.is-menu-open .wp-block-nav
 .has-leitvia-collapsible#{$overlay} {
 	.wp-block-navigation-item.has-child {
 		flex-flow: row wrap;
-		justify-content: center;
+		justify-content: var(--navigation-layout-justification-setting, center);
 		column-gap: var(--wp--preset--spacing--xxs, 0.25rem);
 	}
 

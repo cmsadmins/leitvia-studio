@@ -1,0 +1,59 @@
+/*
+ * Page transition of Leitvia Studio (setting page_transition, Blocks\Site_Motion): from one page of the site to the
+ * next the old content fades out in 100 ms, then the new one fades in in 150 ms, one after the other so no two headings
+ * stand over each other, while header and footer stand still (named, without animation).
+ * Only without reduced motion; the switch Motion off of the accessibility bar ends every transition at once. Browsers
+ * without cross-document view transitions load the next page as before.
+ */
+@media (prefers-reduced-motion: no-preference) {
+	@view-transition {
+		navigation: auto;
+	}
+
+	.wp-site-blocks > header {
+		view-transition-name: leitvia-header;
+	}
+
+	.wp-site-blocks > footer {
+		view-transition-name: leitvia-footer;
+	}
+
+	::view-transition-old(leitvia-header),
+	::view-transition-old(leitvia-footer) {
+		display: none;
+	}
+
+	::view-transition-group(leitvia-header),
+	::view-transition-group(leitvia-footer),
+	::view-transition-new(leitvia-header),
+	::view-transition-new(leitvia-footer) {
+		animation: none;
+	}
+
+	/* One after the other, not on top of each other: two headings of text pages over each other read as a double image. */
+	::view-transition-old(root) {
+		animation: leitvia-page-out 100ms ease-out both;
+	}
+
+	::view-transition-new(root) {
+		animation: leitvia-page-in 150ms ease-in 100ms both;
+	}
+
+	@keyframes leitvia-page-out {
+		to {
+			opacity: 0;
+		}
+	}
+
+	@keyframes leitvia-page-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	:root.leitvia-motion-off::view-transition-group(*),
+	:root.leitvia-motion-off::view-transition-old(*),
+	:root.leitvia-motion-off::view-transition-new(*) {
+		animation: none;
+	}
+}

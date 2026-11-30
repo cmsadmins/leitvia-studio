@@ -189,6 +189,7 @@ final class Composition {
 		$run_start   = 0;
 		$density_run = 0;
 		$last_accent = null;
+		$numbered    = 0;
 		foreach ( $sections as $i => $s ) {
 			$prev = $s['fresh'] ? null : ( $sections[ $i - 1 ] ?? null );
 			$c    = $s['composition'];
@@ -201,6 +202,18 @@ final class Composition {
 			if ( ! empty( $rules['heroFirstOnly'] ) && 'hero' === $s['area'] && $i > 0 ) {
 				/* translators: %d: section number. */
 				$add( 'heroFirstOnly', $s['index'], sprintf( __( 'Section %d is a hero; only the first section may be a hero.', 'leitvia-studio' ), $s['n'] ) );
+			}
+
+			// A numbered sequence (kind numberedKind, steps): two in a row are a finding, a second one on the page a hint.
+			if ( isset( $rules['numberedKind'] ) && in_array( $rules['numberedKind'], (array) ( $s['provides'] ?? array() ), true ) ) {
+				if ( $prev && $prev['n'] === $numbered ) {
+					/* translators: 1: section number, 2: next section number. */
+					$add( 'numbered', $s['index'], sprintf( __( 'Sections %1$d and %2$d are both numbered sequences; merge them into one or replace one with a pattern without numbers.', 'leitvia-studio' ), $prev['n'], $s['n'] ) );
+				} elseif ( $numbered ) {
+					/* translators: 1: section number, 2: section number of the first numbered sequence. */
+					$add( 'numberedPage', $s['index'], sprintf( __( 'Section %1$d is a second numbered sequence after section %2$d; one per page reads best, replace one with a pattern without numbers.', 'leitvia-studio' ), $s['n'], $numbered ) );
+				}
+				$numbered = $s['n'];
 			}
 
 			$continued = $prev && in_array( $prev['slug'], (array) ( $s['continues'] ?? array() ), true );

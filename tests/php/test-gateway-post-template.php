@@ -37,7 +37,8 @@ class Test_Gateway_Post_Template extends WP_UnitTestCase {
 		parent::set_up();
 		switch_theme( 'leitvia' );
 		_register_theme_block_patterns();
-		if ( ! function_exists( 'Leitvia\post_details' ) ) {
+		// Studio may have loaded inc/post-details.php alone (leitvia/get-template), so look for a function of functions.php.
+		if ( ! function_exists( 'Leitvia\post_image_ratio' ) ) {
 			require_once get_theme_file_path( 'functions.php' );
 		}
 		self::unregister();
@@ -59,6 +60,7 @@ class Test_Gateway_Post_Template extends WP_UnitTestCase {
 		);
 		add_filter( 'leitvia_studio_gateway_areas', array( self::class, 'open_everything' ) );
 		add_filter( 'leitvia_post_details', array( LeitviaStudio\Gateway\Abilities\Setup::class, 'post_details' ) );
+		add_filter( 'leitvia_featured_image_place', array( LeitviaStudio\Gateway\Abilities\Setup::class, 'featured_image_place' ), 10, 2 );
 		wp_set_current_user( $this->agent );
 	}
 
@@ -153,11 +155,13 @@ class Test_Gateway_Post_Template extends WP_UnitTestCase {
 		ksort( $details );
 		$this->assertSame(
 			array(
-				'image_ratio'     => '3/2',
-				'published_label' => 'Published %s',
-				'related_by'      => 'primary',
-				'related_heading' => 'More from this category',
-				'updated_label'   => 'As of %s',
+				'featured_image'      => 'top',
+				'image_ratio'         => '3/2',
+				'page_featured_image' => 'top',
+				'published_label'     => 'Published %s',
+				'related_by'          => 'primary',
+				'related_heading'     => 'More from this category',
+				'updated_label'       => 'As of %s',
 			),
 			$details
 		);
@@ -261,5 +265,107 @@ class Test_Gateway_Post_Template extends WP_UnitTestCase {
 		$two = (string) WP_Block_Patterns_Registry::get_instance()->get_registered( 'leitvia/header-two-rows' )['content'];
 		$this->assertStringContainsString( 'leitvia-header-top', $two );
 		$this->assertStringContainsString( 'has-ink-background-color', $two );
+	}
+
+	/**
+	 * A post with a featured image and the given content.
+	 *
+	 * @param string $content Post content.
+	 * @param string $type    Post type.
+	 */
+	private function post_with_image( string $content, string $type = 'post' ): int {
+		$post  = self::factory()->post->create(
+			array(
+				'post_type'    => $type,
+				'post_content' => $content,
+			)
+		);
+		$image = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', $post );
+		set_post_thumbnail( $post, $image );
+		return $post;
+	}
+
+	/**
+	 * The featured image and the content as a template renders them on the page of the post.
+	 *
+	 * @param int $post Post ID.
+	 */
+	private function render_post( int $post ): string {
+		foreach ( array(
+			array( 'render_block_core/post-featured-image', 'Leitvia\featured_image_placed', 20, 3 ),
+			array( 'render_block_data', 'Leitvia\featured_image_after_first', 10, 3 ),
+			array( 'render_block', 'Leitvia\featured_image_after', 10, 2 ),
+			array( 'render_block_core/post-content', 'Leitvia\featured_image_before_content', 10, 1 ),
+		) as [ $hook, $callback, $priority, $args ] ) {
+			if ( ! has_filter( $hook, $callback ) ) {
+				add_filter( $hook, $callback, $priority, $args );
+			}
+		}
+		$this->go_to( get_permalink( $post ) );
+		$GLOBALS['post'] = get_post( $post ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The post of the page, as the loop of the template sets it.
+		setup_postdata( $GLOBALS['post'] );
+		return do_blocks( '<!-- wp:group --><div class="wp-block-group"><!-- wp:post-featured-image {"align":"wide","className":"leitvia-post-image"} /--><!-- wp:post-content /--></div><!-- /wp:group -->' );
+	}
+
+	/**
+	 * The ability set-post-details moves the featured image of every post below the lead once applied; update-content gives one
+	 * post its own place, which get-page-outline shows; classic content gets the image before it; pages follow their
+	 * own choice.
+	 */
+	public function test_featured_image_place(): void {
+		$lead = '<!-- wp:paragraph --><p>The lead.</p><!-- /wp:paragraph -->' . "\n\n" . '<!-- wp:paragraph --><p>The rest.</p><!-- /wp:paragraph -->';
+		$post = $this->post_with_image( $lead );
+		$html = $this->render_post( $post );
+		$this->assertLessThan( strpos( $html, 'The lead.' ), strpos( $html, '<img' ), 'top by default' );
+		$result = self::call( 'leitvia/set-post-details', array( 'featured_image' => 'after_first' ) );
+		$this->assertSame( 'package', $result['mode'] );
+		wp_set_current_user( $this->admin );
+		$this->assertSame( 'applied', Packages::apply( (int) $result['package'] )['state'] );
+		$this->assertSame( 'after_first', Leitvia\featured_image_place( $post ) );
+		$html = $this->render_post( $post );
+		$this->assertSame( 1, substr_count( $html, '<img' ) );
+		$this->assertGreaterThan( strpos( $html, 'The lead.' ), strpos( $html, '<img' ) );
+		$this->assertLessThan( strpos( $html, 'The rest.' ), strpos( $html, '<img' ) );
+		$this->assertStringNotContainsString( 'alignwide', $html, 'at the width of the text' );
+
+		$classic = $this->post_with_image( '<p>Old text</p>' );
+		$html    = $this->render_post( $classic );
+		$this->assertSame( 1, substr_count( $html, '<img' ) );
+		$this->assertLessThan( strpos( $html, 'Old text' ), strpos( $html, '<img' ), 'classic content: before it' );
+
+		$page = $this->post_with_image( $lead, 'page' );
+		$this->assertSame( 'top', Leitvia\featured_image_place( $page ), 'pages follow page_featured_image' );
+
+		wp_set_current_user( $this->agent );
+		$this->assertWPError(
+			self::call(
+				'leitvia/update-content',
+				array(
+					'post'                 => $post,
+					'featured_image_place' => 'aside',
+					'base_hash'            => Hashes::document( $post ),
+				)
+			)
+		);
+		$own = self::call(
+			'leitvia/update-content',
+			array(
+				'post'                 => $post,
+				'featured_image_place' => 'hidden',
+				'base_hash'            => Hashes::document( $post ),
+			)
+		);
+		$this->assertIsArray( $own, is_wp_error( $own ) ? $own->get_error_message() : '' );
+		if ( 'package' === ( $own['mode'] ?? '' ) ) {
+			wp_set_current_user( $this->admin );
+			Packages::apply( (int) $own['package'] );
+		}
+		$this->assertSame( 'hidden', self::call( 'leitvia/get-page-outline', array( 'post' => $post ) )['featured_image_place'] );
+		$this->assertStringNotContainsString( '<img', $this->render_post( $post ) );
+		$this->assertStringContainsString( 'The lead.', $this->render_post( $post ) );
+		$this->assertSame( 'after_first', Leitvia\featured_image_place( $classic ), 'the others keep the choice of the site' );
+
+		$cards = do_blocks( '<!-- wp:query {"queryId":3,"query":{"perPage":5,"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-featured-image /--><!-- /wp:post-template --></div><!-- /wp:query -->' );
+		$this->assertStringContainsString( '<img', $cards, 'cards of a query loop keep their image' );
 	}
 }

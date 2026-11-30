@@ -1,0 +1,21 @@
+{
+	"name": "numbered-in-a-row",
+	"template": "page-landing",
+	"sections": [
+		"leitvia/hero-centered",
+		"leitvia/content-steps",
+		"leitvia/content-steps-images",
+		"leitvia/cta-banner"
+	],
+	"issues": [
+		[
+			"numbered",
+			2
+		],
+		[
+			"noAdjacentRepeat",
+			2
+		]
+	],
+	"score": 80
+}

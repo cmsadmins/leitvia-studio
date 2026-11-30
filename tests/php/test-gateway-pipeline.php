@@ -506,6 +506,32 @@ class Test_Gateway_Pipeline extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A write of meta or title leaves content as it is: classic content with an old inline style (which KSES would
+	 * respell) and a term description with one pass the check and stay byte for byte; the same markup sent as new
+	 * content is still found.
+	 */
+	public function test_unchanged_content_is_not_checked_again(): void {
+		$classic = '<p><span style="color: #008080;">Old colour</span></p>';
+		$page    = $this->page();
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_content' => $classic ), array( 'ID' => $page ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Content written as by a person.
+		clean_post_cache( $page );
+		$this->assertNotNull( Pipeline::unsafe( $classic, true ), 'KSES respells the style, so new content with it is refused' );
+
+		$result = Pipeline::run( self::op( array( 'post' => $page ), self::set( array( 'post_title' => 'New title' ) ), 'corrections' ) );
+		$this->assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		$this->assertSame( $classic, get_post_field( 'post_content', $page, 'raw' ), 'the content stays byte for byte' );
+		$this->assertSame( 'New title', get_post_field( 'post_title', $page, 'raw' ) );
+
+		$term = self::factory()->category->create( array( 'name' => 'Old' ) );
+		$wpdb->update( $wpdb->term_taxonomy, array( 'description' => $classic ), array( 'term_id' => $term ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Description written as by a person.
+		clean_term_cache( $term );
+		$rename = new Operation( 'leitvia/test-write', 'corrections', array( 'term' => $term ), Hashes::term( $term ), static fn( array $state ): array => array( 'term' => array( 'name' => 'Renamed' ) + $state['term'] ) );
+		$this->assertIsArray( Pipeline::run( $rename ) );
+		$this->assertSame( 'Renamed', get_term( $term )->name );
+	}
+
+	/**
 	 * New content of an agent goes through the KSES of core and the hash is the one of what was stored; a rollback puts
 	 * a snapshot back past KSES, so markup a person with unfiltered_html wrote survives it.
 	 */

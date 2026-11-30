@@ -63,7 +63,7 @@ Optional top-level token `iconStroke`, a number from 1 to 3: the line width of t
 
 Copy the `document` of `leitvia/get-tokens` and change only `$value` entries. Keep every slug and add none, except the optional [button and band colors](#button-and-band-colors), [font weights](#font-weights) and [icon line width](#icon-line-width); see [`radius.media`](media-radius.md).
 
-Colors as `{"colorSpace": "srgb", "components": [r, g, b], "hex": "#rrggbb"}` with components from 0 to 1; dimensions as `{"value": 1.5, "unit": "rem"}`; `clamp()` values through `$extensions` `com.leitvia` `css`, fluid font sizes through `com.leitvia` `fluid`, as in the document you started from.
+Colors as `{"colorSpace": "srgb", "components": [r, g, b], "hex": "#rrggbb"}` with components from 0 to 1; dimensions as `{"value": 1.5, "unit": "rem"}`; `clamp()` values through `$extensions` `com.leitvia` `css`, fluid font sizes through `com.leitvia` `fluid`, as in the document you started from. Long compounds (German) run an h1 over four lines at 390 px with the default floor of `fontSize.display` (2.5rem): set its `fluid` to `{"min": "2.125rem", "max": "4.5rem"}`.
 
 ## Extra surfaces
 

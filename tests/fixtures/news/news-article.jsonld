@@ -54,6 +54,15 @@
 					"item": "http://example.org/structure-and-rhythm/"
 				}
 			]
+		},
+		{
+			"@type": "WebSite",
+			"@id": "http://example.org/#website",
+			"name": "Leitvia News",
+			"url": "http://example.org/",
+			"publisher": {
+				"@id": "http://example.org/#organization"
+			}
 		}
 	]
 }

@@ -11,12 +11,12 @@ A maintenance run takes a site that already works and leaves it in a better stat
 ## When to use
 
 - A regular maintenance run, or a report of broken links, missing alt text or outdated sections.
-- Not for accessibility beyond these checks (leitvia-a11y), new pages (leitvia-page) or the catalog of a shop (leitvia-shop).
+- Not for accessibility beyond these checks (leitvia-a11y), new pages (leitvia-page) or the catalog of a shop (leitvia-shop). Design, use of the patterns and consistency over the site are judged by leitvia-audit.
 
 ## Inputs required
 
 - The package key of the run; for outdated content, the sources the person names.
-- Read before the first call: the [agent handbook](../../handbook/README.md). Read the page of each ability before you first call it (the handbook index links them): `audit-site`, `get-page-outline`, `get-block`, `repair-links`, `set-alt-text`, `update-block`, `update-content`, `replace-pattern`, `list-packages`, `get-package`, `rollback`. How to fix each area and how to roll back: [fix details](references/fixes.md).
+- Read before the first call: the [agent handbook](../../handbook/README.md). Read the page of each ability before you first call it (the handbook index links them): `audit-site`, `get-page-outline`, `get-block`, `repair-links`, `set-alt-text`, `fix-button-colors`, `add-read-more`, `update-block`, `update-content`, `replace-pattern`, `list-packages`, `get-package`, `rollback`. How to fix each area and how to roll back: [fix details](references/fixes.md).
 
 ## Modes
 
@@ -26,7 +26,7 @@ A maintenance run takes a site that already works and leaves it in a better stat
 ## Ground rules
 
 - **Combine the changes of one post** in one call where the ability allows it (`leitvia/update-content` takes up to 50 blocks; `leitvia/repair-links` repairs all links of a post at once); writes to one post in one package build on each other ([mode package](../../handbook/README.md#mode-package)).
-- **Only what a write brings counts:** findings the post already had do not block a write; one that adds a finding or makes one worse is rejected with `leitvia_check_failed`, which names it.
+- **Only what a write brings counts:** findings the post already had do not block a write; one that adds a finding or makes one worse is rejected with `leitvia_check_failed`, which names it. Unchanged blocks keep their old findings even when a section above them shifts their path IDs (`p:17` becomes `p:18`), when writing and when a package is applied; raw values in an old page are no reason to rebuild it.
 - Never change prices, legal texts or organization data on your own, and never write review notes or HTML comments into content; open questions go into the report.
 
 ## Procedure
@@ -44,6 +44,9 @@ Sort the findings by area. `check` holds the name of the check with the prefix `
 | `link-text` | link texts and `#` links | `leitvia/update-block` (one link), `leitvia/update-content` (several texts) |
 | `empty-link` | links without target outside the content | part: `leitvia/update-template-part`, else report |
 | `deprecated-pattern`, `successor-pattern` (notice) | sections | `leitvia/replace-pattern` |
+| `button-color` | buttons with fixed colors | `leitvia/fix-button-colors` (many posts, one package), `leitvia/update-block` (one button) |
+| `cover-color` | covers with a fixed overlay color | `leitvia/fix-cover-colors` (many posts, one package, contrast of the texts checked), `leitvia/update-block` with `overlayColor` (one cover) |
+| teasers without a call to action (query loops of cards without `core/read-more`; lists of titles stay) | post teasers | `leitvia/add-read-more` (many posts, one package; `block` per item for one loop), `insert` of `leitvia/update-block` (one loop) |
 | `headings`, `page-structure`, `motion` | structure, motion | skill `leitvia-a11y` |
 | `content-tokens`, `token-drift`, `content-contrast` | design | skill `leitvia-design` or a person |
 | `composition` | page composition | skill `leitvia-page` |
@@ -51,6 +54,7 @@ Sort the findings by area. `check` holds the name of the check with the prefix `
 | `privacy-page` | contact form without a published privacy policy page | `leitvia/set-privacy-page`, a person applies it |
 | `stale-package` (part `site` of page 1) | open packages | report with the inbox link |
 | `page-kind`, `block-validity`, `legal-placeholder`, `missing-page`, `classic-content`, `unregistered` | needs a person | report only |
+| `author-login` | author slug is the login | report only, never name the login |
 
 ### 2. Broken links
 
@@ -92,7 +96,7 @@ Only when a person asks for it, never to tidy up your own run: confirm the packa
 
 After the person applied the package:
 
-- `leitvia/list-packages` with `state: applied`, and `leitvia/get-package`: operations with a `conflict` were not written because someone changed the post in between. Read the post again and repeat that change once in a new run; never force it.
+- `leitvia/list-packages` with `state: applied`, and `leitvia/get-package`: operations with a `conflict` were not written because the post changed in between, also by another package (the hash covers the whole post, so keep the changes of one post under one `package` key). Read the post again and repeat that change once in a new run; never force it.
 - `leitvia/audit-site` again over all pages: the "after" of your report.
 - Request the repaired links again; each answers 200.
 

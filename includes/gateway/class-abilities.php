@@ -170,8 +170,10 @@ final class Abilities {
 		if ( ! empty( $parts['record'] ) && 'live' === $result['mode'] && ! $result['package'] ) {
 			$result['package'] = Packages::record( $op, $result );
 		}
-		if ( ! empty( $parts['notice'] ) ) {
-			$result['notice'] = (string) $parts['notice'];
+		// A notice may also be a callable, read after the change ran (update-block, Block_Edit::notices()).
+		$notice = is_callable( $parts['notice'] ?? null ) ? (string) ( $parts['notice'] )() : (string) ( $parts['notice'] ?? '' );
+		if ( '' !== $notice ) {
+			$result['notice'] = $notice;
 		}
 		if ( isset( $parts['report'] ) ) {
 			$result['report'] = (array) ( $parts['report'] )();
@@ -186,7 +188,8 @@ final class Abilities {
 	 * (Recipes::collecting()): what may go live goes live and lands in one applied package that leitvia/rollback undoes
 	 * as a whole, what may not waits in one open package. An operation on a target an earlier one of the batch wrote
 	 * builds on the hash that one left, so items on the same post send the hash read before the call. Items fail one by
-	 * one; when every item fails, the first rejection is the answer. The notices of the items join to one notice.
+	 * one; when every item fails, the first rejection is the answer, with the result of every item in its data (items),
+	 * so a caller sees which posts failed for which reason. The notices of the items join to one notice.
 	 *
 	 * @param string                               $name  Ability name.
 	 * @param list<array<string, mixed>|\WP_Error> $batch Descriptions per item, see write().
@@ -254,6 +257,9 @@ final class Abilities {
 			)
 		);
 		if ( ! $done && $failed instanceof \WP_Error ) {
+			if ( count( $items ) > 1 ) {
+				$failed->add_data( array( 'items' => $items ) + (array) $failed->get_error_data() );
+			}
 			return $failed;
 		}
 		$notices = array_filter( array_map( static fn( $parts ): string => is_array( $parts ) ? (string) ( $parts['notice'] ?? '' ) : '', $batch ) );

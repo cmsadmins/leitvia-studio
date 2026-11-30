@@ -150,12 +150,12 @@ class Test_Mcp_Interaction extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Studio offers its eleven skills and three agent workflows as prompts; the text is the skill without its
+	 * Studio offers its twelve skills and three agent workflows as prompts; the text is the skill without its
 	 * frontmatter, links point to resources, the arguments follow below.
 	 */
 	public function test_prompts_list_and_get(): void {
 		$prompts = array_column( Prompts::list()['prompts'], null, 'name' );
-		$this->assertCount( 14, $prompts );
+		$this->assertCount( 15, $prompts );
 		foreach ( array( 'leitvia-page', 'leitvia-setup', 'leitvia-a11y', 'leitvia-new-site', 'leitvia-maintenance-cycle', 'leitvia-migrate-site' ) as $name ) {
 			$this->assertArrayHasKey( $name, $prompts );
 			$this->assertNotSame( '', $prompts[ $name ]['title'] );
@@ -563,7 +563,7 @@ class Test_Mcp_Interaction extends WP_UnitTestCase {
 		$legacy = Dispatcher::handle( 'initialize', array(), new Context( '2025-11-25', false ) );
 		$this->assertSame( array( 'listChanged' => false ), $legacy['capabilities']['prompts'] );
 		$this->assertArrayNotHasKey( 'extensions', $legacy['capabilities'] );
-		$this->assertCount( 14, Dispatcher::handle( 'prompts/list', array(), new Context( '2025-11-25', false ) )['prompts'] );
+		$this->assertCount( 15, Dispatcher::handle( 'prompts/list', array(), new Context( '2025-11-25', false ) )['prompts'] );
 		$this->assertSame( 'private', Dispatcher::handle( 'prompts/list', array(), self::context() )['cacheScope'] );
 
 		$asked = rest_get_server()->dispatch(

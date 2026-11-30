@@ -10,7 +10,7 @@ namespace LeitviaStudio\Consent;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Replaces the oEmbed HTML of core/embed and iframes from other hosts in the post content and in core/html with a
+ * Replaces the oEmbed HTML of core/embed and iframes, videos and audio from other hosts in the post content and in core/html with a
  * placeholder and keeps the original in a <template>, which the script module @leitvia/consent inserts after a click
  * or a stored "always allow".
  */
@@ -176,7 +176,14 @@ final class Consent {
 	 */
 	public static function service_for( string $url ): string {
 		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
-		if ( '' === $host || strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) === $host ) {
+		/**
+		 * Filters the hosts that count as the own site besides the host of home_url(), such as a CDN of the site. Their
+		 * iframes, videos and images need no consent, and leitvia/audit-site does not report their media.
+		 *
+		 * @param list<string> $hosts Host names in lowercase, none by default.
+		 */
+		$own = array_merge( array( strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) ), array_map( 'strtolower', (array) apply_filters( 'leitvia_studio_own_hosts', array() ) ) );
+		if ( '' === $host || in_array( $host, $own, true ) ) {
 			return '';
 		}
 		foreach ( self::services() as $key => $service ) {
@@ -324,16 +331,18 @@ final class Consent {
 	}
 
 	/**
-	 * Puts every iframe from another host outside a <template> behind the placeholder, as filter_embed() does for
-	 * core/embed, with the HTML API. Runs on render_block_core/html and on the_content at priority 12 for classic
-	 * content, classic blocks and what autoembed made of a bare URL: after wpautop (10), which would break the markup
-	 * of the placeholder. Iframes of the own site and without src stay; a paragraph around nothing but the iframe
-	 * (wpautop) goes with it.
+	 * Puts every iframe, video and audio element from another host outside a <template> behind the placeholder, as
+	 * filter_embed() does for core/embed, with the HTML API. A video or audio element counts as foreign when its src or
+	 * the src of one of its source elements is; core/video and core/audio with a file of another host so wait as well,
+	 * poster included. Runs on render_block_core/html and on the_content at priority 12 for blocks, classic content,
+	 * classic blocks and what autoembed made of a bare URL: after wpautop (10), which would break the markup of the
+	 * placeholder. Elements of the own site and without src stay; a paragraph around nothing but the element (wpautop)
+	 * goes with it.
 	 *
 	 * @param string $html Markup.
 	 */
 	public static function filter_iframes( string $html ): string {
-		if ( false === stripos( $html, '<iframe' ) || ! leitvia_studio_setting( 'consent_embeds' ) ) {
+		if ( ( false === stripos( $html, '<iframe' ) && false === stripos( $html, '<video' ) && false === stripos( $html, '<audio' ) ) || ! leitvia_studio_setting( 'consent_embeds' ) ) {
 			return $html;
 		}
 		// An iframe is one token for the HTML API, closer included; its bookmark spans the whole element.
@@ -351,12 +360,36 @@ final class Consent {
 		};
 		$found    = array();
 		$template = 0;
+		$media    = null;
 		while ( $tags->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
-			if ( 'TEMPLATE' === $tags->get_tag() ) {
+			$tag = $tags->get_tag();
+			if ( 'TEMPLATE' === $tag ) {
 				$template += $tags->is_tag_closer() ? -1 : 1;
 				continue;
 			}
-			if ( 'IFRAME' !== $tags->get_tag() || $template > 0 ) {
+			if ( $template > 0 ) {
+				continue;
+			}
+			if ( in_array( $tag, array( 'VIDEO', 'AUDIO' ), true ) ) {
+				if ( ! $tags->is_tag_closer() ) {
+					$src   = $tags->get_attribute( 'src' );
+					$media = array( $tag, is_string( $src ) ? self::service_for( $src ) : '', is_string( $src ) ? $src : '', $tags->span()[0] );
+				} elseif ( $media && $media[0] === $tag ) {
+					[ $start, $length ] = $tags->span();
+					if ( '' !== $media[1] ) {
+						$found[] = array( $media[1], $media[2], $media[3], $start + $length - $media[3] );
+					}
+					$media = null;
+				}
+				continue;
+			}
+			if ( 'SOURCE' === $tag && $media && '' === $media[1] ) {
+				$src      = $tags->get_attribute( 'src' );
+				$media[1] = is_string( $src ) ? self::service_for( $src ) : '';
+				$media[2] = is_string( $src ) ? $src : '';
+				continue;
+			}
+			if ( 'IFRAME' !== $tag || $media ) {
 				continue;
 			}
 			$src     = $tags->get_attribute( 'src' );

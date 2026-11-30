@@ -1107,7 +1107,8 @@ trailer
 	/**
 	 * Only markup the content before holds as it is passes unchecked. A new block that splits stored markup around an
 	 * inner block (at a | of the stored text) is checked, and so is a new block inside a stored foreign block. A copy
-	 * of a stored block in the same post passes: it brings no markup that was not there.
+	 * of a stored block in the same post passes: it brings no markup that was not there, and so does
+	 * a stored container that lost or gained an inner block.
 	 */
 	public function test_stored_keys_do_not_cover_new_markup(): void {
 		$stored = '<!-- wp:acf/decor --><div class="decor"><a href="java|script:x()">Link</a></div><!-- /wp:acf/decor -->';
@@ -1125,6 +1126,14 @@ trailer
 		$this->assertNotNull( Pipeline::unsafe( str_replace( '<p>A</p>', '<p>A<script>x()</script></p>', $foreign ), false, $foreign ) );
 
 		$this->assertNull( Pipeline::unsafe( $foreign . $foreign, false, $foreign ), 'a copy of a stored block brings nothing new' );
+
+		// A stored container with old markup that loses one of its inner blocks is still the stored one.
+		$p     = static fn( string $text ): string => '<!-- wp:paragraph --><p>' . $text . '</p><!-- /wp:paragraph -->';
+		$old   = '<!-- wp:group --><div class="wp-block-group" onclick="x()">' . $p( 'A' ) . "\n\n" . $p( 'B' ) . "\n\n" . $p( 'C' ) . '</div><!-- /wp:group -->';
+		$fewer = '<!-- wp:group --><div class="wp-block-group" onclick="x()">' . $p( 'A' ) . "\n\n" . $p( 'C' ) . '</div><!-- /wp:group -->';
+		$this->assertNull( Pipeline::unsafe( $fewer, false, $old ), 'removing an inner block does not report the stored container' );
+		$this->assertNotNull( Pipeline::unsafe( str_replace( 'x()', 'y()', $fewer ), false, $old ), 'changed markup of the container is checked' );
+		$this->assertNotNull( Pipeline::unsafe( str_replace( '<p>A</p>', '<p onclick="x()">A</p>', $fewer ), false, $old ), 'its inner blocks are checked' );
 	}
 
 	/**
@@ -1179,6 +1188,11 @@ trailer
 		$content = self::edit( $page, array( 'attributes' => array( 'query' => array( 'taxQuery' => $new ) ) ) );
 		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
 		$this->assertSame( $new, parse_blocks( $content )[0]['attrs']['query']['taxQuery'] );
+
+		$content = self::edit( $page, array( 'attributes' => array( 'query' => array( 'taxQuery' => null ) ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame( array(), parse_blocks( $content )[0]['attrs']['query']['taxQuery'], 'null removes the filter, as {} does' );
+		$this->assertSame( 3, parse_blocks( $content )[0]['attrs']['query']['perPage'] );
 
 		$this->assert_rejected( 'leitvia_invalid_input', self::edit( $page, array( 'attributes' => array( 'query' => array( 'taxQuery' => array( 'category' => array( 'news' ) ) ) ) ) ) );
 		$this->assert_rejected( 'leitvia_invalid_input', self::edit( $page, array( 'attributes' => array( 'query' => array( 'taxQuery' => array( 'include' => array( 'category' => array( 0 ) ) ) ) ) ) ) );

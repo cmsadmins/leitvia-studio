@@ -31,12 +31,12 @@ function leitvia_studio_setting( string $key ): mixed {
 }
 
 /**
- * Whether an SEO plugin that prints its own structured data is active: Yoast SEO, Rank Math, SEOPress, All in One SEO
- * or The SEO Framework. Leitvia Studio prints no JSON-LD then, so a page never carries two article nodes.
+ * Whether an SEO plugin that prints its own structured data is active: Yoast SEO, Rank Math, SEOPress, All in One SEO,
+ * The SEO Framework or Slim SEO. Leitvia Studio prints no JSON-LD then, so a page never carries two article nodes.
  */
 function leitvia_studio_seo_plugin_active(): bool {
 	$active = defined( 'WPSEO_VERSION' ) || defined( 'RANK_MATH_VERSION' ) || defined( 'SEOPRESS_VERSION' )
-		|| defined( 'AIOSEO_VERSION' ) || defined( 'THE_SEO_FRAMEWORK_VERSION' )
+		|| defined( 'AIOSEO_VERSION' ) || defined( 'THE_SEO_FRAMEWORK_VERSION' ) || defined( 'SLIM_SEO_VER' )
 		|| class_exists( 'WPSEO_Options', false ) || class_exists( 'RankMath', false ) || function_exists( 'aioseo' )
 		|| function_exists( 'the_seo_framework' ) || function_exists( 'seopress_init' );
 

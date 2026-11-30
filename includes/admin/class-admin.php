@@ -501,13 +501,15 @@ final class Admin {
 	}
 
 	/**
-	 * Post types whose admin lists and REST responses show the inherited pattern status: pages, posts and the post
-	 * types of the content model. Complete after init, priority 9.
+	 * Post types whose admin lists and REST responses show the inherited pattern status: pages, posts and the public
+	 * post types of the content model. Types without visitors of their own (ads, form entries) carry no patterns and
+	 * get no column. Complete after init, priority 9.
 	 *
 	 * @return list<string>
 	 */
 	public static function status_types(): array {
-		return array_values( array_unique( array_merge( array( 'page', 'post' ), \LeitviaStudio\Model\Registrar::post_types() ) ) );
+		$public = array_filter( \LeitviaStudio\Model\Registrar::post_types(), static fn( string $type ): bool => (bool) get_post_type_object( $type )?->public );
+		return array_values( array_unique( array_merge( array( 'page', 'post' ), $public ) ) );
 	}
 
 	/**

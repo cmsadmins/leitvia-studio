@@ -82,4 +82,72 @@ class Test_Author_Name extends WP_UnitTestCase {
 		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/users/' . $user ) );
 		$this->assertStringNotContainsString( 'chefadmin', (string) wp_json_encode( $response->get_data() ) );
 	}
+
+	/**
+	 * A user with a name of their own whose slug is the login keeps the name but has no author link (the byline is
+	 * text), no author page, no slug in REST and sitemap and no comment class with it; audit-site reports the account.
+	 * With a slug of its own everything stays as core has it.
+	 */
+	public function test_slug_that_is_the_login(): void {
+		$user = self::factory()->user->create(
+			array(
+				'user_login'   => 'Redaktion.Login',
+				'display_name' => 'Redaktion',
+				'role'         => 'editor',
+			)
+		);
+		$this->assertSame( 'redaktion-login', get_userdata( $user )->user_nicename );
+		$this->assertTrue( Author_Name::exposes_login( get_userdata( $user ) ) );
+		$post = self::factory()->post->create( array( 'post_author' => $user ) );
+
+		$this->assertSame( 'Redaktion', get_the_author_meta( 'display_name', $user ) );
+		$this->assertSame( '', get_author_posts_url( $user ) );
+		$this->go_to( get_permalink( $post ) );
+		the_post();
+		$byline = do_blocks( '<!-- wp:post-author-name {"isLink":true} /-->' );
+		wp_reset_postdata();
+		$this->assertStringContainsString( 'Redaktion', $byline );
+		$this->assertStringNotContainsString( '<a', $byline );
+
+		$this->go_to( add_query_arg( 'author', $user, home_url( '/' ) ) );
+		Author_Name::close_archive();
+		$this->assertTrue( is_404() );
+
+		$comment = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post,
+				'user_id'         => $user,
+			)
+		);
+		$this->assertNotContains( 'comment-author-redaktion-login', get_comment_class( '', $comment ) );
+		$this->assertContains( 'byuser', get_comment_class( '', $comment ) );
+		$this->assertContains( $user, apply_filters( 'wp_sitemaps_users_query_args', array( 'has_published_posts' => array( 'post' ) ) )['exclude'] );
+
+		wp_set_current_user( 0 );
+		$data = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/users/' . $user ) )->get_data();
+		$this->assertSame( 'author-' . $user, $data['slug'] );
+		$this->assertSame( 'Redaktion', $data['name'] );
+		$by_slug = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$by_slug->set_param( 'slug', 'redaktion-login' );
+		$this->assertSame( array(), rest_do_request( $by_slug )->get_data(), 'the slug confirms no login' );
+		$search = new WP_REST_Request( 'GET', '/wp/v2/users' );
+		$search->set_param( 'search', 'Login' );
+		$this->assertSame( array(), rest_do_request( $search )->get_data(), 'a search looks at the display name only' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$audit = wp_list_filter( \LeitviaStudio\Gateway\Abilities\Read_Audit::site(), array( 'check' => 'leitvia/author-login' ) );
+		$this->assertCount( 1, $audit );
+		$this->assertStringContainsString( 'Redaktion (' . $user . ')', current( $audit )['message'] );
+		$this->assertStringNotContainsString( 'Redaktion.Login', current( $audit )['message'] );
+
+		wp_update_user(
+			array(
+				'ID'            => $user,
+				'user_nicename' => 'redaktion-team',
+			)
+		);
+		$this->assertFalse( Author_Name::exposes_login( get_userdata( $user ) ) );
+		$this->assertStringEndsWith( '/?author=' . $user, get_author_posts_url( $user ) );
+		$this->assertSame( array(), wp_list_filter( \LeitviaStudio\Gateway\Abilities\Read_Audit::site(), array( 'check' => 'leitvia/author-login' ) ) );
+	}
 }

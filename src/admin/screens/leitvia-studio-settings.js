@@ -443,6 +443,29 @@ const ORGANIZATION_TYPES = [
 		value: 'LodgingBusiness',
 		label: __( 'Hotel or holiday home', 'leitvia-studio' ),
 	},
+	{
+		value: 'ProfessionalService',
+		label: __(
+			'Consulting or other professional service',
+			'leitvia-studio'
+		),
+	},
+	{
+		value: 'LegalService',
+		label: __( 'Law firm or notary', 'leitvia-studio' ),
+	},
+	{
+		value: 'AccountingService',
+		label: __( 'Tax advice or accounting', 'leitvia-studio' ),
+	},
+	{
+		value: 'FinancialService',
+		label: __( 'Financial service', 'leitvia-studio' ),
+	},
+	{
+		value: 'RealEstateAgent',
+		label: __( 'Estate agent', 'leitvia-studio' ),
+	},
 ];
 
 const FIELDS = [
@@ -551,6 +574,26 @@ const FIELDS = [
 			{ value: 'subtle', label: __( 'Subtle', 'leitvia-studio' ) },
 			{ value: 'bold', label: __( 'Bold', 'leitvia-studio' ) },
 		],
+	},
+	{
+		id: 'reading_progress',
+		label: __( 'Reading progress', 'leitvia-studio' ),
+		description: __(
+			'Off by default. When on, a thin line in the accent color at the lower edge of the header grows as a post or an article page scrolls.',
+			'leitvia-studio'
+		),
+		type: 'boolean',
+		Edit: 'toggle',
+	},
+	{
+		id: 'page_transition',
+		label: __( 'Page transition', 'leitvia-studio' ),
+		description: __(
+			'Off by default. When on, the content cross-fades from one page to the next while header and footer stand still, in browsers that support it.',
+			'leitvia-studio'
+		),
+		type: 'boolean',
+		Edit: 'toggle',
 	},
 	{
 		id: 'organization_street',
@@ -674,6 +717,19 @@ const FIELDS = [
 		),
 		description: __(
 			'Helps search engines show the author and the date of your posts.',
+			'leitvia-studio'
+		),
+		type: 'boolean',
+		Edit: 'toggle',
+	},
+	{
+		id: 'author_website',
+		label: __(
+			'Name the website of the user profile for authors',
+			'leitvia-studio'
+		),
+		description: __(
+			'Only with the consent of your authors. Without it, structured data names an author with the profiles your site keeps for people, never with a private website.',
 			'leitvia-studio'
 		),
 		type: 'boolean',
@@ -960,7 +1016,10 @@ function DesignAndSearch( { form } ) {
 			{ form( [
 				'guard_site_editor_contrast',
 				'motion',
+				'reading_progress',
+				'page_transition',
 				'news_schema',
+				'author_website',
 				'organization_street',
 				'organization_postal_code',
 				'organization_city',

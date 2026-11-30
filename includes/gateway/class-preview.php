@@ -15,8 +15,9 @@ defined( 'ABSPATH' ) || exit;
  * ?leitvia_package=<id>&leitvia_sign=… shows the target pages with the open operations of the package applied in memory
  * (filter the_posts), only for a logged-in user who may edit the target and with the signature of the package; anyone
  * else sees the normal page. The signature belongs to the package, not to a user: the agent asks for the link, a
- * person opens it (a nonce of the agent user failed for every other user, and the page showed its old state). Nothing
- * is saved, the page carries noindex and is not cached.
+ * person opens it (a nonce of the agent user failed for every other user, and the page showed its old state). A
+ * visitor who is not logged in goes to the login and comes back to the preview, instead of seeing the live page as if
+ * it were the package. Nothing is saved, the page carries noindex and is not cached.
  */
 final class Preview {
 
@@ -126,9 +127,13 @@ final class Preview {
 	}
 
 	/**
-	 * Sends no-cache headers during a preview. Runs on template_redirect.
+	 * Sends no-cache headers during a preview; a signed link opened without login leads to the login first, which
+	 * returns to it. Runs on template_redirect.
 	 */
 	public static function no_cache(): void {
+		if ( ! get_current_user_id() && self::signed() ) {
+			auth_redirect();
+		}
 		if ( self::requested() ) {
 			nocache_headers();
 		}
@@ -148,11 +153,18 @@ final class Preview {
 	 * see the changes decides posts() per post (edit_post).
 	 */
 	public static function requested(): int {
+		return get_current_user_id() ? self::signed() : 0;
+	}
+
+	/**
+	 * ID of the package in the request when the signature fits, logged in or not, else 0.
+	 */
+	private static function signed(): int {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The signature is verified here; the view changes nothing.
 		$id   = absint( $_GET[ self::ARG ] ?? 0 );
 		$sign = sanitize_text_field( wp_unslash( (string) ( $_GET[ self::SIGN ] ?? '' ) ) );
 		// phpcs:enable
-		if ( ! $id || ! get_current_user_id() || ! hash_equals( self::sign( $id ), $sign ) ) {
+		if ( ! $id || ! hash_equals( self::sign( $id ), $sign ) ) {
 			return 0;
 		}
 		return Packages::POST_TYPE === get_post_type( $id ) ? $id : 0;

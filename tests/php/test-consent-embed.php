@@ -93,6 +93,26 @@ class Test_Consent_Embed extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The address of a video or audio file plays in the element of the browser after consent, not in an iframe; audio
+	 * takes no aspect ratio.
+	 */
+	public function test_video_and_audio_files(): void {
+		$html = self::render(
+			array(
+				'url'   => 'https://media.example.com/films/tour.mp4',
+				'title' => 'Tour of the workshop',
+			)
+		);
+		$this->assertStringContainsString( '<template data-leitvia-consent="media.example.com"><video src="https://media.example.com/films/tour.mp4" aria-label="Tour of the workshop" controls preload="none"></video></template>', $html );
+		$this->assertStringContainsString( 'is-ratio-16-9', $html );
+		$html = self::render( array( 'url' => 'https://cdn.example.net/podcast/episode-1.mp3' ) );
+		$this->assertStringContainsString( '<audio src="https://cdn.example.net/podcast/episode-1.mp3" aria-label="Content from cdn.example.net" controls preload="none"></audio>', $html );
+		$this->assertStringContainsString( 'is-audio', self::outside_templates( $html ) );
+		$this->assertStringNotContainsString( 'is-ratio-', $html );
+		$this->assertStringNotContainsString( '<iframe', $html );
+	}
+
+	/**
 	 * A fixed height stays between 200 and 1600 pixels and replaces the aspect ratio.
 	 */
 	public function test_fixed_height(): void {

@@ -173,6 +173,30 @@ class Test_Gateway_Ai extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The frame topic (a place or a topic without offers) plans answer, facts, tiles and faq without prices or steps,
+	 * and names no missing section.
+	 */
+	public function test_plan_for_a_topic_without_prices_or_steps(): void {
+		$this->answer( static fn() => new WP_Error( 'http_request_failed', 'No requests in this test.' ) );
+		$plan     = self::plan(
+			array(
+				'goal'  => 'The district and its museums',
+				'frame' => 'topic',
+			)
+		);
+		$provides = array();
+		foreach ( leitvia_studio_contract()->data()['patterns'] as $pattern ) {
+			$provides[ $pattern['slug'] ] = (array) ( $pattern['provides'] ?? array() );
+		}
+		$this->assertIsArray( $plan );
+		$this->assertSame( 'topic', $plan['frame'] );
+		foreach ( $plan['sections'] as $section ) {
+			$this->assertSame( array(), array_intersect( $provides[ $section['pattern'] ] ?? array(), array( 'packages', 'steps' ) ), $section['pattern'] );
+		}
+		$this->assertSame( array(), wp_list_filter( $plan['issues'], array( 'rule' => 'missingSection' ) ), (string) wp_json_encode( $plan['issues'] ) );
+	}
+
+	/**
 	 * Without AI no frame closes with the pager of a series, which knows no series; the service page closes with the
 	 * call to action banner, as the scenarios leitvia-page/landing-page and unattended-landing expect.
 	 */

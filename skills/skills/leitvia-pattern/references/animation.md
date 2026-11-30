@@ -16,7 +16,7 @@ Leitvia Studio gives every block two attributes, core blocks included. `leitviaA
 | `blur` | fades in out of an 8 px / 16 px blur | images, a quote |
 | `mask` | an image uncovers itself from its centre, 15 % / 30 % of each side | images, galleries |
 | `stagger` | each direct child as `rise`, each when it comes into view itself; children that come into view together start 100 ms apart up to the sixth. A child with an effect of its own keeps it | cards, columns, icon lists, grids |
-| `parallax` | bound to the scroll position: the background of a cover moves by up to 4 % / 8 % of its height, the line of a timeline (`leitvia/timeline`) draws itself along | `core/cover`, `leitvia/timeline` only |
+| `parallax` | bound to the scroll position: the background of a cover moves by up to 8 % / 14 % of its height, the line of a timeline (`leitvia/timeline`) draws itself along | `core/cover`, `leitvia/timeline` only |
 
 Every reveal runs once, in 800 ms (subtle) or 1200 ms (bold) on a soft curve (GSAP power3.out, bold expo.out). Parallax only runs in browsers with scroll-driven animations; elsewhere the cover and the line stand still. Effects use opacity, transform, clip-path and filter only, so nothing moves the layout.
 
@@ -52,7 +52,14 @@ Every page of a site moves alike; strength and duration come from the site setti
 - **Nothing else moves** but counter, scroll story, slider, marquee and the effects and styles of add-ons (below). No custom animations, delays or durations.
 - **More or less motion:** `leitvia/set-motion` (`bold`, `subtle`, `off`), never effects on more blocks.
 
-`leitvia/audit-site` reports a page that breaks this as `leitvia/motion`.
+`leitvia/audit-site` reports a page that breaks this as `leitvia/motion`. A section with `fade` and drawn icons (`draw-icon` of Leitvia Pro) in it counts as one effect.
+
+## Motion of the whole site
+
+Two site settings of Studio add motion that belongs to no block. Both are off by default, both need no markup, and both stay off while `motion` is `off`, with reduced motion and with the switch Motion off. Switch them with `leitvia/set-motion`: `motion` is required, so send the motion of the site as it is (`subtle` unless the briefing or a person chose another) with `"reading_progress": true` or `"page_transition": true`; a switch you leave out stays as it is.
+
+- **`reading_progress`:** a line of 3 px in the accent color on the lower edge of the fixed header of posts and article pages (template `page-article`), growing as the page scrolls; a pseudo-element without text, so screen readers never meet it, only in browsers with scroll-driven animations. For blogs, guides and long reads. Leave it off for short posts, landing pages and calm sectors; a long text with the mobile table of contents already shows its own progress in that bar.
+- **`page_transition`:** from one page of the site to the next the old content fades out in 100 ms, then the new one fades in in 150 ms, one after the other, so text pages never show two headings over each other, while header and footer stand still (`@view-transition`, in browsers that support it; others load the page as before). For sites that should feel of one piece, such as a portfolio, an agency or a shop for young buyers; off in calm sectors.
 
 ## When to use it
 

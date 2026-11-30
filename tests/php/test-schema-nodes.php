@@ -40,6 +40,60 @@ class Test_Schema_Nodes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Nodes with the same @id become one: the first keeps its place and takes what only a later one says, later ones
+	 * are references, a top-level double goes. References and nodes without @id stay as they are.
+	 */
+	public function test_one_node_per_id(): void {
+		$person = array(
+			'@type' => 'Person',
+			'@id'   => 'https://example.org/#person-ada',
+			'name'  => 'Ada',
+		);
+		$ref    = array( '@id' => 'https://example.org/#person-ada' );
+		$graph  = Schema_Nodes::merged(
+			array(
+				array(
+					'@type'     => 'WebSite',
+					'publisher' => $ref,
+				),
+				array(
+					'@type'  => 'Article',
+					'author' => array( $person ),
+					'editor' => $person + array( 'jobTitle' => 'Editor' ),
+					'about'  => array(
+						'@type' => 'Thing',
+						'name'  => 'Ada',
+					),
+				),
+				$person,
+				$ref,
+			)
+		);
+		$this->assertSame(
+			array(
+				array(
+					'@type'     => 'WebSite',
+					'publisher' => $ref,
+				),
+				array(
+					'@type'  => 'Article',
+					'author' => array( $person + array( 'jobTitle' => 'Editor' ) ),
+					'editor' => $ref,
+					'about'  => array(
+						'@type' => 'Thing',
+						'name'  => 'Ada',
+					),
+				),
+				$ref,
+			),
+			$graph
+		);
+		Schema_Nodes::add( $person );
+		Schema_Nodes::add( $person );
+		$this->assertCount( 1, Schema_Nodes::current()['@graph'] );
+	}
+
+	/**
 	 * Nothing while an SEO plugin is active.
 	 */
 	public function test_off_with_seo_plugin(): void {

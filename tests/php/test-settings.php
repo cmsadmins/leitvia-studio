@@ -42,6 +42,10 @@ class Test_Settings extends WP_UnitTestCase {
 					'type'    => 'boolean',
 					'default' => true,
 				),
+				'author_website'             => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
 				'consent_embeds'             => array(
 					'type'    => 'boolean',
 					'default' => true,
@@ -85,6 +89,14 @@ class Test_Settings extends WP_UnitTestCase {
 					'default' => 'subtle',
 					'enum'    => array( 'off', 'subtle', 'bold' ),
 				),
+				'reading_progress'           => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
+				'page_transition'            => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
 				'organization_street'        => array(
 					'type'    => 'string',
 					'default' => '',
@@ -110,7 +122,7 @@ class Test_Settings extends WP_UnitTestCase {
 					'default' => '',
 				),
 			),
-			array_slice( $schema['properties'], 0, 20 )
+			array_slice( $schema['properties'], 0, 23 )
 		);
 	}
 
@@ -120,8 +132,8 @@ class Test_Settings extends WP_UnitTestCase {
 	public function test_schema_of_lists_and_organization(): void {
 		$properties = get_registered_settings()['leitvia_studio_settings']['show_in_rest']['schema']['properties'];
 		$this->assertSame(
-			array( 'organization_contact_type', 'consent_providers', 'organization_type', 'organization_founding_date', 'organization_founder', 'organization_copyright_since', 'organization_copyright_holder', 'organization_area_served', 'organization_opening_hours', 'organization_same_as', 'organization_people', 'organization_rating_value', 'organization_rating_count', 'organization_rating_source', 'organization_rating_confirmed', 'ai_crawlers', 'llms_txt', 'llms_summary', 'llms_pages', 'redirects', 'organization_description', 'organization_logo', 'robots_disallow', 'llms_news', 'page_tags' ),
-			array_keys( array_slice( $properties, 20 ) )
+			array( 'organization_contact_type', 'consent_providers', 'organization_type', 'organization_founding_date', 'organization_founder', 'organization_copyright_since', 'organization_copyright_holder', 'organization_area_served', 'organization_opening_hours', 'organization_same_as', 'organization_people', 'organization_rating_value', 'organization_rating_count', 'organization_rating_source', 'organization_rating_confirmed', 'ai_crawlers', 'llms_txt', 'llms_summary', 'llms_pages', 'redirects', 'organization_description', 'organization_logo', 'robots_disallow', 'llms_news', 'llms_take_over', 'page_tags' ),
+			array_keys( array_slice( $properties, 23 ) )
 		);
 		$this->assertSame( 'array', $properties['consent_providers']['type'] );
 		$this->assertSame( array( 'key', 'label', 'hosts', 'purpose', 'privacy' ), array_keys( $properties['consent_providers']['items']['properties'] ) );
@@ -233,6 +245,7 @@ class Test_Settings extends WP_UnitTestCase {
 				'guard_site_editor_contrast'    => true,
 				'allow_gravatar'                => false,
 				'news_schema'                   => true,
+				'author_website'                => false,
 				'consent_embeds'                => true,
 				'emoji_script'                  => false,
 				'map_tile_url'                  => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -242,6 +255,8 @@ class Test_Settings extends WP_UnitTestCase {
 				'formal_address'                => false,
 				'editorial_page'                => 0,
 				'motion'                        => 'subtle',
+				'reading_progress'              => false,
+				'page_transition'               => false,
 				'organization_street'           => '',
 				'organization_postal_code'      => '',
 				'organization_city'             => '',
@@ -272,6 +287,7 @@ class Test_Settings extends WP_UnitTestCase {
 				'organization_logo'             => 0,
 				'robots_disallow'               => array(),
 				'llms_news'                     => 0,
+				'llms_take_over'                => false,
 				'page_tags'                     => false,
 			),
 			get_option( 'leitvia_studio_settings' )
@@ -353,6 +369,7 @@ class Test_Settings extends WP_UnitTestCase {
 				'guard_site_editor_contrast'    => false,
 				'allow_gravatar'                => true,
 				'news_schema'                   => true,
+				'author_website'                => false,
 				'consent_embeds'                => true,
 				'emoji_script'                  => false,
 				'map_tile_url'                  => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -362,6 +379,8 @@ class Test_Settings extends WP_UnitTestCase {
 				'formal_address'                => false,
 				'editorial_page'                => 0,
 				'motion'                        => 'subtle',
+				'reading_progress'              => false,
+				'page_transition'               => false,
 				'organization_street'           => '',
 				'organization_postal_code'      => '',
 				'organization_city'             => '',
@@ -392,6 +411,7 @@ class Test_Settings extends WP_UnitTestCase {
 				'organization_logo'             => 0,
 				'robots_disallow'               => array(),
 				'llms_news'                     => 0,
+				'llms_take_over'                => false,
 				'page_tags'                     => false,
 			),
 			$response->get_data()['leitvia_studio_settings']
@@ -407,6 +427,7 @@ class Test_Settings extends WP_UnitTestCase {
 				'guard_site_editor_contrast'    => false,
 				'allow_gravatar'                => true,
 				'news_schema'                   => true,
+				'author_website'                => false,
 				'consent_embeds'                => true,
 				'emoji_script'                  => false,
 				'map_tile_url'                  => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -416,6 +437,8 @@ class Test_Settings extends WP_UnitTestCase {
 				'formal_address'                => false,
 				'editorial_page'                => 0,
 				'motion'                        => 'subtle',
+				'reading_progress'              => false,
+				'page_transition'               => false,
 				'organization_street'           => '',
 				'organization_postal_code'      => '',
 				'organization_city'             => '',
@@ -446,6 +469,7 @@ class Test_Settings extends WP_UnitTestCase {
 				'organization_logo'             => 0,
 				'robots_disallow'               => array(),
 				'llms_news'                     => 0,
+				'llms_take_over'                => false,
 				'page_tags'                     => false,
 			),
 			rest_do_request( $request )->get_data()['leitvia_studio_settings']

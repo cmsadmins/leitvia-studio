@@ -6,7 +6,7 @@
 	"title": "Embed behind consent",
 	"category": "leitvia",
 	"icon": "shield",
-	"description": "Content of another provider in an iframe, such as a configurator or a booking tool, that loads only after the visitor agrees.",
+	"description": "Content of another provider in an iframe, such as a configurator or a booking tool, or a video or audio file of another host, that loads only after the visitor agrees.",
 	"keywords": [ "iframe", "embed", "consent", "privacy", "gdpr" ],
 	"textdomain": "leitvia-studio",
 	"attributes": {

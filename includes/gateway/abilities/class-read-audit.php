@@ -19,7 +19,8 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Ability leitvia/audit-site: the content checks over published content, page by page, plus classic content,
  * deprecated patterns, token drift, internal links without a target, links of the rendered page that lead nowhere,
- * pages that look like legal texts without a page kind, placeholders left on legal pages and uneven motion (motion()). The first page adds findings about the whole site under site: a site
+ * pages that look like legal texts without a page kind, placeholders left on legal pages, uneven motion (motion()) and
+ * buttons with fixed colors (button_colors()). The first page adds findings about the whole site under site: a site
  * closed to search engines, change packages left open for more than a day, a missing imprint, contact or editorial page, and recent news without a large image or
  * whose author has no biography.
  */
@@ -83,6 +84,11 @@ final class Read_Audit {
 	public const NEWS_CHECKED = 20;
 
 	/**
+	 * Media IDs the finding leitvia/media-alt names at most.
+	 */
+	public const MEDIA_LISTED = 100;
+
+	/**
 	 * Most blocks with a striking effect (zoom, slide, wipe, blur, mask) on one page, see motion().
 	 */
 	public const MOTION_STRIKING = 3;
@@ -114,7 +120,7 @@ final class Read_Audit {
 		Gateway\Abilities::read(
 			'leitvia/audit-site',
 			__( 'Audit site', 'leitvia-studio' ),
-			__( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class, pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links, warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ),
+			__( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class, pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -249,7 +255,74 @@ final class Read_Audit {
 		}
 		foreach ( self::drift( $post->post_content ) as $preset ) {
 			/* translators: %s: preset type and slug. */
-			$findings[] = self::finding( 'leitvia/token-drift', sprintf( __( 'The preset %s is missing from the active tokens.', 'leitvia-studio' ), $preset ), __( 'Use a preset from leitvia/get-tokens.', 'leitvia-studio' ) );
+			$findings[] = self::finding( 'leitvia/token-drift', sprintf( __( 'The preset %s is missing from the active tokens.', 'leitvia-studio' ), $preset ), __( 'Remove the presets of an earlier theme from the post with leitvia/fix-presets (items with this post and its hash), so its blocks take the colors and sizes of the theme; or give one block a preset from leitvia/get-tokens with leitvia/update-block.', 'leitvia-studio' ) );
+		}
+		$buttons = self::button_colors( $post->post_content );
+		if ( $buttons ) {
+			$low        = array_filter( $buttons, static fn( ?float $ratio ): bool => null !== $ratio && $ratio < 4.5 );
+			$findings[] = self::finding(
+				'leitvia/button-color',
+				$low
+					/* translators: 1: number of buttons, 2: lowest contrast ratio, such as 2.9. */
+					? sprintf( _n( '%1$d button has fixed colors that miss the contrast of 4.5:1 for its text (lowest %2$s:1).', '%1$d buttons have fixed colors, some miss the contrast of 4.5:1 for their text (lowest %2$s:1).', count( $buttons ), 'leitvia-studio' ), count( $buttons ), number_format( (float) min( $low ), 1 ) )
+					/* translators: %d: number of buttons. */
+					: sprintf( _n( '%d button has fixed colors instead of the colors of the theme; they do not follow the token set.', '%d buttons have fixed colors instead of the colors of the theme; they do not follow the token set.', count( $buttons ), 'leitvia-studio' ), count( $buttons ) ),
+				__( 'Give them the colors of the theme with leitvia/fix-button-colors (items with this post and its hash, a package key to check the diff first), or one button with leitvia/update-block and attributes {"style": {"color": null}}.', 'leitvia-studio' ),
+				$low ? 'error' : 'warning'
+			);
+		}
+		$consent  = (bool) leitvia_studio_setting( 'consent_embeds' );
+		$rendered = array(
+			'postId'   => $post->ID,
+			'postType' => $post->post_type,
+		);
+		foreach ( self::foreign_media( $post->post_content, $rendered ) as $block => $media ) {
+			// Images load at once; video, audio and iframes wait behind the consent placeholder while the setting is on.
+			$waits      = $consent && ! isset( $media['image'] );
+			$kinds      = implode( ', ', array_keys( $media ) );
+			$hosts      = implode( ', ', array_unique( array_merge( ...array_values( $media ) ) ) );
+			$findings[] = array( 'block' => $block ) + self::finding(
+				'leitvia/foreign-media',
+				$waits
+					/* translators: 1: kinds of media, such as video, iframe, 2: host names. */
+					? sprintf( __( 'The block embeds media from another host (%1$s from %2$s). It loads only after the visitor agrees, through the consent placeholder, and then sends the IP address of the visitor to that host.', 'leitvia-studio' ), $kinds, $hosts )
+					/* translators: 1: kinds of media, such as image, video, 2: host names. */
+					: sprintf( __( 'The block loads media from another host (%1$s from %2$s) in the browser of every visitor before anyone agrees, which sends the IP address of the visitor to that host.', 'leitvia-studio' ), $kinds, $hosts ),
+				__( 'Take an image into the media library with leitvia/add-media (url of the image, alt text) and point the content to the new file with leitvia/localize-media; the alt text stays. Host a video on this site the same way, or put a video, audio file or player of another host into leitvia/consent-embed with leitvia/update-block (replace with block leitvia/consent-embed, url and title).', 'leitvia-studio' ),
+				$waits ? 'warning' : 'error'
+			);
+		}
+		foreach ( self::foreign_schema( $post->post_content, $rendered ) as $block => $schema ) {
+			$rating     = (bool) array_intersect( $schema['types'], array( 'Review', 'AggregateRating' ) );
+			$findings[] = array( 'block' => $block ) + self::finding(
+				'leitvia/foreign-schema',
+				$rating
+					/* translators: 1: schema types, 2: source (block name and class of the script). */
+					? sprintf( __( 'The content holds structured data of its own beside the graph of Leitvia Studio (%1$s, from %2$s), with a rating the site gives itself. Search engines treat such self-serving reviews as spam and may drop the rich results of the site.', 'leitvia-studio' ), implode( ', ', $schema['types'] ), $schema['source'] )
+					/* translators: 1: schema types, 2: source (block name and class of the script). */
+					: sprintf( __( 'The content holds structured data of its own beside the graph of Leitvia Studio (%1$s, from %2$s). Two graphs for one page can contradict each other.', 'leitvia-studio' ), implode( ', ', $schema['types'] ), $schema['source'] ),
+				__( 'Remove the block with the script with leitvia/update-block (remove), and describe the page with leitvia/set-page-structure or leitvia/update-seo (schema_type) instead; real reviews of customers go into the rating block.', 'leitvia-studio' ),
+				$rating ? 'error' : 'warning'
+			);
+		}
+		$lost = self::lost_characters( $post->post_title, $post->post_content );
+		if ( $lost ) {
+			$findings[] = self::finding(
+				'leitvia/lost-characters',
+				/* translators: %s: places in the text, such as "Gr??e aus Haar", separated by " / ". */
+				sprintf( __( 'Title, text or alt texts hold characters that got lost, usually umlauts or dashes after a move of the database without utf8mb4: three or more question marks in a row or the replacement character. Visitors and search engines see them as they are: %s', 'leitvia-studio' ), implode( ' / ', $lost ) ),
+				__( 'Write the words again: in a block with leitvia/update-content (blocks with replace_text, find the broken word and with the right one), the title with title, alt texts with leitvia/set-alt-text. Read the post with leitvia/get-page-outline first.', 'leitvia-studio' ),
+				str_contains( implode( '', $lost ), "\u{FFFD}" ) ? 'error' : 'warning'
+			);
+		}
+		$covers = str_contains( $post->post_content, '"customOverlayColor"' ) ? self::cover_colors( $post->post_content ) : 0;
+		if ( $covers ) {
+			$findings[] = self::finding(
+				'leitvia/cover-color',
+				/* translators: %d: number of covers. */
+				sprintf( _n( '%d cover has a fixed overlay color instead of a color role; it does not follow the token set, and its texts may miss the contrast in another palette.', '%d covers have a fixed overlay color instead of a color role; they do not follow the token set, and their texts may miss the contrast in another palette.', $covers, 'leitvia-studio' ), $covers ),
+				__( 'Give them a ground of the palette with leitvia/fix-cover-colors (items with this post and its hash, a package key to check the diff first), or one cover with leitvia/update-block and attributes {"overlayColor": "<role>"}.', 'leitvia-studio' )
+			);
 		}
 		foreach ( self::motion( $post->post_content ) as $message ) {
 			$findings[] = self::finding( 'leitvia/motion', $message, __( 'Keep one motion on every page: one entry effect, fade, for sections, stagger for cards and grids, parallax for covers. Remove the other effects and every leitviaMotion with leitvia/update-block ("leitviaAnimation": "none", "leitviaMotion": null). For more or less motion ask for leitvia/set-motion.', 'leitvia-studio' ) );
@@ -313,7 +386,9 @@ final class Read_Audit {
 	 * Findings about the whole site. Error: closed to search engines (blog_public 0) on a production site; local,
 	 * development and staging sites and the Playground are left alone. Error: a header or footer template part with
 	 * links that lead nowhere (Content_Checks::empty_links()), such as the placeholder links of a footer pattern.
-	 * Warning: Gravity Forms with a captcha of another host (Consent\Gravity_Forms::captchas()). Warning: no published
+	 * Warning: Gravity Forms with a captcha of another host (Consent\Gravity_Forms::captchas()). Warning: images of the
+	 * media library without alt text that published content uses (images_without_alt()). Warning: an author whose slug
+	 * is the login (Model\Author_Name::exposes_login()), which has no author archive then. Warning: no published
 	 * imprint, contact or editorial page (by page kind or slug) while there are published posts; one of the latest news
 	 * posts without a featured image of at least 1200 px width; an author of those without a biography.
 	 *
@@ -344,6 +419,17 @@ final class Read_Audit {
 			/* translators: %s: names of terms with their taxonomy, separated by commas. */
 			$findings[] = self::finding( 'leitvia/term-heading', sprintf( __( 'The description of these terms holds an h1: %s. Their archive has its title as the h1 already; the theme Leitvia shows the description h1 as an h2, other themes and feeds do not.', 'leitvia-studio' ), implode( ', ', $terms ) ), __( 'Make each h1 of the description an h2 with leitvia/update-term.', 'leitvia-studio' ) );
 		}
+		$images = self::images_without_alt();
+		if ( $images ) {
+			$listed     = array_slice( $images, 0, self::MEDIA_LISTED );
+			$more       = count( $images ) - count( $listed );
+			$findings[] = self::finding(
+				'leitvia/media-alt',
+				/* translators: 1: number of images, 2: their media IDs, separated by commas. */
+				sprintf( _n( '%1$d image of the media library has no alt text but is used in published content or as a featured image: %2$s. Wherever it takes the alt text of the library (featured images, galleries, cards of query loops), screen readers get no description.', '%1$d images of the media library have no alt text but are used in published content or as a featured image: %2$s. Wherever they take the alt text of the library (featured images, galleries, cards of query loops), screen readers get no description.', count( $images ), 'leitvia-studio' ), count( $images ), implode( ', ', $listed ) . ( $more ? ' …' : '' ) ),
+				__( 'Look at each image with leitvia/list-media (include with the IDs) and write an alt text that describes it with leitvia/set-alt-text; an image that only decorates gets the decorative mark where it is placed.', 'leitvia-studio' )
+			);
+		}
 		$stale = Gateway\Packages::stale( current_user_can( 'manage_options' ) ? 0 : get_current_user_id() );
 		if ( $stale ) {
 			$findings[] = self::finding(
@@ -351,6 +437,18 @@ final class Read_Audit {
 				/* translators: %s: IDs and titles of the change packages. */
 				sprintf( __( 'Change packages wait for more than a day: %s. Their changes are not on the site yet.', 'leitvia-studio' ), implode( ', ', array_map( static fn( array $package ): string => sprintf( '%d "%s"', $package['id'], $package['title'] ), $stale ) ) ),
 				__( 'Check each with leitvia/get-package; let a person apply it in the inbox, or discard it with leitvia/reject-package when the change was made another way.', 'leitvia-studio' )
+			);
+		}
+		$exposed = array_filter(
+			get_users( array( 'has_published_posts' => true ) ),
+			static fn( \WP_User $user ): bool => ! in_array( Gateway\Gateway::ROLE, (array) $user->roles, true ) && \LeitviaStudio\Model\Author_Name::exposes_login( $user )
+		);
+		if ( $exposed ) {
+			$findings[] = self::finding(
+				'leitvia/author-login',
+				/* translators: %s: display names and user IDs of authors, separated by commas. */
+				sprintf( __( 'The address of the author archive of these authors would be their login name: %s. Leitvia Studio therefore links their name to their profile page or the page of the organization, or not at all, and their author archive answers 404, so the login, which an attacker needs to guess passwords, does not become public.', 'leitvia-studio' ), implode( ', ', array_map( static fn( \WP_User $user ): string => sprintf( '%s (%d)', \LeitviaStudio\Model\Author_Name::stored( $user->ID ), $user->ID ), $exposed ) ) ),
+				__( 'A person gives each account a slug of its own that is not the login, such as first and last name, for example with WP-CLI: wp user update <ID> --user_nicename=<first-last>. No ability changes users.', 'leitvia-studio' )
 			);
 		}
 		$posts = get_posts(
@@ -394,6 +492,67 @@ final class Read_Audit {
 			}
 		}
 		return $findings;
+	}
+
+	/**
+	 * IDs of images of the media library without alt text that published content of the types agents read uses: as
+	 * featured image or in its markup (the class wp-image-<ID> of core image blocks), by ID. A block marked decorative
+	 * (metadata.leitviaDecorative) is no use, so an image placed only as decoration is no finding.
+	 * ponytail: reads the markup of every published post that holds wp-image-; on sites with tens of thousands of posts
+	 * that is slow, then keep a usage index instead.
+	 *
+	 * @return list<int>
+	 */
+	private static function images_without_alt(): array {
+		global $wpdb;
+		$types = array_values( array_diff( Gateway\Scope::post_types(), array( 'attachment' ) ) );
+		if ( ! $types ) {
+			return array();
+		}
+		$in     = implode( ',', array_fill( 0, count( $types ), '%s' ) );
+		$used   = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One read for the audit.
+			$wpdb->prepare( "SELECT DISTINCT m.meta_value FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = '_thumbnail_id' AND p.post_status = 'publish' AND p.post_password = '' AND p.post_type IN ($in)", $types ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Placeholders for the types.
+		);
+		$markup = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One read for the audit.
+			$wpdb->prepare( "SELECT post_content FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_password = '' AND post_type IN ($in) AND post_content LIKE %s", array_merge( $types, array( '%' . $wpdb->esc_like( 'wp-image-' ) . '%' ) ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Placeholders for the types.
+		);
+		foreach ( $markup as $content ) {
+			preg_match_all( '/\bwp-image-(\d+)\b/', (string) $content, $matches );
+			// An image block marked decorative (metadata.leitviaDecorative) has an empty alt on purpose: a use there is none.
+			$uses = array_count_values( $matches[1] );
+			foreach ( self::decorative_images( parse_blocks( (string) $content ) ) as $id ) {
+				$uses[ $id ] = ( $uses[ $id ] ?? 0 ) - 1;
+			}
+			array_push( $used, ...array_keys( array_filter( $uses, static fn( int $count ): bool => $count > 0 ) ) );
+		}
+		$ids = array_values( array_filter( array_unique( array_map( 'intval', $used ) ) ) );
+		if ( ! $ids ) {
+			return array();
+		}
+		$rows = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One read for the audit.
+			$wpdb->prepare(
+				"SELECT p.ID FROM {$wpdb->posts} p LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_wp_attachment_image_alt' WHERE p.post_type = 'attachment' AND p.post_mime_type LIKE %s AND p.ID IN (" . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ") AND ( m.meta_value IS NULL OR TRIM( m.meta_value ) = '' ) ORDER BY p.ID", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Placeholders for the IDs.
+				array_merge( array( $wpdb->esc_like( 'image/' ) . '%' ), $ids )
+			)
+		);
+		return array_values( array_map( 'intval', $rows ) );
+	}
+
+	/**
+	 * Media IDs of the image blocks marked decorative (metadata.leitviaDecorative), once per block, inner blocks included.
+	 *
+	 * @param array<mixed> $blocks Parsed blocks.
+	 * @return list<string>
+	 */
+	private static function decorative_images( array $blocks ): array {
+		$ids = array();
+		foreach ( $blocks as $block ) {
+			if ( true === ( $block['attrs']['metadata']['leitviaDecorative'] ?? null ) && preg_match( '/\bwp-image-(\d+)\b/', implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) ), $match ) ) {
+				$ids[] = $match[1];
+			}
+			array_push( $ids, ...self::decorative_images( (array) $block['innerBlocks'] ) );
+		}
+		return $ids;
 	}
 
 	/**
@@ -702,8 +861,9 @@ final class Read_Audit {
 	 * What makes the motion of a page uneven, one message each: blocks with a strength (leitviaMotion) other than the
 	 * site setting motion, so their durations differ; fade and rise side by side; more than one kind of striking effect
 	 * (zoom, slide, wipe, blur, mask and those add-ons mark striking); more than MOTION_SCROLL kinds of scroll effect
-	 * besides parallax; more than MOTION_STRIKING striking or MOTION_MAX animated blocks. Stagger and parallax are part
-	 * of the motion of any site. Nothing while the site setting is off, since nothing moves then.
+	 * besides parallax; more than MOTION_STRIKING striking or MOTION_MAX animated blocks. The blocks of one section
+	 * with an effect an add-on marks grouped (the icons of a row that draw themselves) count as one. Stagger and
+	 * parallax are part of the motion of any site. Nothing while the site setting is off, since nothing moves then.
 	 *
 	 * @param string $content Block markup.
 	 * @return list<string>
@@ -716,20 +876,29 @@ final class Read_Audit {
 		$known   = Animation::effects();
 		$effects = array();
 		$other   = 0;
-		$blocks  = parse_blocks( $content );
+		$grouped = array();
+		$blocks  = array();
+		foreach ( parse_blocks( $content ) as $section => $block ) {
+			$blocks[] = array( $block, $section );
+		}
 		while ( $blocks ) {
-			$block  = array_shift( $blocks );
-			$blocks = array_merge( (array) ( $block['innerBlocks'] ?? array() ), $blocks );
-			$attrs  = (array) ( $block['attrs'] ?? array() );
-			$name   = (string) ( $block['blockName'] ?? '' );
+			list( $block, $section ) = array_shift( $blocks );
+			$blocks                  = array_merge( array_map( static fn( array $inner ): array => array( $inner, $section ), (array) ( $block['innerBlocks'] ?? array() ) ), $blocks );
+			$attrs                   = (array) ( $block['attrs'] ?? array() );
+			$name                    = (string) ( $block['blockName'] ?? '' );
 			// As Animation::render(): the reveal block by its own effect, excluded blocks never.
 			$effect = 'leitvia/reveal' === $name ? (string) ( $attrs['effect'] ?? 'rise' ) : ( in_array( $name, Animation::EXCLUDED, true ) ? '' : ( $attrs['leitviaAnimation'] ?? '' ) );
 			if ( ! is_string( $effect ) || ! isset( $known[ $effect ] ) ) {
 				continue;
 			}
-			$effects[] = $effect;
-			$strength  = $attrs['leitviaMotion'] ?? $site;
-			$other    += (int) ( in_array( $strength, Animation::STRENGTHS, true ) && $strength !== $site );
+			$strength = $attrs['leitviaMotion'] ?? $site;
+			$other   += (int) ( in_array( $strength, Animation::STRENGTHS, true ) && $strength !== $site );
+			// A grouped effect counts once per section and not at all beside another effect of the section, such as drawn icons in a section that fades in.
+			if ( $known[ $effect ]['grouped'] && ! empty( $grouped[ $section ] ) ) {
+				continue;
+			}
+			$grouped[ $section ][ $effect ] = true;
+			$effects[]                      = $effect;
 		}
 		$striking = array_values( array_filter( $effects, static fn( string $effect ): bool => $known[ $effect ]['striking'] ) );
 		$kinds    = array_unique( $striking );
@@ -792,6 +961,171 @@ final class Read_Audit {
 	}
 
 	/**
+	 * Media of other hosts that the saved content embeds, per block (leitviaId, else path ID): by kind (image, video,
+	 * audio, iframe) the host names. Images are img with src and srcset, picture sources, url() in a style attribute and
+	 * the background image of a block; video and audio count with their sources and poster. Hosts of the own site and
+	 * of the filter leitvia_studio_own_hosts (Consent::service_for()) are no other hosts; core/embed and
+	 * leitvia/consent-embed keep their address in the block comment and render behind the consent placeholder. With a
+	 * context, a dynamic block counts with what it renders (markup()), such as the player of a podcast plugin that keeps
+	 * its address in an attribute.
+	 *
+	 * @param string                    $content Block markup.
+	 * @param array<string, mixed>|null $context Block context (postId, postType) to render dynamic blocks with, null for the saved markup only.
+	 * @return array<string, array<string, list<string>>>
+	 */
+	public static function foreign_media( string $content, ?array $context = null ): array {
+		$found = array();
+		$add   = static function ( string $block, string $kind, string $url ) use ( &$found ): void {
+			$url = trim( html_entity_decode( $url, ENT_QUOTES ) );
+			$url = str_starts_with( $url, '//' ) ? 'https:' . $url : $url;
+			if ( '' !== \LeitviaStudio\Consent\Consent::service_for( $url ) ) {
+				$found[ $block ][ $kind ][] = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+			}
+		};
+		$walk  = static function ( array $blocks, string $prefix ) use ( &$walk, $add, $context ): void {
+			foreach ( Gateway\Block_Ids::blocks( $blocks ) as $index => $block ) {
+				$id   = '' !== Gateway\Block_Ids::id( $block ) ? Gateway\Block_Ids::id( $block ) : $prefix . $index;
+				$back = $block['attrs']['style']['background']['backgroundImage']['url'] ?? '';
+				if ( is_string( $back ) ) {
+					$add( $id, 'image', $back );
+				}
+				[ $html, $inner ] = self::markup( $block, $context );
+				$tags             = new \WP_HTML_Tag_Processor( $html );
+				$in               = 'image';
+				while ( $tags->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
+					$tag = strtolower( (string) $tags->get_tag() );
+					if ( in_array( $tag, array( 'video', 'audio', 'picture' ), true ) ) {
+						$in = $tags->is_tag_closer() || 'picture' === $tag ? 'image' : $tag;
+					}
+					if ( $tags->is_tag_closer() ) {
+						continue;
+					}
+					$kind = match ( $tag ) {
+						'img', 'source', 'track' => 'img' === $tag ? 'image' : $in,
+						'video', 'audio'         => $tag,
+						'iframe', 'embed'        => 'iframe',
+						default                  => '',
+					};
+					foreach ( array( 'src', 'poster', 'data' ) as $name ) {
+						$url = $tags->get_attribute( $name );
+						if ( '' !== $kind && is_string( $url ) ) {
+							$add( $id, $kind, $url );
+						}
+					}
+					$set = $tags->get_attribute( 'srcset' );
+					foreach ( is_string( $set ) ? explode( ',', $set ) : array() as $candidate ) {
+						$add( $id, 'image', (string) strtok( trim( $candidate ), ' ' ) );
+					}
+					$style = $tags->get_attribute( 'style' );
+					if ( is_string( $style ) && preg_match_all( '/url\(\s*[\'"]?([^\'")]+)/i', $style, $urls ) ) {
+						foreach ( $urls[1] as $url ) {
+							$add( $id, 'image', $url );
+						}
+					}
+				}
+				if ( $inner ) {
+					$walk( (array) $block['innerBlocks'], $prefix . $index . '.' );
+				}
+			}
+		};
+		$walk( parse_blocks( $content ), 'p:' );
+		return array_map( static fn( array $kinds ): array => array_map( static fn( array $hosts ): array => array_values( array_unique( $hosts ) ), $kinds ), $found );
+	}
+
+	/**
+	 * Script elements with JSON-LD in the saved content, per block (leitviaId, else path ID): the schema types they
+	 * name, nested and in @graph included, and the source as block name with the class of the script. With a context,
+	 * a dynamic block counts with what it renders (markup()), such as the script a plugin block prints.
+	 *
+	 * @param string                    $content Block markup.
+	 * @param array<string, mixed>|null $context Block context (postId, postType) to render dynamic blocks with, null for the saved markup only.
+	 * @return array<string, array{types: list<string>, source: string}>
+	 */
+	public static function foreign_schema( string $content, ?array $context = null ): array {
+		$found = array();
+		$types = static function ( $data ) use ( &$types ): array {
+			if ( ! is_array( $data ) ) {
+				return array();
+			}
+			$own = isset( $data['@type'] ) ? (array) $data['@type'] : array();
+			foreach ( $data as $value ) {
+				$own = array_merge( $own, $types( $value ) );
+			}
+			return array_values( array_unique( array_filter( $own, 'is_string' ) ) );
+		};
+		$walk  = static function ( array $blocks, string $prefix ) use ( &$walk, &$found, $types, $context ): void {
+			foreach ( Gateway\Block_Ids::blocks( $blocks ) as $index => $block ) {
+				$id               = '' !== Gateway\Block_Ids::id( $block ) ? Gateway\Block_Ids::id( $block ) : $prefix . $index;
+				[ $html, $inner ] = self::markup( $block, $context );
+				$tags             = new \WP_HTML_Tag_Processor( $html );
+				while ( $tags->next_tag( array( 'tag_name' => 'script' ) ) ) {
+					if ( 'application/ld+json' !== strtolower( trim( (string) $tags->get_attribute( 'type' ) ) ) ) {
+						continue;
+					}
+					$class        = trim( (string) $tags->get_attribute( 'class' ) );
+					$found[ $id ] = array(
+						'types'  => array_values( array_unique( array_merge( $found[ $id ]['types'] ?? array(), $types( json_decode( $tags->get_modifiable_text(), true ) ) ) ) ),
+						'source' => trim( ( null !== $block['blockName'] ? (string) $block['blockName'] : 'core/freeform' ) . ( '' !== $class ? ' .' . $class : '' ) ),
+					);
+				}
+				if ( $inner ) {
+					$walk( (array) $block['innerBlocks'], $prefix . $index . '.' );
+				}
+			}
+		};
+		$walk( parse_blocks( $content ), 'p:' );
+		return $found;
+	}
+
+	/**
+	 * Places with lost characters in the title, the text and the alt texts of a post, at most five, each a few words
+	 * around it: three or more question marks in a row, or the replacement character U+FFFD, both what is left of
+	 * umlauts and dashes after a move of the database without utf8mb4.
+	 *
+	 * @param string $title   Title of the post.
+	 * @param string $content Block markup.
+	 * @return list<string>
+	 */
+	public static function lost_characters( string $title, string $content ): array {
+		$texts = array( $title, html_entity_decode( wp_strip_all_tags( (string) preg_replace( '/<!--.*?-->/s', ' ', $content ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		$tags  = new \WP_HTML_Tag_Processor( $content );
+		while ( $tags->next_tag( array( 'tag_name' => 'img' ) ) ) {
+			$texts[] = (string) $tags->get_attribute( 'alt' );
+		}
+		$places = array();
+		foreach ( $texts as $text ) {
+			if ( preg_match_all( '/\S{0,20}(?:\?{3,}|\x{FFFD})\S{0,20}/u', $text, $matches ) ) {
+				$places = array_merge( $places, $matches[0] );
+			}
+		}
+		return array_slice( array_values( array_unique( $places ) ), 0, 5 );
+	}
+
+	/**
+	 * Markup of a block for the checks of other hosts, and whether its inner blocks still need a walk of their own: the
+	 * saved markup; with a context, a dynamic block of a plugin or of core renders with it and its output stands for
+	 * the block and its inner blocks. core/embed and leitvia/consent-embed stay with their saved markup, they render
+	 * behind the consent placeholder. A render that fails counts as the saved markup.
+	 *
+	 * @param array<string, mixed>      $block   Parsed block.
+	 * @param array<string, mixed>|null $context Block context, null for the saved markup only.
+	 * @return array{0: string, 1: bool}
+	 */
+	private static function markup( array $block, ?array $context ): array {
+		$saved = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
+		$name  = (string) ( $block['blockName'] ?? '' );
+		$type  = '' !== $name ? \WP_Block_Type_Registry::get_instance()->get_registered( $name ) : null;
+		if ( null === $context || ! $type || ! $type->is_dynamic() || in_array( $name, array( 'core/embed', 'leitvia/consent-embed' ), true ) ) {
+			return array( $saved, true );
+		}
+		try {
+			return array( ( new \WP_Block( $block, $context ) )->render(), false );
+		} catch ( \Throwable $error ) {
+			return array( $saved, true );
+		}
+	}
+
+	/**
 	 * Slugs of a preset list of the global settings, theme, default and custom origins together.
 	 *
 	 * @param string[] $path Settings path.
@@ -807,6 +1141,64 @@ final class Read_Audit {
 			}
 		}
 		return $slugs;
+	}
+
+	/**
+	 * Buttons with fixed colors (style.color) in content that render a button (a link or button element with the class
+	 * wp-block-button__link), each with the contrast of its text on its ground: the fixed
+	 * value where it has one, else the button color of the theme (elements.button). null where a side cannot be read,
+	 * such as a gradient.
+	 *
+	 * @param string $content Block markup.
+	 * @return list<float|null>
+	 */
+	public static function button_colors( string $content ): array {
+		$theme   = (array) wp_get_global_styles( array( 'elements', 'button', 'color' ) );
+		$palette = array_column( (array) wp_get_global_settings( array( 'color', 'palette', 'theme' ) ), 'color', 'slug' );
+		// A preset as the hex value of the palette: var(--wp--preset--color--ink) or var:preset|color|ink, the first role
+		// the palette has in a fallback chain such as var(--wp--preset--color--button, var(--wp--preset--color--ink)).
+		$value  = static function ( $color ) use ( $palette ): string {
+			preg_match_all( '/(?:--color--|\|color\|)([a-z0-9-]+)/', (string) $color, $slugs );
+			foreach ( $slugs[1] as $slug ) {
+				if ( isset( $palette[ $slug ] ) ) {
+					return (string) $palette[ $slug ];
+				}
+			}
+			return $slugs[1] ? '' : (string) $color;
+		};
+		$ratios = array();
+		$walk   = static function ( array $blocks ) use ( &$walk, &$ratios, $theme, $value ): void {
+			foreach ( $blocks as $block ) {
+				$color = (array) ( $block['attrs']['style']['color'] ?? array() );
+				// Only a button with its link element shows the colors; a button without one (only text, such as
+				// <strong>) has no shape to paint, and fix-button-colors leaves it, see Block_Edit::without_fixed_colors().
+				$link = ( new \WP_HTML_Tag_Processor( (string) ( $block['innerContent'][0] ?? '' ) ) )->next_tag( array( 'class_name' => 'wp-block-button__link' ) );
+				if ( 'core/button' === $block['blockName'] && $color && $link ) {
+					$ratio    = isset( $color['gradient'] ) ? null : \LeitviaStudio\Tokens\Contrast::ratio( $value( $color['text'] ?? $theme['text'] ?? '' ), $value( $color['background'] ?? $theme['background'] ?? '' ) );
+					$ratios[] = is_float( $ratio ) ? round( $ratio, 2 ) : null;
+				}
+				$walk( (array) $block['innerBlocks'] );
+			}
+		};
+		$walk( parse_blocks( $content ) );
+		return $ratios;
+	}
+
+	/**
+	 * Number of covers with a fixed overlay color (customOverlayColor) in content.
+	 *
+	 * @param string $content Block markup.
+	 */
+	private static function cover_colors( string $content ): int {
+		$walk = static function ( array $blocks ) use ( &$walk ): int {
+			$count = 0;
+			foreach ( $blocks as $block ) {
+				$count += (int) ( 'core/cover' === $block['blockName'] && '' !== (string) ( $block['attrs']['customOverlayColor'] ?? '' ) );
+				$count += $walk( (array) $block['innerBlocks'] );
+			}
+			return $count;
+		};
+		return $walk( parse_blocks( $content ) );
 	}
 
 	/**

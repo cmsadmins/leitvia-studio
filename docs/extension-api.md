@@ -505,7 +505,7 @@ While the filter has entries, every page loads the script module `@leitvia/conse
 
 `leitvia_studio_organization_details()` returns the organization behind the site from the Studio settings: `type` (`Organization` or a type of `LocalBusiness` from `LeitviaStudio\Organization\Organization::TYPES`), `name` and `url` of the site, `description`, `logo` (media ID of the logo for structured data, 0 for the logo of the header), `street`, `postal_code`, `city`, `country`, `phone`, `email`, `founding_date` (YYYY, YYYY-MM or YYYY-MM-DD), `founder`, `copyright_since` (YYYY or empty) and `copyright_holder`, `area_served` (list of places), `opening_hours` (list of `days`, `opens`, `closes` as HH:MM) and `same_as` (list of https addresses). Empty strings and lists where nothing is set.
 
-`leitvia_studio_organization_schema()` returns the schema.org node with `@id` (`home_url( '/#organization' )`) that Studio prints on the front page and as publisher of posts. An add-on refers to it by `array( '@id' => … )` or uses the node whole, for example as `hiringOrganization` of a job posting. Neither function checks for an SEO plugin; call `leitvia_studio_seo_plugin_active()` before printing JSON-LD.
+`leitvia_studio_organization_schema()` returns the schema.org node with `@id` (`home_url( '/#organization' )`) that Studio prints on the front page and as publisher of posts. An add-on refers to it by `array( '@id' => … )` or uses the node whole, for example as `hiringOrganization` of a job posting. Neither function checks for an SEO plugin; call `leitvia_studio_seo_plugin_active()` before printing JSON-LD. It knows Yoast SEO, Rank Math, SEOPress, All in One SEO, The SEO Framework and Slim SEO; the filter of the same name reports any other SEO plugin.
 
 ## llms.txt
 

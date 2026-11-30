@@ -19,8 +19,10 @@ defined( 'ABSPATH' ) || exit;
  * a service and price (Cluster), the pages of the setting llms_pages and, with the setting llms_news, the latest posts,
  * each a Markdown link with its excerpt. Built on
  * request, no file and no rewrite rule: the address answers like a 404 of WordPress would, before the template loads.
- * Off with the setting llms_txt, on a site closed to search engines and while an SEO plugin is active, which may serve
- * its own.
+ * Off with the setting llms_txt and on a site closed to search engines. While an SEO plugin is active Studio leaves
+ * /llms.txt to it (Rank Math has a module of its own, Yoast SEO writes a file), unless the setting llms_take_over asks
+ * Studio to answer first: it runs on template_redirect at priority 0, before the module of Rank Math. A file llms.txt in
+ * the root folder answers before WordPress runs, so nothing in WordPress can take it over. served_by() says who answers.
  *
  * The robots.txt keeps the crawlers of AI search and assistants allowed, as WordPress does for every crawler; with the
  * setting ai_crawlers off it disallows the agents of AI_CRAWLERS for the whole site. The paths of the setting
@@ -64,15 +66,153 @@ final class Llms {
 	/**
 	 * Why a requested llms.txt is not served, as a sentence, or '' when nothing holds it back. The setting llms_txt is
 	 * what a person or agent asked for; this is what keeps it from taking effect.
+	 *
+	 * @param bool|null $take_over Whether Studio answers while an SEO plugin is active, null for the setting llms_take_over.
 	 */
-	public static function held_back(): string {
+	public static function held_back( ?bool $take_over = null ): string {
 		if ( ! get_option( 'blog_public' ) ) {
 			return __( 'llms.txt is saved as on and takes effect once the site is open to search engines (Settings, Reading); until then /llms.txt answers 404.', 'leitvia-studio' );
 		}
-		if ( leitvia_studio_seo_plugin_active() ) {
-			return __( 'llms.txt is saved as on, but an SEO plugin is active and may serve its own file, so Leitvia Studio serves none.', 'leitvia-studio' );
+		if ( self::file() ) {
+			return __( 'llms.txt is saved as on, but a file llms.txt in the root folder of the site answers /llms.txt before WordPress runs (Yoast SEO writes one while its llms.txt is on). Switch it off in Yoast SEO or have the file removed, then Leitvia Studio serves its own.', 'leitvia-studio' );
+		}
+		if ( leitvia_studio_seo_plugin_active() && ! ( $take_over ?? leitvia_studio_setting( 'llms_take_over' ) ) ) {
+			return self::rank_math()
+				? __( 'llms.txt is saved as on, but Rank Math serves its own /llms.txt (module llms.txt). Send take_over true to leitvia/set-llms to serve the file of Leitvia Studio in its place.', 'leitvia-studio' )
+				: __( 'llms.txt is saved as on, but an SEO plugin is active and may serve its own file, so Leitvia Studio serves none. Send take_over true to leitvia/set-llms to serve the file of Leitvia Studio anyway.', 'leitvia-studio' );
 		}
 		return '';
+	}
+
+	/**
+	 * Who answers /llms.txt: file for a file in the root folder, which the web server sends before WordPress runs (yoast
+	 * when Yoast SEO with its llms.txt on wrote it), studio, rank_math (its module llms-txt), or none.
+	 */
+	public static function served_by(): string {
+		$yoast = 'yoast' === \LeitviaStudio\Gateway\Abilities\Seo::plugin() && ! empty( ( (array) get_option( 'wpseo' ) )['enable_llms_txt'] );
+		return match ( true ) {
+			self::file()      => $yoast ? 'yoast' : 'file',
+			self::enabled()   => 'studio',
+			self::rank_math() => 'rank_math',
+			default           => 'none',
+		};
+	}
+
+	/**
+	 * Whether a file llms.txt lies in the root folder of WordPress.
+	 */
+	private static function file(): bool {
+		return file_exists( ABSPATH . 'llms.txt' );
+	}
+
+	/**
+	 * Whether Rank Math serves llms.txt: it is the SEO plugin (Abilities\Seo::plugin()) and its module llms-txt is active,
+	 * which Rank Math keeps in the option rank_math_modules.
+	 */
+	private static function rank_math(): bool {
+		return 'rank-math' === \LeitviaStudio\Gateway\Abilities\Seo::plugin() && in_array( 'llms-txt', (array) get_option( 'rank_math_modules', array() ), true );
+	}
+
+	/**
+	 * HTTP status of a path of the own site (home_url), fetched from the site itself, 0 when the request failed. A web
+	 * server can answer robots.txt or llms.txt before WordPress runs (a rule of its own, a file), which only a request
+	 * shows. Only paths of the own site: a loopback like Site Health, never another host.
+	 *
+	 * @param string $path Path such as /robots.txt.
+	 */
+	public static function probe( string $path ): int {
+		$response = wp_safe_remote_get(
+			home_url( $path ),
+			array(
+				'timeout'     => 5,
+				'redirection' => 0,
+			)
+		);
+		return is_wp_error( $response ) ? 0 : (int) $response['response']['code'];
+	}
+
+	/**
+	 * Who answers robots.txt (file for a file in the root folder, else WordPress), its address, the HTTP status with
+	 * probe (null without), and per crawler of AI_CRAWLERS whether the rules let it crawl the site: read from the file,
+	 * else from the robots.txt WordPress builds with the filters of every plugin (virtual_robots()).
+	 *
+	 * @param bool $probe Whether to fetch the address.
+	 * @return array{served_by: string, url: string, status: int|null, ai_crawlers: array<string, bool>}
+	 */
+	public static function robots_status( bool $probe = false ): array {
+		$url  = home_url( '/robots.txt' );
+		$file = ABSPATH . 'robots.txt';
+		$own  = file_exists( $file );
+		return array(
+			'served_by'   => $own ? 'file' : 'wordpress',
+			'url'         => $url,
+			'status'      => $probe ? self::probe( '/robots.txt' ) : null,
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
+			'ai_crawlers' => self::allowed( $own ? (string) file_get_contents( $file ) : self::virtual_robots(), self::AI_CRAWLERS ),
+		);
+	}
+
+	/**
+	 * The robots.txt WordPress serves, built as do_robots() builds it but without sending a header: what the action
+	 * do_robotstxt prints, then the lines of core through the filter robots_txt, where SEO plugins add theirs.
+	 */
+	public static function virtual_robots(): string {
+		$public = (string) get_option( 'blog_public' );
+		ob_start();
+		do_action( 'do_robotstxt' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, as do_robots() runs it.
+		$printed = (string) ob_get_clean();
+		$path    = (string) wp_parse_url( site_url(), PHP_URL_PATH );
+		$output  = "User-agent: *\n" . ( '0' === $public ? "Disallow: /\n" : "Disallow: $path/wp-admin/\nAllow: $path/wp-admin/admin-ajax.php\n" );
+		return $printed . (string) apply_filters( 'robots_txt', $output, $public ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter.
+	}
+
+	/**
+	 * Per user agent whether a robots.txt lets it crawl the front page: the rules of the group that names it, else of
+	 * the group *, and among them the longest Allow or Disallow that matches / (Allow wins a tie), as RFC 9309 reads
+	 * it. No matching rule allows.
+	 *
+	 * @param string   $text   robots.txt.
+	 * @param string[] $agents User agents.
+	 * @return array<string, bool>
+	 */
+	public static function allowed( string $text, array $agents ): array {
+		$groups = array();
+		$names  = array();
+		$rules  = false;
+		foreach ( (array) preg_split( '/\R/', $text ) as $line ) {
+			$line = trim( (string) preg_replace( '/#.*/', '', (string) $line ) );
+			if ( ! preg_match( '/^([a-z-]+)\s*:\s*(.*)$/i', $line, $match ) ) {
+				continue;
+			}
+			$field = strtolower( $match[1] );
+			if ( 'user-agent' === $field ) {
+				// A User-agent line after rules starts a new group; lines in a row name the agents of one group.
+				$names   = $rules ? array() : $names;
+				$rules   = false;
+				$names[] = strtolower( trim( $match[2] ) );
+				$groups += array_fill_keys( $names, array() );
+			} elseif ( 'allow' === $field || 'disallow' === $field ) {
+				$rules = true;
+				foreach ( $names as $name ) {
+					$groups[ $name ][] = array( 'allow' === $field, trim( $match[2] ) );
+				}
+			}
+		}
+		$result = array();
+		foreach ( $agents as $agent ) {
+			$best  = -1;
+			$allow = true;
+			foreach ( $groups[ strtolower( $agent ) ] ?? $groups['*'] ?? array() as [ $is_allow, $path ] ) {
+				// An empty Disallow allows everything; * and $ are wildcards.
+				$matches = '' !== $path && 1 === preg_match( '#^' . str_replace( array( '\*', '\$' ), array( '.*', '$' ), preg_quote( $path, '#' ) ) . '#', '/' );
+				if ( $matches && ( strlen( $path ) > $best || ( strlen( $path ) === $best && $is_allow ) ) ) {
+					$best  = strlen( $path );
+					$allow = $is_allow;
+				}
+			}
+			$result[ $agent ] = $allow;
+		}
+		return $result;
 	}
 
 	/**

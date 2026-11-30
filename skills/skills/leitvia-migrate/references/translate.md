@@ -26,7 +26,7 @@ Everything else (`<script>`, `<style>`, `<form>`, shortcodes, page builders) has
 ## Images
 
 - An image without alt text gets one: one short sentence from what the image shows and why it is on the page, using caption and text around it. An image that only decorates gets an empty alt and `"metadata":{"leitviaDecorative":true}` on the block. List every alt text you wrote.
-- An image from another host is not fetched and must not load from there. Ask the person for the file and add it with `leitvia/add-media` as Base64 data, or leave it out with their consent (checkpoint **Open items**).
+- An image from another host must not load from there. Add it with `leitvia/add-media` and its `url` (the server fetches it once, https, up to 5 MB) and use the new ID; in content that stays in place, [`leitvia/localize-media`](legacy-content.md#media-of-other-hosts) points the address to the file. When the fetch is refused, ask the person for the file and send it as Base64 data, or leave it out with their consent (checkpoint **Open items**).
 - Text burned into an image goes into the content as text; cut the image to the part without it with `leitvia/crop-media`, never outside the abilities. In a package a crop has no ID until applied.
 
 ## Compare before you write

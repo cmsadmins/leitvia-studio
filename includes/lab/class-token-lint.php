@@ -115,15 +115,10 @@ final class Token_Lint {
 	 * @return list<string> Matches.
 	 */
 	private static function unknown_presets( string $content ): array {
-		$contract = leitvia_studio_contract();
-		$known    = $contract->preset_roles();
+		$known = self::known_presets();
 		if ( ! $known ) {
 			return array();
 		}
-		foreach ( $contract->core_aliases() as $type => $aliases ) {
-			$known[ $type ] = array_merge( $known[ $type ] ?? array(), array_map( 'strval', array_keys( $aliases ) ) );
-		}
-		$known['color'] = array_merge( $known['color'] ?? array(), \LeitviaStudio\Gateway\Block_Edit::extra_surfaces() );
 		preg_match_all( self::PRESET, $content, $matches, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL );
 		$found = array();
 		foreach ( $matches as $m ) {
@@ -133,6 +128,25 @@ final class Token_Lint {
 			}
 		}
 		return $found;
+	}
+
+	/**
+	 * Preset slugs the active theme has, by type: the roles of the contract, its coreAliases and the extra surfaces of
+	 * the token set; empty without a contract.
+	 *
+	 * @return array<string, list<string>>
+	 */
+	public static function known_presets(): array {
+		$contract = leitvia_studio_contract();
+		$known    = $contract->preset_roles();
+		if ( ! $known ) {
+			return array();
+		}
+		foreach ( $contract->core_aliases() as $type => $aliases ) {
+			$known[ $type ] = array_merge( $known[ $type ] ?? array(), array_map( 'strval', array_keys( $aliases ) ) );
+		}
+		$known['color'] = array_merge( $known['color'] ?? array(), \LeitviaStudio\Gateway\Block_Edit::extra_surfaces() );
+		return $known;
 	}
 
 	/**

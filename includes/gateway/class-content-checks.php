@@ -306,6 +306,9 @@ final class Content_Checks {
 			return array();
 		}
 		$findings = array();
+		// The theme Leitvia gives the short call of a static card (paragraph leitvia-card-cta after the heading of the
+		// card) that heading as hidden text on render, as core does for core/read-more with the post title.
+		$named = has_filter( 'render_block_core/group', 'Leitvia\card_cta_target' ) ? self::card_calls( parse_blocks( $content ), 'p:' ) : array();
 		foreach ( self::walk( $content ) as [ $block, $id ] ) {
 			preg_match_all( '#<a\b([^>]*)>(.*?)</a>#is', self::html( $block ), $matches, PREG_SET_ORDER );
 			foreach ( $matches as [ , $attributes, $inner ] ) {
@@ -326,15 +329,41 @@ final class Content_Checks {
 				if ( '' !== $label ) {
 					continue;
 				}
-				if ( ! self::has_text( $inner ) ) {
+				if ( ! self::has_text( $inner ) && preg_match( '/<img\b/i', $inner ) ) {
+					// A linked image names the link with its alt text.
+					$findings[] = self::finding( 'leitvia/link-text', 'error', $id, __( 'The link holds only an image without alt text, so it has no text.', 'leitvia-studio' ), __( 'Give the image an alt text that names the target of the link with leitvia/set-alt-text (post, src with the address of the image, alt), or the link a text.', 'leitvia-studio' ) );
+				} elseif ( ! self::has_text( $inner ) ) {
 					$findings[] = self::finding( 'leitvia/link-text', 'error', $id, __( 'The link has no text.', 'leitvia-studio' ), __( 'Give the link a text that names its target.', 'leitvia-studio' ) );
-				} elseif ( in_array( $text, self::VAGUE_LINKS, true ) ) {
+				} elseif ( ! isset( $named[ $id ] ) && in_array( $text, self::VAGUE_LINKS, true ) ) {
 					/* translators: %s: link text. */
 					$findings[] = self::finding( 'leitvia/link-text', 'error', $id, sprintf( __( 'The link text "%s" does not say where the link goes.', 'leitvia-studio' ), $text ), __( 'Name the target in the link text, for example "Read the pricing details".', 'leitvia-studio' ) );
 				}
 			}
 		}
 		return $findings;
+	}
+
+	/**
+	 * IDs of the paragraphs with the class leitvia-card-cta that follow a heading (h2 to h6) in the same group, inner
+	 * blocks of earlier siblings included: the calls of static cards the theme names by that heading, see link_text().
+	 *
+	 * @param array<int|string, array<string, mixed>> $blocks Parsed blocks.
+	 * @param string                                  $path   Path prefix.
+	 * @return array<string, true>
+	 */
+	private static function card_calls( array $blocks, string $path ): array {
+		$named   = array();
+		$heading = false;
+		foreach ( Block_Ids::blocks( $blocks ) as $index => $block ) {
+			$id = Block_Ids::id( $block );
+			$id = '' !== $id ? $id : $path . $index;
+			if ( $heading && 'core/paragraph' === $block['blockName'] && str_contains( ' ' . ( $block['attrs']['className'] ?? '' ) . ' ', ' leitvia-card-cta ' ) ) {
+				$named[ $id ] = true;
+			}
+			$named  += self::card_calls( (array) $block['innerBlocks'], $path . $index . '.' );
+			$heading = $heading || (bool) preg_match( '#<h[2-6]\b#', serialize_block( $block ) );
+		}
+		return $named;
 	}
 
 	/**
@@ -410,8 +439,10 @@ final class Content_Checks {
 
 	/**
 	 * Check leitvia/unregistered: blocks whose type is not registered (blocks of a plugin that is gone, such as acf/*,
-	 * or a placeholder core/missing with the name of the lost type) render nothing, and their content disappears from
-	 * the page without a trace. One warning per content with code leitvia_unregistered_block and the types with their
+	 * or a placeholder core/missing with the name of the lost type) and that render nothing: their content disappears
+	 * from the page without a trace. Core prints the saved HTML of a block without a type, so one that keeps its text
+	 * there (tadv/classic-paragraph of Advanced Editor Tools) still shows it and is not reported; only blocks whose
+	 * render has no text and no media count (silent()). One warning per content with code leitvia_unregistered_block and the types with their
 	 * count, never a rejection: a migration can write such content and rebuild it step by step. Templates and template
 	 * parts keep the error of leitvia/block-validity. Classic content (core/freeform) is not counted.
 	 *
@@ -423,7 +454,7 @@ final class Content_Checks {
 		if ( ! self::applies( $context ) || ! self::content_type( $context ) ) {
 			return array();
 		}
-		[ $types, $first ] = self::scan_unregistered( $content );
+		[ $types, $first ] = self::scan_unregistered( $content, true );
 		if ( ! $types ) {
 			return array();
 		}
@@ -458,9 +489,10 @@ final class Content_Checks {
 	 * The types of unregistered_types() and the ID of the first such block, '' for none.
 	 *
 	 * @param string $content Block markup.
+	 * @param bool   $silent  Only blocks that render nothing (silent()).
 	 * @return array{0: array<string, int>, 1: string}
 	 */
-	private static function scan_unregistered( string $content ): array {
+	private static function scan_unregistered( string $content, bool $silent = false ): array {
 		$registry = \WP_Block_Type_Registry::get_instance();
 		$types    = array();
 		$first    = '';
@@ -471,10 +503,28 @@ final class Content_Checks {
 			} elseif ( '' === $name || 'core/freeform' === $name || $registry->is_registered( $name ) ) {
 				continue;
 			}
+			if ( $silent && ! self::silent( $block ) ) {
+				continue;
+			}
 			$first          = '' === $first ? (string) $id : $first;
 			$types[ $name ] = ( $types[ $name ] ?? 0 ) + 1;
 		}
 		return array( $types, $first );
+	}
+
+	/**
+	 * Whether a block renders no text and no media (image, video, audio, iframe, svg), such as a block of a plugin that
+	 * is gone and saved no HTML. A render that fails counts as nothing.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 */
+	private static function silent( array $block ): bool {
+		try {
+			$html = render_block( $block );
+		} catch ( \Throwable $e ) {
+			return true;
+		}
+		return ! self::has_text( $html ) && ! preg_match( '/<(?:img|picture|video|audio|iframe|svg)\b/i', $html );
 	}
 
 	/**
@@ -616,7 +666,8 @@ final class Content_Checks {
 	 * Check leitvia/sample-text: a section composed from a pattern (metadata.patternName of its root block) still holds a
 	 * text of that pattern word for word, such as the sample name below a quote (its citation) or a sample sentence an
 	 * edit left out. Each block counts with its own text, without its inner blocks, from SAMPLE_MIN characters; texts a
-	 * binding fills do not count. A warning per block: the page may keep a sample text on purpose. Patterns that show
+	 * binding fills do not count, nor a text with a link whose target is not the one of the pattern. A warning per block: the
+	 * page may keep a sample text on purpose. Patterns that show
 	 * posts of the site (a query, such as the related news of the theme) are left out: their heading is the standard
 	 * label of what they list, not a sample to replace.
 	 *
@@ -628,7 +679,12 @@ final class Content_Checks {
 		if ( ! self::applies( $context ) || ! str_contains( $content, '"patternName"' ) ) {
 			return array();
 		}
-		$plain    = static fn( array $block ): string => trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( self::html( $block ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		$plain = static fn( array $block ): string => trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( self::html( $block ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		// The target of a text with a link counts as well: a button that kept its sample words but got a real target is done.
+		$target   = static function ( array $block ): string {
+			$tags = new \WP_HTML_Tag_Processor( self::html( $block ) );
+			return $tags->next_tag( array( 'tag_name' => 'a' ) ) ? trim( (string) $tags->get_attribute( 'href' ) ) : '';
+		};
 		$registry = \WP_Block_Patterns_Registry::get_instance();
 		$findings = array();
 		foreach ( Block_Ids::blocks( parse_blocks( $content ) ) as $index => $section ) {
@@ -640,11 +696,11 @@ final class Content_Checks {
 			foreach ( self::walk_blocks( parse_blocks( (string) $pattern['content'] ), 'p:' ) as [ $block ] ) {
 				$text = $plain( $block );
 				if ( mb_strlen( $text ) >= self::SAMPLE_MIN ) {
-					$samples[ $text ] = true;
+					$samples[ $text ][ $target( $block ) ] = true;
 				}
 			}
 			foreach ( $samples ? self::walk_blocks( array( $section ), 'p:' ) : array() as [ $block, $id ] ) {
-				if ( ! empty( $block['attrs']['metadata']['bindings'] ) || ! isset( $samples[ $plain( $block ) ] ) ) {
+				if ( ! empty( $block['attrs']['metadata']['bindings'] ) || ! isset( $samples[ $plain( $block ) ][ $target( $block ) ] ) ) {
 					continue;
 				}
 				$id         = str_starts_with( (string) $id, 'p:0' ) ? 'p:' . $index . substr( (string) $id, 3 ) : (string) $id;
@@ -672,15 +728,16 @@ final class Content_Checks {
 	 * split into parts (core/nextpage) an anchor of another part gives leitvia_anchor_other_part; a write gives such
 	 * links the path of the part (see Normalize), so the warning names links of stored blocks, drafts and posts on a site
 	 * with plain permalinks; the fix names the path. An anchor in no part gives leitvia_anchor_missing. Anchors are the
-	 * ids saved in the content and the ids the table of contents gives headings. Templates and template parts are not
-	 * checked.
+	 * ids saved in the content and the ids the table of contents gives headings. A link to an anchor on another page of
+	 * the site (/path/#anchor or the full address) gives leitvia_anchor_missing_elsewhere with the target post when that
+	 * page has no such anchor (anchor_elsewhere()). Templates and template parts are not checked.
 	 *
 	 * @param string               $content Block markup.
 	 * @param array<string, mixed> $context Context.
 	 * @return list<array<string, mixed>>
 	 */
 	public static function anchors( string $content, array $context ): array {
-		if ( ! self::applies( $context ) || ! self::content_type( $context ) || ! str_contains( $content, 'href="#' ) ) {
+		if ( ! self::applies( $context ) || ! self::content_type( $context ) || ! str_contains( $content, '#' ) ) {
 			return array();
 		}
 		$post     = Normalize::parts_post( $content, (int) ( $context['post'] ?? 0 ) ) ?? new \WP_Post(
@@ -696,9 +753,15 @@ final class Content_Checks {
 			$html  = self::html( $block );
 			$part += substr_count( $html, '<!--nextpage-->' );
 			$tags  = new \WP_HTML_Tag_Processor( $html );
-			while ( str_contains( $html, 'href="#' ) && $tags->next_tag( array( 'tag_name' => 'a' ) ) ) {
-				$anchor = ltrim( (string) $tags->get_attribute( 'href' ), '#' );
-				if ( ! str_starts_with( (string) $tags->get_attribute( 'href' ), '#' ) || '' === $anchor || in_array( $anchor, self::PAGE_IDS, true ) ) {
+			while ( str_contains( $html, '#' ) && $tags->next_tag( array( 'tag_name' => 'a' ) ) ) {
+				$href = (string) $tags->get_attribute( 'href' );
+				if ( ! str_starts_with( $href, '#' ) ) {
+					$elsewhere = self::anchor_elsewhere( $href, $post, (string) $id );
+					$findings  = $elsewhere ? array_merge( $findings, array( $elsewhere ) ) : $findings;
+					continue;
+				}
+				$anchor = ltrim( $href, '#' );
+				if ( '' === $anchor || in_array( $anchor, self::PAGE_IDS, true ) ) {
 					continue;
 				}
 				$found = Table_Of_Contents::anchor_part( $post, $anchor );
@@ -728,6 +791,48 @@ final class Content_Checks {
 			}
 		}
 		return $findings;
+	}
+
+	/**
+	 * Finding leitvia_anchor_missing_elsewhere for a link to an anchor on a page of this site that has no such anchor
+	 * (ids in its content and of its table of contents, see Table_Of_Contents::anchor_part()); null for other links,
+	 * links to the ids of the page frame (PAGE_IDS), addresses that lead to no post (the internal link check of
+	 * leitvia/audit-site reports those) and anchors the target has. A link to the post itself, such as the path of one
+	 * of its parts, is checked against the content being written.
+	 *
+	 * @param string   $href    Link address.
+	 * @param \WP_Post $current Post the link stands in, with the content being checked.
+	 * @param string   $id      Block ID.
+	 * @return array<string, mixed>|null
+	 */
+	private static function anchor_elsewhere( string $href, \WP_Post $current, string $id ): ?array {
+		$hash    = strpos( $href, '#' );
+		$anchor  = false === $hash ? '' : rawurldecode( substr( $href, $hash + 1 ) );
+		$address = false === $hash ? '' : substr( $href, 0, $hash );
+		$host    = (string) wp_parse_url( $address, PHP_URL_HOST );
+		$own     = '' !== $host ? strtolower( $host ) === strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) : str_starts_with( $address, '/' ) && ! str_starts_with( $address, '//' );
+		if ( '' === $anchor || ! $own || in_array( $anchor, self::PAGE_IDS, true ) ) {
+			return null;
+		}
+		// A path is relative to the host, not to home_url(), which may carry the folder of the install.
+		$target = url_to_postid( '' !== $host ? $address : (string) preg_replace( '#^(https?://[^/]+).*$#', '$1', home_url() ) . $address );
+		$page   = $target && $target === $current->ID ? $current : ( $target ? get_post( $target ) : null );
+		if ( ! $page instanceof \WP_Post || 0 !== Table_Of_Contents::anchor_part( $page, $anchor ) ) {
+			return null;
+		}
+		return array(
+			'code'   => 'leitvia_anchor_missing_elsewhere',
+			'anchor' => $anchor,
+			'target' => $target,
+		) + self::finding(
+			'leitvia/anchors',
+			'warning',
+			$id,
+			/* translators: 1: link address without the anchor, 2: anchor, for example #arrival. */
+			sprintf( __( 'The link to %1$s#%2$s finds no such anchor on that page.', 'leitvia-studio' ), $address, $anchor ),
+			/* translators: %d: post ID of the target page. */
+			sprintf( __( 'Link to an id of a heading on that page (leitvia/get-page-outline with post %d), give the heading that id, or link to the page without the anchor.', 'leitvia-studio' ), $target )
+		);
 	}
 
 	/**
@@ -1039,7 +1144,9 @@ final class Content_Checks {
 	/**
 	 * Check leitvia/content-tokens: Token_Lint per block (no hex, px, !important, digit presets or presets the theme does
 	 * not have). A raw px value gets its size in rem in the message: the check takes rem, for a width without a preset.
-	 * An unknown preset gets the roles of its type.
+	 * An unknown preset gets the roles of its type. In leitvia/audit-site raw px and hex values in older content, blocks
+	 * of a post outside a section of a pattern (metadata.patternName), are a warning: they show as written and wait for
+	 * a revision; in patterns, Lab patterns included, and for every write they stay an error.
 	 *
 	 * @param string               $content Block markup.
 	 * @param array<string, mixed> $context Context.
@@ -1050,7 +1157,9 @@ final class Content_Checks {
 			return array();
 		}
 		$findings = array();
-		foreach ( self::walk( $content ) as [ $block, $id ] ) {
+		// Only the audit weighs older content milder; a write still stops at every raw value it brings.
+		$legacy = 'leitvia/audit-site' === ( $context['ability'] ?? '' ) && 'wp_block' !== ( $context['post_type'] ?? '' );
+		foreach ( self::walk( $content ) as [ $block, $id, , $pattern ] ) {
 			$markup = serialize_block_attributes( (array) $block['attrs'] ) . self::html( $block );
 			foreach ( Token_Lint::lint_markup( $markup ) as $lint ) {
 				/* translators: 1: raw value, 2: lint rule. */
@@ -1062,7 +1171,8 @@ final class Content_Checks {
 					/* translators: 1: preset reference without quotes, such as textColor:vivid-red, 2: comma-separated role slugs. */
 					$message = sprintf( __( 'The theme has no preset "%1$s", so it renders nothing. Use one of the roles: %2$s.', 'leitvia-studio' ), str_replace( '"', '', $lint['match'] ), Token_Lint::roles_for( $lint['match'] ) );
 				}
-				$findings[] = self::finding( 'leitvia/content-tokens', 'error', $id, $message, __( 'Use the presets from leitvia/get-tokens.', 'leitvia-studio' ) );
+				$severity   = $legacy && ! $pattern && in_array( $lint['rule'], array( 'no-px', 'no-hex' ), true ) ? 'warning' : 'error';
+				$findings[] = self::finding( 'leitvia/content-tokens', $severity, $id, $message, 'no-unknown-preset' === $lint['rule'] ? __( 'Use the presets from leitvia/get-tokens; leitvia/fix-presets removes those of an earlier theme from whole posts.', 'leitvia-studio' ) : __( 'Use the presets from leitvia/get-tokens.', 'leitvia-studio' ) );
 			}
 		}
 		return $findings;
@@ -1492,11 +1602,33 @@ final class Content_Checks {
 	}
 
 	/**
-	 * Blocks in document order with their IDs (leitviaId or path ID) and the nearest core/query around them, inner
-	 * blocks included, whitespace left out.
+	 * Content key of each block by its ID, as findings name it: a hash of the block type, its attributes without the
+	 * leitviaId and its own markup without inner blocks. Blocks that did not change keep their key when a block above
+	 * them shifts their path IDs or a write gives them a leitviaId, see Pipeline::introduced().
 	 *
 	 * @param string $content Block markup.
-	 * @return \Generator<array{0: array<string, mixed>, 1: string, 2: array<string, mixed>|null}>
+	 * @return array<string, string>
+	 */
+	public static function block_keys( string $content ): array {
+		$keys = array();
+		foreach ( '' === $content ? array() : self::walk( $content ) as [ $block, $id ] ) {
+			$attrs = (array) $block['attrs'];
+			unset( $attrs['metadata']['leitviaId'] );
+			if ( array() === ( $attrs['metadata'] ?? null ) ) {
+				unset( $attrs['metadata'] );
+			}
+			// Trimmed: a classic block that moves on the top level only gains or loses the blank lines around it.
+			$keys[ $id ] = md5( (string) $block['blockName'] . wp_json_encode( $attrs ) . trim( self::html( $block ) ) );
+		}
+		return $keys;
+	}
+
+	/**
+	 * Blocks in document order with their IDs (leitviaId or path ID), the nearest core/query around them and whether they
+	 * stand in a section of a pattern, inner blocks included, whitespace left out.
+	 *
+	 * @param string $content Block markup.
+	 * @return \Generator<array{0: array<string, mixed>, 1: string, 2: array<string, mixed>|null, 3: bool}>
 	 */
 	private static function walk( string $content ): \Generator {
 		yield from self::walk_blocks( parse_blocks( $content ), 'p:' );
@@ -1505,16 +1637,18 @@ final class Content_Checks {
 	/**
 	 * Recursive part of walk().
 	 *
-	 * @param array<int|string, array<string, mixed>> $blocks Parsed blocks.
-	 * @param string                                  $path   Path prefix.
-	 * @param array<string, mixed>|null               $query  The nearest core/query around the blocks.
-	 * @return \Generator<array{0: array<string, mixed>, 1: string, 2: array<string, mixed>|null}>
+	 * @param array<int|string, array<string, mixed>> $blocks  Parsed blocks.
+	 * @param string                                  $path    Path prefix.
+	 * @param array<string, mixed>|null               $query   The nearest core/query around the blocks.
+	 * @param bool                                    $pattern Whether the blocks stand in a section of a pattern.
+	 * @return \Generator<array{0: array<string, mixed>, 1: string, 2: array<string, mixed>|null, 3: bool}>
 	 */
-	private static function walk_blocks( array $blocks, string $path, ?array $query = null ): \Generator {
+	private static function walk_blocks( array $blocks, string $path, ?array $query = null, bool $pattern = false ): \Generator {
 		foreach ( Block_Ids::blocks( $blocks ) as $index => $block ) {
-			$id = Block_Ids::id( $block );
-			yield array( $block, '' !== $id ? $id : $path . $index, $query );
-			yield from self::walk_blocks( (array) $block['innerBlocks'], $path . $index . '.', 'core/query' === $block['blockName'] ? $block : $query );
+			$id    = Block_Ids::id( $block );
+			$inner = $pattern || isset( $block['attrs']['metadata']['patternName'] );
+			yield array( $block, '' !== $id ? $id : $path . $index, $query, $inner );
+			yield from self::walk_blocks( (array) $block['innerBlocks'], $path . $index . '.', 'core/query' === $block['blockName'] ? $block : $query, $inner );
 		}
 	}
 

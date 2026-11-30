@@ -226,9 +226,10 @@ class Test_Theme_Blog extends WP_UnitTestCase {
 	public function test_author_box(): void {
 		$author = self::factory()->user->create(
 			array(
-				'role'         => 'author',
-				'display_name' => 'Mara Lindqvist',
-				'description'  => 'Mara writes about accessible publishing.',
+				'role'          => 'author',
+				'user_nicename' => 'mara-lindqvist',
+				'display_name'  => 'Mara Lindqvist',
+				'description'   => 'Mara writes about accessible publishing.',
 			)
 		);
 		$post   = self::factory()->post->create( array( 'post_author' => $author ) );
@@ -298,19 +299,35 @@ class Test_Theme_Blog extends WP_UnitTestCase {
 
 	/**
 	 * A post teaser with a query renders nothing, heading included, while there is no post: as a Pattern block and as
-	 * inserted content with patternName. Teasers without a query and teasers with posts stay.
+	 * inserted content with patternName. A teaser whose query has a text for no results (core/query-no-results) stays
+	 * and shows that text. Teasers without a query and teasers with posts stay.
 	 */
 	public function test_empty_post_teasers_are_left_out(): void {
-		$inserted = static function ( string $slug ): string {
-			$blocks                                        = parse_blocks( self::content( $slug ) );
+		$no_results = '#<!-- wp:query-no-results -->.*?<!-- /wp:query-no-results -->#s';
+		$inserted   = static function ( string $slug, bool $text = true ) use ( $no_results ): string {
+			$blocks                                        = parse_blocks( $text ? self::content( $slug ) : (string) preg_replace( $no_results, '', self::content( $slug ) ) );
 			$blocks[0]['attrs']['metadata']['patternName'] = $slug;
 			return serialize_blocks( $blocks );
 		};
-		$this->assertSame( '', trim( do_blocks( '<!-- wp:pattern {"slug":"leitvia/teaser-posts-grid"} /-->' ) ) );
-		$this->assertSame( '', trim( do_blocks( $inserted( 'leitvia/teaser-posts-list' ) ) ) );
+		$grid       = do_blocks( '<!-- wp:pattern {"slug":"leitvia/teaser-posts-grid"} /-->' );
+		$this->assertStringContainsString( 'There are no posts here at the moment.', $grid, 'the text for no results shows' );
+		$this->assertStringContainsString( '<h2', $grid );
+		$this->assertStringContainsString( 'There are no posts here at the moment.', do_blocks( $inserted( 'leitvia/teaser-posts-list' ) ) );
+		$this->assertSame( '', trim( do_blocks( $inserted( 'leitvia/teaser-posts-list', false ) ) ), 'without a text for no results the section goes' );
 		$this->assertSame( '', trim( do_blocks( $inserted( 'leitvia/teaser-featured-post' ) ) ), 'a query as root block' );
 		$this->assertStringContainsString( '<h2', do_blocks( '<!-- wp:pattern {"slug":"leitvia/teaser-cards-3"} /-->' ) );
 		$this->assertStringContainsString( '<h2', do_blocks( self::content( 'leitvia/teaser-posts-grid' ) ), 'without patternName the content stays' );
+
+		// The related news of the theme and More entries of Studio the same way.
+		$text    = '<!-- wp:query-no-results --><!-- wp:paragraph --><p>No posts yet.</p><!-- /wp:paragraph --><!-- /wp:query-no-results -->';
+		$related = parse_blocks( '<!-- wp:group {"className":"leitvia-related-news"} --><div class="wp-block-group leitvia-related-news"><!-- wp:query --><div class="wp-block-query">' . $text . '</div><!-- /wp:query --></div><!-- /wp:group -->' )[0];
+		$this->assertSame( '<div>x</div>', Leitvia\related_news_empty( '<div>x</div>', $related ) );
+		$related['innerBlocks'][0]['innerBlocks'] = array();
+		$this->assertSame( '', Leitvia\related_news_empty( '<div>x</div>', $related ) );
+		$more = parse_blocks( '<!-- wp:query {"namespace":"' . LeitviaStudio\Model\Entry_View::MORE . '"} --><div class="wp-block-query">' . $text . '</div><!-- /wp:query -->' )[0];
+		$this->assertSame( '<div>x</div>', LeitviaStudio\Model\Entry_View::hide_empty_more( '<div>x</div>', $more ) );
+		$more['innerBlocks'] = array();
+		$this->assertSame( '', LeitviaStudio\Model\Entry_View::hide_empty_more( '<div>x</div>', $more ) );
 
 		self::factory()->post->create( array( 'post_title' => 'Notes from the print shop' ) );
 		$this->assertStringContainsString( 'Notes from the print shop', do_blocks( '<!-- wp:pattern {"slug":"leitvia/teaser-posts-grid"} /-->' ) );

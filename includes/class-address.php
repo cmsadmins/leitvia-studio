@@ -51,7 +51,12 @@ final class Address {
 	 * Whether the site speaks formally: the setting, or a formal locale such as de_DE_formal.
 	 */
 	public static function formal(): bool {
-		return (bool) Settings::get( self::SETTING ) || str_ends_with( determine_locale(), '_formal' );
+		/**
+		 * Filters whether the texts for visitors speak formally, such as for one block that speaks otherwise than the site.
+		 *
+		 * @param bool $formal The setting formal_address or a formal locale.
+		 */
+		return (bool) apply_filters( 'leitvia_studio_formal_address', (bool) Settings::get( self::SETTING ) || str_ends_with( determine_locale(), '_formal' ) );
 	}
 
 	/**

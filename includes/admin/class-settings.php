@@ -28,6 +28,7 @@ final class Settings {
 		'guard_site_editor_contrast'    => true,
 		'allow_gravatar'                => false,
 		'news_schema'                   => true,
+		'author_website'                => false,
 		'consent_embeds'                => true,
 		'emoji_script'                  => false,
 		'map_tile_url'                  => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -37,6 +38,8 @@ final class Settings {
 		'formal_address'                => false,
 		'editorial_page'                => 0,
 		'motion'                        => 'subtle',
+		'reading_progress'              => false,
+		'page_transition'               => false,
 		'organization_street'           => '',
 		'organization_postal_code'      => '',
 		'organization_city'             => '',
@@ -67,6 +70,7 @@ final class Settings {
 		'organization_logo'             => 0,
 		'robots_disallow'               => array(),
 		'llms_news'                     => 0,
+		'llms_take_over'                => false,
 		'page_tags'                     => false,
 	);
 

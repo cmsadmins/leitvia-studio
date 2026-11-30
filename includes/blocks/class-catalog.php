@@ -44,7 +44,7 @@ final class Catalog {
 	 * Core blocks whose behavior Studio changes, with the change and their usage rules.
 	 */
 	private const CORE_EXTENSIONS = array(
-		'core/code'  => array(
+		'core/code'                => array(
 			'extension' => 'Studio adds a "Copy code" button once scripting runs; without scripting the code stays selectable text.',
 			'usage'     => array(
 				'useWhen'   => 'Code, commands or configuration that readers copy. Use the block style terminal for command lines.',
@@ -52,7 +52,7 @@ final class Catalog {
 				'a11y'      => 'The copy result is announced in a live region. Do not put the only explanation of a step into the code.',
 			),
 		),
-		'core/embed' => array(
+		'core/embed'               => array(
 			'extension' => 'While the setting consent_embeds is on, Studio replaces embeds from other hosts with a consent placeholder that names the provider and links to the content, until the visitor agrees.',
 			'usage'     => array(
 				'useWhen'   => 'Videos, posts or other content hosted by a third party such as YouTube or Vimeo.',
@@ -60,15 +60,39 @@ final class Catalog {
 				'a11y'      => 'Give the embed a caption that says what it shows; the placeholder uses the provider name and keeps a direct link.',
 			),
 		),
-		'core/query' => array(
-			'extension' => 'Studio merges query into the settings of the block on leitvia/update-block, so perPage alone keeps the rest; the core default inherits the main query, where perPage has no effect.',
+		'core/post-featured-image' => array(
+			'extension' => 'leitvia/update-block and the edits of compose-page and insert-pattern take aspectRatio (auto, 1, 4/3, 3/4, 3/2, 2/3, 16/9 or 9/16; the image is cropped to fill) and sizeSlug (an image size of the site, such as medium or large); null gives back the default of core. On the page of the post itself the theme Leitvia adds the caption of the image in the media library as figcaption.',
+			'usage'     => array(
+				'useWhen'   => 'The featured image of a post in a post template or in the cards of a query loop, such as 4:3 images of exhibitions.',
+				'avoidWhen' => 'An image that is not the featured image of a post; use the image block.',
+				'a11y'      => 'The featured image takes the alt text of the media library, so set it there with leitvia/set-alt-text; one that only repeats the title stays empty next to the title.',
+			),
+		),
+		'core/read-more'           => array(
+			'extension' => 'The call to action at the foot of a post teaser, the last block of a card in a post template, as in the teaser patterns of the theme Leitvia. The edit insert of leitvia/update-block and of compose-page adds it to an existing card, content sets its words; leitvia/add-read-more adds it to every query loop of many posts that lacks one.',
+			'usage'     => array(
+				'useWhen'   => 'Every card of a query loop, also one with text only, so readers see where it leads.',
+				'avoidWhen' => 'Outside a post template, where there is no post to link; use a button or a text link.',
+				'a11y'      => 'Core adds the post title for screen readers, so short words such as Read more stay unique. Write them without arrows or capitals.',
+			),
+		),
+		'core/query'               => array(
+			'extension' => 'Studio merges query into the settings of the block on leitvia/update-block, so perPage alone keeps the rest; the core default inherits the main query, where perPage has no effect. namespace names the variation a query belongs to, such as my-plugin/events; edits of query or queryId need none, the block keeps it.',
 			'usage'     => array(
 				'useWhen'   => 'Lists of posts or entries that stay current on their own, such as the latest news on the front page.',
 				'avoidWhen' => 'A fixed selection of content; link the pages or compose a pattern instead.',
 				'a11y'      => 'Give the list a heading. Query filters and Load more need inherit false and a queryId of their own.',
 			),
 		),
-		'core/tabs'  => array(
+		'core/query-no-results'    => array(
+			'extension' => 'The line a query loop shows instead of its cards when nothing matches, as in the teaser patterns of the theme Leitvia: inside a core/query after its post template, with a paragraph as inner block. leitvia/update-block changes the text of that paragraph by its ID; the edit insert after the post template adds the block to a query that lacks one, with inner, such as [{"block": "core/paragraph", "text": "There are no exhibitions at the moment."}].',
+			'usage'     => array(
+				'useWhen'   => 'Every query loop whose list can run empty, such as current events, the posts of one category or the entries of a type.',
+				'avoidWhen' => 'Outside a core/query, where it renders nothing; a loop that hides its whole section when empty, such as related posts.',
+				'a11y'      => 'Say in one plain sentence that there is nothing to show and, where it helps, where to look instead; no heading of its own.',
+			),
+		),
+		'core/tabs'                => array(
 			'extension' => 'Studio shows all tab panels one below the other with their labels when scripting is off; core keeps its tab logic otherwise.',
 			'usage'     => array(
 				'useWhen'   => 'Two to six parallel views of the same topic, such as plans or platforms, where readers need only one at a time.',
@@ -76,7 +100,7 @@ final class Catalog {
 				'a11y'      => 'Keep tab labels short and unique. Content must make sense when all panels show at once.',
 			),
 		),
-		'core/video' => array(
+		'core/video'               => array(
 			'extension' => 'leitvia/add-media takes the video (MP4 with H.264 or WebM, with poster) and the WebVTT file. The field video of leitvia/update-block and of the block edits sets the file by its ID, with poster, controls and preload none, also on an empty video block; the attribute tracks sets the text tracks with id, kind, srclang and label, align the width, and the field caption the figcaption. No other attribute is set through attributes.',
 			'usage'     => array(
 				'useWhen'   => 'A video file hosted on the site itself, which sends no data to a third party.',

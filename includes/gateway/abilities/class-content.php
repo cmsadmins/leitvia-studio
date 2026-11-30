@@ -41,6 +41,11 @@ final class Content {
 	public const LIST_STATUSES = array( 'publish', 'future', 'draft', 'pending' );
 
 	/**
+	 * Terms per page of term_list in list-content (terms_page).
+	 */
+	public const TERMS_PER_PAGE = 500;
+
+	/**
 	 * Meta that marks a text an agent wrote with AI. Without underscore, so a person can remove it in the custom fields
 	 * of the editor after taking editorial responsibility; the note in the front end goes with it.
 	 */
@@ -192,27 +197,49 @@ final class Content {
 		Abilities::read(
 			'leitvia/list-content',
 			__( 'List content', 'leitvia-studio' ),
-			__( 'Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. Per item: ID, type, status, title, slug, date, modified, author (ID) and author_name as visitors see it, excerpt, terms, fields, rows of repeaters, link, hash and package. Filter by type, status, search text, modified since and published after a date. terms_of adds the terms of one taxonomy with their IDs (term_list), such as the categories for taxQuery of a query loop. Only content agents may read; no comments, users or form entries.', 'leitvia-studio' ),
+			__( 'Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. Per item: ID, type, status, title, slug, date, modified, author (ID) and author_name as visitors see it, excerpt, terms, fields, rows of repeaters, link, hash and package. Filter by type, status, search text, modified since and published after a date. terms_of adds the terms of one taxonomy with their IDs (term_list), such as the categories for taxQuery of a query loop, 500 per page (terms_page, term_list_next), found by part of their name or slug (terms_search) or by their slugs (terms_slugs). Only content agents may read; no comments, users or form entries.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
-					'post_type' => array(
+					'post_type'    => array(
 						'type'        => 'string',
 						'description' => __( 'One post type; empty for all content types.', 'leitvia-studio' ),
 					),
-					'status'    => array(
+					'status'       => array(
 						'type' => 'string',
 						'enum' => array_merge( self::LIST_STATUSES, array( 'any' ) ),
 					),
-					'search'    => $search,
-					'since'     => $date + array( 'description' => __( 'Only content modified after this date.', 'leitvia-studio' ) ),
-					'after'     => $date + array( 'description' => __( 'Only content dated after this date.', 'leitvia-studio' ) ),
-					'limit'     => $limit,
-					'page'      => $page,
-					'terms_of'  => array(
+					'search'       => $search,
+					'since'        => $date + array( 'description' => __( 'Only content modified after this date.', 'leitvia-studio' ) ),
+					'after'        => $date + array( 'description' => __( 'Only content dated after this date.', 'leitvia-studio' ) ),
+					'limit'        => $limit,
+					'page'         => $page,
+					'terms_of'     => array(
 						'type'        => 'string',
 						'pattern'     => '^[a-z0-9_-]+$',
-						'description' => __( 'A taxonomy of the listed content types, such as category or post_tag: term_list then names all its terms with id, slug, name, count of posts, parent, description and hash, for taxQuery of a query loop, terms of a post or leitvia/update-term. Combine with limit 1 when only the terms count.', 'leitvia-studio' ),
+						'description' => __( 'A taxonomy of the listed content types, such as category or post_tag: term_list then names its terms with id, slug, name, count of posts, parent, description and hash, for taxQuery of a query loop, terms of a post or leitvia/update-term, up to 500 per call by name. Combine with limit 1 when only the terms count.', 'leitvia-studio' ),
+					),
+					'terms_page'   => array(
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'default'     => 1,
+						'description' => __( 'Page of term_list, 500 terms each; term_list_next names the following page, null at the end. Only with terms_of.', 'leitvia-studio' ),
+					),
+					'terms_search' => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'maxLength'   => 100,
+						'description' => __( 'Only terms whose name or slug contains this text. Only with terms_of.', 'leitvia-studio' ),
+					),
+					'terms_slugs'  => array(
+						'type'        => 'array',
+						'minItems'    => 1,
+						'maxItems'    => 100,
+						'items'       => array(
+							'type'    => 'string',
+							'pattern' => '^[^\s]+$',
+						),
+						'description' => __( 'Only the terms with these slugs, such as the categories a query loop should show. Only with terms_of.', 'leitvia-studio' ),
 					),
 				),
 				'additionalProperties' => false,
@@ -221,9 +248,17 @@ final class Content {
 				$list,
 				array(
 					'properties' => array(
-						'term_list' => array(
+						'term_list_total' => array(
+							'type'        => 'integer',
+							'description' => __( 'Number of terms of terms_of that match terms_search and terms_slugs; only with terms_of.', 'leitvia-studio' ),
+						),
+						'term_list_next'  => array(
+							'type'        => array( 'integer', 'null' ),
+							'description' => __( 'terms_page of the following terms, null at the end; only with terms_of.', 'leitvia-studio' ),
+						),
+						'term_list'       => array(
 							'type'        => 'array',
-							'description' => __( 'Terms of terms_of by name, up to 500; only with terms_of.', 'leitvia-studio' ),
+							'description' => __( 'Terms of terms_of by name, up to 500 per page; only with terms_of.', 'leitvia-studio' ),
 							'items'       => array(
 								'type'       => 'object',
 								'properties' => array(
@@ -251,7 +286,7 @@ final class Content {
 		Abilities::read(
 			'leitvia/list-media',
 			__( 'List media', 'leitvia-studio' ),
-			__( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size in bytes, alt text, whether it was made with AI (ai, see ai_generated of leitvia/add-media), width, height and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order, for example the images of a gallery), by search text in title, caption and file name, MIME type (image, image/png or application/pdf) and uploaded after a date.', 'leitvia-studio' ),
+			__( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size in bytes, alt text, whether it was made with AI (ai, see ai_generated of leitvia/add-media), width, height, sizes (every file of the image with its size name for sizeSlug, width, height, MIME type, file size in bytes and URL, lightest first; a heavy PNG has full-webp, the whole image as WebP) and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order, for example the images of a gallery), by search text in title, caption and file name, MIME type (image, image/png or application/pdf) and uploaded after a date.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -694,6 +729,9 @@ final class Content {
 		}
 		if ( post_type_supports( $type, 'thumbnail' ) ) {
 			$state['meta_input']['_thumbnail_id'] = (int) get_post_thumbnail_id( $id );
+			// The place of the featured image of this post (update-content featured_image_place); Hashes leaves it out while
+			// it is empty, so the hash of every other post stays as it was.
+			$state['meta_input'][ Setup::FEATURED_IMAGE_META ] = (string) get_post_meta( $id, Setup::FEATURED_IMAGE_META, true );
 		}
 		$state['meta_input']['_wp_page_template'] = (string) get_post_meta( $id, '_wp_page_template', true );
 		// The name of an author without an account; Hashes leaves it out while it is empty, so the hash of every other
@@ -723,6 +761,10 @@ final class Content {
 			$state['meta_input'][ \LeitviaStudio\Seo\Cluster::OFFERINGS_META ] = get_post_meta( $id, \LeitviaStudio\Seo\Cluster::OFFERINGS_META, true );
 		}
 		if ( 'page' === $type ) {
+			// The books of a page (set-page-structure books); not counted while empty, as offerings.
+			$state['meta_input'][ \LeitviaStudio\Seo\Cluster::BOOKS_META ] = get_post_meta( $id, \LeitviaStudio\Seo\Cluster::BOOKS_META, true );
+		}
+		if ( 'page' === $type ) {
 			// The topic of the news of a page (set-page-structure news); not counted while empty, as offerings.
 			$state['meta_input'][ \LeitviaStudio\Seo\Related_News::META ] = get_post_meta( $id, \LeitviaStudio\Seo\Related_News::META, true );
 		}
@@ -733,7 +775,8 @@ final class Content {
 	}
 
 	/**
-	 * Fields of a state for wp_insert_post(): without terms and rows, without empty meta the post does not have yet, with
+	 * Fields of a state for wp_insert_post(): without terms and rows, without empty meta (Pipeline deletes the empty meta a
+	 * post has, so a rollback leaves no empty value where there was none: plugins read empty other than missing), with
 	 * post_date_gmt when the date changes, so a draft keeps the date it was given. 0 in a number or integer field of the
 	 * content model is a value (a price of 0 is free), not empty; a state from a change package carries it as 0 even
 	 * when it was sent as 0.0, since JSON drops the fraction.
@@ -750,7 +793,7 @@ final class Content {
 			if ( is_numeric( $value ) && in_array( (string) $key, $numbers, true ) ) {
 				continue;
 			}
-			if ( in_array( $value, array( '', 0, null, array() ), true ) && ! ( $id && metadata_exists( 'post', $id, (string) $key ) ) ) {
+			if ( in_array( $value, array( '', 0, null, array() ), true ) ) {
 				unset( $state['meta_input'][ $key ] );
 			}
 		}
@@ -1285,26 +1328,35 @@ final class Content {
 			'items' => $items,
 			'total' => $query['total'],
 			'pages' => $query['pages'],
-		) + ( '' === $terms_of ? array() : array( 'term_list' => self::term_list( $terms_of ) ) );
+		) + ( '' === $terms_of ? array() : self::term_list( $terms_of, $input ) );
 	}
 
 	/**
-	 * Terms of a taxonomy for list-content (terms_of), by name, empty ones included, up to 500, each with its description
-	 * and the hash leitvia/update-term takes as base_hash.
+	 * Terms of a taxonomy for list-content (terms_of), by name, empty ones included, TERMS_PER_PAGE per page
+	 * (terms_page), only those whose name or slug holds terms_search and those with the slugs of terms_slugs, each with
+	 * its description and the hash leitvia/update-term takes as base_hash; with their total and the next page.
 	 *
-	 * @param string $taxonomy Taxonomy.
-	 * @return list<array{id: int, slug: string, name: string, count: int, parent: int, description: string, hash: string}>
+	 * @param string               $taxonomy Taxonomy.
+	 * @param array<string, mixed> $input    Input of list-content.
+	 * @return array{term_list: list<array{id: int, slug: string, name: string, count: int, parent: int, description: string, hash: string}>, term_list_total: int, term_list_next: int|null}
 	 */
-	private static function term_list( string $taxonomy ): array {
+	private static function term_list( string $taxonomy, array $input ): array {
+		$page  = max( 1, (int) ( $input['terms_page'] ?? 1 ) );
+		$args  = array(
+			'taxonomy'   => $taxonomy,
+			'hide_empty' => false,
+		) + ( isset( $input['terms_search'] ) ? array( 'search' => (string) $input['terms_search'] ) : array() )
+			+ ( isset( $input['terms_slugs'] ) ? array( 'slug' => array_map( 'sanitize_title', (array) $input['terms_slugs'] ) ) : array() );
+		$total = wp_count_terms( $args );
+		$total = is_wp_error( $total ) ? 0 : (int) $total;
 		$terms = get_terms(
-			array(
-				'taxonomy'   => $taxonomy,
-				'hide_empty' => false,
-				'orderby'    => 'name',
-				'number'     => 500,
+			$args + array(
+				'orderby' => 'name',
+				'number'  => self::TERMS_PER_PAGE,
+				'offset'  => ( $page - 1 ) * self::TERMS_PER_PAGE,
 			)
 		);
-		return array_map(
+		$list  = array_map(
 			static fn( \WP_Term $term ): array => array(
 				'id'          => $term->term_id,
 				'slug'        => $term->slug,
@@ -1316,6 +1368,11 @@ final class Content {
 				'hash'        => Hashes::term( $term->term_id ),
 			),
 			is_array( $terms ) ? array_values( $terms ) : array()
+		);
+		return array(
+			'term_list'       => $list,
+			'term_list_total' => $total,
+			'term_list_next'  => $page * self::TERMS_PER_PAGE < $total ? $page + 1 : null,
 		);
 	}
 
@@ -1356,6 +1413,7 @@ final class Content {
 				'ai'       => (bool) get_post_meta( $post->ID, self::AI_META, true ),
 				'width'    => (int) ( $meta['width'] ?? 0 ),
 				'height'   => (int) ( $meta['height'] ?? 0 ),
+				'sizes'    => \LeitviaStudio\Media_Formats::sizes( $post->ID ),
 				'hash'     => Hashes::document( $post->ID ),
 			);
 		}

@@ -163,7 +163,13 @@ final class Plugin {
 		add_filter( 'document_title_separator', array( News\Head::class, 'separator' ) );
 		add_filter( 'document_title_parts', array( News\Head::class, 'parts' ) );
 		add_filter( 'wp_robots', array( News\Head::class, 'robots' ) );
-		add_action( 'wp_head', array( Blocks\Schema_Nodes::class, 'print' ) );
+		// After News\Schema, which takes these nodes into its graph and then removes this action.
+		add_action( 'wp_head', array( Blocks\Schema_Nodes::class, 'print' ), 11 );
+		// Beside an SEO plugin: the nodes of Studio into its graph, late, after the plugin added its own.
+		add_filter( 'rank_math/json_ld', array( Seo\Plugin_Graph::class, 'rank_math' ), 99 );
+		add_action( 'init', array( Seo\Plugin_Graph::class, 'heal' ) );
+		add_filter( 'wpseo_schema_graph', array( Seo\Plugin_Graph::class, 'yoast' ) );
+		add_action( 'wp_head', array( Seo\Plugin_Graph::class, 'print_fallback' ), 99 );
 		add_action( 'wp_head', array( self::class, 'defer_modules' ), 1 );
 		// Start year and holder of the copyright line of the theme Leitvia, from the organization details.
 		add_filter( 'leitvia_copyright', array( Organization\Organization::class, 'copyright' ) );
@@ -182,6 +188,7 @@ final class Plugin {
 		add_filter( 'leitvia_post_aside_end', array( News\Aside::class, 'end' ) );
 		add_filter( 'leitvia_post_end', array( News\Aside::class, 'post_end' ) );
 		add_filter( 'leitvia_post_details', array( Gateway\Abilities\Setup::class, 'post_details' ) );
+		add_filter( 'leitvia_featured_image_place', array( Gateway\Abilities\Setup::class, 'featured_image_place' ), 10, 2 );
 		add_action( 'init', array( Date_Formats::class, 'maybe_apply' ) );
 		add_action( 'leitvia_studio_init', array( Blocks\Blocks::class, 'register' ) );
 		add_filter( 'block_categories_all', array( Blocks\Blocks::class, 'category' ) );
@@ -196,7 +203,12 @@ final class Plugin {
 		add_filter( 'render_block', array( Blocks\Animation::class, 'render' ), 10, 2 );
 		add_filter( 'render_block', array( Tokens\Compiler::class, 'ink_links' ), 10, 2 );
 		add_filter( 'body_class', array( Blocks\Animation::class, 'body_class' ) );
+		add_action( 'wp_enqueue_scripts', array( Blocks\Site_Motion::class, 'enqueue' ) );
 		add_filter( 'render_block_data', array( Blocks\Marquee::class, 'state' ) );
+		add_filter( 'render_block', array( Blocks\Logos::class, 'balance' ), 10, 2 );
+		add_filter( 'image_editor_output_format', array( Media_Formats::class, 'webp' ), 10, 2 );
+		add_filter( 'wp_generate_attachment_metadata', array( Media_Formats::class, 'full_webp' ), 10, 2 );
+		add_filter( 'image_size_names_choose', array( Media_Formats::class, 'size_names' ) );
 		add_filter( 'wp_kses_allowed_html', array( Blocks\Blocks::class, 'allow_inputs' ), 10, 2 );
 		add_filter( 'render_block_leitvia/pricing', array( Blocks\Blocks::class, 'unique_pricing_group' ) );
 		add_filter( 'render_block_leitvia/spotlight', array( Blocks\Blocks::class, 'spotlight_group' ) );
@@ -204,6 +216,7 @@ final class Plugin {
 		add_filter( 'render_block_core/group', array( Blocks\Faq::class, 'section' ), 10, 2 );
 		add_filter( 'get_the_author_display_name', array( News\Schema::class, 'author_name' ), 10, 2 );
 		add_filter( 'the_author', array( News\Schema::class, 'author_name' ) );
+		add_filter( 'get_the_author_description', array( News\Schema::class, 'author_description' ), 10, 2 );
 		add_filter( 'author_link', array( News\Schema::class, 'author_link' ), 10, 2 );
 		add_filter( 'page_template_hierarchy', array( News\Schema::class, 'article_page_template' ) );
 		// leitvia/set-permalinks writes the options; the rewrite rules follow on the next request, as after the screen.
@@ -241,6 +254,8 @@ final class Plugin {
 		add_filter( 'render_block_core/group', array( Blocks\Table_Of_Contents::class, 'fill' ), 10, 2 );
 		add_action( 'init', array( Blocks\Code_Copy::class, 'register_module' ) );
 		add_filter( 'render_block_core/code', array( Blocks\Code_Copy::class, 'render' ), 10, 2 );
+		add_action( 'init', array( Blocks\Video_Loop::class, 'register_module' ) );
+		add_filter( 'render_block_core/video', array( Blocks\Video_Loop::class, 'render' ) );
 		add_filter( 'render_block_core/group', array( Blocks\Blocks::class, 'list_group' ), 10, 2 );
 		add_action( 'init', array( Blocks\Lightbox_Focus::class, 'register_module' ) );
 		add_filter( 'render_block_core/image', array( Blocks\Lightbox_Focus::class, 'render' ), 20 );

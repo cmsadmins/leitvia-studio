@@ -174,5 +174,525 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'alt=""', $image['innerHTML'] );
 
 		$this->assertWPError( Block_Edit::structure( $markup, 'p:0.0', array( 'insert' => array( 'block' => 'core/image' ) ) ) );
+
+		// With a size the new image takes the file of that size.
+		$sized = Block_Edit::structure(
+			$markup,
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block'      => 'core/image',
+					'image'      => array(
+						'id'         => $id,
+						'decorative' => true,
+					),
+					'attributes' => array( 'sizeSlug' => 'medium' ),
+				),
+			)
+		);
+		$this->assertIsString( $sized, is_wp_error( $sized ) ? $sized->get_error_message() : '' );
+		$image = parse_blocks( $sized )[0]['innerBlocks'][1];
+		$this->assertSame( 'medium', $image['attrs']['sizeSlug'] );
+		$this->assertStringContainsString( 'class="wp-block-image size-medium"', $image['innerHTML'] );
+		$this->assertStringContainsString( 'src="' . wp_get_attachment_image_url( $id, 'medium' ) . '"', $image['innerHTML'] );
+
+		// The image of a pattern is a file of the theme without an ID: image and sizeSlug of one edit give it the file of that size.
+		$pattern = '<!-- wp:image {"sizeSlug":"full","linkDestination":"none"} --><figure class="wp-block-image size-full"><img src="https://example.org/theme/sample.webp" alt="Sample"/></figure><!-- /wp:image -->';
+		$change  = array(
+			'image'      => array(
+				'id'  => $id,
+				'alt' => 'Workshop',
+			),
+			'attributes' => array( 'sizeSlug' => 'medium' ),
+		);
+		foreach ( array( $pattern, (string) Block_Edit::apply( $pattern, 'p:0', array( 'image' => $change['image'] ) ) ) as $before ) {
+			$edited = Block_Edit::apply( $before, 'p:0', $change );
+			$this->assertIsString( $edited, is_wp_error( $edited ) ? $edited->get_error_message() : '' );
+			$image = parse_blocks( $edited )[0];
+			$this->assertSame( 'medium', $image['attrs']['sizeSlug'] );
+			$this->assertStringContainsString( 'class="wp-block-image size-medium"', $image['innerHTML'] );
+			$this->assertStringContainsString( 'src="' . wp_get_attachment_image_url( $id, 'medium' ) . '"', $image['innerHTML'] );
+		}
+	}
+
+	/**
+	 * A paragraph inserted right into a section with an intro group gets a group of the same align and layout around
+	 * it, so it starts at the edge of the heading; a section without such a group keeps the paragraph as it is.
+	 */
+	public function test_inserted_text_follows_the_intro_of_its_section(): void {
+		$para    = '<!-- wp:paragraph --><p>a</p><!-- /wp:paragraph -->';
+		$intro   = '<!-- wp:group {"align":"wide","layout":{"type":"constrained","contentSize":"44rem","justifyContent":"left"}} --><div class="wp-block-group alignwide">' . $para . '</div><!-- /wp:group -->';
+		$grid    = '<!-- wp:group {"align":"wide","layout":{"type":"grid","columnCount":2}} --><div class="wp-block-group alignwide">' . $para . '</div><!-- /wp:group -->';
+		$section = static fn( string $inner ): string => '<!-- wp:group {"align":"full","layout":{"type":"constrained"}} --><div class="wp-block-group alignfull">' . $inner . '</div><!-- /wp:group -->';
+		$insert  = array(
+			'insert' => array(
+				'block' => 'core/paragraph',
+				'text'  => 'More on request',
+			),
+		);
+
+		$content = Block_Edit::structure( $section( $intro . $grid ), 'p:0.1', $insert );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$new = parse_blocks( $content )[0]['innerBlocks'][2];
+		$this->assertSame( 'core/group', $new['blockName'] );
+		$this->assertSame( 'wide', $new['attrs']['align'] );
+		$this->assertSame( 'left', $new['attrs']['layout']['justifyContent'] );
+		$this->assertStringContainsString( '<div class="wp-block-group alignwide"><!-- wp:paragraph -->', $content );
+		$this->assertStringContainsString( '<p>More on request</p>', $content );
+		$this->assertStringContainsString( 'p:0.2.0', implode( ' ', Block_Edit::notices() ), 'the answer names the new path' );
+
+		$content = Block_Edit::structure( $section( $para . $grid ), 'p:0.1', $insert );
+		$this->assertSame( array(), Block_Edit::notices() );
+		$this->assertSame( 'core/paragraph', parse_blocks( $content )[0]['innerBlocks'][2]['blockName'] );
+	}
+
+	/**
+	 * The announcement bar takes its sentence and its one link as text, link_text and url, in an edit and in an insert.
+	 */
+	public function test_text_and_link_of_an_announcement_bar(): void {
+		$bar    = '<!-- wp:leitvia/announcement-bar --><section class="wp-block-leitvia-announcement-bar alignfull" aria-label="Announcement"><p class="wp-block-leitvia-announcement-bar__text">New prices</p></section><!-- /wp:leitvia/announcement-bar -->';
+		$change = array(
+			'text'      => 'Open day on 14 November. See the program',
+			'link_text' => 'See the program',
+			'url'       => '/open-day/',
+		);
+
+		$content = Block_Edit::apply( $bar, 'p:0', $change );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringContainsString( '<p class="wp-block-leitvia-announcement-bar__text">Open day on 14 November. <a href="/open-day/">See the program</a></p>', $content );
+		$this->assertStringContainsString( 'aria-label="Announcement"', $content );
+
+		$group   = '<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>a</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$content = Block_Edit::structure(
+			$group,
+			'p:0.0',
+			array(
+				'insert'   => array( 'block' => 'leitvia/announcement-bar' ) + $change,
+				'position' => 'before',
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringContainsString( '<a href="/open-day/">See the program</a></p></section>', $content );
+		$this->assertLessThan( strpos( $content, '<p>a</p>' ), strpos( $content, 'wp:leitvia/announcement-bar' ) );
+	}
+
+	/**
+	 * A Logo row takes a font size step, the height of its logos; on render each logo gets a scale from its aspect
+	 * ratio, a wide word mark below 1, a square sign above, an image without size none.
+	 */
+	public function test_logo_row_size_and_balance(): void {
+		$row     = '<!-- wp:group {"className":"is-style-logos","layout":{"type":"flex","flexWrap":"wrap"}} --><div class="wp-block-group is-style-logos">'
+			. '<!-- wp:image --><figure class="wp-block-image"><img src="/a.png" alt="Alpha" width="432" height="32"/></figure><!-- /wp:image -->'
+			. '<!-- wp:image --><figure class="wp-block-image"><img src="/b.png" alt="Beta" width="64" height="64"/></figure><!-- /wp:image -->'
+			. '<!-- wp:image --><figure class="wp-block-image"><img src="/c.png" alt="Gamma"/></figure><!-- /wp:image -->'
+			. '</div><!-- /wp:group -->';
+		$content = Block_Edit::apply( $row, 'p:0', array( 'attributes' => array( 'fontSize' => 'lead' ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringContainsString( 'has-lead-font-size', $content );
+
+		$html = do_blocks( $content );
+		// 13.5 to one beside a square sign: held to 1.5 times the width of a mark of three to one.
+		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:0.33"[^>]*alt="Alpha"#', $html );
+		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:1.25"[^>]*alt="Beta"#', $html );
+		$this->assertDoesNotMatchRegularExpression( '#<img [^>]*leitvia-logo-scale[^>]*alt="Gamma"#', $html );
+		$this->assertStringNotContainsString( 'leitvia-logo-scale', do_blocks( str_replace( 'is-style-logos', 'is-style-plain', $row ) ) );
+		// An 11 to one word mark beside marks of three to one is about 1.5 times as wide as they are, not twice.
+		$marks = '<!-- wp:group {"className":"is-style-logos"} --><div class="wp-block-group is-style-logos">'
+			. '<!-- wp:image --><figure class="wp-block-image"><img src="/l.png" alt="Long" width="330" height="30"/></figure><!-- /wp:image -->'
+			. '<!-- wp:image --><figure class="wp-block-image"><img src="/m.png" alt="Mark" width="96" height="32"/></figure><!-- /wp:image -->'
+			. '<!-- wp:image --><figure class="wp-block-image"><img src="/n.png" alt="Next" width="96" height="32"/></figure><!-- /wp:image -->'
+			. '</div><!-- /wp:group -->';
+		$html  = do_blocks( $marks );
+		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:0.41"[^>]*alt="Long"#', $html );
+		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:1"[^>]*alt="Mark"#', $html );
+	}
+
+	/**
+	 * The edit nowrap keeps the words of a heading on one line; fontWeight sets the weight of a paragraph in comment and inline
+	 * style, also on an inserted one, null takes it out, other values are refused.
+	 */
+	public function test_nowrap_and_font_weight(): void {
+		$heading = '<!-- wp:heading --><h2 class="wp-block-heading">Unabhängige KI-Beratung</h2><!-- /wp:heading -->';
+		$this->assertSame(
+			'<!-- wp:heading --><h2 class="wp-block-heading">Unabhängige <span style="white-space:nowrap">KI-Beratung</span></h2><!-- /wp:heading -->',
+			Block_Edit::apply( $heading, 'p:0', array( 'nowrap' => 'KI-Beratung' ) )
+		);
+
+		$text = '<!-- wp:paragraph --><p style="text-align:left">Opening hours</p><!-- /wp:paragraph -->';
+		$bold = Block_Edit::apply( $text, 'p:0', array( 'attributes' => array( 'style' => array( 'typography' => array( 'fontWeight' => '600' ) ) ) ) );
+		$this->assertIsString( $bold, is_wp_error( $bold ) ? $bold->get_error_message() : '' );
+		$this->assertSame( '600', parse_blocks( $bold )[0]['attrs']['style']['typography']['fontWeight'] );
+		$this->assertStringContainsString( '<p style="text-align:left;font-weight:600">', $bold );
+		$plain = Block_Edit::apply( $bold, 'p:0', array( 'attributes' => array( 'style' => array( 'typography' => array( 'fontWeight' => null ) ) ) ) );
+		$this->assertStringNotContainsString( 'font-weight', (string) $plain );
+		$this->assertArrayNotHasKey( 'style', parse_blocks( (string) $plain )[0]['attrs'] );
+		$this->assertWPError( Block_Edit::apply( $text, 'p:0', array( 'attributes' => array( 'style' => array( 'typography' => array( 'fontWeight' => '650' ) ) ) ) ) );
+
+		$inserted = Block_Edit::structure(
+			$text,
+			'p:0',
+			array(
+				'insert' => array(
+					'block'      => 'core/paragraph',
+					'text'       => 'Closed on Sundays',
+					'attributes' => array( 'style' => array( 'typography' => array( 'fontWeight' => '700' ) ) ),
+				),
+			),
+			array()
+		);
+		$this->assertIsString( $inserted, is_wp_error( $inserted ) ? $inserted->get_error_message() : '' );
+		$this->assertStringContainsString( '<p style="font-weight:700">Closed on Sundays</p>', $inserted );
+	}
+
+	/**
+	 * A text with several links: link_text with url gives the link with these words another target, url "" takes it out
+	 * and keeps the words; the other link and the formatting stay; words of no link are refused.
+	 */
+	public function test_link_text_and_url_with_several_links(): void {
+		$text  = '<!-- wp:paragraph --><p>See <a href="/old-shop/" target="_blank" rel="noopener"><strong>the shop</strong></a> and <a href="/blog/">the blog</a>.</p><!-- /wp:paragraph -->';
+		$moved = Block_Edit::apply(
+			$text,
+			'p:0',
+			array(
+				'link_text' => 'the shop',
+				'url'       => 'https://shop.example.com/',
+			)
+		);
+		$this->assertSame( '<!-- wp:paragraph --><p>See <a href="https://shop.example.com/" target="_blank" rel="noopener"><strong>the shop</strong></a> and <a href="/blog/">the blog</a>.</p><!-- /wp:paragraph -->', $moved );
+		$loose = Block_Edit::apply(
+			$text,
+			'p:0',
+			array(
+				'link_text' => 'the blog',
+				'url'       => '',
+			)
+		);
+		$this->assertSame( '<!-- wp:paragraph --><p>See <a href="/old-shop/" target="_blank" rel="noopener"><strong>the shop</strong></a> and the blog.</p><!-- /wp:paragraph -->', $loose );
+		$this->assertWPError(
+			Block_Edit::apply(
+				$text,
+				'p:0',
+				array(
+					'link_text' => 'the forum',
+					'url'       => '/forum/',
+				)
+			),
+			'words of no link'
+		);
+		// The only link of a text goes the same way, with its formatting.
+		$one = '<!-- wp:paragraph --><p>Read <a href="/old/"><em>the guide</em></a> first.</p><!-- /wp:paragraph -->';
+		$this->assertSame(
+			'<!-- wp:paragraph --><p>Read <em>the guide</em> first.</p><!-- /wp:paragraph -->',
+			Block_Edit::apply(
+				$one,
+				'p:0',
+				array(
+					'link_text' => 'the guide',
+					'url'       => '',
+				)
+			)
+		);
+	}
+
+	/**
+	 * The edit unlink takes the links without words out of a text and keeps the others; a text without one is refused. remove
+	 * and repeat work on a block of running text on the top level, not on a section of a pattern; remove never takes the last block.
+	 */
+	public function test_empty_link_and_top_level_block(): void {
+		$text    = '<!-- wp:paragraph --><p>Listen to <a href="https://example.org/a/"></a><a href="/podcast/">the podcast</a> and <a href="/blog/">the blog</a>.</p><!-- /wp:paragraph -->';
+		$content = Block_Edit::apply( $text, 'p:0', array( 'unlink' => true ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringContainsString( '<p>Listen to <a href="/podcast/">the podcast</a> and <a href="/blog/">the blog</a>.</p>', $content );
+		$this->assertWPError( Block_Edit::apply( $content, 'p:0', array( 'unlink' => true ) ) );
+
+		$image   = '<!-- wp:image --><figure class="wp-block-image"><img src="https://example.org/a.png" alt=""/></figure><!-- /wp:image -->';
+		$section = '<!-- wp:group {"metadata":{"patternName":"leitvia/content-text"},"align":"full"} --><div class="wp-block-group alignfull">' . $text . '</div><!-- /wp:group -->';
+		$content = Block_Edit::structure( $text . "\n\n" . $image . "\n\n" . $section, 'p:1', array( 'remove' => true ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringNotContainsString( 'wp:image', $content );
+		$this->assertStringContainsString( 'the podcast', $content );
+		$this->assertWPError( Block_Edit::structure( $content, 'p:1', array( 'remove' => true ) ), 'a section stays' );
+		$this->assertWPError( Block_Edit::structure( $image, 'p:0', array( 'remove' => true ) ), 'the last block stays' );
+		$this->assertSame( 2, substr_count( (string) Block_Edit::structure( $text . $image, 'p:0', array( 'repeat' => 1 ) ), 'the podcast' ), 'repeat on the top level' );
+		$this->assertWPError( Block_Edit::structure( $content, 'p:1', array( 'repeat' => 1 ) ), 'a section repeats only as a section' );
+	}
+
+	/**
+	 * The attribute ref on a navigation names the menu it shows; a post that is no published menu is refused, null
+	 * leaves the choice to core again.
+	 */
+	public function test_menu_of_a_navigation(): void {
+		$menu   = self::factory()->post->create(
+			array(
+				'post_type'   => 'wp_navigation',
+				'post_status' => 'publish',
+			)
+		);
+		$draft  = self::factory()->post->create(
+			array(
+				'post_type'   => 'wp_navigation',
+				'post_status' => 'draft',
+			)
+		);
+		$markup = '<!-- wp:navigation {"overlayMenu":"mobile","ariaLabel":"Main"} /-->';
+
+		$content = Block_Edit::apply( $markup, 'p:0', array( 'attributes' => array( 'ref' => $menu ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame( $menu, parse_blocks( $content )[0]['attrs']['ref'] );
+		$this->assertSame( 'Main', parse_blocks( $content )[0]['attrs']['ariaLabel'] );
+		$this->assertArrayNotHasKey( 'ref', parse_blocks( Block_Edit::apply( $content, 'p:0', array( 'attributes' => array( 'ref' => null ) ) ) )[0]['attrs'] );
+		foreach ( array( $draft, self::factory()->post->create(), 999999 ) as $id ) {
+			$this->assertWPError( Block_Edit::apply( $markup, 'p:0', array( 'attributes' => array( 'ref' => $id ) ) ), (string) $id );
+		}
+	}
+
+	/**
+	 * A social link takes service and url as attributes in its comment, null removes one; a service core does not
+	 * know, an address without https and any other attribute are refused. An insert adds a link to the row.
+	 */
+	public function test_service_and_url_of_a_social_link(): void {
+		$markup  = '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"service":"mastodon"} /--></ul><!-- /wp:social-links -->';
+		$content = Block_Edit::apply(
+			$markup,
+			'p:0.0',
+			array(
+				'attributes' => array(
+					'service' => 'linkedin',
+					'url'     => 'https://www.linkedin.com/company/example/',
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame(
+			array(
+				'service' => 'linkedin',
+				'url'     => 'https://www.linkedin.com/company/example/',
+			),
+			array_intersect_key( parse_blocks( $content )[0]['innerBlocks'][0]['attrs'], array_flip( array( 'service', 'url' ) ) )
+		);
+		$this->assertArrayNotHasKey( 'url', parse_blocks( Block_Edit::apply( $content, 'p:0.0', array( 'attributes' => array( 'url' => null ) ) ) )[0]['innerBlocks'][0]['attrs'] );
+		foreach ( array( array( 'service' => 'no-such-network' ), array( 'url' => 'javascript:alert(1)' ), array( 'rel' => 'me' ) ) as $attrs ) {
+			$this->assertWPError( Block_Edit::apply( $markup, 'p:0.0', array( 'attributes' => $attrs ) ), wp_json_encode( $attrs ) );
+		}
+		$content = Block_Edit::structure(
+			$markup,
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block'      => 'core/social-link',
+					'attributes' => array(
+						'service' => 'instagram',
+						'url'     => 'https://www.instagram.com/example/',
+					),
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:social-link {"service":"instagram","url":"https://www.instagram.com/example/"} /-->', $content );
+		$this->assertWPError(
+			Block_Edit::structure(
+				$markup,
+				'p:0.0',
+				array(
+					'insert' => array(
+						'block'      => 'core/social-link',
+						'attributes' => array( 'service' => 'no-such-network' ),
+					),
+				)
+			)
+		);
+	}
+
+	/**
+	 * Fixed colors of a button from older content: style {"color": null} removes them from the comment and the inline
+	 * style of the link and keeps the radius; backgroundColor and textColor set a pair of roles and drop the fixed
+	 * colors as well; a role alone, a pair that misses the contrast and any other style are refused.
+	 */
+	public function test_fixed_colors_of_a_button(): void {
+		$markup = '<!-- wp:button {"style":{"color":{"background":"#028268","text":"#ffffff"},"border":{"radius":"4px"}}} --><div class="wp-block-button"><a class="wp-block-button__link has-text-color has-background wp-element-button" href="/visit/" style="border-radius:4px;color:#ffffff;background-color:#028268">Visit</a></div><!-- /wp:button -->';
+
+		$content = Block_Edit::apply( $markup, 'p:0', array( 'attributes' => array( 'style' => array( 'color' => null ) ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame( '<!-- wp:button {"style":{"border":{"radius":"4px"}}} --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/visit/" style="border-radius:4px">Visit</a></div><!-- /wp:button -->', $content );
+
+		$content = Block_Edit::apply(
+			$markup,
+			'p:0',
+			array(
+				'attributes' => array(
+					'backgroundColor' => 'ink',
+					'textColor'       => 'surface',
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$block = parse_blocks( $content )[0];
+		$this->assertSame( array( 'ink', 'surface' ), array( $block['attrs']['backgroundColor'], $block['attrs']['textColor'] ) );
+		$this->assertArrayNotHasKey( 'color', $block['attrs']['style'] );
+		$this->assertMatchesRegularExpression( '#<div class="wp-block-button"><a class="[^"]*has-ink-background-color[^"]*" href="/visit/" style="border-radius:4px">#', $content );
+		$this->assertStringContainsString( 'has-surface-color', $content );
+		$this->assertStringNotContainsString( '#028268', $content );
+
+		$content = Block_Edit::apply(
+			$content,
+			'p:0',
+			array(
+				'attributes' => array(
+					'backgroundColor' => null,
+					'textColor'       => null,
+				),
+			)
+		);
+		$this->assertStringNotContainsString( 'has-', preg_replace( '/wp-block-button__link|wp-element-button/', '', (string) $content ) );
+
+		foreach ( array(
+			array( 'backgroundColor' => 'ink' ),
+			array(
+				'backgroundColor' => 'accent',
+				'textColor'       => 'surface',
+			),
+			array( 'style' => null ),
+			array( 'style' => array( 'border' => null ) ),
+		) as $attributes ) {
+			$this->assertWPError( Block_Edit::apply( $markup, 'p:0', array( 'attributes' => $attributes ) ), (string) wp_json_encode( $attributes ) );
+		}
+	}
+
+	/**
+	 * The featured image of a card takes an aspect ratio and an image size of the site in its comment; null gives back
+	 * the default of core; an unknown ratio or size is refused. A query takes the namespace of its variation and keeps
+	 * it on other edits.
+	 */
+	public function test_featured_image_and_query_variation(): void {
+		$markup  = '<!-- wp:post-featured-image {"isLink":true} /-->';
+		$content = Block_Edit::apply(
+			$markup,
+			'p:0',
+			array(
+				'attributes' => array(
+					'aspectRatio' => '4/3',
+					'sizeSlug'    => 'medium',
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame(
+			array(
+				'aspectRatio' => '4/3',
+				'sizeSlug'    => 'medium',
+				'isLink'      => true,
+			),
+			parse_blocks( $content )[0]['attrs']
+		);
+		$this->assertSame(
+			array( 'isLink' => true ),
+			parse_blocks(
+				(string) Block_Edit::apply(
+					$content,
+					'p:0',
+					array(
+						'attributes' => array(
+							'aspectRatio' => null,
+							'sizeSlug'    => null,
+						),
+					)
+				)
+			)[0]['attrs']
+		);
+		$this->assertWPError( Block_Edit::apply( $markup, 'p:0', array( 'attributes' => array( 'aspectRatio' => '5/4' ) ) ) );
+		$this->assertWPError( Block_Edit::apply( $markup, 'p:0', array( 'attributes' => array( 'sizeSlug' => 'poster' ) ) ) );
+
+		$query   = '<!-- wp:query {"queryId":2,"query":{"perPage":3,"postType":"post","inherit":false}} --><div class="wp-block-query"></div><!-- /wp:query -->';
+		$content = Block_Edit::apply( $query, 'p:0', array( 'attributes' => array( 'namespace' => 'my-plugin/events' ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$content = Block_Edit::apply( $content, 'p:0', array( 'attributes' => array( 'query' => array( 'perPage' => 6 ) ) ) );
+		$attrs   = parse_blocks( (string) $content )[0]['attrs'];
+		$this->assertSame( array( 'my-plugin/events', 6, 'post' ), array( $attrs['namespace'], $attrs['query']['perPage'], $attrs['query']['postType'] ) );
+		$this->assertWPError( Block_Edit::apply( $query, 'p:0', array( 'attributes' => array( 'namespace' => 'Events' ) ) ) );
+	}
+
+	/**
+	 * The open menu (template part navigation-overlay and its patterns navigation-overlay-*) takes a new ground on its
+	 * group as a pair of roles: ink alone brings surface as text, accent on-accent, an extra surface ink; a pair that
+	 * misses the contrast and textColor alone are refused. Outside that part a group on the accent takes no ground.
+	 */
+	public function test_ground_of_the_open_menu(): void {
+		$fill   = '<!-- wp:group {"className":"leitvia-overlay","backgroundColor":"accent","textColor":"on-accent","layout":{"type":"default"}} --><div class="wp-block-group leitvia-overlay has-on-accent-color has-accent-background-color has-text-color has-background"><!-- wp:paragraph --><p>Menu</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$target = array( 'part' => 'navigation-overlay' );
+
+		$content = Block_Edit::apply( $fill, 'p:0', array( 'attributes' => array( 'backgroundColor' => 'ink' ) ), $target );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$attrs = parse_blocks( $content )[0]['attrs'];
+		$this->assertSame( array( 'ink', 'surface' ), array( $attrs['backgroundColor'], $attrs['textColor'] ) );
+		$classes = explode( ' ', (string) preg_replace( '/^.*?<div class="([^"]*)".*$/s', '$1', $content ) );
+		sort( $classes );
+		$this->assertSame( array( 'has-background', 'has-ink-background-color', 'has-surface-color', 'has-text-color', 'leitvia-overlay', 'wp-block-group' ), $classes );
+
+		$mint = Block_Edit::apply(
+			$content,
+			'p:0',
+			array(
+				'attributes' => array(
+					'backgroundColor' => 'surface-extra-mint',
+					'textColor'       => 'ink',
+				),
+			),
+			$target
+		);
+		$this->assertIsString( $mint, is_wp_error( $mint ) ? $mint->get_error_message() : '' );
+		$this->assertStringNotContainsString( 'has-surface-color', $mint );
+		$this->assertStringContainsString( 'has-surface-extra-mint-background-color', $mint );
+
+		foreach ( array(
+			array(
+				'backgroundColor' => 'accent',
+				'textColor'       => 'ink',
+			),
+			array( 'textColor' => 'surface' ),
+			array( 'backgroundColor' => 'ink-muted' ),
+		) as $attributes ) {
+			$this->assertWPError( Block_Edit::apply( $fill, 'p:0', array( 'attributes' => $attributes ), $target ), (string) wp_json_encode( $attributes ) );
+		}
+		$this->assertWPError( Block_Edit::apply( $fill, 'p:0', array( 'attributes' => array( 'backgroundColor' => 'ink' ) ), array( 'part' => 'footer' ) ) );
+	}
+
+	/**
+	 * A card of a query loop without call to action gets core/read-more by insert after its last block, with its words;
+	 * teaser_read_more() adds one to every post template of cards that lacks it, in the one group of the card or in the
+	 * post template itself, and leaves loops that have one. Lists of titles (title only, a block with display list) stay;
+	 * block names one loop, which gets it even as a list.
+	 */
+	public function test_read_more_in_a_query_loop(): void {
+		$card  = '<!-- wp:query {"queryId":1,"query":{"perPage":3,"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:group --><div class="wp-block-group"><!-- wp:post-title {"isLink":true} /--><!-- wp:post-excerpt /--></div><!-- /wp:group --><!-- /wp:post-template --></div><!-- /wp:query -->';
+		$plain = '<!-- wp:query {"queryId":2,"query":{"perPage":3,"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title {"isLink":true} /--><!-- /wp:post-template --></div><!-- /wp:query -->';
+		$done  = '<!-- wp:query {"queryId":3,"query":{"perPage":3,"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title {"isLink":true} /--><!-- wp:read-more /--><!-- /wp:post-template --></div><!-- /wp:query -->';
+		$image = '<!-- wp:query {"queryId":4,"query":{"perPage":3,"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-featured-image /--><!-- wp:post-title {"isLink":true} /--><!-- /wp:post-template --></div><!-- /wp:query -->';
+		$facts = '<!-- wp:query {"queryId":5,"query":{"perPage":3,"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:group --><div class="wp-block-group"><!-- wp:my-addon/event-row {"display":"list"} /--></div><!-- /wp:group --><!-- /wp:post-template --></div><!-- /wp:query -->';
+
+		$content = Block_Edit::structure(
+			$card,
+			'p:0.0.0.1',
+			array(
+				'insert' => array(
+					'block'      => 'core/read-more',
+					'attributes' => array( 'content' => 'Visit the exhibition' ),
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:post-excerpt /--><!-- wp:read-more {"content":"Visit the exhibition"} /--></div>', $content );
+
+		$added = Block_Edit::teaser_read_more( $card . $plain . $done . $image . $facts, 'Read the post' );
+		$this->assertSame( 2, $added['loops'], 'the card with an excerpt and the one with an image' );
+		$this->assertSame( 3, substr_count( $added['content'], '<!-- wp:read-more' ) );
+		$this->assertMatchesRegularExpression( '#<!-- wp:post-excerpt /-->\s*<!-- wp:read-more \{"content":"Read the post"\} /-->\s*</div>#', $added['content'] );
+		$this->assertMatchesRegularExpression( '#\{"isLink":true\} /-->\s*<!-- wp:read-more \{"content":"Read the post"\} /-->\s*<!-- /wp:post-template -->#', $added['content'] );
+		$this->assertSame( 0, Block_Edit::teaser_read_more( $done, '' )['loops'] );
+		$this->assertSame( 0, Block_Edit::teaser_read_more( $plain . $facts, '' )['loops'], 'lists of titles stay' );
+		$this->assertSame( '<!-- wp:read-more /-->', serialize_blocks( array( parse_blocks( Block_Edit::teaser_read_more( $plain, '', 'p:0' )['content'] )[0]['innerBlocks'][0]['innerBlocks'][1] ) ) );
+		$one = Block_Edit::teaser_read_more( $card . $plain, '', 'p:1' );
+		$this->assertSame( 1, $one['loops'], 'block names the one loop' );
+		$this->assertStringNotContainsString( '<!-- wp:post-excerpt /--><!-- wp:read-more', $one['content'] );
+		$this->assertSame( 0, Block_Edit::teaser_read_more( $card, '', 'p:7' )['loops'], 'no such loop' );
 	}
 }

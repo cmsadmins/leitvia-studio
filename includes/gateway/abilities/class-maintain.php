@@ -19,8 +19,8 @@ use LeitviaStudio\Lab\Status;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Abilities leitvia/update-content, leitvia/repair-links, leitvia/set-alt-text, leitvia/replace-pattern,
- * leitvia/insert-section, leitvia/remove-section, leitvia/trash-content and leitvia/delete-media. Each one changes
+ * Abilities leitvia/update-content, leitvia/repair-links, leitvia/set-alt-text, leitvia/fix-button-colors,
+ * leitvia/add-read-more, leitvia/replace-pattern, leitvia/insert-section, leitvia/remove-section, leitvia/trash-content and leitvia/delete-media. Each one changes
  * one post through Pipeline::run(). Link repairs and alt texts are corrections (autonomous by default); a live write
  * of any of them but delete-media gets a change package, so leitvia/rollback can undo it. Trashing and deleting
  * always wait for a person (target remove, see Autonomy::person_decides()).
@@ -34,9 +34,15 @@ final class Maintain {
 	private const SPARE_ICONS = array( 'circle-check', 'flag', 'target', 'lightbulb', 'rocket', 'award', 'star', 'sparkles', 'calendar', 'clipboard-check', 'handshake', 'settings' );
 
 	/**
-	 * Most items of one call of set-alt-text.
+	 * Most items of one call of set-alt-text. Each item runs the checks and writes its post; 100 took longer than the
+	 * 300 seconds a request may run, 25 answer well within it. More images go in further calls.
 	 */
-	public const MAX_ALT_TEXTS = 100;
+	public const MAX_ALT_TEXTS = 25;
+
+	/**
+	 * Most posts of one call of fix-button-colors.
+	 */
+	public const MAX_BUTTON_POSTS = 50;
 
 	/**
 	 * Most posts one usage search of trash-content and delete-media reads.
@@ -79,26 +85,26 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/update-content',
 			__( 'Update content', 'leitvia-studio' ),
-			__( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, and caption the caption of a figure, as in leitvia/update-block. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. For attributes or images of a block use leitvia/update-block.', 'leitvia-studio' ),
+			__( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, and caption the caption of a figure, as in leitvia/update-block; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: the first edit that fails rejects the call, and target.block with edit (its index) name it. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks as in leitvia/update-block; for the image of a block use leitvia/update-block.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
 				'properties'           => array(
-					'post'           => $post,
-					'title'          => array(
+					'post'                 => $post,
+					'title'                => array(
 						'type'      => 'string',
 						'minLength' => 1,
 						'maxLength' => 200,
 					),
-					'excerpt'        => array(
+					'excerpt'              => array(
 						'type'      => 'string',
 						'maxLength' => 1000,
 					),
-					'slug'           => array(
+					'slug'                 => array(
 						'type'    => 'string',
 						'pattern' => '^[a-z0-9-]+$',
 					),
-					'blocks'         => array(
+					'blocks'               => array(
 						'type'     => 'array',
 						'maxItems' => 50,
 						'items'    => array(
@@ -126,44 +132,55 @@ final class Maintain {
 									'maxLength'   => 2000,
 									'description' => __( 'Link of a button, or of the one link in a paragraph, heading or list item (mailto: and tel: work too); "" without link_text takes that link out and keeps its words.', 'leitvia-studio' ),
 								),
+								'attributes'   => array(
+									'type'        => 'object',
+									'description' => __( 'Attributes from leitvia/list-blocks, checked as in leitvia/update-block; null keeps the default of an attribute.', 'leitvia-studio' ),
+								),
 								'add_link'     => Build::add_link_schema(),
+								'unlink'       => Build::unlink_schema(),
 								'replace_text' => Build::replace_text_schema(),
 								'caption'      => Build::caption_schema(),
-							),
+								'table'        => Build::table_schema(),
+							) + Build::structure_schema(),
 							'required'             => array( 'block' ),
 							'additionalProperties' => false,
 						),
 					),
-					'content'        => array(
+					'content'              => array(
 						'type'        => 'string',
 						'minLength'   => 1,
 						'description' => __( 'Block markup that replaces the whole content; not together with blocks.', 'leitvia-studio' ),
 					),
-					'date'           => Content::date_schema(),
-					'status'         => array(
+					'date'                 => Content::date_schema(),
+					'status'               => array(
 						'type'        => 'string',
 						'enum'        => array( 'draft', 'pending', 'publish', 'future' ),
 						'description' => __( 'New status of the post; future needs a date in the future.', 'leitvia-studio' ),
 					),
-					'author'         => Content::author_schema(),
-					'author_name'    => Content::author_name_schema(),
-					'author_page'    => Content::author_page_schema(),
-					'terms'          => Content::terms_schema(),
-					'fields'         => Content::fields_schema(),
-					'rows'           => Content::rows_schema(),
-					'featured_image' => Content::image_schema( false ),
-					'comment_status' => Content::comment_status_schema(),
-					'kind'           => array(
+					'author'               => Content::author_schema(),
+					'author_name'          => Content::author_name_schema(),
+					'author_page'          => Content::author_page_schema(),
+					'terms'                => Content::terms_schema(),
+					'fields'               => Content::fields_schema(),
+					'rows'                 => Content::rows_schema(),
+					'featured_image'       => Content::image_schema( false ),
+					'comment_status'       => Content::comment_status_schema(),
+					'featured_image_place' => array(
+						'type'        => 'string',
+						'enum'        => array_merge( array( '' ), Setup::FEATURED_IMAGE_PLACES ),
+						'description' => __( 'Where the featured image stands on the page of this post or page: top (where the template has it), after_first (after the first block of the content, such as the lead or the first section) or hidden; empty follows featured_image or page_featured_image of leitvia/set-post-details.', 'leitvia-studio' ),
+					),
+					'kind'                 => array(
 						'type'        => 'string',
 						'enum'        => array_merge( array( '' ), Build::PAGE_KINDS ),
 						'description' => __( 'Kind of the page, such as imprint or privacy for a legal text that was imported or written before; empty clears it. A legal kind (imprint, privacy, terms, withdrawal, accessibility) keeps the page at suggest: the change waits in a package for a person.', 'leitvia-studio' ),
 					),
-					'template'       => array(
+					'template'             => array(
 						'type'        => 'string',
 						'pattern'     => '^[a-z0-9-]*$',
 						'description' => __( 'Template of the contract: a page template for pages, a single template for the other types. Empty or default: the standard template.', 'leitvia-studio' ),
 					),
-					'parent'         => array(
+					'parent'               => array(
 						'type'        => 'integer',
 						'minimum'     => 0,
 						'description' => __( 'ID of the new parent page from leitvia/list-content, 0 for the top level; only for pages and other hierarchical types.', 'leitvia-studio' ),
@@ -197,10 +214,16 @@ final class Maintain {
 			'maxLength'   => 200,
 			'description' => __( 'Block ID or path ID of the image or cover block from the outline.', 'leitvia-studio' ),
 		);
+		$src   = array(
+			'type'        => 'string',
+			'minLength'   => 1,
+			'maxLength'   => 2000,
+			'description' => __( 'With post, instead of image and block: the address of the image as it stands in src.', 'leitvia-studio' ),
+		);
 		Abilities::write(
 			'leitvia/repair-links',
 			__( 'Repair links', 'leitvia-studio' ),
-			__( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects. The base hash is the hash of the post from leitvia/get-page-outline. Only links of this site change. External links are never requested, only listed in the report, as are internal links that lead nowhere and cannot be resolved. Links with an empty href or a # without target are listed under empty, with in (content or page) and their class.', 'leitvia-studio' ),
+			__( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects. The base hash is the hash of the post from leitvia/get-page-outline. A pair may also point a link to an https, mailto or tel address of another site, such as a page that moved to a shop of its own, or name an external link by its whole address as from. External links are never requested, only listed in the report, as are internal links that lead nowhere and cannot be resolved. Links with an empty href or a # without target are listed under empty, with in (content or page) and their class.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -230,14 +253,41 @@ final class Maintain {
 			array( self::class, 'describe_repair_links' )
 		);
 		Abilities::write(
+			'leitvia/localize-media',
+			__( 'Localize media', 'leitvia-studio' ),
+			__( 'Points every place of one post that loads a file of another host to a file of the media library instead: src, srcset, poster, links and url in block comments, in any block, classic content included, so the browser of a visitor asks no other host. Alt texts, captions and the rest of the markup stay; an image whose srcset named other files of the other host loses srcset and sizes. First take the file into the library with leitvia/add-media and its url (images of other hosts are fetched once by the server); leitvia/audit-site reports such places (leitvia/foreign-media). The base hash is the hash of the post from leitvia/get-page-outline. A post that does not use the address is refused with nothing_to_fix.', 'leitvia-studio' ),
+			'maintain',
+			$overwrite,
+			array(
+				'properties'           => array(
+					'post'  => $post,
+					'from'  => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'maxLength'   => 2000,
+						'description' => __( 'Address of the file of the other host, as it stands in the content.', 'leitvia-studio' ),
+					),
+					'media' => array(
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'description' => __( 'Attachment ID of the file in the media library that takes its place.', 'leitvia-studio' ),
+					),
+				),
+				'required'             => array( 'post', 'from', 'media' ),
+				'additionalProperties' => false,
+			),
+			array( self::class, 'describe_localize_media' )
+		);
+		Abilities::write(
 			'leitvia/set-alt-text',
 			__( 'Set alt text', 'leitvia-studio' ),
-			__( 'Sets the alt text of an image: without post and block on the attachment in the media library (base_hash of the attachment), with post and block on one image or cover block that shows it (base_hash of the post). leitvia/get-page-outline returns both hashes, for the attachment with its ID as post. Many images: items, one call and package. The alt text check applies. ai_generated marks the image in the media library as made with AI, or takes the mark off with false.', 'leitvia-studio' ),
+			__( 'Sets the alt text of an image: without post and block on the attachment in the media library (base_hash of the attachment), with post and block on one image or cover block that shows it (base_hash of the post). leitvia/get-page-outline returns both hashes, for the attachment with its ID as post. Many images: items, one call and package. With post and src instead of image and block it sets the alt text of every image with that address in the post, in any block: images without an attachment ID or wp-image class in paragraphs, lists and classic content of older posts (src as it stands in the content, with or without the host of this site). The alt text check applies. ai_generated marks the image in the media library as made with AI, or takes the mark off with false.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
 				'properties'           => array(
 					'image'        => $image,
+					'src'          => $src,
 					'alt'          => $alt,
 					'post'         => $post,
 					'block'        => $block,
@@ -253,6 +303,7 @@ final class Maintain {
 							'type'                 => 'object',
 							'properties'           => array(
 								'image'     => $image,
+								'src'       => $src,
 								'alt'       => $alt,
 								'post'      => $post,
 								'block'     => $block,
@@ -261,7 +312,7 @@ final class Maintain {
 									'description' => __( 'Hash of the attachment, or of the post with post and block; items on the same post send the hash read before the call.', 'leitvia-studio' ),
 								),
 							),
-							'required'             => array( 'image', 'alt', 'base_hash' ),
+							'required'             => array( 'alt', 'base_hash' ),
 							'additionalProperties' => false,
 						),
 					),
@@ -269,6 +320,145 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_set_alt_text' ),
+			false
+		);
+		Abilities::write(
+			'leitvia/fix-button-colors',
+			__( 'Fix button colors', 'leitvia-studio' ),
+			__( 'Gives the buttons of many posts the colors of the theme again: every core/button with fixed colors (style.color, such as a hex value from older content or another editor) loses them in the block comment and in the inline style of its link, so it takes the button colors of the token set, which pass the contrast checks in every palette. Other attributes, texts and links stay. leitvia/audit-site reports such posts (leitvia/button-color); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline. With a package key every change waits in that change package, where leitvia/get-package shows the diff per post before a person applies it. One button gets its colors back with leitvia/update-block and attributes {"style": {"color": null}}, or a pair of roles with backgroundColor and textColor.', 'leitvia-studio' ),
+			'maintain',
+			$overwrite,
+			array(
+				'properties'           => array(
+					'items' => array(
+						'type'        => 'array',
+						'minItems'    => 1,
+						'maxItems'    => self::MAX_BUTTON_POSTS,
+						'description' => __( 'Posts whose buttons take the colors of the theme, each with its hash.', 'leitvia-studio' ),
+						'items'       => array(
+							'type'                 => 'object',
+							'properties'           => array(
+								'post'      => $post,
+								'base_hash' => array(
+									'type'        => 'string',
+									'description' => __( 'Hash of the post as last read.', 'leitvia-studio' ),
+								),
+							),
+							'required'             => array( 'post', 'base_hash' ),
+							'additionalProperties' => false,
+						),
+					),
+				),
+				'required'             => array( 'items' ),
+				'additionalProperties' => false,
+			),
+			array( self::class, 'describe_fix_button_colors' ),
+			false
+		);
+		Abilities::write(
+			'leitvia/fix-cover-colors',
+			__( 'Fix cover colors', 'leitvia-studio' ),
+			__( 'Gives the covers of many posts a color role for their overlay again: every core/cover with a fixed overlay color (customOverlayColor, such as a hex value from older content or another editor) takes the ground of the palette nearest to that color (accent, ink, surface, surface-alt or an extra surface) on which its texts and links pass 4.5:1, else the nearest one, and the notice names the grounds whose texts miss it; the cover follows the token set from then on. Images, dim, texts and links stay. leitvia/audit-site reports such posts (leitvia/cover-color); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline, a post without such a cover is refused with nothing_to_fix. With a package key every change waits in that change package, where leitvia/get-package shows the diff per post. One cover takes a ground with leitvia/update-block and attributes {"overlayColor": "<role>"}.', 'leitvia-studio' ),
+			'maintain',
+			$overwrite,
+			array(
+				'properties'           => array(
+					'items' => array(
+						'type'        => 'array',
+						'minItems'    => 1,
+						'maxItems'    => self::MAX_BUTTON_POSTS,
+						'description' => __( 'Posts whose covers take a color role for their overlay, each with its hash.', 'leitvia-studio' ),
+						'items'       => array(
+							'type'                 => 'object',
+							'properties'           => array(
+								'post'      => $post,
+								'base_hash' => array(
+									'type'        => 'string',
+									'description' => __( 'Hash of the post as last read.', 'leitvia-studio' ),
+								),
+							),
+							'required'             => array( 'post', 'base_hash' ),
+							'additionalProperties' => false,
+						),
+					),
+				),
+				'required'             => array( 'items' ),
+				'additionalProperties' => false,
+			),
+			array( self::class, 'describe_fix_cover_colors' ),
+			false
+		);
+		Abilities::write(
+			'leitvia/fix-presets',
+			__( 'Fix presets', 'leitvia-studio' ),
+			__( 'Removes presets the active theme lacks from many posts, such as the colors and font sizes of an earlier theme (textColor, backgroundColor, borderColor, fontSize and fontFamily with an unknown slug, and var:preset or var(--wp--preset--...) references in style): the attributes go with their classes and inline declarations in the markup, so the blocks take the colors and sizes of the theme. A font size or spacing whose slug names a size, such as 28px, takes the nearest step of the theme instead. Texts, links and other attributes stay. leitvia/audit-site reports such posts (leitvia/token-drift); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline, a post without such a preset is refused with nothing_to_fix, and the notice names the presets per post. With a package key every change waits in that change package. A preset of the theme on one block takes its role with leitvia/update-block instead.', 'leitvia-studio' ),
+			'maintain',
+			$overwrite,
+			array(
+				'properties'           => array(
+					'items' => array(
+						'type'        => 'array',
+						'minItems'    => 1,
+						'maxItems'    => self::MAX_BUTTON_POSTS,
+						'description' => __( 'Posts whose unknown presets go, each with its hash.', 'leitvia-studio' ),
+						'items'       => array(
+							'type'                 => 'object',
+							'properties'           => array(
+								'post'      => $post,
+								'base_hash' => array(
+									'type'        => 'string',
+									'description' => __( 'Hash of the post as last read.', 'leitvia-studio' ),
+								),
+							),
+							'required'             => array( 'post', 'base_hash' ),
+							'additionalProperties' => false,
+						),
+					),
+				),
+				'required'             => array( 'items' ),
+				'additionalProperties' => false,
+			),
+			array( self::class, 'describe_fix_presets' ),
+			false
+		);
+		Abilities::write(
+			'leitvia/add-read-more',
+			__( 'Add read more', 'leitvia-studio' ),
+			__( 'Gives the post teasers of many posts their call to action: every query loop built as cards (a featured image, an excerpt or one group as the card) whose post template has no core/read-more gets one as the last block of its card (the one group of the post template, else the post template itself), as the teaser patterns of the theme have it. Lists of titles, such as title and date only or a block with the attribute display list, stay as they are; block in an item names one loop of that post (ID or path ID of the core/query from leitvia/get-page-outline), which then gets the link even as a list. core renders it as a link with the post title for screen readers; text sets its words for all of them, such as "Visit the exhibition", without it the words of core. Loops that have one stay as they are. items take each post with its hash from leitvia/list-content or leitvia/get-page-outline; a post without such a loop is refused with nothing_to_fix, the others go on. With a package key every change waits in that change package, where leitvia/get-package shows the diff per post. One loop gets it with the edit insert of leitvia/update-block.', 'leitvia-studio' ),
+			'maintain',
+			$overwrite,
+			array(
+				'properties'           => array(
+					'items' => array(
+						'type'        => 'array',
+						'minItems'    => 1,
+						'maxItems'    => self::MAX_BUTTON_POSTS,
+						'description' => __( 'Posts whose query loops get a read more link, each with its hash.', 'leitvia-studio' ),
+						'items'       => array(
+							'type'                 => 'object',
+							'properties'           => array(
+								'post'      => $post,
+								'base_hash' => array(
+									'type'        => 'string',
+									'description' => __( 'Hash of the post as last read.', 'leitvia-studio' ),
+								),
+								'block'     => array(
+									'type'        => 'string',
+									'minLength'   => 1,
+									'maxLength'   => 200,
+									'description' => __( 'ID or path ID of one core/query of the post; only that loop gets the link, also a list of titles.', 'leitvia-studio' ),
+								),
+							),
+							'required'             => array( 'post', 'base_hash' ),
+							'additionalProperties' => false,
+						),
+					),
+					'text'  => Block_Edit::CORE_ATTRIBUTES['core/read-more']['content'] + array( 'description' => __( 'Words of the link, the same in every loop, such as Visit the exhibition; left out, the words of core.', 'leitvia-studio' ) ),
+				),
+				'required'             => array( 'items' ),
+				'additionalProperties' => false,
+			),
+			array( self::class, 'describe_add_read_more' ),
 			false
 		);
 		Abilities::write(
@@ -495,14 +685,18 @@ final class Maintain {
 		$template = isset( $input['template'] ) ? (string) $input['template'] : null;
 		$parent   = isset( $input['parent'] ) ? (int) $input['parent'] : null;
 		$kind     = isset( $input['kind'] ) ? (string) $input['kind'] : null;
+		$place    = isset( $input['featured_image_place'] ) ? (string) $input['featured_image_place'] : null;
+		if ( null !== $place && ! post_type_supports( (string) get_post_type( $post ), 'thumbnail' ) ) {
+			return Block_Edit::invalid( 'featured_image_place', __( 'This post type has no featured image.', 'leitvia-studio' ), array( 'post' => $post ) );
+		}
 		if ( null !== $kind && 'page' !== get_post_type( $post ) ) {
 			return Block_Edit::invalid( 'kind', __( 'Only pages have a kind.', 'leitvia-studio' ), array( 'post' => $post ) );
 		}
 		if ( null !== $replace && $edits ) {
 			return Block_Edit::invalid( 'change', __( 'Send either content or blocks, not both.', 'leitvia-studio' ), array( 'post' => $post ) );
 		}
-		if ( ! $fields && ! $edits && null === $replace && ! $extra && null === $status && null === $template && null === $parent && null === $kind ) {
-			return Block_Edit::invalid( 'change', __( 'Name what to change: title, excerpt, slug, date, status, author, terms, fields, rows, featured image, comment status, template, parent, kind, blocks or content.', 'leitvia-studio' ), array( 'post' => $post ) );
+		if ( ! $fields && ! $edits && null === $replace && ! $extra && null === $status && null === $template && null === $parent && null === $kind && null === $place ) {
+			return Block_Edit::invalid( 'change', __( 'Name what to change: title, excerpt, slug, date, status, author, terms, fields, rows, featured image and its place, comment status, template, parent, kind, blocks or content.', 'leitvia-studio' ), array( 'post' => $post ) );
 		}
 		if ( null !== $parent ) {
 			$invalid = self::invalid_parent( $post, $parent );
@@ -517,13 +711,16 @@ final class Maintain {
 			// A page that becomes a legal text waits for a person like one that is one already (Autonomy).
 			'kinds'  => in_array( $kind, \LeitviaStudio\Gateway\Autonomy::LEGAL_PAGES, true ) ? array( 'legal' ) : array(),
 			'record' => true,
-			'change' => static function ( array $state ) use ( $post, $edits, $fields, $replace, $extra, $status, $template, $kind ) {
+			'change' => static function ( array $state ) use ( $post, $edits, $fields, $replace, $extra, $status, $template, $kind, $place ) {
 				$state = null === $template ? $state : self::with_template( $state, $template, $post );
 				if ( is_wp_error( $state ) ) {
 					return $state;
 				}
 				if ( null !== $kind ) {
 					$state['meta_input']['_leitvia_page_kind'] = $kind;
+				}
+				if ( null !== $place ) {
+					$state['meta_input'][ Setup::FEATURED_IMAGE_META ] = $place;
 				}
 				$content = $replace ?? Build::edit( (string) $state['post_content'], $edits, array( 'post' => $post ) );
 				$state   = is_wp_error( $content ) ? $content : Content::change( array( 'post_content' => $content ) + $fields + $state, $extra, array( 'post' => $post ) );
@@ -565,13 +762,15 @@ final class Maintain {
 		$post   = (int) ( $input['post'] ?? 0 );
 		$target = array( 'post' => $post );
 		$pairs  = array();
+		// A pair names an internal link by its path, an external one by its whole address; neither is requested.
+		$key = static fn( string $url ): string => self::internal( $url ) ? 'i:' . self::normal( $url ) : 'e:' . untrailingslashit( $url );
 		foreach ( (array) ( $input['links'] ?? array() ) as $link ) {
 			$from = trim( (string) ( $link['from'] ?? '' ) );
 			$to   = trim( (string) ( $link['to'] ?? '' ) );
-			if ( ! self::internal( $from ) || ! self::internal( $to ) ) {
-				return Block_Edit::invalid( 'external_link', __( 'Only links of this site can be repaired. External links are never requested; change them by hand.', 'leitvia-studio' ), $target );
+			if ( ! self::internal( $to ) && ! preg_match( '#^(?:https?://[^/\s]+|mailto:|tel:)#i', $to ) ) {
+				return Block_Edit::invalid( 'external_link', __( 'A link points to a path or an address of this site, or to an https, mailto or tel address of another site. External links are never requested.', 'leitvia-studio' ), $target );
 			}
-			$pairs[ self::normal( $from ) ] = $to;
+			$pairs[ $key( $from ) ] = $to;
 		}
 		$auto = ! empty( $input['auto'] );
 		if ( ! $pairs && ! $auto ) {
@@ -590,7 +789,7 @@ final class Maintain {
 			'report' => static function () use ( &$report ): array {
 				return $report;
 			},
-			'change' => static function ( array $state ) use ( $pairs, $auto, $target, &$report ) {
+			'change' => static function ( array $state ) use ( $pairs, $auto, $target, $key, &$report ) {
 				$tags = new \WP_HTML_Tag_Processor( (string) $state['post_content'] );
 				while ( $tags->next_tag( array( 'tag_name' => 'a' ) ) ) {
 					$href = $tags->get_attribute( 'href' );
@@ -598,13 +797,13 @@ final class Maintain {
 					if ( '' === $href ) {
 						continue;
 					}
-					if ( ! self::internal( $href ) ) {
+					if ( ! self::internal( $href ) && ! isset( $pairs[ $key( $href ) ] ) ) {
 						if ( '' !== (string) wp_parse_url( $href, PHP_URL_HOST ) ) {
 							$report['external'][] = $href;
 						}
 						continue;
 					}
-					$new = $pairs[ self::normal( $href ) ] ?? ( $auto ? self::resolve( $href ) : '' );
+					$new = $pairs[ $key( $href ) ] ?? ( $auto ? self::resolve( $href ) : '' );
 					if ( null === $new ) {
 						$report['unresolved'][] = $href;
 						continue;
@@ -612,7 +811,7 @@ final class Maintain {
 					if ( '' === $new || $new === $href ) {
 						continue;
 					}
-					$fragment = (string) wp_parse_url( $href, PHP_URL_FRAGMENT );
+					$fragment = self::internal( $href ) ? (string) wp_parse_url( $href, PHP_URL_FRAGMENT ) : '';
 					$new     .= '' !== $fragment && ! str_contains( $new, '#' ) ? '#' . $fragment : '';
 					$tags->set_attribute( 'href', esc_url_raw( $new ) );
 					$report['repaired'][] = array(
@@ -630,6 +829,68 @@ final class Maintain {
 				return array( 'post_content' => $tags->get_updated_html() ) + $state;
 			},
 		);
+	}
+
+	/**
+	 * Operation of localize-media: the address of a file of another host gives way to the address of an attachment.
+	 *
+	 * @param array<string, mixed> $input Input.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function describe_localize_media( array $input ) {
+		$post   = (int) ( $input['post'] ?? 0 );
+		$media  = (int) ( $input['media'] ?? 0 );
+		$from   = trim( (string) ( $input['from'] ?? '' ) );
+		$target = array( 'post' => $post );
+		$local  = 'attachment' === get_post_type( $media ) && Scope::readable( $media ) ? (string) wp_get_attachment_url( $media ) : '';
+		if ( '' === $local ) {
+			return Rejection::make( 'leitvia_not_found', __( 'There is no file with this ID in the media library. List the media for the current IDs.', 'leitvia-studio' ), 404, 'media', array( 'post' => $media ), 'leitvia/list-media' );
+		}
+		if ( '' === \LeitviaStudio\Consent\Consent::service_for( $from ) ) {
+			return Block_Edit::invalid( 'from', __( 'from must be the address of a file of another host, as leitvia/audit-site names it.', 'leitvia-studio' ), $target );
+		}
+		return array(
+			'area'   => 'corrections',
+			'target' => $target,
+			'record' => true,
+			'change' => static function ( array $state ) use ( $from, $local, $target ) {
+				$content = self::localized( (string) $state['post_content'], $from, $local );
+				if ( null === $content ) {
+					return Rejection::make( 'leitvia_invalid_input', __( 'The post does not use this address. Read the post for the address as it stands in the content.', 'leitvia-studio' ), 422, 'nothing_to_fix', $target, 'leitvia/get-page-outline', 'never' );
+				}
+				return array( 'post_content' => $content ) + $state;
+			},
+		);
+	}
+
+	/**
+	 * Content with an address of another host replaced by a local one, null when it does not hold it. The address
+	 * counts as markup and block comments write it: as it is, with &amp; for &, and JSON escaped. An img whose src is now
+	 * local but whose srcset still names the other host loses srcset and sizes.
+	 * ponytail: plain string replacement, so an address that only starts with from (from plus ?query) changes too.
+	 *
+	 * @param string $content Block markup.
+	 * @param string $from    Address of the other host.
+	 * @param string $local   Address of the attachment.
+	 */
+	public static function localized( string $content, string $from, string $local ): ?string {
+		$count = 0;
+		foreach ( array_unique( array( $from, str_replace( '&', '&amp;', $from ), str_replace( '&', '&#038;', $from ), str_replace( '&', '\\u0026', $from ), str_replace( '/', '\\/', $from ) ) ) as $form ) {
+			$content = str_replace( $form, $local, $content, $replaced );
+			$count  += $replaced;
+		}
+		if ( ! $count ) {
+			return null;
+		}
+		$tags = new \WP_HTML_Tag_Processor( $content );
+		while ( $tags->next_tag( array( 'tag_name' => 'img' ) ) ) {
+			$set = $tags->get_attribute( 'srcset' );
+			if ( $local === $tags->get_attribute( 'src' ) && is_string( $set ) && '' !== \LeitviaStudio\Consent\Consent::service_for( (string) strtok( trim( $set ), ' ' ) ) ) {
+				$tags->remove_attribute( 'srcset' );
+				$tags->remove_attribute( 'sizes' );
+			}
+		}
+		return $tags->get_updated_html();
 	}
 
 	/**
@@ -654,6 +915,9 @@ final class Maintain {
 					array_slice( array_values( (array) $input['items'] ), 0, self::MAX_ALT_TEXTS )
 				),
 			);
+		}
+		if ( isset( $input['src'] ) ) {
+			return self::alt_by_src( $input );
 		}
 		if ( ! isset( $input['image'] ) ) {
 			return Block_Edit::invalid( 'image', __( 'Send the image and its alt text, or items for many images.', 'leitvia-studio' ) );
@@ -720,6 +984,171 @@ final class Maintain {
 				return is_wp_error( $content ) ? $content : array( 'post_content' => $content ) + $state;
 			},
 		);
+	}
+
+	/**
+	 * Operation of set-alt-text with src: the alt text of every img with this address in one post, in any block, so
+	 * images without attachment ID in paragraphs, lists and classic content of older posts get one too. The address
+	 * matches with or without the scheme and host of the site.
+	 *
+	 * @param array<string, mixed> $input Input with post, src and alt.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function alt_by_src( array $input ) {
+		$post   = (int) ( $input['post'] ?? 0 );
+		$src    = trim( (string) $input['src'] );
+		$alt    = trim( (string) ( $input['alt'] ?? '' ) );
+		$target = array( 'post' => $post );
+		if ( ! $post || isset( $input['image'] ) || isset( $input['block'] ) || isset( $input['ai_generated'] ) || '' === $src ) {
+			return Block_Edit::invalid( 'src', __( 'src goes with post and alt only: it sets the alt text of every image with this address in the post.', 'leitvia-studio' ), $target );
+		}
+		$findings = Content_Checks::alt_text( Build::image_markup( wp_basename( (string) wp_parse_url( $src, PHP_URL_PATH ) ), $alt, false ), array( 'post_type' => 'page' ) );
+		if ( $findings ) {
+			return Rejection::make( 'leitvia_check_failed', __( 'Checks found problems. Fix them as each finding suggests and try again.', 'leitvia-studio' ), 422, 'checks', $target, '', 'once', array( 'findings' => $findings ) );
+		}
+		$own = static fn( string $url ): string => (string) preg_replace( '#^(?:https?:)?//' . preg_quote( (string) wp_parse_url( home_url(), PHP_URL_HOST ), '#' ) . '(?::\d+)?(?=/)#i', '', html_entity_decode( trim( $url ), ENT_QUOTES ) );
+		return array(
+			'area'   => 'corrections',
+			'target' => $target,
+			'record' => true,
+			'change' => static function ( array $state ) use ( $src, $alt, $own, $target ) {
+				$tags  = new \WP_HTML_Tag_Processor( (string) $state['post_content'] );
+				$found = 0;
+				while ( $tags->next_tag( array( 'tag_name' => 'img' ) ) ) {
+					if ( $own( (string) $tags->get_attribute( 'src' ) ) === $own( $src ) ) {
+						$tags->set_attribute( 'alt', $alt );
+						++$found;
+					}
+				}
+				if ( ! $found ) {
+					return Rejection::make( 'leitvia_invalid_input', __( 'No image of the post has this address. Read the post for the src as it stands in the content.', 'leitvia-studio' ), 422, 'nothing_to_fix', $target, 'leitvia/get-page-outline', 'never' );
+				}
+				return array( 'post_content' => $tags->get_updated_html() ) + $state;
+			},
+		);
+	}
+
+	/**
+	 * Operations of fix-button-colors, one per post as a batch (Abilities::execute_batch()); a post without a button
+	 * with fixed colors is refused with nothing_to_fix.
+	 *
+	 * @param array<string, mixed> $input Input.
+	 * @return array{batch: list<array<string, mixed>>}
+	 */
+	public static function describe_fix_button_colors( array $input ): array {
+		$batch = array();
+		foreach ( array_slice( array_values( (array) ( $input['items'] ?? array() ) ), 0, self::MAX_BUTTON_POSTS ) as $item ) {
+			$post    = (int) ( $item['post'] ?? 0 );
+			$target  = array( 'post' => $post );
+			$batch[] = array(
+				'base_hash' => (string) ( $item['base_hash'] ?? '' ),
+				'area'      => 'corrections',
+				'target'    => $target,
+				'record'    => true,
+				'change'    => static function ( array $state ) use ( $target ) {
+					$fixed = Block_Edit::theme_button_colors( (string) $state['post_content'] );
+					if ( ! $fixed['buttons'] ) {
+						return Rejection::make( 'leitvia_invalid_input', __( 'No button of this post has fixed colors.', 'leitvia-studio' ), 422, 'nothing_to_fix', $target, '', 'never' );
+					}
+					return array( 'post_content' => $fixed['content'] ) + $state;
+				},
+			);
+		}
+		return array( 'batch' => $batch );
+	}
+
+	/**
+	 * Operations of fix-cover-colors, one per post as a batch like fix-button-colors; a post without a cover with a fixed
+	 * overlay color is refused with nothing_to_fix. The notice names covers whose texts miss 4.5:1 on their new ground.
+	 *
+	 * @param array<string, mixed> $input Input.
+	 * @return array{batch: list<array<string, mixed>>}
+	 */
+	public static function describe_fix_cover_colors( array $input ): array {
+		$batch = array();
+		foreach ( array_slice( array_values( (array) ( $input['items'] ?? array() ) ), 0, self::MAX_BUTTON_POSTS ) as $item ) {
+			$post    = (int) ( $item['post'] ?? 0 );
+			$target  = array( 'post' => $post );
+			$fixed   = Block_Edit::theme_cover_colors( (string) get_post_field( 'post_content', $post ) );
+			$batch[] = array(
+				'base_hash' => (string) ( $item['base_hash'] ?? '' ),
+				'area'      => 'corrections',
+				'target'    => $target,
+				'record'    => true,
+				'change'    => static function ( array $state ) use ( $target ) {
+					$fixed = Block_Edit::theme_cover_colors( (string) $state['post_content'] );
+					if ( ! $fixed['covers'] ) {
+						return Rejection::make( 'leitvia_invalid_input', __( 'No cover of this post has a fixed overlay color.', 'leitvia-studio' ), 422, 'nothing_to_fix', $target, '', 'never' );
+					}
+					return array( 'post_content' => $fixed['content'] ) + $state;
+				},
+				/* translators: 1: post ID, 2: grounds with the lowest ratio of their texts, such as accent 3.1:1. */
+				'notice'    => $fixed['low'] ? sprintf( __( 'Post %1$d: texts or links of covers miss 4.5:1 on their new ground (%2$s); give them the text role of the ground with leitvia/update-block (textColor) or choose another overlayColor.', 'leitvia-studio' ), $post, implode( ', ', $fixed['low'] ) ) : '',
+			);
+		}
+		return array( 'batch' => $batch );
+	}
+
+	/**
+	 * Operations of fix-presets, one per post as a batch like fix-button-colors; a post without an unknown preset is
+	 * refused with nothing_to_fix. The notice names the presets that go.
+	 *
+	 * @param array<string, mixed> $input Input.
+	 * @return array{batch: list<array<string, mixed>>}
+	 */
+	public static function describe_fix_presets( array $input ): array {
+		$batch = array();
+		foreach ( array_slice( array_values( (array) ( $input['items'] ?? array() ) ), 0, self::MAX_BUTTON_POSTS ) as $item ) {
+			$post    = (int) ( $item['post'] ?? 0 );
+			$target  = array( 'post' => $post );
+			$fixed   = Block_Edit::theme_presets( (string) get_post_field( 'post_content', $post ) );
+			$batch[] = array(
+				'base_hash' => (string) ( $item['base_hash'] ?? '' ),
+				'area'      => 'corrections',
+				'target'    => $target,
+				'record'    => true,
+				'change'    => static function ( array $state ) use ( $target ) {
+					$fixed = Block_Edit::theme_presets( (string) $state['post_content'] );
+					if ( ! $fixed['presets'] ) {
+						return Rejection::make( 'leitvia_invalid_input', __( 'No block of this post has a preset the theme lacks.', 'leitvia-studio' ), 422, 'nothing_to_fix', $target, '', 'never' );
+					}
+					return array( 'post_content' => $fixed['content'] ) + $state;
+				},
+				/* translators: 1: post ID, 2: presets as type/slug, separated by commas. */
+				'notice'    => $fixed['presets'] ? sprintf( __( 'Post %1$d: removed %2$s.', 'leitvia-studio' ), $post, implode( ', ', $fixed['presets'] ) ) : '',
+			);
+		}
+		return array( 'batch' => $batch );
+	}
+
+	/**
+	 * Operations of add-read-more, one per post as a batch like fix-button-colors; a post whose loops of cards all have a
+	 * read more link, or that has none, is refused with nothing_to_fix, as is an item whose block names no such loop.
+	 *
+	 * @param array<string, mixed> $input Input.
+	 * @return array{batch: list<array<string, mixed>>}
+	 */
+	public static function describe_add_read_more( array $input ): array {
+		$text  = (string) ( $input['text'] ?? '' );
+		$batch = array();
+		foreach ( array_slice( array_values( (array) ( $input['items'] ?? array() ) ), 0, self::MAX_BUTTON_POSTS ) as $item ) {
+			$block   = (string) ( $item['block'] ?? '' );
+			$target  = array( 'post' => (int) ( $item['post'] ?? 0 ) ) + ( '' !== $block ? array( 'block' => $block ) : array() );
+			$batch[] = array(
+				'base_hash' => (string) ( $item['base_hash'] ?? '' ),
+				'area'      => 'content',
+				'target'    => $target,
+				'record'    => true,
+				'change'    => static function ( array $state ) use ( $target, $text, $block ) {
+					$added = Block_Edit::teaser_read_more( (string) $state['post_content'], $text, $block );
+					if ( ! $added['loops'] ) {
+						return Rejection::make( 'leitvia_invalid_input', __( 'No query loop of cards in this post lacks a read more link; lists of titles stay without one unless block names the loop.', 'leitvia-studio' ), 422, 'nothing_to_fix', $target, '', 'never' );
+					}
+					return array( 'post_content' => $added['content'] ) + $state;
+				},
+			);
+		}
+		return array( 'batch' => $batch );
 	}
 
 	/**
@@ -1235,7 +1664,7 @@ final class Maintain {
 	private static function edited( array $edits ): array {
 		$paths = array();
 		foreach ( $edits as $edit ) {
-			if ( ! array_intersect_key( (array) $edit, array_flip( array( 'remove', 'repeat', 'insert', 'move' ) ) ) ) {
+			if ( ! array_intersect_key( (array) $edit, array_flip( array( 'remove', 'repeat', 'insert', 'move', 'replace' ) ) ) ) {
 				$paths[] = (string) ( $edit['block'] ?? '' );
 			}
 		}

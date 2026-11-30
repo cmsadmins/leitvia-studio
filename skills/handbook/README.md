@@ -1,8 +1,8 @@
 # Leitvia agent handbook
 
-Generated from Leitvia Studio 1.3.62. Do not edit.
+Generated from Leitvia Studio 1.3.63. Do not edit.
 
-What an agent needs on a WordPress site with Leitvia Studio through its 77 abilities. Read this file before the first call, with Leitvia Pro also [pro.md](https://leitvia.com/docs/pro/).
+What an agent needs on a WordPress site with Leitvia Studio through its 82 abilities. Read this file before the first call, with Leitvia Pro also [pro.md](https://leitvia.com/docs/pro/).
 
 ## Rules for every task
 
@@ -201,9 +201,14 @@ Texts, links, alt text, patterns of sections, trash, media deletion, products an
 
 | Ability | What it does |
 |---|---|
+| [`leitvia/add-read-more`](abilities/leitvia-add-read-more.md) | Gives the post teasers of many posts their call to action. |
 | [`leitvia/apply-package`](abilities/leitvia-apply-package.md) | Applies the open operations of a change package, all or the listed ones. |
 | [`leitvia/delete-media`](abilities/leitvia-delete-media.md) | Deletes a file of the media library for good, with all its sizes; there is no way back. |
+| [`leitvia/fix-button-colors`](abilities/leitvia-fix-button-colors.md) | Gives the buttons of many posts the colors of the theme again. |
+| [`leitvia/fix-cover-colors`](abilities/leitvia-fix-cover-colors.md) | Gives the covers of many posts a color role for their overlay again. |
+| [`leitvia/fix-presets`](abilities/leitvia-fix-presets.md) | Removes presets the active theme lacks from many posts, such as the colors and font sizes of an earlier theme (textColor, backgroundColor, borderColor, fontSize and fontFamily with an unknown slug, and var:preset or var references in style). |
 | [`leitvia/insert-section`](abilities/leitvia-insert-section.md) | Inserts sections into the content of an existing post, page or entry, or moves one of its top-level sections; the rest of the content stays as it is. |
+| [`leitvia/localize-media`](abilities/leitvia-localize-media.md) | Points every place of one post that loads a file of another host to a file of the media library instead. |
 | [`leitvia/reject-package`](abilities/leitvia-reject-package.md) | Discards an open or partly applied change package. |
 | [`leitvia/remove-section`](abilities/leitvia-remove-section.md) | Takes one top-level section out of the content of a post, page or entry; the rest of the content stays as it is. |
 | [`leitvia/repair-links`](abilities/leitvia-repair-links.md) | Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects. |

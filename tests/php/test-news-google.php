@@ -7,6 +7,7 @@
 
 use LeitviaStudio\News\Feed;
 use LeitviaStudio\News\Schema;
+use LeitviaStudio\Organization\Organization;
 
 /**
  * Headline of at most 110 characters, the page of an author without an account, sameAs of a profile,
@@ -43,7 +44,7 @@ class Test_News_Google extends WP_UnitTestCase {
 
 	/**
 	 * An author without an account with a page: the Person names the page as url and the author link leads there. The
-	 * profile website of an author with an account becomes sameAs.
+	 * profile website of an author with an account becomes sameAs only with the setting author_website.
 	 */
 	public function test_author_page_and_same_as(): void {
 		$about = self::factory()->post->create(
@@ -75,7 +76,95 @@ class Test_News_Google extends WP_UnitTestCase {
 				'post_status' => 'publish',
 			)
 		);
+		$this->assertArrayNotHasKey( 'sameAs', Schema::article( get_post( $other ) )['author'][0], 'no private website without consent' );
+		update_option( 'leitvia_studio_settings', array( 'author_website' => true ) );
 		$this->assertSame( array( 'https://mara.example' ), Schema::article( get_post( $other ) )['author'][0]['sameAs'] );
+		delete_option( 'leitvia_studio_settings' );
+	}
+
+	/**
+	 * With profiles under people that have pages, an account named as a profile is that Person (url of its page, sameAs
+	 * of the profile only), an editorial account without a profile is the organization, never a Person of its name; its
+	 * author archive still shows the account as Person.
+	 */
+	public function test_author_from_people(): void {
+		$page = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_title'  => 'Mara',
+			)
+		);
+		update_option(
+			'leitvia_studio_settings',
+			array(
+				'organization_people' => array(
+					array(
+						'name'    => 'Mara Lindqvist',
+						'page'    => $page,
+						'same_as' => array( 'https://profiles.example/mara' ),
+					),
+				),
+			)
+		);
+		$mara      = self::factory()->user->create(
+			array(
+				'role'         => 'author',
+				'display_name' => 'Mara Lindqvist',
+				'user_url'     => 'https://mara.example',
+			)
+		);
+		$editorial = self::factory()->user->create(
+			array(
+				'role'         => 'editor',
+				'display_name' => 'Redaktion',
+				'user_url'     => 'https://private.example',
+			)
+		);
+		$author    = static fn( int $user ): array => Schema::article( get_post( self::factory()->post->create( array( 'post_author' => $user ) ) ) )['author'][0];
+		$person    = $author( $mara );
+		$this->assertSame( 'Person', $person['@type'] );
+		$this->assertSame( get_permalink( $page ), $person['url'] );
+		$this->assertSame( array( 'https://profiles.example/mara' ), $person['sameAs'] );
+		$this->assertSame( array( '@id' => Organization::id() ), $author( $editorial ), 'an account without a profile writes for the organization' );
+		$profile = Schema::profile_page( get_userdata( $editorial ) )['mainEntity'];
+		$this->assertSame( 'Redaktion', $profile['name'] );
+		$this->assertArrayNotHasKey( 'sameAs', $profile );
+
+		// The byline of the editorial account leads to the page of the organization, without one it is text: never to
+		// the author archive, whose address carries the login. A slug of its own changes nothing.
+		wp_update_user(
+			array(
+				'ID'            => $editorial,
+				'user_nicename' => 'redaktion-team',
+			)
+		);
+		$byline = static fn(): string => do_blocks( '<!-- wp:post-author-name {"isLink":true} /-->' );
+		$this->go_to( get_permalink( self::factory()->post->create( array( 'post_author' => $editorial ) ) ) );
+		the_post();
+		$this->assertSame( '', get_author_posts_url( $editorial ) );
+		$this->assertStringNotContainsString( '<a', $byline() );
+		$this->assertStringContainsString( 'Redaktion', $byline() );
+		$about = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'meta_input'  => array( '_leitvia_page_kind' => 'about' ),
+			)
+		);
+		$this->assertSame( get_permalink( $about ), get_author_posts_url( $editorial ) );
+		$this->assertStringContainsString( 'href="' . get_permalink( $about ) . '"', $byline() );
+		$guidelines = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+			)
+		);
+		update_option( 'leitvia_studio_settings', array( 'editorial_page' => $guidelines ) + get_option( 'leitvia_studio_settings' ) );
+		$this->assertSame( get_permalink( $guidelines ), get_author_posts_url( $editorial ) );
+		$this->assertSame( get_permalink( $page ), get_author_posts_url( $mara ), 'a profile keeps its page' );
+		wp_reset_postdata();
+		delete_option( 'leitvia_studio_settings' );
 	}
 
 	/**

@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.62
+Stable tag: 1.3.63
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ AI agents such as Claude Code or claude.ai build and maintain block theme sites 
 
 == Description ==
 
-Leitvia Studio lets AI agents such as Claude Code, Codex or Cursor build and maintain WordPress sites with block themes through 77 abilities, and every change passes checks for design, accessibility and content before it goes live. It is free and made for developers, agencies and site owners who want an AI agent to do the work without administrator rights.
+Leitvia Studio lets AI agents such as Claude Code, Codex or Cursor build and maintain WordPress sites with block themes through 82 abilities, and every change passes checks for design, accessibility and content before it goes live. It is free and made for developers, agencies and site owners who want an AI agent to do the work without administrator rights.
 
 The abilities belong to the WordPress [Abilities API](https://developer.wordpress.org/apis/abilities-api/) and run over MCP or the REST API. Everything Studio creates is stored in WordPress core structures (patterns, global styles, post types, block bindings), so the site keeps working when you deactivate the plugin. It works with any block theme and fits best with the free theme [Leitvia](https://github.com/cmsadmins/leitvia).
 
@@ -42,7 +42,7 @@ Leitvia Studio follows the standards WordPress sets for AI agents and will keep 
 * [Abilities API](https://developer.wordpress.org/apis/abilities-api/): every ability has described input fields, an output schema and annotations (readonly, destructive, idempotent), and runs under `/wp-json/wp-abilities/v1`.
 * [MCP Adapter](https://wordpress.org/plugins/mcp-adapter/) 0.7: optional; its default server lists the Leitvia abilities through discover-abilities and execute-ability, with the same checks.
 
-The [Leitvia agent skills on GitHub](https://github.com/cmsadmins/leitvia-skills) add eleven skills for setup, design, pages, patterns, maintenance, accessibility, migration, shop catalog, news, SEO and reports, and three workflows. They work side by side with the WordPress skills. The [Leitvia developer guide](https://leitvia.com/docs/developers/) shows the calls with real answers.
+The [Leitvia agent skills on GitHub](https://github.com/cmsadmins/leitvia-skills) add twelve skills for setup, design, pages, patterns, maintenance, accessibility, migration, shop catalog, news, SEO, reports and audits, and three workflows. They work side by side with the WordPress skills. The [Leitvia developer guide](https://leitvia.com/docs/developers/) shows the calls with real answers.
 
 Core preset slugs such as base, contrast or spacing 50 map to the roles of the design contract, so content written by AI agents trained on default themes still fits. Theme files of your own go into the child theme [Leitvia Child](https://github.com/cmsadmins/leitvia-child), blocks of your own into a plugin built from [Leitvia Block Starter](https://github.com/cmsadmins/leitvia-block-starter). No agent writes files into the theme.
 
@@ -62,7 +62,7 @@ The Contact form block sends the name, email address and message a visitor enter
 
 This plugin does not connect to any external service by default. The check after an AI agent changed a page live loads that page from your own site (a loopback request, see the question on requests from your server); it contacts no other host. With OAuth on, the Agents screen asks your own site the same way, at most twice a day, whether the sign-in addresses under /.well-known/ answer.
 
-Migration: the ability "Import post" (leitvia/import-post), called with the address of a page on another site, downloads its images from their host into the media library. That host sees your server's IP address.
+Images of other hosts: "Import post" (leitvia/import-post) and "Add media" (leitvia/add-media), called with an address on another site, download its images into the media library. That host sees your server's IP address.
 
 Connecting an AI client over OAuth: when an administrator agrees on the page "Connect agent" to connect a client such as claude.ai or ChatGPT that names itself with a Client ID Metadata Document, Leitvia Studio fetches that public JSON document from the https address the client gave, from your server and at most once a day per client. The request carries no data of visitors or users; the host of the client sees your server's IP address. Without such a connection nothing is fetched. The terms and privacy policy of the provider of the client apply.
 
@@ -120,7 +120,7 @@ The `src/` folder contains the source code of the files in `build/`, and `webpac
 
 = What is Leitvia Studio? =
 
-Leitvia Studio is a free WordPress plugin that lets AI agents build and maintain sites with block themes through 77 abilities of the WordPress Abilities API, with checks, an autonomy level per area, a review inbox and rollback. It also adds a Pattern Lab, design tokens in the DTCG format, a content model with block bindings, site recipes and blocks for privacy, accessibility and offers. It needs WordPress 7.1 and PHP 8.2 or later.
+Leitvia Studio is a free WordPress plugin that lets AI agents build and maintain sites with block themes through 82 abilities of the WordPress Abilities API, with checks, an autonomy level per area, a review inbox and rollback. It also adds a Pattern Lab, design tokens in the DTCG format, a content model with block bindings, site recipes and blocks for privacy, accessibility and offers. It needs WordPress 7.1 and PHP 8.2 or later.
 
 = Does Leitvia Studio work with Claude, ChatGPT or Cursor? =
 
@@ -286,12 +286,57 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.63 =
+* New: Block style Loop for core/video: the video plays muted in a loop with a pause button (WCAG 2.2.2). With reduced motion it waits until the visitor presses Play video, without JavaScript it keeps its controls and does not start by itself. The script loads only on pages with such a video.
+* New: Site settings reading_progress and page_transition, both off by default and CSS only. The reading progress is a line in the accent color at the foot of the sticky header of posts and article pages; the page transition fades the old content out in 100 ms and the new one in 150 ms while header and footer stay. Both are off with reduced motion and motion off, and set-motion switches them one by one.
+* New: The panel of the mega menu fades in and out in 180 ms over 0.5 rem, at once with reduced motion, motion off and in the overlay; focus handling and Escape stay.
+* New: The logo marquee takes logo images (core/image with alt text and link) in the shared height of the logo row, white on dark bands; without JavaScript and with reduced motion it is a fixed row that wraps. A small icon button beside the band pauses it, and the band fades in and out at both edges.
+* New: Logo row and marquee balance logos by their aspect ratio: wide word marks lower, square signs higher, at most 12em wide, a word mark over 6:1 at about 1.5 times the mean width of the others. The logo row takes fontSize as a step in leitvia/update-block.
+* New: Structured data as one graph per page: WebSite with @id on every page, page nodes with isPartOf, FAQPage and Review in the same graph, every @id once. A page without its own kind gets a WebPage node, schema_type none keeps it out; date archives carry a CollectionPage of their posts.
+* New: Next to Rank Math and Yoast SEO the nodes of the blocks (FAQPage, Review, Service and more) go into the graph of the plugin, and leitvia/update-seo takes schema_type for both and for Studio alone. Slim SEO counts as an SEO plugin. llms.txt from Rank Math or a file in the root folder is detected (served_by, take_over), and leitvia/get-seo returns llms.hash as base_hash for leitvia/set-llms.
+* New: leitvia/update-seo and leitvia/get-seo with term set the SEO title and description of categories and tags, for Rank Math, SEOPress, Yoast SEO and Studio without a plugin.
+* New: Without an SEO plugin a post without a stored description gets one from its excerpt or the start of its text, at most 155 characters and ending at the last whole sentence.
+* New: leitvia/set-page-structure takes books, one Book per book with authors, ISBN, publisher, date, cover and address. leitvia/set-organization knows ProfessionalService, LegalService, AccountingService, FinancialService and RealEstateAgent, and the author box shows the description of the person of the same name in people.
+* New: leitvia/audit-site checks older content: images, videos, audio and iframes of other hosts per block (leitvia/foreign-media), own JSON-LD in the content with a self-awarded rating as an error (leitvia/foreign-schema), lost characters after a move without utf8mb4 (leitvia/lost-characters), fixed cover colors (leitvia/cover-color), media library images without alt text (leitvia/media-alt) and author slugs that equal the login name (leitvia/author-login).
+* New: leitvia/add-media fetches an image from another host once through the server (https, up to 5 MB). The new ability leitvia/localize-media points every place in a post to the file of the media library and keeps alt texts. The consent placeholder also holds back video and audio of other hosts; filter leitvia_studio_own_hosts for own CDNs.
+* New: The new ability leitvia/fix-presets removes presets of an earlier theme from whole posts and maps a missing size to the nearest step of the theme. The new ability leitvia/fix-cover-colors turns fixed overlay colors into the nearest base role on which text reaches 4.5:1, and core/cover takes overlayColor. 82 abilities in all.
+* New: leitvia/set-alt-text takes post and src and sets the alt text of every image with that address in the post, also in paragraphs, lists and classic content, up to 25 items per call.
+* New: Edits reach older content: insert, repeat, move and the new replace work on the top level without a pattern wrapper, and replace puts a block in place of another, such as consent-embed for a foreign video. unlink removes links without words, remove takes a top level block out of running text.
+* New: leitvia/update-block gives one of several links in a text a new target or removes it by link_text, keeps a passage on one line with nowrap and takes fontWeight on paragraphs and headings; a text style by className removes fixed typography. leitvia/update-content takes attributes and table per block, insert takes up to 100 inner blocks.
+* New: leitvia/update-template-part takes edits alone and changes the stored part at block or path IDs. ref on core/navigation picks the menu per block, core/social-link takes service and url, and the announcement bar takes text, link_text and url.
+* New: PNG uploads get their subsizes as WebP when the image editor of the server writes WebP, and an original over 150 KB gets the size full-webp. leitvia/list-media lists every size of an image, the lightest first.
+* New: leitvia/check-composition knows numbered sequences: two in a row are the finding numbered, a second one elsewhere on the page is a hint.
+* New: Filter leitvia_studio_formal_address for add-ons that speak to visitors formally or informally.
+* Change: The parallax of a cover moves its background 8 % of its height (bold 14 %) instead of 2 % (4 %), enough to see on a photo band or an image break.
+* Change: A write of meta no longer runs unchanged content through the content check, so older classic content no longer blocks it. Checks match findings before and after a write by the content of the block.
+* Change: The author link never contains the login name, and an editorial account links to the page of the organization. Meta that was there before and is now empty is deleted instead of written empty.
+* Change: Studio measures the announcement bar as --leitvia-service-bar-height, also inside a group with padding.
+* Change: Pages style faster: the sticky header measures first and writes only changed values, and the reveal effect animates clip-path only for wipe and mask.
+* Change: Raw px and hex values in older content outside a pattern are a warning in leitvia/audit-site; every write still stops at a new raw value. A package preview link without sign-in leads to the sign-in and back to the preview.
+* Fix: Keyboard focus shows hidden blocks above the focused element at once, so a card still fading in no longer covers a title or link (WCAG 2.4.11).
+* Fix: A section with fade and drawn icons counts as one motion, and leitvia/motion counts grouped effects of add-ons as one block.
+* Fix: The pause button of the logo marquee stays hidden with reduced motion, without JavaScript and with motion off.
+* Fix: sizeSlug on an image no longer fails as static markup in insert or as an edit, and remove, repeat, insert and move no longer fail on older markup of the container.
+* Fix: robots.txt and llms.txt are read only as a loopback on paths of the own site.
+* Fix: sample-text counts sample words with a real link target as done.
+
 = 1.3.62 =
 * New: leitvia/get-template reads a template or template part, stored or from the theme, with hash, outline and patterns; for single also the post details in effect. leitvia/set-post-details sets the date labels (such as "Updated %s"), heading and source of related posts and the aspect ratio of the featured image.
 * New: leitvia/update-term changes name and description of categories, tags and taxonomies of the content model through the pipeline. Descriptions keep paragraphs, headings and lists; leitvia/audit-site reports an h1 in a term description (leitvia/term-h1).
 * New: leitvia/update-block and the edits of compose-page and insert-pattern take taxQuery for core/query in both formats of core and keys that add-ons declare as JSON schema (filter leitvia_studio_query_attribute_keys). leitvia/list-content takes terms_of and returns term_list with ID, slug, name, count, parent, description and hash.
 * New: Setting page_tags (off by default) gives pages tags, so tag archives list posts and pages; field page_tags in leitvia/set-permalinks.
 * New: Groups of a header part take backgroundColor ink in edits, for a dark header. Studio measures the first row of header-two-rows, which scrolls away, and counts only the bar as the height of a tall header.
+* New: leitvia/fix-button-colors gives the buttons of many posts the colors of the theme again, one change package with a diff per post; leitvia/audit-site reports buttons with fixed colors (leitvia/button-color), as an error where the text misses 4.5:1. leitvia/update-block takes style {"color": null} on a core/button and backgroundColor with textColor as a pair of roles.
+* New: leitvia/update-block and the edits of compose-page and insert-pattern take aspectRatio and sizeSlug on core/post-featured-image, such as 4:3 images in cards, and namespace on core/query; the block catalog lists core/post-featured-image.
+* New: leitvia/list-content pages through more than 500 terms (terms_page, term_list_next, term_list_total) and finds terms by terms_search or terms_slugs.
+* New: leitvia/add-read-more gives the query loops of many posts their call to action (core/read-more as the last block of each card), one change package with a diff per post; core/read-more is in the block catalog and the edit insert adds it to an existing card.
+* New: leitvia/update-block and the blocks of leitvia/update-content take remove, repeat, move and insert with position on an existing page, as the edits of compose-page.
+* New: The groups of the template part navigation-overlay take backgroundColor with textColor as a pair of roles (ink with surface for a dark menu, accent with on-accent, surface, surface-alt or an extra surface with ink).
+* New: Page frame topic for a place or a topic without offers: it requires hook, answer, facts, tiles and faq, but no prices and no steps.
+* Fix: leitvia/set-organization checks its base_hash, organization_hash of leitvia/get-seo; an empty one writes as before.
+* Fix: Buttons and links with target and rel no longer fail as unsafe content once an attribute between them goes (fix-button-colors, update-block); a batch whose posts all fail lists each result in items.
+* Fix: leitvia/audit-site no longer reports images in media-alt that are marked decorative wherever they stand, and the link check takes the short call of a static card (leitvia-card-cta) as named by the heading of its card, as the theme Leitvia renders it.
+* New: The author name of a user links to the page of their profile in leitvia/set-organization people when there is one, on every post at once, as the structured data already did.
 * New: An edit with url "" and no link_text removes the one link of a paragraph, heading or list item and keeps its words, such as the head of a mega menu column without a page of its own.
 * New: Filter leitvia_studio_post_meta lets post meta of add-ons pass the pipeline with state, hash and rollback.
 * Fix: The DTCG export reads hsl() colors; before they came out black.
@@ -327,11 +372,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * New: Block edits and insert take bind (metadata.bindings of a registered source), insert builds core/buttons and core/button, leitvia/get-pattern returns the panel patterns of a mega menu, and leitvia/update-template-part with delete moves a panel nobody uses to the trash.
 * New: leitvia/check-composition judges firstScreen by the measured model of the stage, the service bar of the header and the front page; leitvia/get-page-outline marks cut texts with text_truncated and text_length.
 * Change: The icons of top-level menu items show from 1280 px in the header row. The preview link of a change package is signed for the package, so a person opens what the agent asked for. A form field with an address in the wrong form gets its own message.
-
-= 1.3.58 =
-* New: Mega menus for agents. leitvia/update-template-part creates a panel as mega-menu-<name> from a panel pattern with edits, leitvia/get-contract lists panels and panel patterns under megaMenu, leitvia/update-navigation adds the item with type mega, panel and the overview page as url.
-* New: Patterns mega-menu-columns and mega-menu-columns-card: two to four columns, each headed by an icon and a title linked to its overview, entries with one sentence, a line of links and an optional card in an accent frame. In the mobile overlay the column heads are a second level of the accordion; without JavaScript the panel links stay in the page and open with the focus.
-* New: Icons in the menu: leitviaIcon on navigation links and submenus, icon on the mega menu, decorative, in the accent color and with the line width of iconStroke. leitvia/audit-site reports empty panels, panel links that lead nowhere and items without panel or overview link; filter leitvia_studio_mega_menu_findings for add-ons.
-* New: ai_generated on leitvia/add-media and leitvia/set-alt-text marks images and videos made with AI, leitvia/list-media returns it; the filter leitvia_studio_ai_image_note shows a short note at such images (off by default). focalPoint on a core/cover through block edits.
-* New: leitvia/check-composition reports firstScreen when the text of the stage is longer than its pattern allows, so the main button may fall below the first screen.
-* Change: A text edit at a block without text, such as a row of buttons, is refused with a message that explains how IDs move up after remove.

@@ -51,6 +51,17 @@ final class Cluster {
 	public const OFFERINGS_META = '_leitvia_offerings';
 
 	/**
+	 * Post meta with the books a page presents: a list with name, author, isbn, publisher, date_published, image (a
+	 * media ID) and url.
+	 */
+	public const BOOKS_META = '_leitvia_books';
+
+	/**
+	 * Most books of a page.
+	 */
+	public const MAX_BOOKS = 20;
+
+	/**
 	 * Post meta of a page that shows no breadcrumbs ('1', leitvia/set-page-structure breadcrumbs false), such as a page
 	 * whose title section stands right below the header; the BreadcrumbList goes with the block.
 	 */
@@ -208,7 +219,7 @@ final class Cluster {
 	 * packages and no price, price is the lowest package price; a package has max_price when its price is a range. Goes through the filter leitvia_studio_page_service.
 	 *
 	 * @param int $page Page ID.
-	 * @return array{type: string, application_category: string, operating_system: string, download_url: string, name: string, description: string, price: float|null, max_price: float|null, price_from: bool, currency: string, vat_included: bool, unit: string, setup_fee: float|null, compare_price: float|null, offers: list<array{name: string, price: float, max_price: float|null, price_from: bool, addon: bool, description: string, unit: string, setup_fee: float|null, compare_price: float|null}>}|null
+	 * @return array{type: string, application_category: string, operating_system: string, download_url: string, name: string, provider: string, description: string, price: float|null, max_price: float|null, price_from: bool, currency: string, vat_included: bool, unit: string, setup_fee: float|null, compare_price: float|null, offers: list<array{name: string, price: float, max_price: float|null, price_from: bool, addon: bool, description: string, unit: string, setup_fee: float|null, compare_price: float|null}>}|null
 	 */
 	public static function service( int $page ): ?array {
 		$stored = self::clean_service( get_post_meta( $page, self::SERVICE_META, true ) );
@@ -246,10 +257,79 @@ final class Cluster {
 	}
 
 	/**
+	 * The books a page names in BOOKS_META, each with a name and what else is stored of author, isbn, publisher,
+	 * date_published, image (media ID) and url.
+	 *
+	 * @param int $page Page ID.
+	 * @return list<array<string, string|int>>
+	 */
+	public static function books( int $page ): array {
+		$stored = get_post_meta( $page, self::BOOKS_META, true );
+		$books  = array_filter( is_array( $stored ) ? $stored : array(), static fn( $book ): bool => is_array( $book ) && '' !== trim( (string) ( $book['name'] ?? '' ) ) );
+		return array_slice( array_values( $books ), 0, self::MAX_BOOKS );
+	}
+
+	/**
+	 * Person of a name: with a profile (Organization::people()) the Person of that name with its @id, otherwise a
+	 * Person by name alone, an empty array without a name.
+	 *
+	 * @param string $name Name.
+	 * @return array<string, mixed>
+	 */
+	public static function person_node( string $name ): array {
+		$name = trim( $name );
+		if ( '' === $name ) {
+			return array();
+		}
+		return \LeitviaStudio\Organization\Organization::profile( $name ) ? \LeitviaStudio\Organization\Organization::person( $name ) : array(
+			'@type' => 'Person',
+			'name'  => $name,
+		);
+	}
+
+	/**
+	 * One Book node per book of a page: an @id (the address of the page with #book- and the name as slug), name,
+	 * author (person_node(), a list for several authors), isbn, publisher as an Organization, datePublished, image and
+	 * url, each only when the page names it.
+	 *
+	 * @param WP_Post $page Page.
+	 * @return list<array<string, mixed>>
+	 */
+	public static function book_nodes( WP_Post $page ): array {
+		$named  = static fn( string $type, string $name ): array => '' === $name ? array() : array(
+			'@type' => $type,
+			'name'  => $name,
+		);
+		$people = static function ( array $book ): array {
+			$names = array_filter( array_map( 'strval', (array) ( $book['authors'] ?? array() ) ) );
+			$nodes = array_values( array_filter( array_map( array( self::class, 'person_node' ), $names ? $names : array( (string) ( $book['author'] ?? '' ) ) ) ) );
+			return 1 === count( $nodes ) ? $nodes[0] : $nodes;
+		};
+		$url    = (string) get_permalink( $page );
+		return array_map(
+			static fn( array $book ): array => array(
+				'@type' => 'Book',
+				'@id'   => $url . '#book-' . sanitize_title( (string) $book['name'] ),
+				'name'  => (string) $book['name'],
+			) + array_filter(
+				array(
+					'author'        => $people( $book ),
+					'isbn'          => (string) ( $book['isbn'] ?? '' ),
+					'publisher'     => $named( 'Organization', (string) ( $book['publisher'] ?? '' ) ),
+					'datePublished' => (string) ( $book['date_published'] ?? '' ),
+					'image'         => (string) wp_get_attachment_image_url( (int) ( $book['image'] ?? 0 ), 'full' ),
+					'url'           => (string) ( $book['url'] ?? '' ),
+				)
+			),
+			self::books( $page->ID )
+		);
+	}
+
+	/**
 	 * A service as SERVICE_META stores it, cleaned, see service(); null without a name.
 	 *
 	 * @param mixed $service Stored service.
-	 * @return array{type: string, application_category: string, operating_system: string, download_url: string, name: string, description: string, price: float|null, max_price: float|null, price_from: bool, currency: string, vat_included: bool, unit: string, setup_fee: float|null, compare_price: float|null, offers: list<array{name: string, price: float, max_price: float|null, price_from: bool, addon: bool, description: string, unit: string, setup_fee: float|null, compare_price: float|null}>}|null
+	 * @return array{type: string, application_category: string, operating_system: string, download_url: string, name: string, provider: string, description: string, price: float|null, max_price: float|null, price_from: bool, currency: string, vat_included: bool, unit: string, setup_fee: float|null, compare_price: float|null, offers: list<array{name: string, price: float, max_price: float|null, price_from: bool, addon: bool, description: string, unit: string, setup_fee: float|null, compare_price: float|null}>}|null
 	 */
 	private static function clean_service( $service ): ?array {
 		$service = is_array( $service ) ? $service : array();
@@ -288,6 +368,7 @@ final class Cluster {
 			'operating_system'     => trim( (string) ( $service['operating_system'] ?? '' ) ),
 			'download_url'         => str_starts_with( (string) ( $service['download_url'] ?? '' ), 'https://' ) ? (string) $service['download_url'] : '',
 			'name'                 => $name,
+			'provider'             => trim( (string) ( $service['provider'] ?? '' ) ),
 			'description'          => trim( (string) ( $service['description'] ?? '' ) ),
 			'price'                => $price,
 			'max_price'            => null !== $price && null !== $max && $max > $price ? $max : null,
@@ -323,12 +404,13 @@ final class Cluster {
 		}
 		$url      = (string) get_permalink( $page );
 		$software = 'software' === $service['type'];
-		// Software has a publisher, a service a provider.
+		// Software has a publisher, a service a provider: the organization, or the person the service names.
 		$node = array(
 			'@type'                              => $software ? 'SoftwareApplication' : 'Service',
+			'@id'                                => $url . '#service',
 			'name'                               => $service['name'],
 			'url'                                => $url,
-			$software ? 'publisher' : 'provider' => $organization,
+			$software ? 'publisher' : 'provider' => ! $software && '' !== $service['provider'] ? self::person_node( $service['provider'] ) : $organization,
 		) + array_filter(
 			array(
 				'description'         => $service['description'],

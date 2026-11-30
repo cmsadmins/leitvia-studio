@@ -9,7 +9,7 @@
 	"description": "A list of logos or short statements that scrolls sideways, with a Pause button. Without JavaScript or with reduced motion it stays a still list.",
 	"keywords": [ "ticker", "logos", "carousel" ],
 	"textdomain": "leitvia-studio",
-	"allowedBlocks": [ "core/list" ],
+	"allowedBlocks": [ "core/list", "core/image" ],
 	"supports": {
 		"anchor": true,
 		"align": [ "wide", "full" ],

@@ -1,0 +1,18 @@
+{
+	"name": "numbered-twice",
+	"template": "page-landing",
+	"sections": [
+		"leitvia/hero-centered",
+		"leitvia/content-steps",
+		"leitvia/content-quote",
+		"leitvia/content-steps-images",
+		"leitvia/cta-banner"
+	],
+	"issues": [
+		[
+			"numberedPage",
+			3
+		]
+	],
+	"score": 100
+}

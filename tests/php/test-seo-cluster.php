@@ -146,7 +146,8 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 		$this->assertSame( array( 'Home', 'Care', 'Website care' ), array_column( $items, 'label' ) );
 		$graph = Schema::current()['@graph'];
 		$types = array_column( $graph, '@type' );
-		$this->assertSame( array( 'BreadcrumbList', 'Service' ), $types );
+		$this->assertSame( array( 'BreadcrumbList', 'Service', 'WebPage', 'WebSite' ), $types );
+		$this->assertSame( get_permalink( $page ) . '#service', $graph[1]['@id'] );
 		$this->assertSame( array( 'Bike Shop', 'Care', 'Website care' ), array_column( $graph[0]['itemListElement'], 'name' ) );
 		$offer = $graph[1]['offers'];
 		$this->assertSame( array( 29.0, 'EUR', false, 'per month' ), array( $offer['price'], $offer['priceCurrency'], $offer['priceSpecification']['valueAddedTaxIncluded'], $offer['priceSpecification']['unitText'] ) );
@@ -473,11 +474,99 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'open to search engines', (string) ( $result['notice'] ?? '' ), wp_json_encode( $result ) );
 		$llms = wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $this->page( 'About' ) ) ) )['llms'];
 		$this->assertTrue( $llms['requested'] );
+		$this->assertSame( \LeitviaStudio\Gateway\Hashes::of( (string) wp_json_encode( get_option( \LeitviaStudio\Admin\Settings::OPTION ) ) ), $llms['hash'], 'the base_hash of set-llms' );
 		$this->assertFalse( $llms['enabled'] );
 		$this->assertStringContainsString( 'open to search engines', $llms['held_back'] );
 		update_option( 'blog_public', '1' );
 		$this->assertTrue( Llms::enabled() );
 		$this->assertSame( '', Llms::held_back() );
+	}
+
+	/**
+	 * Beside Rank Math with its module llms.txt, get-seo names Rank Math as the one that answers /llms.txt and says how
+	 * to take it over; set-llms with take_over makes Studio answer first, take_over false hands it back. A file llms.txt
+	 * in the root folder answers before WordPress: get-seo names it, yoast when Yoast SEO wrote it.
+	 */
+	public function test_llms_beside_an_seo_plugin(): void {
+		$read = fn(): array => wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $this->page( 'About' ) ) ) )['llms'];
+		$this->assertSame( array( 'studio', true ), array( $read()['served_by'], $read()['enabled'] ) );
+		add_filter( 'leitvia_studio_seo_adapter', static fn() => 'rank-math' );
+		add_filter( 'leitvia_studio_seo_plugin_active', '__return_true' );
+		update_option( 'rank_math_modules', array( 'sitemap', 'llms-txt' ) );
+		$llms = $read();
+		$this->assertSame( array( 'rank_math', false, false ), array( $llms['served_by'], $llms['enabled'], $llms['take_over'] ) );
+		$this->assertStringContainsString( 'Rank Math serves its own', $llms['held_back'] );
+		$this->assertStringContainsString( 'take_over true', $llms['held_back'] );
+
+		$result = wp_get_ability( 'leitvia/set-llms' )->execute(
+			array(
+				'take_over' => true,
+				'base_hash' => '',
+			)
+		);
+		$this->assertSame( '', is_array( $result ) ? (string) ( $result['notice'] ?? '' ) : 'error', 'take_over clears the reason' );
+		$this->apply( $result );
+		$this->assertSame( array( 'studio', true, true ), array( $read()['served_by'], $read()['enabled'], $read()['take_over'] ) );
+		$this->assertTrue( Llms::enabled() );
+		update_option( Settings::OPTION, array( 'llms_take_over' => false ) + (array) get_option( Settings::OPTION ) );
+		$this->assertSame( 'rank_math', $read()['served_by'] );
+		update_option( 'rank_math_modules', array( 'sitemap' ) );
+		$this->assertSame( 'none', $read()['served_by'] );
+		remove_all_filters( 'leitvia_studio_seo_adapter' );
+
+		$file = ABSPATH . 'llms.txt';
+		file_put_contents( $file, "# Site\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
+		add_filter( 'leitvia_studio_seo_adapter', static fn() => 'yoast' );
+		update_option( 'wpseo', array( 'enable_llms_txt' => true ) );
+		$llms = $read();
+		unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
+		$this->assertSame( array( 'yoast', false ), array( $llms['served_by'], $llms['enabled'] ) );
+		$this->assertStringContainsString( 'root folder', $llms['held_back'] );
+		remove_all_filters( 'leitvia_studio_seo_adapter' );
+		remove_filter( 'leitvia_studio_seo_plugin_active', '__return_true' );
+	}
+
+	/**
+	 * The ability get-seo reads the rules for AI crawlers from the robots.txt WordPress serves with every plugin (a filter of
+	 * robots_txt that blocks GPTBot counts), says who serves it and, with probe, fetches both addresses.
+	 */
+	public function test_robots_status(): void {
+		$read   = fn( array $input = array() ): array => wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $this->page( 'About' ) ) ) + $input );
+		$robots = $read()['robots'];
+		$this->assertSame( array( 'wordpress', home_url( '/robots.txt' ), null ), array( $robots['served_by'], $robots['url'], $robots['status'] ) );
+		$this->assertSame( array_fill_keys( Llms::AI_CRAWLERS, true ), $robots['ai_crawlers'] );
+		$block    = static fn( $output ): string => $output . "\nUser-agent: GPTBot\nUser-agent: CCBot\nDisallow: /\n\nUser-agent: ClaudeBot\nDisallow: /private/\n";
+		add_filter( 'robots_txt', $block );
+		$crawlers = $read()['robots']['ai_crawlers'];
+		remove_filter( 'robots_txt', $block );
+		$this->assertSame( array( false, false, true, true ), array( $crawlers['GPTBot'], $crawlers['CCBot'], $crawlers['ClaudeBot'], $crawlers['PerplexityBot'] ) );
+		update_option( Settings::OPTION, array( 'ai_crawlers' => false ) + (array) get_option( Settings::OPTION ) );
+		$this->assertNotContains( true, $read()['robots']['ai_crawlers'], 'the setting ai_crawlers false blocks every one' );
+		$this->assertSame(
+			array(
+				'a' => true,
+				'b' => false,
+				'c' => true,
+			),
+			Llms::allowed( "User-agent: *\nDisallow: /\nAllow: /\n\nUser-agent: b\nDisallow: /\n\nUser-agent: c\nDisallow:\n", array( 'a', 'b', 'c' ) ),
+			'Allow wins a tie, an empty Disallow allows'
+		);
+
+		$fetched = array();
+		$answer  = static function ( $pre, $args, $url ) use ( &$fetched ) {
+			$fetched[] = $url;
+			return array(
+				'headers'  => array(),
+				'body'     => '',
+				'response' => array( 'code' => str_ends_with( $url, 'robots.txt' ) ? 404 : 200 ),
+				'cookies'  => array(),
+			);
+		};
+		add_filter( 'pre_http_request', $answer, 10, 3 );
+		$probed = $read( array( 'probe' => true ) );
+		remove_filter( 'pre_http_request', $answer, 10 );
+		$this->assertSame( array( 404, 200 ), array( $probed['robots']['status'], $probed['llms']['status'] ) );
+		$this->assertSame( array( home_url( '/llms.txt' ), home_url( '/robots.txt' ) ), $fetched );
 	}
 
 	/**
@@ -1047,6 +1136,114 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page names its books: one Book each with author, ISBN, publisher and date, only what is named; get-seo shows
+	 * them, an image that is none is refused and null clears the list.
+	 */
+	public function test_books(): void {
+		$page = $this->page( 'Books' );
+		$done = self::structure(
+			$page,
+			array(
+				'books'   => array(
+					array(
+						'name'           => 'Repairing bikes',
+						'author'         => 'Ada Example',
+						'isbn'           => '978-3-16-148410-0',
+						'publisher'      => 'Example Press',
+						'date_published' => '2024-03',
+						'url'            => 'https://example.org/repairing-bikes/',
+					),
+					array(
+						'name'    => 'Riding in winter',
+						'authors' => array( 'Ada Example', 'Ben Example' ),
+					),
+				),
+				'service' => array(
+					'name'     => 'Reading',
+					'provider' => 'Ben Example',
+				),
+			)
+		);
+		$this->assertSame( 'live', $done['mode'], wp_json_encode( $done ) );
+		// Ben has a profile and is the person of its @id, Ada is named only.
+		update_option( 'leitvia_studio_settings', array( 'organization_people' => array( array( 'name' => 'Ben Example' ) ) ) );
+		$this->assertCount( 2, Cluster::books( $page ) );
+		$this->go_to( get_permalink( $page ) );
+		$nodes = array_values( wp_list_filter( Schema::current()['@graph'], array( '@type' => 'Book' ) ) );
+		$this->assertSame(
+			array(
+				'@type'         => 'Book',
+				'@id'           => get_permalink( $page ) . '#book-repairing-bikes',
+				'name'          => 'Repairing bikes',
+				'author'        => array(
+					'@type' => 'Person',
+					'name'  => 'Ada Example',
+				),
+				'isbn'          => '978-3-16-148410-0',
+				'publisher'     => array(
+					'@type' => 'Organization',
+					'name'  => 'Example Press',
+				),
+				'datePublished' => '2024-03',
+				'url'           => 'https://example.org/repairing-bikes/',
+			),
+			$nodes[0]
+		);
+		$this->assertSame(
+			array(
+				'@type'  => 'Book',
+				'@id'    => get_permalink( $page ) . '#book-riding-in-winter',
+				'name'   => 'Riding in winter',
+				'author' => array(
+					array(
+						'@type' => 'Person',
+						'name'  => 'Ada Example',
+					),
+					array( '@id' => Organization::person_id( 'Ben Example' ) ),
+				),
+			),
+			$nodes[1]
+		);
+		$service = array_values( wp_list_filter( Schema::current()['@graph'], array( '@type' => 'Service' ) ) )[0];
+		$this->assertSame( array( 'Person', Organization::person_id( 'Ben Example' ) ), array( $service['provider']['@type'], $service['provider']['@id'] ) );
+		delete_option( 'leitvia_studio_settings' );
+		$this->assert_rejected(
+			'books',
+			self::structure(
+				$page,
+				array(
+					'books' => array(
+						array(
+							'name'  => 'Repairing bikes',
+							'image' => $page,
+						),
+					),
+				)
+			)
+		);
+		self::structure( $page, array( 'books' => null ) );
+		$this->assertSame( array(), Cluster::books( $page ) );
+	}
+
+	/**
+	 * A page without a kind, an article or an FAQ gets a WebPage that is part of the WebSite; with an AboutPage it gets
+	 * none of its own.
+	 */
+	public function test_plain_page_gets_a_web_page(): void {
+		$page = $this->page( 'Opening hours' );
+		$this->go_to( get_permalink( $page ) );
+		$graph = Schema::current()['@graph'] ?? array();
+		$nodes = array_values( wp_list_filter( $graph, array( '@type' => 'WebPage' ) ) );
+		$this->assertCount( 1, $nodes, (string) wp_json_encode( $graph ) );
+		$this->assertSame( array( '@id' => home_url( '/#website' ) ), $nodes[0]['isPartOf'] );
+		$this->assertSame( get_permalink( $page ), $nodes[0]['url'] );
+
+		self::structure( $page, array( 'kind' => 'about' ) );
+		$this->go_to( get_permalink( $page ) );
+		$this->assertSame( array(), wp_list_filter( Schema::current()['@graph'] ?? array(), array( '@type' => 'WebPage' ) ) );
+	}
+
+	/**
 	 * The kinds about and contact give a page an AboutPage or a ContactPage with the organization as main entity.
 	 */
 	public function test_about_and_contact_pages(): void {
@@ -1119,6 +1316,10 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 		$this->go_to( get_permalink( $post ) );
 		$article = wp_list_filter( Schema::current()['@graph'], array( '@type' => 'NewsArticle' ) );
 		$this->assertSame( $id, reset( $article )['author'][0]['@id'] );
+		// The graph carries the person once: the founder of the publisher is a reference to the author.
+		$this->assertSame( 'Founder', reset( $article )['author'][0]['jobTitle'] );
+		$this->assertSame( array( '@id' => $id ), reset( $article )['publisher']['founder'] );
+		$this->assertSame( 1, substr_count( (string) wp_json_encode( Schema::current() ), '"jobTitle"' ) );
 
 		// A post that names another page as author page, such as a booking page, makes no second ProfilePage while
 		// the person has a profile page; an author without one gets it there.

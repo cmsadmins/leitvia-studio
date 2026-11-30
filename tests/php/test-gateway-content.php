@@ -813,6 +813,39 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The term_list of list-content goes page by page past 500 terms (terms_page, term_list_next, term_list_total) and finds
+	 * terms by part of their name or slug (terms_search) or by their slugs (terms_slugs).
+	 */
+	public function test_list_content_terms_paging_and_search(): void {
+		$ids  = array();
+		$rows = array();
+		foreach ( range( 1, 503 ) as $n ) {
+			$rows[] = sprintf( 'Topic %03d', $n );
+		}
+		foreach ( $rows as $name ) {
+			$ids[] = wp_insert_term( $name, 'post_tag' )['term_id'];
+		}
+		$list = static fn( array $input ): array => self::call(
+			'leitvia/list-content',
+			$input + array(
+				'terms_of' => 'post_tag',
+				'limit'    => 1,
+			)
+		);
+
+		$first = $list( array() );
+		$this->assertSame( array( 500, 503, 2 ), array( count( $first['term_list'] ), $first['term_list_total'], $first['term_list_next'] ) );
+		$second = $list( array( 'terms_page' => 2 ) );
+		$this->assertSame( array( 'Topic 501', 'Topic 502', 'Topic 503' ), array_column( $second['term_list'], 'name' ) );
+		$this->assertNull( $second['term_list_next'] );
+
+		$found = $list( array( 'terms_search' => 'ic 25' ) );
+		$this->assertSame( array( 'Topic 250', 'Topic 251', 'Topic 252', 'Topic 253', 'Topic 254', 'Topic 255', 'Topic 256', 'Topic 257', 'Topic 258', 'Topic 259' ), array_column( $found['term_list'], 'name' ) );
+		$this->assertSame( array( 10, null ), array( $found['term_list_total'], $found['term_list_next'] ) );
+		$this->assertSame( array( $ids[6], $ids[499] ), array_column( $list( array( 'terms_slugs' => array( 'topic-500', 'topic-007', 'missing' ) ) )['term_list'], 'id' ) );
+	}
+
+	/**
 	 * The ability list-media: images with file name, MIME type, file size, alt text, size and the hash for set-alt-text; MIME filter.
 	 */
 	public function test_list_media(): void {

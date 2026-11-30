@@ -2,7 +2,7 @@
 
 Markup that `leitvia/update-content` accepts as `content`, one example per kind of classic HTML. Blocks are separated by an empty line. Keep the texts, link targets, image IDs and sources of the source; only the wrapping changes.
 
-Blocks of a type that is not registered (`acf/*`, blocks of a plugin that is gone) render nothing: `leitvia/audit-site` and the findings of a write report them as `leitvia_unregistered_block` with types and count. Rebuild each from the text in its saved HTML with the blocks below; never leave one in a page that goes live.
+Blocks of a type that is not registered (`acf/*`, blocks of a plugin that is gone) render nothing when their saved HTML is empty: `leitvia/audit-site` and the findings of a write report those as `leitvia_unregistered_block` with types and count. A block without a type that keeps its text in its saved HTML (`tadv/classic-paragraph` of Advanced Editor Tools) still shows it and is not reported; rebuild it anyway when the page is reworked, the editor cannot edit it. Rebuild each from the text in its saved HTML with the blocks below; never leave one in a page that goes live.
 
 Shortcodes that no plugin handles (rests of page builders such as `[vc_row]`, `[us_btn]`, `[et_pb_section]`, `[fusion_text]`) show as text: the findings of a write warn with `leitvia_unknown_shortcode`, name and block, and `leitvia/get-page-outline` lists them under `shortcodes`. Take their text into the blocks below and drop the shortcode tags.
 

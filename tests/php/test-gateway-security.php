@@ -556,10 +556,59 @@ class Test_Gateway_Security extends WP_UnitTestCase {
 					),
 				),
 			),
+			'leitvia/localize-media'        => fn(): array => array(
+				'post'  => $this->page( '<!-- wp:image --><figure class="wp-block-image"><img src="https://cdn.example.com/a.jpg" alt="A tree"/></figure><!-- /wp:image -->' ),
+				'from'  => 'https://cdn.example.com/a.jpg',
+				'media' => self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 ),
+			),
 			'leitvia/set-alt-text'          => fn(): array => array(
 				'image' => self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 ),
 				'alt'   => 'Portrait of the author',
 			),
+			'leitvia/fix-button-colors'     => function (): array {
+				$post = $this->page( '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"style":{"color":{"background":"#9be7d6"}}} --><div class="wp-block-button"><a class="wp-block-button__link has-background wp-element-button" href="/visit/" style="background-color:#9be7d6">Visit</a></div><!-- /wp:button --></div><!-- /wp:buttons -->' );
+				return array(
+					'items' => array(
+						array(
+							'post'      => $post,
+							'base_hash' => LeitviaStudio\Gateway\Hashes::document( $post ),
+						),
+					),
+				);
+			},
+			'leitvia/fix-cover-colors'      => function (): array {
+				$post = $this->page( '<!-- wp:cover {"customOverlayColor":"#123456","isUserOverlayColor":true,"layout":{"type":"constrained"}} --><div class="wp-block-cover"><span aria-hidden="true" class="wp-block-cover__background has-background-dim-100 has-background-dim" style="background-color:#123456"></span><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Opening</p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->' );
+				return array(
+					'items' => array(
+						array(
+							'post'      => $post,
+							'base_hash' => LeitviaStudio\Gateway\Hashes::document( $post ),
+						),
+					),
+				);
+			},
+			'leitvia/fix-presets'           => function (): array {
+				$post = $this->page( '<!-- wp:paragraph {"textColor":"nv-c-1"} --><p class="has-nv-c-1-color has-text-color">Old</p><!-- /wp:paragraph -->' );
+				return array(
+					'items' => array(
+						array(
+							'post'      => $post,
+							'base_hash' => LeitviaStudio\Gateway\Hashes::document( $post ),
+						),
+					),
+				);
+			},
+			'leitvia/add-read-more'         => function (): array {
+				$post = $this->page( '<!-- wp:query {"queryId":4,"query":{"perPage":3,"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title {"isLink":true} /--><!-- wp:post-excerpt /--><!-- /wp:post-template --></div><!-- /wp:query -->' );
+				return array(
+					'items' => array(
+						array(
+							'post'      => $post,
+							'base_hash' => LeitviaStudio\Gateway\Hashes::document( $post ),
+						),
+					),
+				);
+			},
 			'leitvia/replace-pattern'       => function (): array {
 				$banner = LeitviaStudio\Gateway\Abilities\Build::pattern( 'leitvia/cta-banner' );
 				$banner = LeitviaStudio\Gateway\Abilities\Build::edit(

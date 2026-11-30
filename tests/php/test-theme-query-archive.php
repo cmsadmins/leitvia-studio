@@ -81,4 +81,54 @@ class Test_Theme_Query_Archive extends WP_UnitTestCase {
 		$alone = do_blocks( '<!-- wp:button {"metadata":{"bindings":{"url":{"source":"leitvia/query-archive"}}}} --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/kept/">Kept</a></div><!-- /wp:button -->' );
 		$this->assertStringContainsString( 'href="/kept/"', $alone );
 	}
+
+	/**
+	 * A query without a term keeps the url the button saved before the archive of its post type, so a list of a type
+	 * without an archive still has a target; a term in the filters wins, and the filter leitvia_query_archive_url names
+	 * another target.
+	 */
+	public function test_saved_url_and_filter(): void {
+		register_post_type( 'lv_exhibit', array( 'public' => true ) );
+		$button = static fn( string $type, string $filters ): string => '<!-- wp:query {"queryId":1,"query":{"postType":"' . $type . '","inherit":false' . $filters . '}} --><div class="wp-block-query"><!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"metadata":{"bindings":{"url":{"source":"leitvia/query-archive"}}}} --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/whats-on/">All</a></div><!-- /wp:button --></div><!-- /wp:buttons --></div><!-- /wp:query -->';
+		$this->assertStringContainsString( 'href="/whats-on/"', do_blocks( $button( 'lv_exhibit', '' ) ), 'saved url without an archive' );
+		$this->assertStringContainsString( 'href="/whats-on/"', do_blocks( $button( 'post', '' ) ), 'saved url before the posts page' );
+		$term = self::factory()->category->create();
+		$this->assertStringContainsString( 'href="' . esc_url( get_category_link( $term ) ) . '"', do_blocks( $button( 'post', ',"taxQuery":{"category":[' . $term . ']}' ) ) );
+
+		$other = static fn(): string => '/places/kiln-row/';
+		add_filter( 'leitvia_query_archive_url', $other );
+		$this->assertStringContainsString( 'href="/places/kiln-row/"', do_blocks( $button( 'lv_exhibit', '' ) ) );
+		remove_filter( 'leitvia_query_archive_url', $other );
+		unregister_post_type( 'lv_exhibit' );
+	}
+
+	/**
+	 * An edit with a url of its own on the button of the pattern drops the binding instead of being refused; other
+	 * bindings still refuse a change of what they fill unless the same edit removes them with bind null.
+	 */
+	public function test_own_url_replaces_the_binding(): void {
+		$content = self::pattern( 'leitvia/teaser-posts-row', '' );
+		$id      = '';
+		$walk    = static function ( array $blocks, string $path ) use ( &$walk, &$id ): void {
+			foreach ( array_values( array_filter( $blocks, static fn( array $b ): bool => null !== $b['blockName'] ) ) as $index => $block ) {
+				if ( 'core/button' === $block['blockName'] ) {
+					$id = $path . $index;
+				}
+				$walk( $block['innerBlocks'], $path . $index . '.' );
+			}
+		};
+		$walk( parse_blocks( $content ), 'p:' );
+		$this->assertNotSame( '', $id, 'the pattern has a button' );
+		$edited = LeitviaStudio\Gateway\Block_Edit::apply( $content, $id, array( 'url' => '/whats-on/' ) );
+		$this->assertIsString( $edited, is_wp_error( $edited ) ? $edited->get_error_message() : '' );
+		$this->assertStringNotContainsString( 'leitvia/query-archive', $edited );
+		$this->assertStringContainsString( 'href="/whats-on/"', $edited );
+
+		$bound = '<!-- wp:button {"metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"link"}}}}} --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/a/">A</a></div><!-- /wp:button -->';
+		$this->assertSame( 'bound', LeitviaStudio\Gateway\Block_Edit::apply( $bound, 'p:0', array( 'url' => '/b/' ) )->get_error_data()['reason'] );
+		$unbound = LeitviaStudio\Gateway\Block_Edit::apply( $bound, 'p:0', array( 'url' => '/b/', 'bind' => array( 'url' => null ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One edit.
+		$this->assertIsString( $unbound, is_wp_error( $unbound ) ? $unbound->get_error_message() : '' );
+		$this->assertStringContainsString( 'href="/b/"', $unbound );
+		$this->assertStringNotContainsString( 'bindings', $unbound );
+	}
 }

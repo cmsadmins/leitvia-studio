@@ -1,6 +1,6 @@
 <?php
 /**
- * Embed behind consent: an iframe of another provider that loads only after the visitor agrees.
+ * Embed behind consent: an iframe, a video or an audio file of another provider that loads only after the visitor agrees.
  *
  * @package LeitviaStudio
  */
@@ -12,7 +12,7 @@ use LeitviaStudio\Consent\Consent;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Renders leitvia/consent-embed. The iframe waits in the template of the consent placeholder (Consent::placeholder()),
+ * Renders leitvia/consent-embed. The iframe, or the video or audio element for an address of such a file, waits in the template of the consent placeholder (Consent::placeholder()),
  * named after the provider whose hosts the settings (consent_providers) or the filter leitvia_studio_consent_services
  * list for the address, else after the host. The script module @leitvia/consent loads it after a click or a stored
  * "Always allow", moves the focus to it and announces it. A preview image comes from the media library of the site,
@@ -43,6 +43,12 @@ final class Consent_Embed {
 	public const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
 
 	/**
+	 * File extensions of the address that play as video or as audio instead of in an iframe.
+	 */
+	public const VIDEO = 'mp4|m4v|webm|ogv|mov';
+	public const AUDIO = 'mp3|m4a|ogg|oga|opus|wav|aac|flac';
+
+	/**
 	 * The block: '' without a valid https address.
 	 *
 	 * @param array<string, mixed> $attributes Block attributes.
@@ -58,11 +64,16 @@ final class Consent_Embed {
 			/* translators: %s: provider name. */
 			$title = sprintf( __( 'Content from %s', 'leitvia-studio' ), '' === $service ? (string) wp_parse_url( $url, PHP_URL_HOST ) : Consent::label( $service ) );
 		}
-		$html = sprintf( '<iframe src="%1$s" title="%2$s" loading="lazy" sandbox="%3$s" referrerpolicy="no-referrer"></iframe>', esc_url( $url ), esc_attr( $title ), self::SANDBOX );
+		// A video or audio file of another host plays in the element of the browser, an address of any other kind in an iframe.
+		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+		$kind = preg_match( '/\.(' . self::VIDEO . ')$/i', $path ) ? 'video' : ( preg_match( '/\.(' . self::AUDIO . ')$/i', $path ) ? 'audio' : '' );
+		$html = '' !== $kind
+			? sprintf( '<%1$s src="%2$s" aria-label="%3$s" controls preload="none"></%1$s>', $kind, esc_url( $url ), esc_attr( $title ) )
+			: sprintf( '<iframe src="%1$s" title="%2$s" loading="lazy" sandbox="%3$s" referrerpolicy="no-referrer"></iframe>', esc_url( $url ), esc_attr( $title ), self::SANDBOX );
 
 		$ratio   = is_string( $attributes['aspectRatio'] ?? null ) ? $attributes['aspectRatio'] : '16/9';
-		$wrapper = array( 'class' => 'is-ratio-' . ( self::RATIOS[ $ratio ] ?? '16-9' ) );
-		if ( 'fixed' === $ratio ) {
+		$wrapper = array( 'class' => 'audio' === $kind ? 'is-audio' : 'is-ratio-' . ( self::RATIOS[ $ratio ] ?? '16-9' ) );
+		if ( 'fixed' === $ratio && 'audio' !== $kind ) {
 			$wrapper = array(
 				'class' => 'has-fixed-height',
 				'style' => sprintf( '--leitvia-embed-height:%dpx', max( self::MIN_HEIGHT, min( self::MAX_HEIGHT, absint( $attributes['height'] ?? 600 ) ) ) ),

@@ -1,0 +1,32 @@
+/*
+ * Video loop (class-video-loop.php): the pause button sits in the top end corner of the video, in the colours of
+ * the page so it keeps its contrast on any frame of the film.
+ */
+.wp-block-video.is-style-loop {
+	position: relative;
+}
+.wp-block-video.is-style-loop video {
+	display: block;
+	inline-size: 100%;
+}
+.leitvia-video-loop__toggle {
+	position: absolute;
+	inset-block-start: var(--wp--preset--spacing--xs, 0.5rem);
+	inset-inline-end: var(--wp--preset--spacing--xs, 0.5rem);
+	min-block-size: 2.75rem;
+	padding: 0 var(--wp--preset--spacing--s, 1rem);
+	border: 1px solid var(--wp--preset--color--ink, currentcolor);
+	background: var(--wp--preset--color--surface, Canvas);
+	color: var(--wp--preset--color--ink, CanvasText);
+	font: inherit;
+	font-size: var(--wp--preset--font-size--meta, 0.875rem);
+	cursor: pointer;
+}
+.leitvia-video-loop__toggle[hidden] {
+	display: none;
+}
+.leitvia-video-loop__toggle:focus-visible {
+	outline: 0.125rem solid var(--wp--preset--color--focus, currentcolor);
+	outline-offset: 0.125rem;
+	box-shadow: 0 0 0 0.125rem var(--wp--preset--color--surface, Canvas);
+}

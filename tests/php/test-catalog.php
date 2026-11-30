@@ -124,7 +124,7 @@ class Test_Catalog extends WP_UnitTestCase {
 	 */
 	public function test_core_extensions(): void {
 		$catalog = self::by_name();
-		foreach ( array( 'core/code', 'core/embed', 'core/tabs' ) as $name ) {
+		foreach ( array( 'core/code', 'core/embed', 'core/tabs', 'core/post-featured-image', 'core/read-more', 'core/query-no-results' ) as $name ) {
 			$this->assertArrayHasKey( $name, $catalog );
 			$this->assertSame( 'core', $catalog[ $name ]['owner'] );
 			$this->assertNotEmpty( $catalog[ $name ]['extension'] );

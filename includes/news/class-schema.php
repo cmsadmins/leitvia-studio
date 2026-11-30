@@ -16,14 +16,16 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Prints one JSON-LD block in the head, always an @graph: on single posts the article (NewsArticle for news posts, see
- * is_news(), else BlogPosting) with author and publisher plus a BreadcrumbList; on the posts page and on category and
- * tag archives a CollectionPage listing the posts of the page, on the archives with a BreadcrumbList; on pages a
+ * is_news(), else BlogPosting) with author and publisher plus a BreadcrumbList; on the posts page, on category and
+ * tag archives and on date archives a CollectionPage listing the posts of the page, on the term archives with a
+ * BreadcrumbList; on pages a
  * BreadcrumbList through their parents or hubs, the Service or SoftwareApplication they offer (Seo\Cluster) and, by
  * their kind, an AboutPage or ContactPage, or a ProfilePage on the page about a person (page_node()); a ProfilePage on
  * author archives; on the front page a WebSite that names the organization by @id and the organization as a node of
  * its own, an Organization or a LocalBusiness with address, opening hours and profiles from the settings
  * (Organization). Off with the setting news_schema and whenever an SEO plugin is active, so a page never carries two
- * article nodes. Every Person carries the @id of Organization::person_id(), so founder, author and profile name one
+ * article nodes; beside Rank Math and Yoast SEO, Seo\Plugin_Graph gives their graph the page type, the author and
+ * the editorial principles from here. Every Person carries the @id of Organization::person_id(), so founder, author and profile name one
  * person. Open Graph is Head, the news sitemap Sitemap.
  */
 final class Schema {
@@ -58,6 +60,8 @@ final class Schema {
 		if ( $data ) {
 			// JSON_HEX_TAG writes < and > as unicode escapes, so no title can close the script element.
 			wp_print_inline_script_tag( (string) wp_json_encode( $data, JSON_HEX_TAG ), array( 'type' => 'application/ld+json' ) );
+			// The graph holds the nodes of the blocks already.
+			remove_action( 'wp_head', array( \LeitviaStudio\Blocks\Schema_Nodes::class, 'print' ), 11 );
 		}
 	}
 
@@ -82,19 +86,86 @@ final class Schema {
 			$nodes = array( self::collection_page( null ) );
 		} elseif ( ( is_category() || is_tag() ) && $object instanceof WP_Term ) {
 			$nodes = array( self::collection_page( $object ), self::breadcrumbs( $object ) );
+		} elseif ( is_date() ) {
+			$nodes = array( self::collection_page( null, self::date_archive() ) );
 		} elseif ( is_page() && $object instanceof WP_Post ) {
-			$nodes = array_values( array_filter( array( self::page_node( $object ), self::is_article_page( $object ) ? self::article( $object ) : null, \LeitviaStudio\Seo\Cluster::trail( $object ), \LeitviaStudio\Seo\Cluster::service_node( $object, self::organization() ) ) ) );
+			$nodes = array_values( array_filter( array( self::page_node( $object ), self::is_article_page( $object ) ? self::article( $object ) : null, \LeitviaStudio\Seo\Cluster::trail( $object ), \LeitviaStudio\Seo\Cluster::service_node( $object, self::organization() ), ...\LeitviaStudio\Seo\Cluster::book_nodes( $object ) ) ) );
 		}
+		$nodes = $object instanceof WP_Post && is_singular() ? self::typed( $nodes, $object ) : $nodes;
 		// The trail the page shows wins over the computed one and gives pages and entries of other types theirs.
 		$visible = is_front_page() ? null : self::visible_breadcrumbs();
 		if ( $visible ) {
 			$nodes   = array_values( array_filter( $nodes, static fn( array $node ): bool => 'BreadcrumbList' !== $node['@type'] ) );
 			$nodes[] = $visible;
 		}
+		// One graph per page: the nodes of blocks (FAQPage, Review) join it, every page node is part of the WebSite, and
+		// the WebSite stands on every page under one @id.
+		$nodes = array_merge( $nodes, \LeitviaStudio\Blocks\Schema_Nodes::nodes() );
+		// A page without a kind of its own, an article or an FAQ still gets its page node, so every page is part of the
+		// WebSite; schema type none set for the post keeps it out.
+		$typed = array_filter( $nodes, static fn( array $node ): bool => is_string( $node['@type'] ?? null ) && ( str_ends_with( $node['@type'], 'Page' ) || in_array( $node['@type'], array( 'Article', 'NewsArticle', 'BlogPosting', 'TechArticle' ), true ) ) );
+		if ( ! is_front_page() && is_page() && $object instanceof WP_Post && ! $typed && 'none' !== \LeitviaStudio\Gateway\Abilities\Seo::stored_schema_type( $object->ID ) ) {
+			$nodes[] = array(
+				'@type'      => 'WebPage',
+				'url'        => (string) get_permalink( $object ),
+				'name'       => self::text( get_the_title( $object ) ),
+				'inLanguage' => self::language( self::locale( $object ) ),
+			);
+		}
+		foreach ( $nodes as $index => $node ) {
+			if ( is_string( $node['@type'] ?? null ) && str_ends_with( $node['@type'], 'Page' ) ) {
+				$nodes[ $index ] += array( 'isPartOf' => array( '@id' => self::website_id() ) );
+			}
+		}
+		if ( ! is_front_page() ) {
+			$nodes[] = self::website();
+		}
+		$nodes = \LeitviaStudio\Blocks\Schema_Nodes::merged( $nodes );
 		return $nodes ? array(
 			'@context' => 'https://schema.org',
 			'@graph'   => $nodes,
 		) : null;
+	}
+
+	/**
+	 * Nodes with the schema type set for the post by leitvia/update-seo (Seo::stored_schema_type()): none drops the
+	 * article, an article type gives the article that type (a page gets one), a page type drops the article and gives
+	 * the page node that type (a page node of its own where the post has none). '' keeps the nodes.
+	 *
+	 * @param list<array<string, mixed>> $nodes Nodes.
+	 * @param WP_Post                    $post  Post or page.
+	 * @return list<array<string, mixed>>
+	 */
+	public static function typed( array $nodes, WP_Post $post ): array {
+		$type = \LeitviaStudio\Gateway\Abilities\Seo::stored_schema_type( $post->ID );
+		if ( '' === $type ) {
+			return $nodes;
+		}
+		$article  = in_array( $type, \LeitviaStudio\Gateway\Abilities\Seo::ARTICLE_TYPES, true );
+		$articles = array( 'Article', 'NewsArticle', 'BlogPosting', 'TechArticle' );
+		$found    = false;
+		foreach ( $nodes as $index => $node ) {
+			if ( in_array( $node['@type'] ?? '', $articles, true ) ) {
+				if ( ! $article ) {
+					unset( $nodes[ $index ] );
+					continue;
+				}
+				$nodes[ $index ]['@type'] = $type;
+				$found                    = true;
+			} elseif ( ! $article && 'none' !== $type && in_array( $node['@type'] ?? '', array( 'AboutPage', 'ContactPage', 'ProfilePage' ), true ) ) {
+				$nodes[ $index ]['@type'] = $type;
+				$found                    = true;
+			}
+		}
+		if ( ! $found && 'none' !== $type ) {
+			$nodes[] = $article ? array( '@type' => $type ) + self::article( $post ) : array(
+				'@type'      => $type,
+				'url'        => (string) get_permalink( $post ),
+				'name'       => self::text( get_the_title( $post ) ),
+				'inLanguage' => self::language( self::locale( $post ) ),
+			);
+		}
+		return array_values( $nodes );
 	}
 
 	/**
@@ -169,7 +240,7 @@ final class Schema {
 			'publisher'           => self::organization(),
 		);
 		// An account that carries the name of the organization writes for it: the author is the organization, no person.
-		if ( 0 === strcasecmp( (string) $data['author'][0]['name'], (string) $data['publisher']['name'] ) ) {
+		if ( 0 === strcasecmp( (string) ( $data['author'][0]['name'] ?? $data['publisher']['name'] ), (string) $data['publisher']['name'] ) ) {
 			$data['author'] = array( array( '@id' => Organization::id() ) );
 		}
 		$excerpt = self::text( $post->post_excerpt );
@@ -196,13 +267,29 @@ final class Schema {
 	}
 
 	/**
-	 * CollectionPage of the posts page or a category or tag archive: title, address, language and the posts of the main
-	 * query in their order.
+	 * Name and address of the year, month or day archive of the request.
 	 *
-	 * @param WP_Term|null $term Category or tag of the archive, null for the posts page.
+	 * @return array{name: string, url: string}
+	 */
+	public static function date_archive(): array {
+		$year  = (int) get_query_var( 'year' );
+		$month = (int) get_query_var( 'monthnum' );
+		$day   = (int) get_query_var( 'day' );
+		return array(
+			'name' => self::text( wp_strip_all_tags( get_the_archive_title() ) ),
+			'url'  => (string) ( is_day() ? get_day_link( $year, $month, $day ) : ( is_month() ? get_month_link( $year, $month ) : get_year_link( $year ) ) ),
+		);
+	}
+
+	/**
+	 * CollectionPage of the posts page, a category or tag archive or a date archive: title, address, language and the
+	 * posts of the main query in their order.
+	 *
+	 * @param WP_Term|null                          $term    Category or tag of the archive, null for the posts page.
+	 * @param array{name: string, url: string}|null $archive Name and address of a date archive (date_archive()).
 	 * @return array<string, mixed>
 	 */
-	public static function collection_page( ?WP_Term $term ): array {
+	public static function collection_page( ?WP_Term $term, ?array $archive = null ): array {
 		global $wp_query;
 		$page  = (int) get_option( 'page_for_posts' );
 		$items = array();
@@ -215,8 +302,8 @@ final class Schema {
 		}
 		return array(
 			'@type'      => 'CollectionPage',
-			'name'       => self::text( $term ? $term->name : ( $page ? get_the_title( $page ) : get_bloginfo( 'name' ) ) ),
-			'url'        => $term ? self::term_link( $term ) : ( $page ? (string) get_permalink( $page ) : home_url( '/' ) ),
+			'name'       => $archive ? $archive['name'] : self::text( $term ? $term->name : ( $page ? get_the_title( $page ) : get_bloginfo( 'name' ) ) ),
+			'url'        => $archive ? $archive['url'] : ( $term ? self::term_link( $term ) : ( $page ? (string) get_permalink( $page ) : home_url( '/' ) ) ),
 			'inLanguage' => self::language( get_locale() ),
 			'mainEntity' => array(
 				'@type'           => 'ItemList',
@@ -326,23 +413,52 @@ final class Schema {
 	public static function editorial_url(): string {
 		$page = (int) leitvia_studio_setting( 'editorial_page' );
 		if ( ! $page ) {
-			$kinds = get_posts(
-				array(
-					'post_type'        => 'page',
-					'post_status'      => 'publish',
-					'posts_per_page'   => 2,
-					'fields'           => 'ids',
-					'no_found_rows'    => true,
-					'meta_key'         => '_leitvia_page_kind', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Few pages carry a kind.
-					'meta_value'       => 'editorial', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Same.
-					'suppress_filters' => false,
-				)
-			);
-			return 1 === count( $kinds ) ? (string) get_permalink( (int) $kinds[0] ) : '';
+			return self::kind_url( 'editorial' );
 		}
 		$translated = function_exists( 'pll_get_post' ) ? (int) pll_get_post( $page ) : 0;
 		$page       = $translated ? $translated : $page;
 		return 'publish' === get_post_status( $page ) ? (string) get_permalink( $page ) : '';
+	}
+
+	/**
+	 * Address of the only published page of a page kind (in the current language under Polylang); with none or several,
+	 * ''.
+	 *
+	 * @param string $kind Page kind of set-page-structure.
+	 */
+	private static function kind_url( string $kind ): string {
+		$pages = get_posts(
+			array(
+				'post_type'        => 'page',
+				'post_status'      => 'publish',
+				'posts_per_page'   => 2,
+				'fields'           => 'ids',
+				'no_found_rows'    => true,
+				'meta_key'         => '_leitvia_page_kind', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Few pages carry a kind.
+				'meta_value'       => $kind, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Same.
+				'suppress_filters' => false,
+			)
+		);
+		return 1 === count( $pages ) ? (string) get_permalink( (int) $pages[0] ) : '';
+	}
+
+	/**
+	 * Page that speaks for the organization as author: the editorial guidelines (editorial_url()), else the only page
+	 * of the kind about; '' without one.
+	 */
+	public static function organization_url(): string {
+		$url = self::editorial_url();
+		return '' !== $url ? $url : self::kind_url( 'about' );
+	}
+
+	/**
+	 * Whether an author of that public name writes as the organization: no profile of the name while the site keeps
+	 * profiles with pages (leitvia/set-organization people), such as an editorial account "Editorial team".
+	 *
+	 * @param string $name Public name of the author.
+	 */
+	public static function writes_as_organization( string $name ): bool {
+		return ! Organization::profile( $name ) && (bool) array_filter( array_column( Organization::people(), 'page' ) );
 	}
 
 	/**
@@ -397,7 +513,7 @@ final class Schema {
 	public static function profile_page( WP_User $user ): array {
 		return array(
 			'@type'      => 'ProfilePage',
-			'mainEntity' => self::person( $user->ID ),
+			'mainEntity' => self::person( $user->ID, false ),
 		);
 	}
 
@@ -434,13 +550,21 @@ final class Schema {
 	}
 
 	/**
-	 * WebSite of the front page: name, address, tagline when there is one, the organization by its @id.
+	 * The @id of the WebSite, the same on every page.
+	 */
+	public static function website_id(): string {
+		return home_url( '/#website' );
+	}
+
+	/**
+	 * WebSite of every page: @id (website_id()), name, address, tagline when there is one, the organization by its @id.
 	 *
 	 * @return array<string, mixed>
 	 */
 	public static function website(): array {
 		$data        = array(
 			'@type'     => 'WebSite',
+			'@id'       => self::website_id(),
 			'name'      => self::text( get_bloginfo( 'name' ) ),
 			'url'       => home_url( '/' ),
 			'publisher' => array( '@id' => Organization::id() ),
@@ -489,7 +613,12 @@ final class Schema {
 
 	/**
 	 * The author link of a post whose author has no account and a page of their own (AUTHOR_PAGE_META) leads to that
-	 * page, in the byline and the author box as in the structured data. Runs on author_link.
+	 * page, in the byline and the author box as in the structured data. A user account whose public name has a profile
+	 * with a published page (leitvia/set-organization people) links to that page on every post instead of the author
+	 * archive, without a write per post. An account that writes as the organization (writes_as_organization(), as the
+	 * structured data has it) links to the page of the organization (organization_url()), without one to nothing, so
+	 * the byline never leads to an archive whose address carries the login. Runs on author_link, after
+	 * Model\Author_Name::link().
 	 *
 	 * @param mixed $link    Address of the author archive.
 	 * @param mixed $user_id User ID.
@@ -497,11 +626,19 @@ final class Schema {
 	 */
 	public static function author_link( $link, $user_id = 0 ) {
 		$post = get_post();
-		if ( ! $post || (int) $user_id !== (int) $post->post_author || '' === (string) get_post_meta( $post->ID, self::AUTHOR_NAME_META, true ) ) {
+		if ( $post && (int) $user_id === (int) $post->post_author && '' !== (string) get_post_meta( $post->ID, self::AUTHOR_NAME_META, true ) ) {
+			$page = self::author_page_url( $post );
+			return '' !== $page ? $page : $link;
+		}
+		if ( ! (int) $user_id ) {
 			return $link;
 		}
-		$page = self::author_page_url( $post );
-		return '' !== $page ? $page : $link;
+		$name = \LeitviaStudio\Model\Author_Name::of( (int) $user_id );
+		$page = Organization::page( $name );
+		if ( '' !== $page ) {
+			return $page;
+		}
+		return self::writes_as_organization( $name ) ? self::organization_url() : $link;
 	}
 
 	/**
@@ -534,16 +671,40 @@ final class Schema {
 	}
 
 	/**
-	 * Person of a user account: the profile of the same name (Organization::person()) with the author archive as url,
-	 * the biography and the website of the account (sameAs) where the profile has none.
+	 * The biography of an author is the description of the profile of the same name (Organization::people()), where it
+	 * has one: core/post-author-biography and the author box show the text of leitvia/set-organization in place of the
+	 * field of the user account, which no ability writes. The name is the one the byline shows, so an author without
+	 * an account gets the text of its own profile. Screens of the admin keep the stored one. Runs on
+	 * get_the_author_description.
 	 *
-	 * @param int $user_id User ID.
+	 * @param mixed $text    Biography of the account.
+	 * @param mixed $user_id User ID asked for, false for the author of the current post.
+	 * @return mixed
+	 */
+	public static function author_description( $text, $user_id = false ) {
+		$profile = is_admin() ? null : Organization::profile( (string) get_the_author_meta( 'display_name', $user_id ) );
+		return $profile && '' !== $profile['description'] ? $profile['description'] : $text;
+	}
+
+	/**
+	 * Person of a user account: the profile of the same name (Organization::person(), the address of its page as url)
+	 * with the author archive as url where it has no page and the biography of the account where it has none. The
+	 * website of the account goes in as sameAs only with the setting author_website (a private site needs consent). As
+	 * author of an article, an account without a profile while the site keeps profiles with pages (an editorial account
+	 * such as "Editorial team") is the organization, so no person of that name shows up.
+	 *
+	 * @param int  $user_id   User ID.
+	 * @param bool $as_author Whether the node is the author of an article; false for the person of an author archive.
 	 * @return array<string, mixed>
 	 */
-	private static function person( int $user_id ): array {
-		$website = esc_url_raw( (string) get_the_author_meta( 'user_url', $user_id ) );
+	private static function person( int $user_id, bool $as_author = true ): array {
+		$name = self::text( get_the_author_meta( 'display_name', $user_id ) );
+		if ( $as_author && self::writes_as_organization( $name ) ) {
+			return array( '@id' => Organization::id() );
+		}
+		$website = leitvia_studio_setting( 'author_website' ) ? esc_url_raw( (string) get_the_author_meta( 'user_url', $user_id ) ) : '';
 		return Organization::person(
-			self::text( get_the_author_meta( 'display_name', $user_id ) ),
+			$name,
 			get_author_posts_url( $user_id ),
 			array(
 				'description' => self::text( get_the_author_meta( 'description', $user_id ) ),

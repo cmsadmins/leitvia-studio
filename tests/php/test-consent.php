@@ -210,6 +210,30 @@ class Test_Consent extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A video or audio file of another host, as core/video, core/audio or in classic content, waits behind the
+	 * placeholder with its sources and poster; one of the own site or of a host of leitvia_studio_own_hosts plays at once.
+	 */
+	public function test_videos_and_audio_of_other_hosts(): void {
+		$video  = '<!-- wp:video --><figure class="wp-block-video"><video controls poster="https://media.example.com/still.jpg" src="https://media.example.com/clip.mp4"></video></figure><!-- /wp:video -->';
+		$audio  = '<!-- wp:audio --><figure class="wp-block-audio"><audio controls src="https://cdn.example.net/talk.mp3"></audio></figure><!-- /wp:audio -->';
+		$source = '<p>Listen:</p><audio controls><source src="https://cdn.example.net/talk.ogg" type="audio/ogg"></audio>';
+		$own    = '<video controls src="' . esc_url( home_url( '/wp-content/uploads/own.mp4' ) ) . '"></video>';
+		foreach ( array( $video, $audio, $source ) as $markup ) {
+			$html  = apply_filters( 'the_content', $markup );
+			$outer = self::outside_templates( $html );
+			$this->assertStringContainsString( '<template data-leitvia-consent=', $html, $markup );
+			$this->assertDoesNotMatchRegularExpression( '#(src|poster)="https://(media|cdn)\.example#', $outer, $markup );
+			$this->assertDoesNotMatchRegularExpression( '#<(video|audio)\b#', $outer, $markup );
+		}
+		$this->assertStringContainsString( 'data-leitvia-service="media.example.com"', apply_filters( 'the_content', $video ) );
+		$this->assertStringContainsString( $own, apply_filters( 'the_content', $own ) );
+		$this->assertStringNotContainsString( 'leitvia-consent', apply_filters( 'the_content', $own ) );
+
+		add_filter( 'leitvia_studio_own_hosts', static fn(): array => array( 'media.example.com' ) );
+		$this->assertStringNotContainsString( 'leitvia-consent', apply_filters( 'the_content', $video ) );
+	}
+
+	/**
 	 * The consent settings block saves English texts in every admin language (save.js) and renders them in the
 	 * language of the site. On the server the directives see the state without JavaScript: the note shows, the list
 	 * and its empty state stay hidden until the module runs.

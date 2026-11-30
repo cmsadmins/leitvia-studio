@@ -18,6 +18,7 @@ Read `leitvia/get-contract` (`contract.roles.color`, `contract.pairs`, `contract
 - **Anchors, tables:** heading `{"anchor":"x"}`, `<h2 id="x" class=…>`; table without `has-fixed-layout`: `"hasFixedLayout":false` first.
 - **Headings** start at h2. Only a hero carries an h1, and a page has one hero at most.
 - **Links** need real targets in reusable patterns too: no `#`. Use a button whose link the page edit sets, or leave the link out.
+- **Query loops** end with `core/query-no-results` after the `core/post-template`, holding one paragraph that says nothing matches ("There are no posts here at the moment."), as the teaser patterns of the theme do; a loop whose section should vanish when empty (related posts) has none.
 - **Images** from the media library only, with an alt text that fits every page the pattern will appear on, or `metadata.leitviaDecorative` with an empty alt. Add them with `leitvia/add-media`.
 - **Never** scripts, event attributes, Custom HTML blocks, classic blocks or Base64 data; they are rejected with `leitvia_unsafe_content`. No HTML comments besides block delimiters: between blocks they turn into classic content, inside a block they break it.
 - **Effects on scroll** (`leitviaAnimation`) only as the [animation rules](animation.md) allow.

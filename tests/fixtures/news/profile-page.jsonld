@@ -9,6 +9,18 @@
 				"name": "Mara Lindqvist",
 				"url": "http://example.org/author/mara/",
 				"description": "Mara writes about design systems & accessible publishing."
+			},
+			"isPartOf": {
+				"@id": "http://example.org/#website"
+			}
+		},
+		{
+			"@type": "WebSite",
+			"@id": "http://example.org/#website",
+			"name": "Leitvia News",
+			"url": "http://example.org/",
+			"publisher": {
+				"@id": "http://example.org/#organization"
 			}
 		}
 	]

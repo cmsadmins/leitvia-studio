@@ -144,13 +144,14 @@ final class Entry_View {
 	}
 
 	/**
-	 * Drops "More <type>" with its heading while there are no other entries. Runs on render_block_core/query.
+	 * Drops "More <type>" with its heading while there are no other entries, unless the query has a text for no
+	 * results (core/query-no-results), which shows then. Runs on render_block_core/query.
 	 *
 	 * @param string               $html  Block HTML.
 	 * @param array<string, mixed> $block Parsed block.
 	 */
 	public static function hide_empty_more( string $html, array $block ): string {
-		return self::MORE === ( $block['attrs']['namespace'] ?? '' ) && ! str_contains( $html, 'wp-block-post-template' ) ? '' : $html;
+		return self::MORE === ( $block['attrs']['namespace'] ?? '' ) && ! str_contains( $html, 'wp-block-post-template' ) && ! str_contains( serialize_blocks( (array) ( $block['innerBlocks'] ?? array() ) ), '<!-- wp:query-no-results' ) ? '' : $html;
 	}
 
 	/**

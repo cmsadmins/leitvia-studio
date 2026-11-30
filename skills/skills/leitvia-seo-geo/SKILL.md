@@ -41,7 +41,7 @@ Ask which pages matter most and who should find them (people, region, language) 
 
 - **Site visibility first:** `indexable` and `news_sitemap` of `leitvia/get-seo` (with any published ID), `<meta name="robots">` of the home page, `/robots.txt`, `/wp-sitemap.xml` and, with news, `/news.xml`: [site visibility](references/seo.md#site-visibility). A live site with `indexable` false is the first finding of the report, high; only the person changes it (checkpoint **Indexing**, with your proposal to turn indexing on).
 - `leitvia/list-content` with `status: publish` and `limit: 100`, all pages of it: IDs, types, titles, excerpts.
-- `leitvia/get-seo` with up to 50 IDs per call: `plugin`, per item `seo` (what the plugin stores; empty means its template), `defaults` (what WordPress prints, a description suggested from the excerpt) and `hash`.
+- `leitvia/get-seo` with up to 50 IDs per call: `plugin`, per item `seo` (what the plugin stores; empty means its template), `defaults` (what WordPress prints, a suggested description of whole sentences) and `hash`.
 - Public pages: open the most important ones and note `<title>`, `<meta name="description">`, `<link rel="canonical">`, `<meta name="robots">`, the `h1`, JSON-LD blocks, then `/robots.txt` and `/llms.txt`. What the plugin prints is what counts.
 
 Keep this as the "before" of your report.
@@ -52,7 +52,7 @@ Per page: title missing, too long or the same as another page; description missi
 
 ### 4. Titles and descriptions
 
-For each page that needs it, write a title (at most 60 characters) and a description (120 to 160, see the [text gates](../leitvia-page/references/text-gates.md)) from the text of the page, in its language: `leitvia/update-seo` with `post`, `title`, `description`, `base_hash` from `leitvia/get-seo` and the `package` key. Keep the brand name out of the title when the plugin adds it already (look at the public `<title>`). An empty string hands a field back to the template of the plugin.
+For each page that needs it, write a title (at most 60 characters) and a description (120 to 160, see the [text gates](../leitvia-page/references/text-gates.md)) from the text of the page, in its language: `leitvia/update-seo` with `post`, `title`, `description`, `base_hash` from `leitvia/get-seo` and the `package` key. Keep the brand name out of the title when the plugin adds it already (look at the public `<title>`). An empty string hands a field back to the template of the plugin. `schema_type` of `leitvia/update-seo` sets the type of a page in structured data: `AboutPage`, `ContactPage` or `ProfilePage` on such pages (no article), `none` where the plugin puts an article on a page that is none, an article type only on articles. It reaches Yoast SEO, Rank Math and Studio without a plugin; `schema_type` of `leitvia/get-seo` shows what is set.
 
 ### 5. Structure for search and AI answers
 
@@ -60,7 +60,7 @@ AI answers quote passages that stand on their own. Suggest, per page, what would
 
 ### 6. llms.txt and AI crawlers
 
-Without an SEO plugin Leitvia Studio serves `/llms.txt` itself, built on each request from the site name, a summary (else the tagline), the hubs, the pages with a service and price and extra pages: [llms.txt](references/seo.md#llmstxt). Read `llms` of `leitvia/get-seo`, open `/llms.txt`, and propose `summary`, `pages` and `news` (latest posts) with `leitvia/set-llms` in your package. `requested` is what is saved, `enabled` what takes effect; `held_back` says why a requested file is not served (a site closed to search engines answers 404 until it opens, an SEO plugin serves its own). Report it, do not retry. robots.txt lets AI crawlers in by default; whether they may read the site is the person's decision (checkpoint **AI crawlers**): `ai_crawlers` false only on the person's word. Report what `robots.txt` says today.
+Leitvia Studio serves `/llms.txt` itself, built on each request from the site name, a summary (else the tagline), the hubs, the pages with a service and price and extra pages: [llms.txt](references/seo.md#llmstxt). Read `llms` of `leitvia/get-seo` with `probe` true and propose `summary`, `pages` and `news` (latest posts) with `leitvia/set-llms` in your package. `requested` is what is saved, `enabled` what takes effect, `served_by` who answers the address (`studio`, `rank_math`, `yoast`, `file`, `none`) and `status` its HTTP status; `held_back` says why a requested file is not served (a site closed to search engines, Rank Math with its own llms.txt, a file in the root folder). Beside Rank Math propose `take_over` true in the same package, so the file of Studio answers in place of the one of Rank Math; `take_over` false hands it back. A file in the root folder (Yoast SEO writes one) only the person can switch off. robots.txt lets AI crawlers in by default; whether they may read the site is the person's decision (checkpoint **AI crawlers**): `ai_crawlers` false only on the person's word. Report what `robots` of `leitvia/get-seo` says: `served_by`, `status` (404 means the web server answers before WordPress) and `ai_crawlers` per crawler, read from the robots.txt as it is served.
 
 ## Verification
 
@@ -68,7 +68,7 @@ The person applies your package (its ID comes with every write) in the inbox (ch
 
 ## Failure modes / debugging
 
-- `leitvia_invalid_input`, reason `unsupported_fact`: the title or description names a number the post does not hold; write it from the page.
+- `leitvia_invalid_input`, reason `unsupported_fact`: the title or description names a number the post does not hold; write it from the page. A number a waiting change of the same `package` key brings to the post counts as said, also when a person applied part of that package; send the same key.
 - `leitvia_no_seo_plugin`: no plugin Studio can write to; list what you would write.
 - `unsupported_fact` with a star rating: the title names a rating that is not the confirmed `aggregate_rating`; leave the star out or ask the person (checkpoint **Rating**).
 - `leitvia_stale_hash`: the SEO data changed since `leitvia/get-seo`; read it again and repeat once.

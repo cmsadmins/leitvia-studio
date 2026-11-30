@@ -342,6 +342,37 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A long list goes in with one insert: 68 entries pass, more than 100 are refused by the schema.
+	 */
+	public function test_insert_a_long_list(): void {
+		$post   = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>a</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+			)
+		);
+		$items  = static fn( int $count ): array => array_map(
+			static fn( int $number ): array => array(
+				'block' => 'core/list-item',
+				'text'  => 'Entry ' . $number,
+			),
+			range( 1, $count )
+		);
+		$input  = static fn( int $count ): array => array(
+			'post'      => $post,
+			'block'     => 'p:0.0',
+			'base_hash' => Hashes::document( $post ),
+			'insert'    => array(
+				'block' => 'core/list',
+				'inner' => $items( $count ),
+			),
+		);
+		$result = self::call( 'leitvia/update-block', $input( 68 ) );
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertWPError( self::call( 'leitvia/update-block', $input( 101 ) ) );
+	}
+
+	/**
 	 * Structured inserts and edits without markup: an icon list with any number of items, a paragraph with a link in
 	 * its text, a comparison table from columns and rows, and the cells of a core/table, accessible (scope, caption).
 	 */
@@ -1027,16 +1058,45 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 				)
 			)
 		);
-		$this->assert_rejected(
-			'leitvia_foreign_host',
-			self::call(
-				'leitvia/add-media',
-				array(
-					'url' => 'https://example.org/image.png',
-					'alt' => 'Image',
-				)
+		// An image of another host is fetched once by the server, over https; anything else of another host is refused.
+		$requested = array();
+		$answer    = static function ( $pre, array $args, string $url ) use ( &$requested, $png ) {
+			$requested[] = $url;
+			return array(
+				'headers'  => array(),
+				'body'     => str_ends_with( $url, '.png' ) ? base64_decode( $png ) : '<html></html>', // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Test fixture.
+				'response' => array(
+					'code'    => 200,
+					'message' => 'OK',
+				),
+				'cookies'  => array(),
+				'filename' => null,
+			);
+		};
+		add_filter( 'pre_http_request', $answer, 10, 3 );
+		$fetched = self::call(
+			'leitvia/add-media',
+			array(
+				'url' => 'https://media.example.org/uploads/team.png',
+				'alt' => 'The team in front of the workshop',
 			)
 		);
+		$this->assertIsArray( $fetched, is_wp_error( $fetched ) ? wp_json_encode( $fetched->get_error_data() ) : '' );
+		$this->assertSame( 'image/png', get_post_mime_type( $fetched['target']['post'] ) );
+		foreach ( array( 'https://media.example.org/page.html', 'http://media.example.org/team.png' ) as $url ) {
+			$this->assert_rejected(
+				'leitvia_foreign_host',
+				self::call(
+					'leitvia/add-media',
+					array(
+						'url' => $url,
+						'alt' => 'Image',
+					)
+				)
+			);
+		}
+		remove_filter( 'pre_http_request', $answer );
+		$this->assertSame( array( 'https://media.example.org/uploads/team.png', 'https://media.example.org/page.html' ), $requested, 'http is never requested' );
 		$this->assert_rejected(
 			'leitvia_invalid_input',
 			self::call(
@@ -1048,6 +1108,27 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 				)
 			)
 		);
+	}
+
+	/**
+	 * A plugin that writes the alt text of a new upload from its file name does not replace the one add-media names.
+	 */
+	public function test_add_media_keeps_its_alt_text(): void {
+		$from_name = static function ( int $id ): void {
+			update_post_meta( $id, '_wp_attachment_image_alt', ucfirst( str_replace( '-', ' ', (string) get_post_field( 'post_title', $id ) ) ) );
+		};
+		add_action( 'add_attachment', $from_name );
+		$result = self::call(
+			'leitvia/add-media',
+			array(
+				'data'     => base64_encode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/avatar.png' ) ), // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Test fixture.
+				'filename' => 'brand-logo.png',
+				'alt'      => 'Example, the workshop',
+			)
+		);
+		remove_action( 'add_attachment', $from_name );
+		$this->assertIsArray( $result, is_wp_error( $result ) ? wp_json_encode( $result->get_error_data() ) : '' );
+		$this->assertSame( 'Example, the workshop', get_post_meta( $result['target']['post'], '_wp_attachment_image_alt', true ) );
 	}
 
 	/**

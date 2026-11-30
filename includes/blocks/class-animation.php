@@ -118,12 +118,14 @@ final class Animation {
 	}
 
 	/**
-	 * All effects, those of Studio first, by name. Each has kind (entry or scroll), striking, blocks (the blocks it
-	 * fits, empty for any), style (handle of the style an add-on registered, empty for Studio), label and description
+	 * All effects, those of Studio first, by name. Each has kind (entry or scroll), striking, grouped (its blocks in
+	 * one section count as one animated block, together with another effect of the section, such as the icons of a row
+	 * in a section that fades in), blocks (the blocks it fits, empty for any),
+	 * style (handle of the style an add-on registered, empty for Studio), label and description
 	 * (for the editor and the block catalog; empty for Studio, whose effects DESCRIPTION describes). An add-on cannot
 	 * replace an effect of Studio.
 	 *
-	 * @return array<string, array{kind: string, striking: bool, blocks: list<string>, style: string, label: string, description: string}>
+	 * @return array<string, array{kind: string, striking: bool, grouped: bool, blocks: list<string>, style: string, label: string, description: string}>
 	 */
 	public static function effects(): array {
 		$effects = array();
@@ -131,6 +133,7 @@ final class Animation {
 			$effects[ $name ] = array(
 				'kind'        => $kind,
 				'striking'    => $striking,
+				'grouped'     => false,
 				'blocks'      => array(),
 				'style'       => '',
 				'label'       => '',
@@ -142,8 +145,9 @@ final class Animation {
 		 * registered, so their names reach the enum of the attribute.
 		 *
 		 * @param mixed $added Effects by name (lowercase letters, digits and hyphens):
-		 *     kind (entry or scroll), striking (bool), blocks (block names it fits, empty for any), style (handle of a
-		 *     registered style with its rules), label and description (when it fits, for agents).
+		 *     kind (entry or scroll), striking (bool), grouped (bool: its blocks in one section count as one animated
+		 *     block in the audit, together with another effect of the section), blocks (block names it fits, empty for any), style (handle of a registered style with
+		 *     its rules), label and description (when it fits, for agents).
 		 */
 		$added = apply_filters( 'leitvia_studio_animation_effects', array() );
 		foreach ( is_array( $added ) ? $added : array() as $name => $effect ) {
@@ -153,6 +157,7 @@ final class Animation {
 			$effects[ $name ] = array(
 				'kind'        => (string) $effect['kind'],
 				'striking'    => ! empty( $effect['striking'] ),
+				'grouped'     => ! empty( $effect['grouped'] ),
 				'blocks'      => array_values( array_filter( (array) ( $effect['blocks'] ?? array() ), 'is_string' ) ),
 				'style'       => (string) ( $effect['style'] ?? '' ),
 				'label'       => (string) ( $effect['label'] ?? $name ),

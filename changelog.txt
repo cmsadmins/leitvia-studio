@@ -1,6 +1,14 @@
-== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.57 ==
+== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.58 ==
 
 Newer versions are listed in readme.txt.
+
+= 1.3.58 =
+* New: Mega menus for agents. leitvia/update-template-part creates a panel as mega-menu-<name> from a panel pattern with edits, leitvia/get-contract lists panels and panel patterns under megaMenu, leitvia/update-navigation adds the item with type mega, panel and the overview page as url.
+* New: Patterns mega-menu-columns and mega-menu-columns-card: two to four columns, each headed by an icon and a title linked to its overview, entries with one sentence, a line of links and an optional card in an accent frame. In the mobile overlay the column heads are a second level of the accordion; without JavaScript the panel links stay in the page and open with the focus.
+* New: Icons in the menu: leitviaIcon on navigation links and submenus, icon on the mega menu, decorative, in the accent color and with the line width of iconStroke. leitvia/audit-site reports empty panels, panel links that lead nowhere and items without panel or overview link; filter leitvia_studio_mega_menu_findings for add-ons.
+* New: ai_generated on leitvia/add-media and leitvia/set-alt-text marks images and videos made with AI, leitvia/list-media returns it; the filter leitvia_studio_ai_image_note shows a short note at such images (off by default). focalPoint on a core/cover through block edits.
+* New: leitvia/check-composition reports firstScreen when the text of the stage is longer than its pattern allows, so the main button may fall below the first screen.
+* Change: A text edit at a block without text, such as a row of buttons, is refused with a message that explains how IDs move up after remove.
 
 = 1.3.57 =
 * Change: leitvia/insert-section with wrap sets the h2 of the new section at the wide edge, where the headings of the patterns start.

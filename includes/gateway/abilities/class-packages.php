@@ -53,7 +53,7 @@ final class Packages {
 		Abilities::read(
 			'leitvia/list-packages',
 			__( 'List change packages', 'leitvia-studio' ),
-			__( 'Lists your change packages, newest first, a page at a time: items with ID, title, key, state (open, applied, partial, rejected, rolled_back), operations per status and a preview link, plus total (all packages that match), page, per_page and pages. Fetch the next page while page is below pages; filter with state open to find work that waits.', 'leitvia-studio' ),
+			__( 'Lists your change packages, newest first, a page at a time: items with ID, title, key, state (open, applied, partial, rejected, rolled_back), operations per status and a preview link (shown to a person logged in who may edit the page, see leitvia/get-package), plus total (all packages that match), page, per_page and pages. Fetch the next page while page is below pages; filter with state open to find work that waits.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -98,7 +98,7 @@ final class Packages {
 		Abilities::read(
 			'leitvia/get-package',
 			__( 'Get change package', 'leitvia-studio' ),
-			__( 'Returns a change package with its operations: status, the post each applied operation wrote, conflicts and, for open operations, a block diff against the current state (per block added, removed, moved or changed with text before and after and the changed attributes). applied.post is the ID a new post got, applied.hash its hash after the write.', 'leitvia-studio' ),
+			__( 'Returns a change package with its operations: status, the post each applied operation wrote, conflicts and, for open operations, a block diff against the current state (per block added, removed, moved or changed with text before and after and the changed attributes). applied.post is the ID a new post got, applied.hash its hash after the write. preview is the link to the changed page with the open operations applied: it shows them only to a person logged in who may edit that page, a visitor without login goes to the login first; send the diff to anyone else.', 'leitvia-studio' ),
 			self::input( $id ),
 			array(
 				'properties' => $object['properties'] + array(

@@ -102,8 +102,13 @@ final class Hashes {
 			'_leitvia_page_kind',
 			\LeitviaStudio\Seo\Cluster::NO_BREADCRUMBS_META,
 			\LeitviaStudio\Seo\Cluster::OFFERINGS_META,
+			\LeitviaStudio\Seo\Cluster::BOOKS_META,
 			\LeitviaStudio\Seo\Related_News::META,
+			// The place of the featured image of one post (update-content featured_image_place).
+			Abilities\Setup::FEATURED_IMAGE_META,
 		);
+		// The schema types of update-seo (schema_type) count only once set, as the keys above.
+		$unset = array_merge( $unset, Abilities\Seo::SCHEMA_KEYS );
 		if ( 'page' !== $post->post_type ) {
 			$unset[] = \LeitviaStudio\Seo\Cluster::HUB_META;
 		}
@@ -133,6 +138,12 @@ final class Hashes {
 	 */
 	public static function term( int $term_id ): string {
 		$state = Pipeline::term_state( $term_id );
+		// The SEO texts of a term count only once they are set, so the hashes of terms stay as they were before.
+		foreach ( Abilities\Seo::term_keys() as $key ) {
+			if ( '' === ( $state['term'][ $key ] ?? null ) ) {
+				unset( $state['term'][ $key ] );
+			}
+		}
 		return $state ? self::of( $state ) : '';
 	}
 

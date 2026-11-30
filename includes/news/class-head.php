@@ -81,8 +81,8 @@ final class Head {
 	}
 
 	/**
-	 * Stored value of the current page or archive of a content type (update-seo with archive), '' when there is none or
-	 * an SEO plugin takes care of it.
+	 * Stored value of the current page, archive of a content type (update-seo with archive) or term archive (update-seo
+	 * with term), '' when there is none or an SEO plugin takes care of it.
 	 *
 	 * @param string $field Field of the Seo::PLUGINS entry leitvia.
 	 */
@@ -94,6 +94,10 @@ final class Head {
 		if ( $object instanceof WP_Post_Type && is_post_type_archive() ) {
 			$archives = get_option( Seo::ARCHIVE_OPTION );
 			return is_array( $archives ) ? (string) ( $archives[ $object->name ][ $field ] ?? '' ) : '';
+		}
+		if ( $object instanceof WP_Term ) {
+			$key = Seo::TERM_META['leitvia'][ $field ] ?? '';
+			return '' !== $key ? (string) get_term_meta( $object->term_id, $key, true ) : '';
 		}
 		if ( ! $object instanceof WP_Post ) {
 			return '';
@@ -243,13 +247,15 @@ final class Head {
 	}
 
 	/**
-	 * Prints description, canonical address and the tags of social(). Runs on wp_head.
+	 * Prints description, canonical address and the tags of social(). Runs on wp_head. A post or page without a
+	 * stored description gets the one Seo::suggested_description() derives from its excerpt or text.
 	 */
 	public static function print(): void {
 		if ( 'leitvia' !== Seo::plugin() ) {
 			return;
 		}
-		$description = self::stored( 'description' );
+		$object      = get_queried_object();
+		$description = self::first( self::stored( 'description' ), is_singular() && $object instanceof WP_Post ? Seo::suggested_description( $object ) : '' );
 		if ( '' !== $description ) {
 			echo '<meta name="description" content="' . esc_attr( $description ) . '" />' . "\n";
 		}

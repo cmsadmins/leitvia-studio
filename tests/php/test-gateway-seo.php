@@ -131,9 +131,16 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$this->assertNull( wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $page ) ) )['plugin'] );
 		$this->assert_rejected( 'leitvia_no_seo_plugin', 'seo_plugin', self::update( $page, array( 'title' => 'Bike repairs' ) ) );
 		remove_filter( 'leitvia_studio_seo_plugin_active', '__return_true' );
-		self::adapter( 'aioseo' );
-		$this->assertFalse( wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $page ) ) )['plugin']['writable'] );
-		$this->assert_rejected( 'leitvia_no_seo_plugin', 'seo_plugin', self::update( $page, array( 'title' => 'Bike repairs' ) ) );
+		// All in One SEO and Slim SEO are detected, named in the notice and never written.
+		foreach ( array( 'aioseo', 'slim-seo' ) as $key ) {
+			remove_all_filters( 'leitvia_studio_seo_adapter' );
+			self::adapter( $key );
+			$seo = wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $page ) ) );
+			$this->assertFalse( $seo['plugin']['writable'] );
+			$this->assertStringStartsWith( \LeitviaStudio\Gateway\Abilities\Seo::PLUGINS[ $key ]['name'], $seo['notice'] );
+			$this->assert_rejected( 'leitvia_no_seo_plugin', 'seo_plugin', self::update( $page, array( 'title' => 'Bike repairs' ) ) );
+		}
+		$this->assertSame( 'SLIM_SEO_VER', \LeitviaStudio\Gateway\Abilities\Seo::PLUGINS['slim-seo']['constant'] );
 	}
 
 	/**
@@ -284,6 +291,75 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Title and description of a category: Rank Math keeps them as term meta, get-seo reads them with the hash of the
+	 * term, update-seo writes them live at full autonomy and rolls back, the facts count against name and description
+	 * of the term. Yoast SEO keeps them in its option, so the change waits for a person; without an SEO plugin the head
+	 * of the archive prints them; The SEO Framework is refused.
+	 */
+	public function test_term_title_and_description(): void {
+		self::adapter( 'rank-math' );
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$term   = self::factory()->category->create(
+			array(
+				'name'        => 'City bikes',
+				'description' => 'Repairs for city bikes in 2 days.',
+			)
+		);
+		$before = Hashes::term( $term );
+		$read   = wp_get_ability( 'leitvia/get-seo' )->execute( array( 'terms' => array( $term, 999999 ) ) );
+		$this->assertSame( array( 999999 ), $read['skipped'] );
+		$this->assertSame( array( 'City bikes', 'category', $before ), array( $read['terms'][0]['name'], $read['terms'][0]['taxonomy'], $read['terms'][0]['hash'] ) );
+		$this->assertSame(
+			array(
+				'title'       => '',
+				'description' => '',
+			),
+			$read['terms'][0]['seo']
+		);
+		$texts = array(
+			'term'        => $term,
+			'title'       => 'City bike repairs',
+			'description' => 'Repairs for city bikes in 2 days: brakes, gears, lights and wheels, at the workshop in town.',
+			'base_hash'   => $before,
+		);
+		$live  = wp_get_ability( 'leitvia/update-seo' )->execute( $texts );
+		$this->assertIsArray( $live, $live instanceof WP_Error ? $live->get_error_message() : '' );
+		$this->assertSame( 'live', $live['mode'] );
+		$this->assertSame( 'City bike repairs', get_term_meta( $term, 'rank_math_title', true ) );
+		$this->assertSame( $live['hash'], Hashes::term( $term ) );
+		$this->assertSame( 'City bike repairs', wp_get_ability( 'leitvia/get-seo' )->execute( array( 'terms' => array( $term ) ) )['terms'][0]['seo']['title'] );
+		$this->assert_rejected( 'leitvia_invalid_input', 'unsupported_fact', wp_get_ability( 'leitvia/update-seo' )->execute( array( 'description' => 'Repairs for city bikes in 3 days: brakes, gears, lights and wheels, at the workshop.' ) + $texts ) );
+		$this->assert_rejected( 'leitvia_invalid_input', 'term', wp_get_ability( 'leitvia/update-seo' )->execute( array( 'noindex' => true ) + $texts ) );
+		$rolled = wp_get_ability( 'leitvia/rollback' )->execute( array( 'id' => $live['package'] ) );
+		$this->assertSame( 'rolled_back', $rolled['state'] );
+		$this->assertSame( '', get_term_meta( $term, 'rank_math_title', true ) );
+		$this->assertSame( $before, Hashes::term( $term ), 'an empty SEO text leaves the hash of the term as it was' );
+
+		remove_all_filters( 'leitvia_studio_seo_adapter' );
+		self::adapter( 'yoast' );
+		$yoast = wp_get_ability( 'leitvia/update-seo' )->execute( $texts );
+		$this->assertSame( 'package', $yoast['mode'], 'a setting of Yoast SEO waits for a person' );
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$agent = get_current_user_id();
+		wp_set_current_user( $admin );
+		$this->assertIsArray( Packages::apply( (int) $yoast['package'] ) );
+		wp_set_current_user( $agent );
+		$this->assertSame( 'City bike repairs', get_option( \LeitviaStudio\Gateway\Abilities\Seo::YOAST_TERMS )['category'][ $term ]['wpseo_title'] );
+		$this->assertSame( 'City bike repairs', wp_get_ability( 'leitvia/get-seo' )->execute( array( 'terms' => array( $term ) ) )['terms'][0]['seo']['title'] );
+
+		remove_all_filters( 'leitvia_studio_seo_adapter' );
+		self::adapter( 'tsf' );
+		$this->assert_rejected( 'leitvia_no_seo_plugin', 'seo_plugin', wp_get_ability( 'leitvia/update-seo' )->execute( $texts ) );
+
+		remove_all_filters( 'leitvia_studio_seo_adapter' );
+		$texts['base_hash'] = Hashes::term( $term );
+		$this->assertIsArray( wp_get_ability( 'leitvia/update-seo' )->execute( $texts ) );
+		$this->go_to( get_term_link( $term ) );
+		$this->assertStringContainsString( 'City bike repairs', html_entity_decode( wp_get_document_title(), ENT_QUOTES, 'UTF-8' ) );
+		$this->assertStringContainsString( '<meta name="description" content="Repairs for city bikes in 2 days', get_echo( array( Head::class, 'print' ) ) );
+	}
+
+	/**
 	 * Rank Math keeps robots as a list: noindex and nofollow change their entries and keep the others.
 	 */
 	public function test_rank_math_robots(): void {
@@ -383,6 +459,56 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without an SEO plugin a post without a stored description gets one from its excerpt, else from its text: at most
+	 * 155 characters, cut at the end of a sentence, else of a word, without shortcodes and markup. Nothing with an SEO plugin or behind a password.
+	 */
+	public function test_description_from_the_text(): void {
+		$text = str_repeat( 'We repair city bikes and e-bikes in two days. ', 8 );
+		// The factory writes an excerpt of its own, which would win over the text.
+		$post = self::factory()->post->create(
+			array(
+				'post_excerpt' => '',
+				'post_content' => '<!-- wp:paragraph --><p>[gallery] <strong>Note:</strong> ' . $text . '</p><!-- /wp:paragraph -->',
+			)
+		);
+		$this->go_to( get_permalink( $post ) );
+		$this->assertSame( 1, preg_match( '/<meta name="description" content="([^"]*)"/', get_echo( array( Head::class, 'print' ) ), $found ) );
+		$this->assertStringStartsWith( 'Note: We repair city bikes', $found[1] );
+		$this->assertGreaterThanOrEqual( 140, mb_strlen( $found[1] ) );
+		$this->assertLessThanOrEqual( 155, mb_strlen( $found[1] ) );
+		$this->assertStringStartsWith( $found[1] . ' ', 'Note: ' . $text, 'cut at the end of a word' );
+		$this->assertStringEndsWith( 'in two days.', $found[1], 'cut at the end of a sentence' );
+		$draft               = get_post( $post );
+		$draft->post_content = 'Ask us! ' . str_repeat( 'We repair about ca. 3. bikes ', 10 );
+		$words               = \LeitviaStudio\Gateway\Abilities\Seo::suggested_description( $draft );
+		$this->assertStringEndsWith( 'ca. 3. bikes We', $words, 'without a sentence at the end of a word: no cut at a short first sentence, an abbreviation or a number' );
+		$this->assertLessThanOrEqual( 155, mb_strlen( $words ) );
+
+		wp_update_post(
+			array(
+				'ID'           => $post,
+				'post_excerpt' => 'Repairs in two days.',
+			)
+		);
+		// The queried object of the request before still has no excerpt.
+		$this->go_to( get_permalink( $post ) );
+		$this->assertStringContainsString( '<meta name="description" content="Repairs in two days." />', get_echo( array( Head::class, 'print' ) ) );
+
+		add_filter( 'leitvia_studio_seo_plugin_active', '__return_true' );
+		$this->assertStringNotContainsString( 'name="description"', get_echo( array( Head::class, 'print' ) ), 'an SEO plugin prints its own' );
+		remove_filter( 'leitvia_studio_seo_plugin_active', '__return_true' );
+
+		wp_update_post(
+			array(
+				'ID'            => $post,
+				'post_password' => 'secret',
+			)
+		);
+		$this->go_to( get_permalink( $post ) );
+		$this->assertStringNotContainsString( 'name="description"', get_echo( array( Head::class, 'print' ) ), 'nothing of a protected post' );
+	}
+
+	/**
 	 * Without an SEO plugin the head carries Open Graph and Twitter Card tags: the fields of update-seo where they are
 	 * set, else the SEO texts and the featured image, else the site icon. An SEO plugin and the filter turn them off;
 	 * an image ID that is no image is refused, and a plugin stores the address of the image.
@@ -443,5 +569,125 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'open to search engines', $read()['news_sitemap_held_back'] );
 		update_option( 'leitvia_studio_settings', array( 'news_sitemap' => false ) );
 		$this->assertStringContainsString( 'switched off', $read()['news_sitemap_held_back'] );
+	}
+
+	/**
+	 * A number that a change in the open package of the same key brings to the page counts as said: update-seo checks
+	 * the facts against the state the package leaves, not the stored one.
+	 */
+	public function test_facts_count_against_the_open_package(): void {
+		self::adapter( 'rank-math' );
+		$page    = $this->page();
+		$content = wp_get_ability( 'leitvia/update-content' )->execute(
+			array(
+				'post'      => $page,
+				'content'   => '<!-- wp:paragraph --><p>Repairs since 1898, open on weekdays.</p><!-- /wp:paragraph -->',
+				'base_hash' => Hashes::document( $page ),
+				'package'   => 'repairs-1',
+			)
+		);
+		$this->assertIsArray( $content, $content instanceof WP_Error ? wp_json_encode( array( $content->get_error_code(), $content->get_error_data() ) ) : '' );
+		$this->assertSame( 'package', $content['mode'] );
+		$seo = self::update(
+			$page,
+			array(
+				'title'   => 'Bike repairs since 1898',
+				'package' => 'repairs-1',
+			)
+		);
+		$this->assertIsArray( $seo, $seo instanceof WP_Error ? wp_json_encode( array( $seo->get_error_code(), $seo->get_error_data() ) ) : '' );
+		$this->assertSame( $content['package'], $seo['package'] );
+		$this->assert_rejected( 'leitvia_invalid_input', 'unsupported_fact', self::update( $page, array( 'title' => 'Bike repairs since 1898' ) ) );
+
+		// A person applied another page of the package: it is partial now, and a write with its key starts a new
+		// package. The change of the content still waits, so its number still counts.
+		$other   = $this->page();
+		$applied = wp_get_ability( 'leitvia/update-content' )->execute(
+			array(
+				'post'      => $other,
+				'title'     => 'Opening hours',
+				'base_hash' => Hashes::document( $other ),
+				'package'   => 'repairs-1',
+			)
+		);
+		$agent   = get_current_user_id();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$ops = array_values( array_filter( Packages::operations( (int) $applied['package'] ), static fn( array $entry ): bool => (int) $entry['target']['post'] === $other ) );
+		$this->assertIsArray( Packages::apply( (int) $applied['package'], array( (int) $ops[0]['id'] ) ) );
+		wp_set_current_user( $agent );
+		$this->assertSame( 'partial', Packages::state( (int) $applied['package'] ) );
+		$later = self::update(
+			$page,
+			array(
+				'description' => 'We repair city bikes and e-bikes since 1898, in 2 days and from 40 euros, on weekdays.',
+				'package'     => 'repairs-1',
+			)
+		);
+		$this->assertIsArray( $later, $later instanceof WP_Error ? wp_json_encode( array( $later->get_error_code(), $later->get_error_data() ) ) : '' );
+	}
+
+	/**
+	 * Schema_type per page: Yoast SEO gets page and article type, Leitvia Studio its own meta in every case, the schema
+	 * of Rank Math stays untouched (off there empties its graph, Plugin_Graph sets the type instead); get-seo reads it
+	 * back, a rollback restores it and deletes meta the post did not have, SEOPress refuses it, and a post without it
+	 * keeps its hash.
+	 */
+	public function test_schema_type(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$page = $this->page();
+		self::adapter( 'yoast' );
+		$before = Hashes::document( $page );
+		foreach ( \LeitviaStudio\Gateway\Abilities\Seo::SCHEMA_KEYS as $key ) {
+			update_post_meta( $page, $key, '' );
+		}
+		$this->assertSame( $before, Hashes::document( $page ), 'empty schema meta does not count, so hashes read before stay valid' );
+		$read = static fn(): array => wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $page ) ) )['items'][0];
+		$this->assertNull( $read()['schema_type'] );
+		$live = self::update( $page, array( 'schema_type' => 'AboutPage' ) );
+		$this->assertIsArray( $live, $live instanceof WP_Error ? $live->get_error_message() : '' );
+		$this->assertSame( 'live', $live['mode'] );
+		$this->assertSame(
+			array( 'AboutPage', 'None', 'AboutPage' ),
+			array( get_post_meta( $page, '_yoast_wpseo_schema_page_type', true ), get_post_meta( $page, '_yoast_wpseo_schema_article_type', true ), get_post_meta( $page, '_leitvia_schema_type', true ) )
+		);
+		$this->assertSame( 'AboutPage', $read()['schema_type'] );
+		$this->assertSame( 'AboutPage', \LeitviaStudio\Gateway\Abilities\Seo::stored_schema_type( $page ) );
+		$second = self::update( $page, array( 'schema_type' => 'NewsArticle' ) );
+		$this->assertSame( array( 'WebPage', 'NewsArticle' ), array( get_post_meta( $page, '_yoast_wpseo_schema_page_type', true ), get_post_meta( $page, '_yoast_wpseo_schema_article_type', true ) ) );
+		$this->assertSame( 'rolled_back', wp_get_ability( 'leitvia/rollback' )->execute( array( 'id' => $second['package'] ) )['state'] );
+		$this->assertSame( 'AboutPage', get_post_meta( $page, '_yoast_wpseo_schema_page_type', true ) );
+		$this->assertSame( 'rolled_back', wp_get_ability( 'leitvia/rollback' )->execute( array( 'id' => $live['package'] ) )['state'] );
+		$this->assertSame( array( '', '' ), array( get_post_meta( $page, '_yoast_wpseo_schema_page_type', true ), get_post_meta( $page, '_leitvia_schema_type', true ) ), 'the rollback restores the default' );
+		foreach ( array( '_leitvia_schema_type', '_yoast_wpseo_schema_page_type', '_yoast_wpseo_schema_article_type' ) as $key ) {
+			$this->assertFalse( metadata_exists( 'post', $page, $key ), "the rollback deletes $key, an empty value is no default for every plugin" );
+		}
+
+		remove_all_filters( 'leitvia_studio_seo_adapter' );
+		self::adapter( 'rank-math' );
+		$other   = $this->page();
+		$contact = self::update( $other, array( 'schema_type' => 'ContactPage' ) );
+		$this->assertSame( 'ContactPage', get_post_meta( $other, '_leitvia_schema_type', true ) );
+		$this->assertFalse( metadata_exists( 'post', $other, 'rank_math_rich_snippet' ), 'the schema of Rank Math stays as it was' );
+		$blog = self::update( $other, array( 'schema_type' => 'BlogPosting' ) );
+		$this->assertFalse( metadata_exists( 'post', $other, 'rank_math_rich_snippet' ) );
+		$this->assertSame( 'rolled_back', wp_get_ability( 'leitvia/rollback' )->execute( array( 'id' => $blog['package'] ) )['state'] );
+		$this->assertSame( 'ContactPage', get_post_meta( $other, '_leitvia_schema_type', true ) );
+		$this->assertSame( 'rolled_back', wp_get_ability( 'leitvia/rollback' )->execute( array( 'id' => $contact['package'] ) )['state'] );
+		$this->assertFalse( metadata_exists( 'post', $other, '_leitvia_schema_type' ), 'the rollback to before the first type deletes the meta, writes no empty value' );
+		$this->assertFalse( metadata_exists( 'post', $other, 'rank_math_rich_snippet' ) );
+		self::update( $other, array( 'schema_type' => 'AboutPage' ) );
+		self::update( $other, array( 'schema_type' => '' ) );
+		$this->assertFalse( metadata_exists( 'post', $other, '_leitvia_schema_type' ), 'an empty type deletes the meta' );
+		update_post_meta( $other, 'rank_math_rich_snippet', 'off' );
+		$this->assertSame( 'none', wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $other ) ) )['items'][0]['schema_type'], 'what Rank Math keeps shows' );
+
+		remove_all_filters( 'leitvia_studio_seo_adapter' );
+		$post = self::factory()->post->create( array( 'post_title' => 'News' ) );
+		self::update( $post, array( 'schema_type' => 'TechArticle' ) );
+		$this->assertSame( 'TechArticle', wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $post ) ) )['items'][0]['schema_type'] );
+
+		self::adapter( 'seopress' );
+		$this->assert_rejected( 'leitvia_no_seo_plugin', 'seo_plugin', self::update( $post, array( 'schema_type' => 'AboutPage' ) ) );
+		$this->assertWPError( self::update( $post, array( 'schema_type' => 'Recipe' ) ) );
 	}
 }

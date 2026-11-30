@@ -6,7 +6,7 @@
 	"type": "object",
 	"required": [ "@type", "name" ],
 	"properties": {
-		"@type": { "enum": [ "Organization", "LocalBusiness", "HomeAndConstructionBusiness", "GeneralContractor", "Electrician", "Plumber", "HVACBusiness", "RoofingContractor", "HousePainter", "AutoRepair", "Restaurant", "Store", "HealthAndBeautyBusiness", "LodgingBusiness" ] },
+		"@type": { "enum": [ "Organization", "LocalBusiness", "HomeAndConstructionBusiness", "GeneralContractor", "Electrician", "Plumber", "HVACBusiness", "RoofingContractor", "HousePainter", "AutoRepair", "Restaurant", "Store", "HealthAndBeautyBusiness", "LodgingBusiness", "ProfessionalService", "LegalService", "AccountingService", "FinancialService", "RealEstateAgent" ] },
 		"@id": { "$ref": "#/definitions/url" },
 		"name": { "type": "string", "minLength": 1 },
 		"url": { "$ref": "#/definitions/url" },

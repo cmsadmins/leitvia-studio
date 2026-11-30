@@ -56,7 +56,7 @@ class Test_News_Schema extends WP_UnitTestCase {
 		$this->author = self::factory()->user->create(
 			array(
 				'role'          => 'author',
-				'user_login'    => 'mara',
+				'user_login'    => 'mara_l',
 				'user_nicename' => 'mara',
 				'display_name'  => 'Mara Lindqvist',
 				'description'   => 'Mara writes about design systems & accessible publishing.',
@@ -135,10 +135,11 @@ class Test_News_Schema extends WP_UnitTestCase {
 		$this->assertSame( 'Person', $data['author'][0]['@type'] );
 		$this->assertSame( 'Mara Lindqvist', $data['author'][0]['name'] );
 		$this->assertSame( get_author_posts_url( $this->author ), $data['author'][0]['url'] );
-		// 16: 1600 x 1000 gives 16:9 and 4:3 at 1200 px; 1:1 would need upscaling and is left out.
+		// 16: 1600 x 1000 gives 16:9 and 4:3 at 1200 px; 1:1 would need upscaling and is left out. The
+		// sizes of a PNG are WebP where the server writes it (Media_Formats).
 		$this->assertCount( 2, $data['image'] );
-		$this->assertMatchesRegularExpression( '/news-photo-1200x675\.png$/', $data['image'][0] );
-		$this->assertMatchesRegularExpression( '/news-photo-1200x900\.png$/', $data['image'][1] );
+		$this->assertMatchesRegularExpression( '/news-photo-1200x675\.(png|webp)$/', $data['image'][0] );
+		$this->assertMatchesRegularExpression( '/news-photo-1200x900\.(png|webp)$/', $data['image'][1] );
 		// 17: publisher with the logo.
 		$this->assertSame( 'Organization', $data['publisher']['@type'] );
 		$this->assertSame( 'Leitvia News', $data['publisher']['name'] );
@@ -300,7 +301,18 @@ class Test_News_Schema extends WP_UnitTestCase {
 		$this->assertMatchesFixture( 'collection-page', get_echo( 'wp_head' ) );
 
 		$this->go_to( get_tag_link( self::factory()->tag->create( array( 'name' => 'Tagged' ) ) ) );
-		$this->assertSame( array( 'CollectionPage', 'BreadcrumbList' ), array_column( Schema::current()['@graph'], '@type' ) );
+		$this->assertSame( array( 'CollectionPage', 'BreadcrumbList', 'WebSite' ), array_column( Schema::current()['@graph'], '@type' ) );
+
+		// Year and month archives carry a CollectionPage of their posts as part of the WebSite.
+		$year = (int) get_the_date( 'Y', $this->post );
+		foreach ( array( get_year_link( $year ), get_month_link( $year, (int) get_the_date( 'n', $this->post ) ) ) as $url ) {
+			$this->go_to( $url );
+			$graph = Schema::current()['@graph'];
+			$this->assertSame( array( 'CollectionPage', 'WebSite' ), array_column( $graph, '@type' ), $url );
+			$this->assertSame( $url, $graph[0]['url'] );
+			$this->assertSame( array( '@id' => $graph[1]['@id'] ), $graph[0]['isPartOf'] );
+			$this->assertContains( get_permalink( $this->post ), array_column( $graph[0]['mainEntity']['itemListElement'], 'url' ) );
+		}
 
 		$blog = self::factory()->post->create(
 			array(
@@ -314,7 +326,7 @@ class Test_News_Schema extends WP_UnitTestCase {
 		$this->go_to( get_permalink( $blog ) );
 		$this->assertTrue( is_home() && ! is_front_page() );
 		$graph = Schema::current()['@graph'];
-		$this->assertSame( array( 'CollectionPage' ), array_column( $graph, '@type' ) );
+		$this->assertSame( array( 'CollectionPage', 'WebSite' ), array_column( $graph, '@type' ) );
 		$this->assertSame( 'Journal', $graph[0]['name'] );
 		$this->assertSame( get_permalink( $blog ), $graph[0]['url'] );
 		$this->assertContains( get_permalink( $this->post ), array_column( $graph[0]['mainEntity']['itemListElement'], 'url' ) );
@@ -474,6 +486,78 @@ class Test_News_Schema extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A user whose public name has a profile with a published page (set-organization people) links there from every
+	 * post, in the author box as in the structured data; without the page it keeps the author archive.
+	 */
+	public function test_author_link_of_a_profile_page(): void {
+		$archive = get_author_posts_url( $this->author );
+		$page    = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'About Mara',
+			)
+		);
+		update_option(
+			'leitvia_studio_settings',
+			array(
+				'organization_people' => array(
+					array(
+						'name' => 'Mara Lindqvist',
+						'page' => $page,
+					),
+				),
+			)
+		);
+		$post = self::factory()->post->create( array( 'post_author' => $this->author ) );
+		$this->go_to( get_permalink( $post ) );
+		$this->assertSame( get_permalink( $page ), get_author_posts_url( $this->author ) );
+		$this->assertStringContainsString( 'href="' . esc_url( get_permalink( $page ) ) . '"', do_blocks( '<!-- wp:post-author-name {"isLink":true} /-->' ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $page,
+				'post_status' => 'draft',
+			)
+		);
+		$this->assertSame( $archive, get_author_posts_url( $this->author ) );
+	}
+
+	/**
+	 * The author box shows the description of the profile of the same name, also for an author without an account; an
+	 * author without a profile keeps the biography of the account.
+	 */
+	public function test_author_biography_of_a_profile(): void {
+		update_user_meta( $this->author, 'description', 'Text of the account.' );
+		$post = self::factory()->post->create( array( 'post_author' => $this->author ) );
+		$this->go_to( get_permalink( $post ) );
+		$box = '<!-- wp:post-author-biography /-->';
+		$this->assertStringContainsString( 'Text of the account.', do_blocks( $box ) );
+
+		update_option(
+			'leitvia_studio_settings',
+			array(
+				'organization_people' => array(
+					array(
+						'name'        => 'Mara Lindqvist',
+						'description' => 'Text of the profile.',
+					),
+					array(
+						'name'        => 'Robin Example',
+						'description' => 'Text of the guest.',
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( 'Text of the profile.', do_blocks( $box ) );
+		$this->assertStringNotContainsString( 'Text of the account.', do_blocks( $box ) );
+
+		update_post_meta( $post, Schema::AUTHOR_NAME_META, 'Robin Example' );
+		$this->assertStringContainsString( 'Text of the guest.', do_blocks( $box ) );
+		update_post_meta( $post, Schema::AUTHOR_NAME_META, 'Nobody Known' );
+		$this->assertStringContainsString( 'Text of the account.', do_blocks( $box ) );
+	}
+
+	/**
 	 * 19: nothing with an SEO plugin, with the setting off or on other views; a page has its BreadcrumbList only.
 	 */
 	public function test_no_output_with_seo_plugin_setting_off_or_elsewhere(): void {
@@ -491,9 +575,10 @@ class Test_News_Schema extends WP_UnitTestCase {
 		delete_option( 'leitvia_studio_settings' );
 
 		$this->go_to( get_permalink( self::factory()->post->create( array( 'post_type' => 'page' ) ) ) );
-		$this->assertSame( array( 'BreadcrumbList' ), array_column( Schema::current()['@graph'], '@type' ) );
+		$this->assertSame( array( 'BreadcrumbList', 'WebPage', 'WebSite' ), array_column( Schema::current()['@graph'], '@type' ) );
+		// Every page names the WebSite under the same @id, also one without a node of its own.
 		$this->go_to( get_year_link( 2026 ) );
-		$this->assertNull( Schema::current() );
+		$this->assertSame( array( home_url( '/#website' ) ), array_column( Schema::current()['@graph'], '@id' ) );
 	}
 
 	/**
@@ -547,6 +632,25 @@ class Test_News_Schema extends WP_UnitTestCase {
 		$nodes = wp_list_filter( $graph, array( '@type' => $type ) );
 		$this->assertCount( 1, $nodes, "one $type node" );
 		return reset( $nodes );
+	}
+
+	/**
+	 * The node of a block (FAQPage) stands in the graph of the page, as part of the WebSite, and the head has one script.
+	 */
+	public function test_block_nodes_join_the_graph(): void {
+		$this->go_to( get_permalink( self::factory()->post->create( array( 'post_type' => 'page' ) ) ) );
+		\LeitviaStudio\Blocks\Schema_Nodes::add(
+			array(
+				'@type'      => 'FAQPage',
+				'mainEntity' => array(),
+			)
+		);
+		$head = get_echo( 'wp_head' );
+		$node = $this->node( 'FAQPage' );
+		\LeitviaStudio\Blocks\Schema_Nodes::reset();
+		$this->assertSame( 1, substr_count( $head, 'application/ld+json' ) );
+		$this->assertStringContainsString( 'FAQPage', $head );
+		$this->assertSame( array( '@id' => home_url( '/#website' ) ), $node['isPartOf'] );
 	}
 
 	/**

@@ -1,0 +1,34 @@
+/*
+ * Reading progress of Leitvia Studio (setting reading_progress, Blocks\Site_Motion): on a post or an article page a
+ * line of 3 px in the accent colour lies on the lower edge of the fixed header (--leitvia-sticky-offset of the theme,
+ * the top of the window once the header scrolls away) and grows from the start of the line as the page scrolls. It is
+ * a pseudo-element without text, so screen readers never meet it, and it takes no room. Only in browsers with
+ * scroll-driven animations, without reduced motion and without Motion off; else there is no line.
+ */
+@media screen and (prefers-reduced-motion: no-preference) {
+	@supports (animation-timeline: scroll()) {
+		html:not(.leitvia-motion-off) body:not(.leitvia-motion-off)::after {
+			content: "";
+			position: fixed;
+			z-index: 60;
+			inset-inline: 0;
+			inset-block-start: max(0px, var(--leitvia-sticky-offset, 0px) - 3px);
+			block-size: 3px;
+			background: var(--wp--preset--color--accent, currentcolor);
+			transform-origin: 0 50%;
+			pointer-events: none;
+			animation: leitvia-reading-progress linear both;
+			animation-timeline: scroll(root block);
+		}
+
+		html:not(.leitvia-motion-off):dir(rtl) body:not(.leitvia-motion-off)::after {
+			transform-origin: 100% 50%;
+		}
+	}
+}
+
+@keyframes leitvia-reading-progress {
+	from {
+		transform: scaleX(0);
+	}
+}

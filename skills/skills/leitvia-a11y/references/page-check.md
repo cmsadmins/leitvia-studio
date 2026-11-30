@@ -34,7 +34,7 @@ Each page loads once with reduced motion, scrolls through once (lazy images, emb
 | Finding | Width | What it means |
 |---|---|---|
 | `overflow` | all | The page is wider than the window (it scrolls sideways or cuts content off), with the innermost elements that stick out or whose text runs out of its box (a long word, an address, a button). WCAG 1.4.10 at 320. |
-| `squeezed` | 1920, 1440 | A paragraph or list item in `main` narrower than 20 characters or with fewer than 25 characters per line, or a heading with fewer than 12 characters per line: a text column squeezed by a sidebar, a column or a padding. Large headings with 15 to 20 characters per line are normal and do not count, nor do form fields (a paragraph or item holding an input, select or textarea). |
+| `squeezed` | 1920, 1440 | A paragraph or list item in `main` narrower than 20 characters or with fewer than 25 characters per line (20 in a row of four or more columns), or a heading with fewer than 12 characters per line: a text column squeezed by a sidebar, a column or a padding. Large headings with 15 to 20 characters per line are normal and do not count, nor do form fields (a paragraph or item holding an input, select or textarea). |
 | `axe` | 1440, 390 | Rules of axe-core for WCAG 2.2 A and AA, with the number of elements and up to three selectors. |
 | `foreignHosts` | | Requests to other hosts before any consent. |
 | `httpErrors`, `brokenImages` | | Answers 400 and above, images that did not load. |

@@ -84,7 +84,7 @@ const scriptConfig = {
 };
 
 // The script modules @leitvia/consent (includes/consent/class-consent.php), @leitvia/code-copy
-// (includes/blocks/class-code-copy.php), @leitvia/lightbox-focus (class-lightbox-focus.php) and @leitvia/sticky-header
+// (includes/blocks/class-code-copy.php), @leitvia/video-loop (class-video-loop.php), @leitvia/lightbox-focus (class-lightbox-focus.php) and @leitvia/sticky-header
 // (class-sticky-header.php) belong to no block.
 // No split chunks: a lazy chunk keeps its dependencies, so Leaflet lands in build/blocks/map/leaflet.js (named in
 // src/blocks/map/view.js) instead of a numbered vendor chunk in build/ next to the chunks of the script build.
@@ -95,6 +95,7 @@ const consentModule = {
 		...moduleConfig.entry(),
 		'consent/view': join( __dirname, 'src/consent/view.js' ),
 		'code-copy/view': join( __dirname, 'src/code-copy/view.js' ),
+		'video-loop/view': join( __dirname, 'src/video-loop/view.js' ),
 		'lightbox-focus/view': join( __dirname, 'src/lightbox-focus/view.js' ),
 		'sticky-header/view': join( __dirname, 'src/sticky-header/view.js' ),
 	} ),

@@ -148,6 +148,39 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A block of update-content takes attributes as update-block does, next to the text of another block.
+	 */
+	public function test_update_content_takes_attributes(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$page = $this->page( '<!-- wp:heading --><h2 class="wp-block-heading">Title</h2><!-- /wp:heading -->' . "\n\n" . '<!-- wp:heading --><h2 class="wp-block-heading">Part</h2><!-- /wp:heading -->' . "\n\n" . self::paragraph( 'Text' ) );
+		$this->assert_ok(
+			self::call(
+				'leitvia/update-content',
+				$page,
+				array(
+					'post'   => $page,
+					'blocks' => array(
+						array(
+							'block'      => 'p:1',
+							'attributes' => array( 'level' => 3 ),
+						),
+						array(
+							'block' => 'p:2',
+							'text'  => 'New text',
+						),
+					),
+				)
+			)
+		);
+		$content = (string) get_post_field( 'post_content', $page );
+		$this->assertStringContainsString( '<h3 class="wp-block-heading">Part</h3>', $content );
+		$blocks = wp_get_ability( 'leitvia/update-content' )->get_input_schema()['properties']['blocks']['items']['properties'];
+		$this->assertArrayHasKey( 'table', $blocks, 'the cells of a table as in update-block' );
+		$this->assertArrayHasKey( 'caption', $blocks );
+		$this->assertStringContainsString( '<p>New text</p>', $content );
+	}
+
+	/**
 	 * Title, excerpt and two blocks in one operation: content area, a draft-level change of a published page becomes a
 	 * package; at "autonomous" it goes live keeping author and date and rolls back. A slug change is at most a
 	 * suggestion even then.
@@ -521,8 +554,10 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		);
 		$moved = self::factory()->post->create(
 			array(
-				'post_status' => 'publish',
-				'post_name'   => 'old-name',
+				'post_status'  => 'publish',
+				'post_name'    => 'old-name',
+				// The link names #part; the anchor check of the write looks for it on the moved post.
+				'post_content' => '<!-- wp:heading --><h2 class="wp-block-heading" id="part">Part</h2><!-- /wp:heading -->',
 			)
 		);
 		wp_update_post(
@@ -546,7 +581,7 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 					'links' => array(
 						array(
 							'from' => 'https://example.org/page',
-							'to'   => '/x/',
+							'to'   => 'ftp://files.example.net/x',
 						),
 					),
 				)
@@ -737,6 +772,39 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 
 		update_option( \LeitviaStudio\Admin\Settings::OPTION, array( 'motion' => 'off' ) + \LeitviaStudio\Admin\Settings::DEFAULTS );
 		$this->assertSame( array(), \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( str_repeat( $block( '{"leitviaAnimation":"mask"}' ), 7 ) ) );
+	}
+
+	/**
+	 * Images without attachment ID in paragraphs and lists of older content: set-alt-text with post and src sets the alt
+	 * text of every image with this address, with or without the host; the audit points a linked image without alt text
+	 * there.
+	 */
+	public function test_set_alt_text_by_src(): void {
+		$src   = home_url( '/wp-content/uploads/2019/05/team.jpg' );
+		$post  = $this->page(
+			self::paragraph( 'Our <a href="/team/"><img src="' . $src . '"></a> team' )
+			. '<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item --><li><img src="/wp-content/uploads/2019/05/team.jpg" alt=""> Team</li><!-- /wp:list-item --></ul><!-- /wp:list -->'
+			. self::paragraph( '<img src="/wp-content/uploads/2019/05/other.jpg">' )
+		);
+		$audit = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' )[ $post ]['findings'];
+		$this->assertStringContainsString( 'src with the address of the image', implode( ' ', array_column( wp_list_filter( $audit, array( 'check' => 'leitvia/link-text' ) ), 'fix' ) ), 'a linked image is named by its alt text' );
+
+		$set = fn( string $address, string $alt ) => self::call(
+			'leitvia/set-alt-text',
+			$post,
+			array(
+				'post' => $post,
+				'src'  => $address,
+				'alt'  => $alt,
+			)
+		);
+		$this->assert_rejected( 'leitvia_check_failed', $set( $src, 'team.jpg' ) );
+		$this->assert_rejected( 'leitvia_invalid_input', $set( '/wp-content/uploads/2019/05/missing.jpg', 'The team at the workbench' ) );
+		$result  = $this->assert_ok( $set( $src, 'The team at the workbench' ) );
+		$content = get_post_field( 'post_content', $post );
+		$this->assertSame( 2, substr_count( $content, 'alt="The team at the workbench"' ), 'with and without the host' );
+		$this->assertStringContainsString( '<img src="/wp-content/uploads/2019/05/other.jpg">', $content );
+		$this->roll_back( $result );
 	}
 
 	/**
@@ -1919,5 +1987,659 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		$this->assertFileDoesNotExist( $file );
 		wp_set_current_user( $this->agent );
 		$this->assert_rejected( 'leitvia_not_found', self::call( 'leitvia/delete-media', $image, array( 'id' => $image ) ) );
+	}
+
+	/**
+	 * The ability repair-links points an internal link to an address of another site and changes an external link named
+	 * by its whole address; nothing is requested.
+	 */
+	public function test_repair_links_to_another_site(): void {
+		$page    = $this->page( self::paragraph( '<a href="/shop/">Our shop</a> and <a href="https://old.example.net/forum">the forum</a>' ) );
+		$result  = $this->assert_ok(
+			self::call(
+				'leitvia/repair-links',
+				$page,
+				array(
+					'post'  => $page,
+					'links' => array(
+						array(
+							'from' => '/shop/',
+							'to'   => 'https://shop.example.com/',
+						),
+						array(
+							'from' => 'https://old.example.net/forum',
+							'to'   => 'https://forum.example.net/',
+						),
+					),
+				)
+			)
+		);
+		$content = get_post_field( 'post_content', $page );
+		$this->assertStringContainsString( '<a href="https://shop.example.com/">Our shop</a>', $content );
+		$this->assertStringContainsString( '<a href="https://forum.example.net/">the forum</a>', $content );
+		$this->roll_back( $result );
+	}
+
+	/**
+	 * Presets of an earlier theme: audit-site names them under token-drift and points to fix-presets, which removes
+	 * the attributes with their classes and inline declarations; presets of the theme stay.
+	 */
+	public function test_fix_presets(): void {
+		$old  = '<!-- wp:group {"backgroundColor":"surface-alt","fontSize":"theme-3","layout":{"type":"constrained"}} --><div class="wp-block-group has-surface-alt-background-color has-background has-theme-3-font-size">'
+			. '<!-- wp:paragraph {"textColor":"nv-c-1"} --><p class="has-nv-c-1-color has-text-color">Opening hours</p><!-- /wp:paragraph -->'
+			. '<!-- wp:heading {"style":{"color":{"text":"var:preset|color|old-accent"}}} --><h2 class="wp-block-heading has-text-color" style="color:var(--wp--preset--color--old-accent)">Visit us</h2><!-- /wp:heading -->'
+			. '</div><!-- /wp:group -->';
+		$post = $this->page( $old );
+
+		$items = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+		$drift = wp_list_filter( $items[ $post ]['findings'], array( 'check' => 'leitvia/token-drift' ) );
+		$this->assertNotEmpty( $drift );
+		$this->assertStringContainsString( 'leitvia/fix-presets', implode( ' ', array_column( $drift, 'fix' ) ) );
+
+		$result  = $this->assert_ok(
+			wp_get_ability( 'leitvia/fix-presets' )->execute(
+				array(
+					'items' => array(
+						array(
+							'post'      => $post,
+							'base_hash' => Hashes::document( $post ),
+						),
+					),
+				)
+			)
+		);
+		$content = get_post_field( 'post_content', $post );
+		foreach ( array( 'nv-c-1', 'theme-3', 'old-accent', 'has-text-color' ) as $gone ) {
+			$this->assertStringNotContainsString( $gone, $content );
+		}
+		$this->assertStringContainsString( 'has-surface-alt-background-color has-background', $content, 'presets of the theme stay' );
+		$this->assertStringContainsString( '<h2 class="wp-block-heading">Visit us</h2>', $content );
+		$this->assertStringContainsString( '<p>Opening hours</p>', $content );
+		$this->assertStringContainsString( 'Post ' . $post . ': removed', (string) wp_json_encode( $result ) );
+		$again = wp_get_ability( 'leitvia/fix-presets' )->execute(
+			array(
+				'items' => array(
+					array(
+						'post'      => $post,
+						'base_hash' => Hashes::document( $post ),
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( 'nothing_to_fix', (string) wp_json_encode( $again ) );
+	}
+
+	/**
+	 * A missing size preset whose slug names a size (28px) goes to the nearest step of the theme, in the attribute, the
+	 * class and the custom property; the custom property form var(--wp--preset--...) of older content counts too, a
+	 * color without a size goes as before.
+	 */
+	public function test_fix_presets_maps_sizes_to_the_nearest_step(): void {
+		switch_theme( 'leitvia' );
+		$old   = '<!-- wp:heading {"fontSize":"28px"} --><h2 class="wp-block-heading has-28px-font-size">Big</h2><!-- /wp:heading -->'
+			. '<!-- wp:paragraph {"style":{"typography":{"fontSize":"var(--wp--preset--font-size--16px)"},"color":{"text":"var(--wp--preset--color--old-accent)"}}} --><p class="has-text-color" style="color:var(--wp--preset--color--old-accent);font-size:var(--wp--preset--font-size--16px)">Small</p><!-- /wp:paragraph -->';
+		$fixed = \LeitviaStudio\Gateway\Block_Edit::theme_presets( $old );
+		$this->assertSame( array( 'font-size/28px', 'font-size/16px', 'color/old-accent' ), $fixed['presets'] );
+		$steps = array_column( (array) wp_get_global_settings( array( 'typography', 'fontSizes', 'theme' ) ), 'slug' );
+		$this->assertMatchesRegularExpression( '/"fontSize":"([a-z0-9-]+)"/', $fixed['content'] );
+		preg_match( '/"fontSize":"([a-z0-9-]+)"/', $fixed['content'], $big );
+		$this->assertContains( $big[1], $steps );
+		$this->assertStringContainsString( 'has-' . $big[1] . '-font-size">Big', $fixed['content'] );
+		preg_match( '/font-size:var\(--wp--preset--font-size--([a-z0-9-]+)\)/', $fixed['content'], $small );
+		$this->assertContains( $small[1], $steps );
+		$this->assertSame( 'var(--wp--preset--font-size--' . $small[1] . ')', parse_blocks( $fixed['content'] )[1]['attrs']['style']['typography']['fontSize'] );
+		$this->assertStringNotContainsString( 'old-accent', $fixed['content'] );
+		$this->assertStringNotContainsString( '28px', $fixed['content'] );
+	}
+
+	/**
+	 * JSON-LD in the content beside the graph of Studio: a self-given rating is an error, other types a warning, each
+	 * with the block and the source.
+	 */
+	public function test_audit_reports_structured_data_in_the_content(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$post = $this->page(
+			'<!-- wp:html --><script type="application/ld+json" class="old-rating">{"@context":"https://schema.org","@type":"LocalBusiness","name":"Shop","aggregateRating":{"@type":"AggregateRating","ratingValue":"5"}}</script><!-- /wp:html -->'
+			. self::paragraph( 'Text' )
+			. '<!-- wp:html --><script type="application/ld+json">{"@graph":[{"@type":"Event","name":"Open day"}]}</script><!-- /wp:html -->'
+		);
+		wp_set_current_user( $this->agent );
+		$items    = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+		$findings = array_values( wp_list_filter( $items[ $post ]['findings'], array( 'check' => 'leitvia/foreign-schema' ) ) );
+		$this->assertSame( array( 'error', 'warning' ), array_column( $findings, 'severity' ), (string) wp_json_encode( $findings ) );
+		$this->assertStringContainsString( 'LocalBusiness, AggregateRating, from core/html .old-rating', $findings[0]['message'] );
+		$this->assertStringContainsString( 'Event', $findings[1]['message'] );
+		$this->assertNotSame( '', $findings[0]['block'] );
+	}
+
+	/**
+	 * The audit names each block that loads media of another host, an image as an error, a video behind the consent
+	 * placeholder as a warning; localize-media points every place of the address to the file of the library, the alt
+	 * texts stay, srcset of the other host goes, and it rolls back.
+	 */
+	public function test_foreign_media_audit_and_localize(): void {
+		$image   = '<!-- wp:image --><figure class="wp-block-image"><img src="https://cdn.example.com/team.jpg" srcset="https://cdn.example.com/team.jpg 1200w, https://cdn.example.com/team-600.jpg 600w" sizes="100vw" alt="The team"/></figure><!-- /wp:image -->';
+		$classic = '<!-- wp:freeform --><p>Before <img src="https://cdn.example.com/team.jpg" alt="Team"> after</p><!-- /wp:freeform -->';
+		$video   = '<!-- wp:video --><figure class="wp-block-video"><video controls src="https://media.example.net/clip.mp4"></video></figure><!-- /wp:video -->';
+		$own     = '<!-- wp:image --><figure class="wp-block-image"><img src="/wp-content/uploads/own.jpg" alt="Own"/></figure><!-- /wp:image -->';
+		$post    = $this->page( $image . $classic . $video . $own );
+
+		$items    = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+		$findings = array_values( wp_list_filter( $items[ $post ]['findings'], array( 'check' => 'leitvia/foreign-media' ) ) );
+		// One per block, by its ID; the consent placeholder holds a video back while the setting is on, an image always loads.
+		$this->assertSame( array( 'error', 'error', 'warning' ), array_column( $findings, 'severity' ), (string) wp_json_encode( $findings ) );
+		$this->assertCount( 3, array_unique( array_column( $findings, 'block' ) ) );
+		$this->assertStringContainsString( 'image from cdn.example.com', $findings[0]['message'] );
+		$this->assertStringContainsString( 'leitvia/localize-media', $findings[0]['fix'] );
+		$this->assertStringContainsString( 'video from media.example.net', $findings[2]['message'] );
+
+		$media    = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		$local    = (string) wp_get_attachment_url( $media );
+		$localize = static fn( string $from ) => self::call(
+			'leitvia/localize-media',
+			$post,
+			array(
+				'post'  => $post,
+				'from'  => $from,
+				'media' => $media,
+			)
+		);
+		$this->assert_rejected( 'leitvia_invalid_input', $localize( $local ) );
+		$result   = $this->assert_ok( $localize( 'https://cdn.example.com/team.jpg' ) );
+		$content  = get_post( $post )->post_content;
+		$this->assertStringNotContainsString( 'cdn.example.com', $content );
+		$this->assertSame( 2, substr_count( $content, 'src="' . $local . '"' ) );
+		$this->assertStringContainsString( 'alt="The team"', $content );
+		$this->assertStringContainsString( 'alt="Team"', $content );
+		$this->assertStringNotContainsString( 'sizes=', $content );
+		$this->assertStringContainsString( 'media.example.net', $content, 'other addresses stay' );
+		$this->roll_back( $result );
+		$this->assert_rejected( 'leitvia_invalid_input', $localize( 'https://cdn.example.com/other.jpg' ) );
+	}
+
+	/**
+	 * The ability set-alt-text takes at most 25 items per call, so a call answers within the time of one request.
+	 */
+	public function test_set_alt_text_batch_is_capped(): void {
+		$this->assertSame( 25, \LeitviaStudio\Gateway\Abilities\Maintain::MAX_ALT_TEXTS );
+		$this->assertSame( 25, wp_get_ability( 'leitvia/set-alt-text' )->get_input_schema()['properties']['items']['maxItems'] );
+		$item = array(
+			'image'     => 1,
+			'alt'       => 'A photo',
+			'base_hash' => '',
+		);
+		$this->assertWPError( wp_get_ability( 'leitvia/set-alt-text' )->execute( array( 'items' => array_fill( 0, 26, $item ) ) ) );
+	}
+
+	/**
+	 * Lost characters after a move without utf8mb4: question marks in a row are a warning, the replacement character an
+	 * error; places from title, text and alt texts, a single question mark counts not.
+	 */
+	public function test_lost_characters(): void {
+		$text = '<!-- wp:paragraph --><p>Gr??e aus Haar, why?</p><!-- /wp:paragraph --><!-- wp:image --><figure class="wp-block-image"><img src="/a.png" alt="Fu???ball"/></figure><!-- /wp:image -->';
+		$this->assertSame( array( 'Fu???ball' ), \LeitviaStudio\Gateway\Abilities\Read_Audit::lost_characters( 'Title', $text ) );
+		$this->assertSame( array( "M\u{FFFD}nchen", 'Fu???ball' ), \LeitviaStudio\Gateway\Abilities\Read_Audit::lost_characters( "M\u{FFFD}nchen", $text ) );
+		$this->assertSame( array(), \LeitviaStudio\Gateway\Abilities\Read_Audit::lost_characters( 'Why?', '<!-- wp:paragraph --><p>Really?! Yes.</p><!-- /wp:paragraph -->' ) );
+
+		$post     = $this->page( '<!-- wp:paragraph --><p>Gr???e aus Haar</p><!-- /wp:paragraph -->' );
+		$items    = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+		$findings = array_values( wp_list_filter( $items[ $post ]['findings'], array( 'check' => 'leitvia/lost-characters' ) ) );
+		$this->assertCount( 1, $findings );
+		$this->assertSame( 'warning', $findings[0]['severity'] );
+		$this->assertStringContainsString( 'Gr???e', $findings[0]['message'] );
+		$this->assertStringContainsString( 'replace_text', $findings[0]['fix'] );
+	}
+
+	/**
+	 * A dynamic block of a site plugin keeps the address of its player in an attribute and prints the player and a
+	 * JSON-LD script only on render: audit-site checks the rendered markup and names the block for both.
+	 */
+	public function test_foreign_media_and_schema_of_rendered_blocks(): void {
+		register_block_type(
+			'test/podcast',
+			array(
+				'attributes'      => array( 'url' => array( 'type' => 'string' ) ),
+				'render_callback' => static fn( array $attributes ): string => '<div><iframe src="' . esc_url( (string) $attributes['url'] ) . '" title="Player"></iframe><script type="application/ld+json">{"@context":"https://schema.org","@type":"PodcastEpisode","name":"One"}</script></div>',
+			)
+		);
+		try {
+			$post     = $this->page( '<!-- wp:test/podcast {"url":"https://player.podigee.example/episode/1"} /-->' );
+			$items    = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+			$findings = $items[ $post ]['findings'];
+			$media    = array_values( wp_list_filter( $findings, array( 'check' => 'leitvia/foreign-media' ) ) );
+			$schema   = array_values( wp_list_filter( $findings, array( 'check' => 'leitvia/foreign-schema' ) ) );
+			$this->assertCount( 1, $media, (string) wp_json_encode( $findings ) );
+			$this->assertStringContainsString( 'iframe from player.podigee.example', $media[0]['message'] );
+			$this->assertCount( 1, $schema );
+			$this->assertStringContainsString( 'PodcastEpisode', $schema[0]['message'] );
+			$this->assertSame( $media[0]['block'], $schema[0]['block'] );
+			$this->assertSame( array(), \LeitviaStudio\Gateway\Abilities\Read_Audit::foreign_media( get_post( $post )->post_content ), 'the saved markup alone holds no player' );
+		} finally {
+			unregister_block_type( 'test/podcast' );
+		}
+	}
+
+	/**
+	 * Buttons with fixed colors from older content: audit-site reports them per post, an error where the text misses
+	 * 4.5:1, a warning otherwise. fix-button-colors with a package key waits in one package; applied, the buttons take the
+	 * colors of the theme and keep their other style, the rest of the content stays. A post without such a button is
+	 * refused with nothing_to_fix.
+	 */
+	public function test_fix_button_colors(): void {
+		$button = static fn( string $json, string $style ): string => '<!-- wp:paragraph --><p>Opening hours</p><!-- /wp:paragraph --><!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button ' . $json . ' --><div class="wp-block-button"><a class="wp-block-button__link has-text-color has-background wp-element-button" href="/visit/" style="' . $style . '">Visit</a></div><!-- /wp:button --></div><!-- /wp:buttons -->';
+		$low    = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => $button( '{"style":{"color":{"text":"#ffffff","background":"#9be7d6"},"border":{"radius":"0px"}}}', 'border-radius:0px;color:#ffffff;background-color:#9be7d6' ),
+			)
+		);
+		$dark   = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => $button( '{"style":{"color":{"background":"#000000","text":"#ffffff"}}}', 'color:#ffffff;background-color:#000000' ),
+			)
+		);
+		$plain  = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/visit/">Visit</a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+			)
+		);
+		// A button without its link element shows no button shape and no colors; the audit leaves it, as the fix does.
+		$bare = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"style":{"color":{"text":"#ffffff","background":"#9be7d6"}}} --><div class="wp-block-button"><strong>Visit</strong></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+			)
+		);
+
+		$items = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+		$found = static fn( int $post ): array => array_values( wp_list_filter( $items[ $post ]['findings'], array( 'check' => 'leitvia/button-color' ) ) );
+		$this->assertSame( 'error', $found( $low )[0]['severity'] ?? '', (string) wp_json_encode( $found( $low ) ) );
+		$this->assertStringContainsString( '1.4:1', $found( $low )[0]['message'] );
+		$this->assertSame( 'warning', $found( $dark )[0]['severity'] ?? '' );
+		$this->assertSame( array(), $found( $plain ) );
+		$this->assertSame( array(), $found( $bare ) );
+
+		$list   = static fn( array $posts ): array => array_map(
+			static fn( int $post ): array => array(
+				'post'      => $post,
+				'base_hash' => Hashes::document( $post ),
+			),
+			$posts
+		);
+		$queued = $this->assert_ok(
+			wp_get_ability( 'leitvia/fix-button-colors' )->execute(
+				array(
+					'items'   => $list( array( $low, $dark ) ),
+					'package' => 'buttons',
+				)
+			)
+		);
+		$this->assertSame( 'package', $queued['mode'] );
+		$this->assertCount( 2, Packages::operations( $queued['package'] ) );
+		$this->assertStringContainsString( '#9be7d6', get_post_field( 'post_content', $low ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$report = Packages::apply( $queued['package'] );
+		$this->assertCount( 2, $report['applied'], (string) wp_json_encode( $report ) );
+		$fixed = get_post_field( 'post_content', $low );
+		$this->assertSame( array( 'border' => array( 'radius' => '0px' ) ), parse_blocks( $fixed )[1]['innerBlocks'][0]['attrs']['style'] );
+		$this->assertStringContainsString( '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/visit/" style="border-radius:0px">Visit</a>', $fixed );
+		$this->assertStringContainsString( '<p>Opening hours</p>', $fixed );
+		$this->assertStringNotContainsString( '#', get_post_field( 'post_content', $dark ) );
+
+		wp_set_current_user( $this->agent );
+		$this->assert_rejected( 'leitvia_invalid_input', wp_get_ability( 'leitvia/fix-button-colors' )->execute( array( 'items' => $list( array( $plain ) ) ) ) );
+		$this->assert_rejected( 'leitvia_invalid_input', wp_get_ability( 'leitvia/fix-button-colors' )->execute( array( 'items' => $list( array( $bare ) ) ) ) );
+	}
+
+	/**
+	 * Covers with a fixed overlay color from older content: audit-site reports them, fix-cover-colors gives each the
+	 * ground of the palette nearest to its color on which its texts pass 4.5:1 (a dark blue becomes ink, a light grey
+	 * surface-alt with is-light), image, dim and texts stay; a post without such a cover is refused with nothing_to_fix.
+	 * update-block sets one ground as overlayColor and refuses a role that is no ground.
+	 */
+	public function test_fix_cover_colors(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$cover = static fn( string $color, string $inner ): string => '<!-- wp:cover {"url":"/wp-content/uploads/stage.jpg","dimRatio":80,"customOverlayColor":"' . $color . '","isUserOverlayColor":true,"layout":{"type":"constrained"}} --><div class="wp-block-cover"><img class="wp-block-cover__image-background" alt="" src="/wp-content/uploads/stage.jpg" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-background-dim-80 has-background-dim" style="background-color:' . $color . '"></span><div class="wp-block-cover__inner-container">' . $inner . '</div></div><!-- /wp:cover -->';
+		$text  = '<!-- wp:paragraph --><p>Opening <a href="/visit/">hours</a></p><!-- /wp:paragraph -->';
+		$dark  = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => $cover( '#10203a', $text ),
+			)
+		);
+		$light = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => $cover( '#f1f1ee', $text ),
+			)
+		);
+		$plain = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => $text,
+			)
+		);
+		$items = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+		$found = static fn( int $post ): array => array_values( wp_list_filter( $items[ $post ]['findings'] ?? array(), array( 'check' => 'leitvia/cover-color' ) ) );
+		$this->assertCount( 1, $found( $dark ), (string) wp_json_encode( $items[ $dark ] ?? array() ) );
+		$this->assertSame( array(), $found( $plain ) );
+		$list = static fn( array $posts ): array => array_map(
+			static fn( int $post ): array => array(
+				'post'      => $post,
+				'base_hash' => Hashes::document( $post ),
+			),
+			$posts
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assert_ok( wp_get_ability( 'leitvia/fix-cover-colors' )->execute( array( 'items' => $list( array( $dark, $light ) ) ) ) );
+		$fixed = parse_blocks( get_post_field( 'post_content', $dark ) )[0];
+		$this->assertSame( 'ink', $fixed['attrs']['overlayColor'] ?? '', (string) wp_json_encode( $fixed['attrs'] ) );
+		$this->assertArrayNotHasKey( 'customOverlayColor', $fixed['attrs'] );
+		$this->assertSame( 80, $fixed['attrs']['dimRatio'] );
+		$this->assertStringContainsString( '<span aria-hidden="true" class="wp-block-cover__background has-background-dim-80 has-background-dim has-ink-background-color"></span>', $fixed['innerHTML'] );
+		$this->assertStringContainsString( 'src="/wp-content/uploads/stage.jpg"', $fixed['innerHTML'] );
+		$this->assertStringContainsString( 'Opening <a href="/visit/">hours</a>', get_post_field( 'post_content', $dark ) );
+		$bright = parse_blocks( get_post_field( 'post_content', $light ) )[0];
+		$this->assertContains( $bright['attrs']['overlayColor'] ?? '', array( 'surface', 'surface-alt' ) );
+		$this->assertFalse( $bright['attrs']['isDark'] ?? true );
+		$this->assertStringContainsString( 'class="wp-block-cover is-light"', $bright['innerHTML'] );
+		$this->assert_rejected( 'leitvia_invalid_input', wp_get_ability( 'leitvia/fix-cover-colors' )->execute( array( 'items' => $list( array( $plain ) ) ) ) );
+
+		// One cover by update-block: another ground, or a role that is none.
+		$set = $this->assert_ok(
+			wp_get_ability( 'leitvia/update-block' )->execute(
+				array(
+					'post'       => $dark,
+					'block'      => 'p:0',
+					'base_hash'  => Hashes::document( $dark ),
+					'attributes' => array( 'overlayColor' => 'accent' ),
+				)
+			)
+		);
+		$this->assertSame( 'live', $set['mode'] );
+		$this->assertStringContainsString( 'has-background-dim has-accent-background-color', get_post_field( 'post_content', $dark ) );
+		$this->assertWPError(
+			wp_get_ability( 'leitvia/update-block' )->execute(
+				array(
+					'post'       => $dark,
+					'block'      => 'p:0',
+					'base_hash'  => Hashes::document( $dark ),
+					'attributes' => array( 'overlayColor' => 'ink-muted' ),
+				)
+			)
+		);
+	}
+
+	/**
+	 * A text style set by update-block on a paragraph with fixed case and spacing: the fixed typography goes from the
+	 * comment and the inline style (it would win over the style), the size stays, and the notice names what went.
+	 */
+	public function test_text_style_replaces_fixed_typography(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		// The text styles of the theme, as it registers them on init.
+		foreach ( array( 'label', 'eyebrow' ) as $style ) {
+			if ( ! WP_Block_Styles_Registry::get_instance()->is_registered( 'core/paragraph', $style ) ) {
+				register_block_style(
+					'core/paragraph',
+					array(
+						'name'  => $style,
+						'label' => ucfirst( $style ),
+					)
+				);
+			}
+		}
+		$post = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:paragraph {"style":{"typography":{"textTransform":"uppercase","letterSpacing":"2px","fontSize":"14px"}}} --><p style="font-size:14px;letter-spacing:2px;text-transform:uppercase">Until 12 May</p><!-- /wp:paragraph -->',
+			)
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$result = $this->assert_ok(
+			wp_get_ability( 'leitvia/update-block' )->execute(
+				array(
+					'post'       => $post,
+					'block'      => 'p:0',
+					'base_hash'  => Hashes::document( $post ),
+					'attributes' => array( 'className' => 'is-style-label' ),
+				)
+			)
+		);
+		$this->assertStringContainsString( 'textTransform, letterSpacing', $result['notice'] ?? '', (string) wp_json_encode( $result ) );
+		$saved = get_post_field( 'post_content', $post );
+		$this->assertStringContainsString( '<!-- wp:paragraph {"className":"is-style-label","style":{"typography":{"fontSize":"14px"}}', $saved );
+		$this->assertStringContainsString( '<p class="is-style-label" style="font-size:14px">Until 12 May</p>', $saved );
+		// A style on a paragraph without fixed typography changes nothing else and says nothing.
+		$again = $this->assert_ok(
+			wp_get_ability( 'leitvia/update-block' )->execute(
+				array(
+					'post'       => $post,
+					'block'      => 'p:0',
+					'base_hash'  => Hashes::document( $post ),
+					'attributes' => array( 'className' => 'is-style-eyebrow' ),
+				)
+			)
+		);
+		$this->assertArrayNotHasKey( 'notice', $again );
+	}
+
+	/**
+	 * A button that opens in a new tab (target _blank, rel noreferrer noopener) loses its fixed colors like any other:
+	 * the HTML API leaves two spaces where the style between href and target went, which the content check once took
+	 * for markup KSES changes. A batch reports per post; when every post fails, the rejection lists each one in items.
+	 */
+	public function test_fix_button_colors_keeps_target_and_rel(): void {
+		$tab    = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"style":{"color":{"background":"#000000","text":"#ffffff"}}} --><div class="wp-block-button"><a class="wp-block-button__link has-text-color has-background wp-element-button" href="https://example.com/tickets/" style="color:#ffffff;background-color:#000000" target="_blank" rel="noreferrer noopener">Tickets</a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+			)
+		);
+		$plain  = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:paragraph --><p>Nothing to fix</p><!-- /wp:paragraph -->',
+			)
+		);
+		$item   = static fn( int $post ): array => array(
+			'post'      => $post,
+			'base_hash' => Hashes::document( $post ),
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$result = $this->assert_ok( wp_get_ability( 'leitvia/fix-button-colors' )->execute( array( 'items' => array( $item( $tab ), $item( $plain ) ) ) ) );
+		$this->assertCount( 2, $result['items'] );
+		$this->assertSame( 'leitvia_invalid_input', $result['items'][1]['code'] ?? '', (string) wp_json_encode( $result['items'] ) );
+		$content = get_post_field( 'post_content', $tab );
+		$this->assertStringNotContainsString( '#000000', $content );
+		$this->assertStringContainsString( 'target="_blank" rel="noreferrer noopener">Tickets</a>', $content );
+
+		$data = $this->assert_rejected( 'leitvia_invalid_input', wp_get_ability( 'leitvia/fix-button-colors' )->execute( array( 'items' => array( $item( $tab ), $item( $plain ) ) ) ) );
+		$this->assertCount( 2, $data['items'] ?? array() );
+		$this->assertSame( $tab, $data['items'][0]['target']['post'] ?? 0 );
+	}
+
+	/**
+	 * The ability add-read-more gives the cards of query loops their call to action with the words of the call, waits in one package
+	 * with a package key and refuses a post whose loops have one with nothing_to_fix.
+	 */
+	public function test_add_read_more(): void {
+		$loop  = '<!-- wp:query {"queryId":5,"query":{"perPage":3,"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:group --><div class="wp-block-group"><!-- wp:post-title {"isLink":true} /--></div><!-- /wp:group --><!-- /wp:post-template --></div><!-- /wp:query -->';
+		$bare  = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => $loop,
+			)
+		);
+		$done  = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:paragraph --><p>No loop</p><!-- /wp:paragraph -->',
+			)
+		);
+		$item  = static fn( int $post ): array => array(
+			'post'      => $post,
+			'base_hash' => Hashes::document( $post ),
+		);
+		$queue = $this->assert_ok(
+			wp_get_ability( 'leitvia/add-read-more' )->execute(
+				array(
+					'items'   => array( $item( $bare ), $item( $done ) ),
+					'text'    => 'Visit the exhibition',
+					'package' => 'read-more',
+				)
+			)
+		);
+		$this->assertSame( 'package', $queue['mode'] );
+		$this->assertSame( 'leitvia_invalid_input', $queue['items'][1]['code'] ?? '' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertCount( 1, Packages::apply( $queue['package'] )['applied'] );
+		$this->assertStringContainsString( '<!-- wp:read-more {"content":"Visit the exhibition",', get_post_field( 'post_content', $bare ) );
+		$this->assert_rejected( 'leitvia_invalid_input', wp_get_ability( 'leitvia/add-read-more' )->execute( array( 'items' => array( $item( $bare ) ) ) ) );
+		$this->assertWPError(
+			wp_get_ability( 'leitvia/add-read-more' )->execute(
+				array(
+					'items' => array( $item( $bare ) ),
+					'text'  => '<b>Go</b>',
+				)
+			)
+		);
+	}
+
+	/**
+	 * The abilities update-block and the blocks of update-content take remove, insert and move on an existing page, as the edits of
+	 * compose-page: a paragraph goes, a read more link joins the card of a query loop, a block moves before its sibling.
+	 */
+	public function test_structure_edits_on_an_existing_page(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$loop = '<!-- wp:query {"queryId":6,"query":{"perPage":3,"postType":"post","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:group --><div class="wp-block-group"><!-- wp:post-title {"isLink":true} /--></div><!-- /wp:group --><!-- /wp:post-template --></div><!-- /wp:query -->';
+		$page = $this->page( '<!-- wp:group --><div class="wp-block-group">' . self::paragraph( 'First' ) . self::paragraph( 'Second' ) . self::paragraph( 'Third' ) . '</div><!-- /wp:group -->' . "\n\n" . $loop );
+
+		$this->assert_ok(
+			self::call(
+				'leitvia/update-block',
+				$page,
+				array(
+					'post'   => $page,
+					'block'  => 'p:1.0.0.0',
+					'insert' => array(
+						'block'      => 'core/read-more',
+						'attributes' => array( 'content' => 'Read the story' ),
+					),
+				)
+			)
+		);
+		$this->assertStringContainsString( '/--><!-- wp:read-more {"content":"Read the story",', get_post_field( 'post_content', $page ) );
+
+		$this->assert_ok(
+			self::call(
+				'leitvia/update-content',
+				$page,
+				array(
+					'post'   => $page,
+					'blocks' => array(
+						array(
+							'block'  => 'p:0.0',
+							'remove' => true,
+						),
+						array(
+							'block'    => 'p:0.1',
+							'move'     => 'p:0.0',
+							'position' => 'before',
+						),
+					),
+				)
+			)
+		);
+		$this->assertMatchesRegularExpression( '#<p>Third</p><!-- /wp:paragraph --><!-- wp:paragraph [^>]*--><p>Second</p>#', get_post_field( 'post_content', $page ) );
+		$this->assertStringNotContainsString( 'First', get_post_field( 'post_content', $page ) );
+		$position = array(
+			'post'     => $page,
+			'block'    => 'p:0.0',
+			'position' => 'before',
+		);
+		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-block', $page, $position ) );
+	}
+
+	/**
+	 * Older content without sections of a pattern: insert, move and replace work on the top level, also next to a
+	 * classic block; a section of a pattern stays. A failing edit of update-content rejects the whole call and names
+	 * its block and index.
+	 */
+	public function test_structure_edits_on_the_top_level_of_older_content(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$video   = '<!-- wp:video --><figure class="wp-block-video"><video controls src="https://media.example.net/clip.mp4"></video></figure><!-- /wp:video -->';
+		$page    = $this->page( self::paragraph( 'Intro' ) . "\n\n" . $video . "\n\n<p>Classic text</p>" );
+		$edit    = fn( array $blocks ) => self::call(
+			'leitvia/update-content',
+			$page,
+			array(
+				'post'   => $page,
+				'blocks' => $blocks,
+			)
+		);
+		$this->assert_ok(
+			$edit(
+				array(
+					array(
+						'block'  => 'p:0',
+						'insert' => array(
+							'block' => 'core/paragraph',
+							'text'  => 'Added',
+						),
+					),
+					array(
+						'block'   => 'p:2',
+						'replace' => array(
+							'block'      => 'leitvia/consent-embed',
+							'attributes' => array(
+								'url'   => 'https://media.example.net/clip.mp4',
+								'title' => 'Tour of the workshop',
+							),
+						),
+					),
+					array(
+						'block'    => 'p:3',
+						'move'     => 'p:0',
+						'position' => 'before',
+					),
+				)
+			)
+		);
+		$content = get_post_field( 'post_content', $page );
+		$this->assertStringNotContainsString( 'wp:video', $content );
+		$this->assertMatchesRegularExpression( '#^\s*<p>Classic text</p>\s*<!-- wp:paragraph[^>]*--><p>Intro</p>.*<p>Added</p>.*<!-- wp:leitvia/consent-embed \{[^}]*"url":"https://media.example.net/clip.mp4"#s', $content );
+		$this->assertStringContainsString( '"title":"Tour of the workshop"', $content );
+
+		$failed = $this->assert_rejected(
+			'leitvia_not_found',
+			$edit(
+				array(
+					array(
+						'block' => 'p:1',
+						'text'  => 'Changed',
+					),
+					array(
+						'block' => 'p:9',
+						'text'  => 'Nowhere',
+					),
+				)
+			)
+		);
+		$this->assertSame( array( 1, 'p:9' ), array( $failed['edit'] ?? null, $failed['target']['block'] ?? null ), 'names the edit' );
+		$this->assertStringContainsString( '<p>Intro</p>', get_post_field( 'post_content', $page ), 'nothing changed' );
+
+		$section = $this->page( '<!-- wp:group {"metadata":{"patternName":"leitvia/content-text"},"align":"full","layout":{"type":"constrained"}} --><div class="wp-block-group alignfull">' . self::paragraph( 'Text' ) . '</div><!-- /wp:group -->' );
+		$insert  = array(
+			'post'   => $section,
+			'block'  => 'p:0',
+			'insert' => array(
+				'block' => 'core/paragraph',
+				'text'  => 'After the section',
+			),
+		);
+		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-block', $section, $insert ) );
 	}
 }

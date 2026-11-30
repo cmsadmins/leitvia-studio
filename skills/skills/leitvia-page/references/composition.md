@@ -11,6 +11,7 @@ Details for `leitvia-page`. Read "Rules" when you score an outline, "Templates a
 - accent sections at least two sections apart (`accentMinGap`), and in practice one accent band per page;
 - at most two sections of the same density in a row (`maxDensityRun`); a media section stands outside the run and starts it anew;
 - a hero only as the first section and only on a template without a printed title (`heroFirstOnly`, `heroTemplate`);
+- one numbered sequence (kind `steps`) per page (`numberedPage`, a hint), never two in a row (`numbered`);
 - at most `maxSections` sections; frames (header, footer) do not count.
 
 A saved page (`post`) counts as built. The tone of a section is the ground on its outer block: `ink` for `is-style-inverse` or an ink ground, otherwise the slug of its `backgroundColor`. A section with the block style Media right (`is-style-media-right`) counts as the mirrored layout. An outline (`slugs`) scores the tone and layout of the patterns: name every section whose ground your edits will change in `tones`, by its place in `slugs` from 0, such as `{ "2": "ink" }` for `is-style-inverse` on the third section or `{ "2": "surface-alt" }` for a `backgroundColor`, and every section that gets Media right in `mirrored`, such as `[ 3 ]`. Then the score of the outline matches the page. With `post`, both lie over what the page sets and answer what an edit would change.
@@ -31,13 +32,14 @@ A frame may name `requires` and `recommends`: kinds of `sectionKinds` in the con
 
 | Frame | Requires | Recommends |
 |---|---|---|
-| `hub` (overview of a topic) | hook, answer, facts, packages, tiles, steps, faq, close | |
+| `hub` (overview of a topic with offers) | hook, answer, facts, packages, tiles, steps, faq, close | |
+| `topic` (a place or a topic without offers, such as a district or a theme of a guide) | hook, answer, facts, tiles, faq | related, close |
 | `audience` (one group of people) | hook, context, related, steps, faq, close | |
 | `service` | | answer, facts, faq, related |
 
 - **Stage without a photo:** a service, product or other page below a hub that has no photo of its own opens with `leitvia/hero-text`: eyebrow, h1, lead and two buttons at the wide left edge, where the sections below start. `hero-centered` is for a landing page with one message for everyone; a lead symbol (Leitvia Pro `hero-symbol`) belongs to hubs and audience pages only. With a photo: `hero-split-image` or `hero-overlap`.
 - **Answer and facts:** `leitvia/content-answer-facts` right after the hero: the main question as h2, the answer in one or two sentences, three to five facts (label and value) and the date line. Only facts of the person or the page; `remove` a fact you lack, never invent a price or a duration.
-- **Tiles and related:** `teaser-icon-tiles`, `teaser-services` (with an icon per entry `leitvia-studio/teaser-icon-areas`, related pages as `leitvia-studio/teaser-link-cards`, see [icon sections](icon-sections.md)), `teaser-cards-3` or `teaser-pictogram-list`, one tile per page of the topic (hub) or per fitting service (audience), each linked.
+- **Tiles and related:** `teaser-icon-tiles`, `teaser-services` (with an icon per entry `leitvia-studio/teaser-icon-areas`, related pages as `leitvia-studio/teaser-link-cards`, see [icon sections](icon-sections.md)), `teaser-cards-3` or `teaser-pictogram-list`, one tile per page of the topic (hub, topic) or per fitting service (audience), each linked. A `topic` page lists what belongs to the place or topic in its content slot, such as a query of the posts of a category (`teaser-posts-grid` with `taxQuery`), and never needs prices or steps.
 - **After the build:** give every page of the topic its hub with `leitvia/set-page-structure` (`hub`, the ID of the hub page): the breadcrumbs then show Home, hub and page while the addresses stay flat. A service page with a price gets `service` with `name`, `price`, `unit` and `vat_included` there, only as the page states them. When an add-on of the site keeps the packages with their prices (`leitvia/get-content-model` lists its content type), link the page to them with `offerings` (`line`, the slug of their line, or `skus`) instead of typing the prices into `service`: the add-on then shows them and gives the page its service.
 - **One section of two patterns:** a pattern that names its neighbor in `continues` (Pro: price cards after the row of their parts) counts with it as one section, so the pair is no `noAdjacentRepeat`.
 
@@ -50,7 +52,7 @@ Replace a planned section when it needs facts nobody gave you: prices (`leitvia/
 - `page-landing` (frames `home`, `service`, `about`) prints no title: the hero carries the only h1.
 - `page` (frame `contact`) prints the title as h1: start the content with h2 and do not use a hero.
 - `page-docs` prints the title as h1 and a page list.
-- `page-article` (frame `article`, `type` page) prints title, byline and author box: start the content with h2.
+- `page-article` (frame `article`, `type` page) prints title, byline and author box, and on large screens the sidebar of `single` with the table of contents "On this page" (from two h2 or h3 on): start the content with h2 and insert no table of contents of your own.
 - `page-legal` prints the title as h1 in display across the wide width, then on the left the table of contents of the h2 (filled by Studio, lines between the entries, jump links) and on the right the text in a reading width of 46rem. For imprint, privacy policy and terms: switch an imported or written legal page to it with `template: "page-legal"` in `leitvia/update-content`; the text stays as it is, its h2 become the entries. Never rebuild a legal text from patterns to get this look.
 - A page needs exactly one h1; the structure check rejects a write with none or several.
 - Width and edge come from the template (`layout` in the contract): head and running text start on one left edge, the wide edge, at most `contentSize` wide. Never center running text and never set `align`, `contentSize` or a max width on a block; `wide` and `full` come with the patterns for media, grids and bands.

@@ -7,8 +7,8 @@
 // of the window; a block taller than the window needs only a third of the window height (0.3 of it, as a share of the
 // block), so tall blocks start as well. One after another watches each direct child on its own, so stacked cards on a
 // phone come one by one; children that come into view together start 100 ms apart (--leitvia-reveal-step).
-// Keyboard focus inside a hidden block and a jump to an anchor show the block at once, without the effect: the target
-// and everything above it.
+// Keyboard focus and a jump to an anchor show the block at once, without the effect: the target and everything above
+// it.
 //
 // Blocks that swap content in without a page load name the new elements in the event leitvia:content on the document
 // (query-filter, load-more); those below the visible area appear the same way.
@@ -112,11 +112,23 @@ if ( ! window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ) {
 			jump( link.hash );
 		}
 	} );
-	// Keyboard focus inside a hidden block shows it at once (focus visible).
+	// Keyboard focus shows the hidden block around it at once, and every hidden block that starts above the focused
+	// element, and ends the effects still running: a card of One after another still on its way could lie over the
+	// focused element (focus not obscured, WCAG 2.4.11).
 	document.addEventListener( 'focusin', ( { target } ) => {
-		const el = target.closest?.( `.${ PENDING }` );
-		if ( el ) {
-			show( el );
+		const end = target.getBoundingClientRect?.().bottom;
+		for ( const el of document.querySelectorAll( `.${ PENDING }` ) ) {
+			if (
+				el.contains( target ) ||
+				el.getBoundingClientRect().top < end
+			) {
+				show( el );
+			}
+		}
+		for ( const animation of document.getAnimations() ) {
+			if ( animation.animationName?.startsWith( 'leitvia-reveal' ) ) {
+				animation.finish();
+			}
 		}
 	} );
 }

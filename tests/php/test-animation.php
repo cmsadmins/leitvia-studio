@@ -274,6 +274,23 @@ class Test_Animation extends WP_UnitTestCase {
 		$this->assertSame( array( 'The page mixes scroll effects: light, line, tilt; at most 2 kinds besides parallax.' ), \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( $block( 'light' ) . $block( 'line' ) . $block( 'tilt' ) ) );
 		$this->assertSame( array( 'The page mixes striking effects: light, zoom.' ), \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( $block( 'light' ) . $block( 'zoom' ) ), 'add-ons mark effects striking' );
 
+		add_filter(
+			'leitvia_studio_animation_effects',
+			static fn( array $effects ): array => $effects + array(
+				'sketch' => array(
+					'kind'    => 'entry',
+					'grouped' => true,
+				),
+			),
+			20
+		);
+		$row = '<!-- wp:group -->' . str_repeat( $block( 'sketch', 'leitvia/icon' ), 7 ) . '<!-- /wp:group -->';
+		$this->assertSame( array(), \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( $row ), 'the icons of one section count as one animated block' );
+		$this->assertSame( array( '7 blocks are animated, more than 6.' ), \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( str_repeat( $row, 7 ) ), 'one for each section' );
+		$faded = '<!-- wp:group {"leitviaAnimation":"fade"} -->' . str_repeat( $block( 'sketch', 'leitvia/icon' ), 3 ) . '<!-- /wp:group -->';
+		$this->assertSame( array(), \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( str_repeat( $faded, 4 ) ), 'fade on a section and its drawn icons count as one' );
+		$this->assertSame( array( '7 blocks are animated, more than 6.' ), \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( '<!-- wp:group -->' . str_repeat( $block( 'line' ), 7 ) . '<!-- /wp:group -->' ), 'other effects count each block' );
+
 		remove_all_filters( 'leitvia_studio_animation_effects' );
 		$this->assertSame( array(), Animation::editor_effects() );
 	}

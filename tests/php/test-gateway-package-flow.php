@@ -442,6 +442,26 @@ class Test_Gateway_Package_Flow extends WP_UnitTestCase {
 		$this->assertSame( $stored, get_post( $post )->post_content, 'nothing saved' );
 		$this->assertSame( $stored, get_post_field( 'post_content', $post, 'raw' ) );
 
+		// Without login the signed link leads to the login, which returns to the preview, instead of the live page.
+		wp_set_current_user( 0 );
+		$this->assertSame( $stored, Preview::posts( array( get_post( $post ) ) )[0]->post_content, 'no login, no preview' );
+		$redirect = static function ( string $location ): string {
+			throw new \RuntimeException( $location ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test only.
+		};
+		add_filter( 'wp_redirect', $redirect );
+		try {
+			Preview::no_cache();
+			$this->fail( 'A signed link without login redirects.' );
+		} catch ( \RuntimeException $login ) {
+			$this->assertStringStartsWith( wp_login_url(), $login->getMessage() );
+			$this->assertStringContainsString( 'redirect_to=', $login->getMessage() );
+		} finally {
+			remove_filter( 'wp_redirect', $redirect );
+		}
+		$_GET[ Preview::SIGN ] = 'wrong';
+		Preview::no_cache();
+		$_GET[ Preview::SIGN ] = $query[ Preview::SIGN ];
+
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
 		$this->assertSame( $stored, Preview::posts( array( get_post( $post ) ) )[0]->post_content, 'a user who may not edit the post' );
 		wp_set_current_user( $this->admin );

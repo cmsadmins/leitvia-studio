@@ -1032,6 +1032,45 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 		$this->assertSame( array( 'core/site-title' ), array_column( parse_blocks( get_post_field( 'post_content', $template->wp_id ) ), 'blockName' ) );
 		$this->assertGreaterThan( 0, $result['snapshot'] );
 
+		// Edits alone change the stored part and keep the rest; with content they are refused, and so without a part.
+		$stored = '<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>Old</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Stays</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$input  = static fn(): array => array(
+			'part'      => 'header',
+			'base_hash' => Hashes::document( $template->wp_id ),
+		);
+		$this->assert_mode( 'live', self::call( 'leitvia/update-template-part', array( 'content' => $stored ) + $input() ) );
+		$edits  = array(
+			array(
+				'block' => 'p:0.0',
+				'text'  => 'New',
+			),
+		);
+		$this->assert_mode( 'live', self::call( 'leitvia/update-template-part', array( 'edits' => $edits ) + $input() ) );
+		$saved = (string) get_post_field( 'post_content', $template->wp_id );
+		$this->assertStringContainsString( '<p>New</p>', $saved );
+		$this->assertStringContainsString( '<p>Stays</p>', $saved );
+		$this->assertStringNotContainsString( '<p>Old</p>', $saved );
+		$this->assert_rejected(
+			'leitvia_invalid_input',
+			self::call(
+				'leitvia/update-template-part',
+				array(
+					'edits'   => $edits,
+					'content' => $stored,
+				) + $input()
+			)
+		);
+		$this->assert_rejected(
+			'leitvia_invalid_input',
+			self::call(
+				'leitvia/update-template-part',
+				array(
+					'part'  => 'mega-menu-none',
+					'edits' => $edits,
+				)
+			)
+		);
+
 		$this->sign_in( 'standard' );
 		$parts  = (int) array_sum( (array) wp_count_posts( 'wp_template_part' ) );
 		$result = $this->assert_mode(

@@ -113,6 +113,32 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * In the audit raw px and hex values in older content outside a section of a pattern are a warning; in a pattern
+	 * section, in a Lab pattern and for a write they stay an error.
+	 */
+	public function test_tokens_in_older_content(): void {
+		$old   = '<!-- wp:paragraph {"style":{"color":{"text":"#ff0000"},"spacing":{"padding":{"top":"12px"}}}} --><p class="has-text-color" style="color:#ff0000;padding-top:12px">Old</p><!-- /wp:paragraph -->';
+		$found = static fn( string $content, string $type = 'page' ): array => array_values(
+			array_unique(
+				array_map(
+					static fn( array $finding ): string => $finding['severity'] . ':' . $finding['block'],
+					Content_Checks::tokens(
+						$content,
+						array(
+							'post_type' => $type,
+							'ability'   => 'leitvia/audit-site',
+						)
+					)
+				)
+			)
+		);
+		$this->assertSame( array( 'warning:p:0' ), $found( $old ) );
+		$this->assertSame( array( 'error:p:0' ), $found( $old, 'wp_block' ), 'Lab pattern' );
+		$this->assertSame( array( 'error:p:0.0' ), $found( '<!-- wp:group {"metadata":{"patternName":"leitvia/content-text"}} --><div class="wp-block-group">' . $old . '</div><!-- /wp:group -->' ), 'section of a pattern' );
+		$this->assertSame( array( 'error' ), array_values( array_unique( array_column( Content_Checks::tokens( $old, array( 'post_type' => 'page' ) ), 'severity' ) ) ), 'a write' );
+	}
+
+	/**
 	 * A query filter or Load more outside a query, in an inheriting query or without queryId is an error; two queries
 	 * with the same queryId and a filter are a warning.
 	 */
@@ -154,7 +180,8 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 
 	/**
 	 * A section that still holds a text of its pattern word for word, such as the sample citation of content-quote, is a
-	 * warning at that block; a new citation, an empty one and pages without patterns pass.
+	 * warning at that block; a new citation, an empty one, sample words of a link with a real target and pages without
+	 * patterns pass.
 	 */
 	public function test_sample_text(): void {
 		// The patterns of the theme register on init for the theme active then; set_up switched to it after.
@@ -178,6 +205,19 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$this->assertNotNull( $news );
 		$this->assertStringContainsString( 'News on this topic', (string) $news['content'] );
 		$this->assertSame( array(), $found( str_replace( '"metadata":{"name":"Related news"}', '"metadata":{"name":"Related news","patternName":"leitvia/teaser-related-news"}', (string) $news['content'] ) ), 'related news' );
+
+		// A text with a link counts only with the target of the pattern: sample words with a real target are done.
+		$button = static fn( string $href ): string => '<!-- wp:group {"metadata":{"patternName":"test/sample-button"}} --><div class="wp-block-group"><!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button"' . $href . '>Book a free first consultation</a></div><!-- /wp:button --></div><!-- /wp:buttons --></div><!-- /wp:group -->';
+		register_block_pattern(
+			'test/sample-button',
+			array(
+				'title'   => 'Sample button',
+				'content' => $button( '' ),
+			)
+		);
+		$this->assertSame( array( 'warning:p:0.0.0' ), $found( $button( '' ) ), 'sample words and sample target' );
+		$this->assertSame( array(), $found( $button( ' href="/booking/"' ) ), 'sample words, real target' );
+		unregister_block_pattern( 'test/sample-button' );
 	}
 
 	/**
@@ -434,17 +474,16 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$this->assertSame(
 			array(
 				'code'     => 'leitvia_unregistered_block',
-				'types'    => array(
-					'acf/hero' => 2,
-					'old/box'  => 1,
-				),
+				'types'    => array( 'acf/hero' => 2 ),
 				'check'    => 'leitvia/unregistered',
 				'severity' => 'warning',
 				'block'    => 'p:0',
 			),
 			array_intersect_key( $findings[0], array_flip( array( 'code', 'types', 'check', 'severity', 'block' ) ) )
 		);
-		$this->assertStringContainsString( 'acf/hero (2), old/box (1)', $findings[0]['message'] );
+		$this->assertStringContainsString( 'acf/hero (2).', $findings[0]['message'], 'old/box prints its saved HTML' );
+		$this->assertSame( array(), Content_Checks::unregistered( '<!-- wp:tadv/classic-paragraph --><p>Classic text</p><!-- /wp:tadv/classic-paragraph -->', array( 'post_type' => 'post' ) ), 'a block without a type that keeps its text shows it' );
+		$this->assertSame( array( 'old/box' => 1 ), Content_Checks::unregistered( '<!-- wp:missing {"originalName":"old/box"} --><div> </div><!-- /wp:missing -->', array( 'post_type' => 'post' ) )[0]['types'], 'an empty one renders nothing' );
 		$this->assertSame( array(), Content_Checks::unregistered( $paragraph . '<!-- wp:freeform --><p>Classic</p><!-- /wp:freeform -->', array( 'post_type' => 'post' ) ) );
 		$this->assertSame( array(), self::run_check( 'leitvia/block-validity', '<!-- wp:acf/hero /-->' ), 'no error in content' );
 		$this->assertSame( array( 'error p:0' ), self::run_check( 'leitvia/block-validity', '<!-- wp:acf/hero /-->', array( 'post_type' => 'wp_template' ) ) );
@@ -590,7 +629,7 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$post  = self::factory()->post->create( array( 'post_content' => $classic ) );
 		$items = wp_get_ability( 'leitvia/audit-site' )->execute( array( 'after' => $post - 1 ) )['items'];
 		$this->assertSame( $post, $items[0]['post'] );
-		$this->assertSame( array( 'leitvia/alt-text', 'leitvia/alt-text', 'leitvia/classic-content' ), array_column( $items[0]['findings'], 'check' ) );
+		$this->assertSame( array( 'leitvia/alt-text', 'leitvia/alt-text', 'leitvia/foreign-media', 'leitvia/classic-content' ), array_column( $items[0]['findings'], 'check' ) );
 	}
 
 	/**
@@ -723,7 +762,12 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		remove_all_filters( 'leitvia_studio_preview_site' );
 		update_option( 'blog_public', '1' );
 
-		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		$author = self::factory()->user->create(
+			array(
+				'role'          => 'author',
+				'user_nicename' => 'ada-author',
+			)
+		);
 		$post   = self::factory()->post->create( array( 'post_author' => $author ) );
 		$checks = array_column( $site(), 'check' );
 		$this->assertSame( array( 'leitvia/missing-page', 'leitvia/missing-page', 'leitvia/missing-page', 'leitvia/news-image', 'leitvia/author-bio' ), $checks );
@@ -763,6 +807,7 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 			)
 		);
 		set_post_thumbnail( $post, $image );
+		update_post_meta( $image, '_wp_attachment_image_alt', 'A cyclist on a wide road' );
 		update_user_meta( $author, 'description', 'Writes about bikes.' );
 		$this->assertSame( array(), $site() );
 
@@ -771,6 +816,42 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		update_option( 'leitvia_studio_settings', array( 'news_categories' => array( self::factory()->category->create() ) ) );
 		$this->assertSame( array(), $site() );
 		$this->assertArrayNotHasKey( 'site', wp_get_ability( 'leitvia/audit-site' )->execute( array( 'after' => $post ) ) );
+	}
+
+	/**
+	 * Images of the media library without alt text that published content uses, as featured image or in its markup,
+	 * come as one warning with their IDs; images with alt text, unused ones, those of drafts and those marked decorative
+	 * (metadata.leitviaDecorative) wherever they stand do not. An image decorative in one place and not in another counts.
+	 */
+	public function test_audit_site_media_without_alt(): void {
+		$image  = static fn( string $file ): int => self::factory()->attachment->create_object(
+			array(
+				'file'           => $file,
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$cover  = $image( 'cover.jpg' );
+		$inline = $image( 'inline.jpg' );
+		$named  = $image( 'named.jpg' );
+		$unused = $image( 'unused.jpg' );
+		$draft  = $image( 'draft.jpg' );
+		$mark   = $image( 'ornament.jpg' );
+		$mixed  = $image( 'mixed.jpg' );
+		$block  = static fn( int $id, bool $decorative ): string => '<!-- wp:image {"id":' . $id . ( $decorative ? ',"metadata":{"leitviaDecorative":true}' : '' ) . '} --><figure class="wp-block-image"><img src="z.jpg" alt="" class="wp-image-' . $id . '"/></figure><!-- /wp:image -->';
+		self::factory()->post->create( array( 'post_content' => $block( $mark, true ) . $block( $mixed, true ) ) );
+		self::factory()->post->create( array( 'post_content' => '<!-- wp:group --><div class="wp-block-group">' . $block( $mark, true ) . $block( $mixed, false ) . '</div><!-- /wp:group -->' ) );
+		update_post_meta( $named, '_wp_attachment_image_alt', 'A red city bike' );
+		$post = self::factory()->post->create( array( 'post_content' => '<!-- wp:image {"id":' . $inline . '} --><figure class="wp-block-image"><img src="x.jpg" alt="" class="wp-image-' . $inline . '"/></figure><!-- /wp:image --><!-- wp:image {"id":' . $named . '} --><figure class="wp-block-image"><img src="y.jpg" alt="" class="wp-image-' . $named . '"/></figure><!-- /wp:image -->' ) );
+		set_post_thumbnail( $post, $cover );
+		set_post_thumbnail( self::factory()->post->create( array( 'post_status' => 'draft' ) ), $draft );
+		$found = array_values( wp_list_filter( wp_get_ability( 'leitvia/audit-site' )->execute( array( 'limit' => 1 ) )['site'], array( 'check' => 'leitvia/media-alt' ) ) );
+		$this->assertCount( 1, $found );
+		$this->assertSame( 'warning', $found[0]['severity'] );
+		$this->assertStringContainsString( '3 images', $found[0]['message'] );
+		$this->assertStringContainsString( min( $cover, $inline ) . ', ' . max( $cover, $inline ) . ', ' . $mixed . '.', $found[0]['message'] );
+		$this->assertStringNotContainsString( (string) $unused, $found[0]['message'] );
+		$this->assertStringNotContainsString( ' ' . $mark . ',', $found[0]['message'] . ',' );
+		$this->assertStringContainsString( 'leitvia/set-alt-text', $found[0]['fix'] );
 	}
 
 	/**
@@ -1207,5 +1288,108 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'leitvia_check_failed', $result->get_error_code() );
 		$this->assertContains( 'leitvia/bindings', array_column( $result->get_error_data()['findings'], 'check' ) );
+	}
+
+	/**
+	 * The short call of a static card (paragraph leitvia-card-cta after the heading of the card) passes the link check
+	 * while the theme Leitvia names it by that heading on render; without a heading before it, or without that filter,
+	 * a vague text stays an error.
+	 */
+	public function test_link_text_of_a_card_call(): void {
+		$call    = '<!-- wp:paragraph {"className":"leitvia-card-cta"} --><p class="leitvia-card-cta"><a href="/exhibitions/light/">Read more</a></p><!-- /wp:paragraph -->';
+		$heading = '<!-- wp:heading {"level":3} --><h3 class="wp-block-heading">Light and shadow</h3><!-- /wp:heading -->';
+		$card    = '<!-- wp:group --><div class="wp-block-group">' . $heading . $call . '</div><!-- /wp:group -->';
+		$bare    = '<!-- wp:group --><div class="wp-block-group">' . $call . '</div><!-- /wp:group -->';
+		$context = array( 'post_type' => 'page' );
+		$added   = ! has_filter( 'render_block_core/group', 'Leitvia\card_cta_target' );
+		if ( $added ) {
+			add_filter( 'render_block_core/group', 'Leitvia\card_cta_target' );
+		}
+		$this->assertSame( array(), Content_Checks::link_text( $card, $context ) );
+		$this->assertCount( 1, Content_Checks::link_text( $bare, $context ) );
+		remove_filter( 'render_block_core/group', 'Leitvia\card_cta_target' );
+		$this->assertCount( 1, Content_Checks::link_text( $card, $context ) );
+		if ( ! $added ) {
+			add_filter( 'render_block_core/group', 'Leitvia\card_cta_target' );
+		}
+	}
+
+	/**
+	 * Raw values an old page had before do not stop a write that puts a section above them, though their path IDs
+	 * shift (p:0 becomes p:1) and the write gives every block a leitviaId; neither do they stop applying a package with
+	 * that write. A new raw value is still rejected, and only it is named.
+	 */
+	public function test_old_raw_values_below_a_new_section(): void {
+		global $wpdb;
+		$old    = '<!-- wp:paragraph {"style":{"color":{"text":"#ff0000"}}} --><p class="has-text-color" style="color:#ff0000">Old red</p><!-- /wp:paragraph -->';
+		$intro  = '<!-- wp:paragraph --><p>New intro</p><!-- /wp:paragraph -->';
+		$page   = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			)
+		);
+		$legacy = static function () use ( $wpdb, $page, $old ): void {
+			// Content saved before Studio: no leitviaId, so the checks name blocks by path.
+			$wpdb->update( $wpdb->posts, array( 'post_content' => $old ), array( 'ID' => $page ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Test.
+			clean_post_cache( $page );
+		};
+		$write  = static fn( string $content, string $area = 'content' ): Operation => new Operation( 'leitvia/test-write', $area, array( 'post' => $page ), Hashes::document( $page ), static fn( array $state ): array => array( 'post_content' => $content ) + $state );
+		$legacy();
+		$this->assertSame( array( 'p:0' ), array_values( array_unique( array_column( Content_Checks::tokens( $old, array( 'post_type' => 'page' ) ), 'block' ) ) ), 'the old page has a raw value' );
+
+		$result = Pipeline::run( $write( $intro . $old ) );
+		$this->assertIsArray( $result, is_wp_error( $result ) ? (string) wp_json_encode( $result->get_error_data() ) : '' );
+		$this->assertStringContainsString( 'New intro', get_post_field( 'post_content', $page, 'raw' ) );
+
+		$green    = '<!-- wp:paragraph {"style":{"color":{"text":"#00ff00"}}} --><p class="has-text-color" style="color:#00ff00">New green</p><!-- /wp:paragraph -->';
+		$rejected = Pipeline::run( $write( $green . get_post_field( 'post_content', $page, 'raw' ) ) );
+		$this->assertWPError( $rejected );
+		$this->assertSame( 'leitvia_check_failed', $rejected->get_error_code() );
+		$findings = $rejected->get_error_data()['findings'];
+		$this->assertNotEmpty( $findings );
+		$this->assertSame( array( 'p:0' ), array_values( array_unique( array_column( $findings, 'block' ) ) ), (string) wp_json_encode( $findings ) );
+		$this->assertStringNotContainsString( 'ff0000', (string) wp_json_encode( $findings ) );
+
+		$legacy();
+		$package = Pipeline::run( $write( $intro . $old, 'design' ) );
+		$this->assertIsArray( $package, is_wp_error( $package ) ? (string) wp_json_encode( $package->get_error_data() ) : '' );
+		$this->assertSame( 'package', $package['mode'] );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$report = \LeitviaStudio\Gateway\Packages::apply( (int) $package['package'] );
+		$this->assertSame( array( 1 ), $report['applied'], (string) wp_json_encode( $report ) );
+		$this->assertStringContainsString( 'New intro', get_post_field( 'post_content', $page, 'raw' ) );
+	}
+
+	/**
+	 * A link to an anchor on another page of the site warns with leitvia_anchor_missing_elsewhere and the target post
+	 * when that page has no such anchor, by path and by full address; anchors it has, ids of the page frame, other hosts
+	 * and addresses without a post do not. audit-site reports it too.
+	 */
+	public function test_anchors_on_other_pages(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$target  = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_name'    => 'arrival-info',
+				'post_content' => '<!-- wp:heading --><h2 class="wp-block-heading" id="parking">Parking</h2><!-- /wp:heading -->',
+			)
+		);
+		$link    = static fn( string $href ): string => '<!-- wp:paragraph --><p><a href="' . esc_url( $href ) . '">Go</a></p><!-- /wp:paragraph -->';
+		$path    = wp_make_link_relative( (string) get_permalink( $target ) );
+		$content = $link( $path . '#parking' ) . $link( $path . '#bus' ) . $link( get_permalink( $target ) . '#train' ) . $link( 'https://elsewhere.example/arrival-info/#bus' ) . $link( $path . '#top' ) . $link( '/no-such-page/#bus' );
+		$found   = Content_Checks::anchors( $content, array( 'post_type' => 'post' ) );
+		$this->assertSame( array( 'leitvia_anchor_missing_elsewhere', 'leitvia_anchor_missing_elsewhere' ), array_column( $found, 'code' ), (string) wp_json_encode( $found ) );
+		$this->assertSame( array( 'bus', 'train' ), array_column( $found, 'anchor' ) );
+		$this->assertSame( array( $target, $target ), array_column( $found, 'target' ) );
+		$this->assertSame( array( 'p:1', 'p:2' ), array_column( $found, 'block' ) );
+		$this->assertSame( array( 'warning', 'warning' ), array_column( $found, 'severity' ) );
+		$this->assertStringContainsString( (string) $target, $found[0]['fix'] );
+
+		$post  = self::factory()->post->create( array( 'post_content' => $content ) );
+		$items = wp_get_ability( 'leitvia/audit-site' )->execute( array( 'after' => $post - 1 ) )['items'];
+		$this->assertSame( $post, $items[0]['post'] );
+		$this->assertSame( array( 'bus', 'train' ), array_column( wp_list_filter( $items[0]['findings'], array( 'code' => 'leitvia_anchor_missing_elsewhere' ) ), 'anchor' ) );
 	}
 }

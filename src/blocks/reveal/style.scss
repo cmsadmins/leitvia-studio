@@ -53,8 +53,8 @@ $expo: linear(0, 0.352, 0.58, 0.727, 0.823, 0.885, 0.926, 0.952, 0.969, 0.98, 0.
 			--lv-motion-scale: 0.92;
 			--lv-motion-blur: 8px;
 			--lv-motion-inset: 15%;
-			--lv-motion-parallax: 2%;
-			--lv-motion-parallax-scale: 1.04;
+			--lv-motion-parallax: 8%;
+			--lv-motion-parallax-scale: 1.16;
 		}
 
 		:is(#{$animated}).is-lv-motion-bold {
@@ -64,8 +64,8 @@ $expo: linear(0, 0.352, 0.58, 0.727, 0.823, 0.885, 0.926, 0.952, 0.969, 0.98, 0.
 			--lv-motion-scale: 0.84;
 			--lv-motion-blur: 16px;
 			--lv-motion-inset: 30%;
-			--lv-motion-parallax: 4%;
-			--lv-motion-parallax-scale: 1.08;
+			--lv-motion-parallax: 14%;
+			--lv-motion-parallax-scale: 1.28;
 		}
 
 		@supports not (animation-timing-function: linear(0, 1)) {
@@ -160,6 +160,12 @@ $expo: linear(0, 0.352, 0.58, 0.727, 0.823, 0.885, 0.926, 0.952, 0.969, 0.98, 0.
 			animation: leitvia-reveal var(--lv-motion-duration) var(--lv-motion-ease) calc(var(--leitvia-reveal-step, 0) * 100ms) backwards;
 		}
 
+		// Only the wipes and the mask animate clip-path. It runs on the main thread, every frame a style pass; the other
+		// effects animate opacity, transform and filter, which the compositor runs on its own.
+		:is(.has-lv-animation.is-lv-animation-wipe-up, .has-lv-animation.is-lv-animation-wipe-start, .has-lv-animation.is-lv-animation-mask).is-lv-revealed {
+			animation-name: leitvia-reveal-clip;
+		}
+
 		@supports (animation-timeline: view()) {
 			.has-lv-parallax.wp-block-cover {
 				overflow: clip;
@@ -185,6 +191,14 @@ $expo: linear(0, 0.352, 0.58, 0.727, 0.823, 0.885, 0.926, 0.952, 0.969, 0.98, 0.
 	from {
 		opacity: var(--lv-opacity, 0);
 		transform: translate(var(--lv-x, 0px), var(--lv-y, 0px)) scale(var(--lv-scale, 1));
+		filter: var(--lv-filter, none);
+	}
+}
+
+@keyframes leitvia-reveal-clip {
+	from {
+		opacity: var(--lv-opacity, 0);
+		transform: translate(var(--lv-x, 0px), var(--lv-y, 0px)) scale(var(--lv-scale, 1));
 		clip-path: var(--lv-clip, none);
 		filter: var(--lv-filter, none);
 	}
@@ -196,11 +210,11 @@ $expo: linear(0, 0.352, 0.58, 0.727, 0.823, 0.885, 0.926, 0.952, 0.969, 0.98, 0.
 
 @keyframes leitvia-parallax {
 	from {
-		translate: 0 calc(-1 * var(--lv-motion-parallax, 2%));
+		translate: 0 calc(-1 * var(--lv-motion-parallax, 8%));
 	}
 
 	to {
-		translate: 0 var(--lv-motion-parallax, 2%);
+		translate: 0 var(--lv-motion-parallax, 8%);
 	}
 }
 

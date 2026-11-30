@@ -1,7 +1,7 @@
 <?php
 /**
  * Pattern "Entries of a type": a heading above the latest entries of one post type as a ruled list, each with its linked
- * title and excerpt. Registered as leitvia-studio/teaser-type-entries (Blocks::patterns()). The query lists posts; an
+ * title, excerpt and a read-more link. Registered as leitvia-studio/teaser-type-entries (Blocks::patterns()). The query lists posts; an
  * overview of a post type of the content model takes this markup with postType set to that type and one paragraph per
  * field bound to leitvia/meta, written with leitvia/create-content (see the skill leitvia-page).
  *
@@ -24,6 +24,7 @@ ob_start();
 			<div class="wp-block-group" style="border-top-color:var(--wp--preset--color--stroke);border-top-width:0.0625rem;padding-top:var(--wp--preset--spacing--m)">
 				<!-- wp:post-title {"level":3,"isLink":true,"style":{"elements":{"link":{"color":{"text":"var:preset|color|ink"}}}},"fontSize":"heading-s"} /-->
 				<!-- wp:post-excerpt {"excerptLength":30,"textColor":"ink-muted"} /-->
+				<!-- wp:read-more /-->
 			</div>
 			<!-- /wp:group -->
 		<!-- /wp:post-template -->
@@ -39,7 +40,7 @@ ob_start();
 <?php
 return array(
 	'title'       => __( 'Entries of a type', 'leitvia-studio' ),
-	'description' => __( 'Heading above the latest entries of one post type as a ruled list, each with its linked title and excerpt. Use as the overview of courses, events or other entries of the content model, with their fields in each row.', 'leitvia-studio' ),
+	'description' => __( 'Heading above the latest entries of one post type as a ruled list, each with its linked title, excerpt and a read-more link. Use as the overview of courses, events or other entries of the content model, with their fields in each row.', 'leitvia-studio' ),
 	'categories'  => array( 'query' ),
 	'keywords'    => array( __( 'entries', 'leitvia-studio' ), __( 'list', 'leitvia-studio' ), __( 'overview', 'leitvia-studio' ), __( 'content model', 'leitvia-studio' ) ),
 	'blockTypes'  => array( 'core/query' ),

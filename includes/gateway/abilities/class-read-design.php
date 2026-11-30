@@ -324,7 +324,7 @@ final class Read_Design {
 					),
 					'post_details' => array(
 						'type'        => 'object',
-						'description' => __( 'Only for the template single: published_label, updated_label, related_heading, related_by and image_ratio in effect.', 'leitvia-studio' ),
+						'description' => __( 'Only for the template single: published_label, updated_label, related_heading, related_by, image_ratio, featured_image and page_featured_image in effect.', 'leitvia-studio' ),
 					),
 				),
 			),

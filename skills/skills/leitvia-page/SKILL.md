@@ -29,7 +29,8 @@ You turn a goal and a few content points into a page that reads as designed: a c
 - Blocks that keep their content in HTML, steps, image sizes, rows, sections and a section under every post: [page rules](references/page-rules.md); icon per entry: [icon sections](references/icon-sections.md). Fonts, alignment and italics per edit, menu links: [block edits](references/block-edits.md); marquee and leftover sample text: [page rules](references/page-rules.md).
 - Texts of about 1500 words or more: [long texts](references/long-texts.md).
 - **A design that differs from the pattern:** pattern, block style or edit first; a difference of look alone is a site style finding for the child theme, never CSS of yours: [deviations](references/deviations.md).
-- Every text you write passes the anti-AI gate and the SEO and GEO gate before you send it: [text gates](references/text-gates.md).
+- Every text you write passes the anti-AI gate and the SEO and GEO gate before you send it, and every page the layout rules of the anti-AI gate (never two sections of the same build in a row, numbers only for a real sequence): [text gates](references/text-gates.md).
+- Every teaser card ends in a call to action; keep it and give it a target ([links](references/content.md#links)).
 - Replace every sample text of every pattern you use, and never fill a slot with an assumption about the business ([content rules](references/content.md#texts)).
 
 ## Procedure
@@ -44,7 +45,7 @@ Collect, before any call: the goal of the page (what should a visitor do), the c
 
 ### 2. Plan the outline
 
-Call `leitvia/plan-page` with `goal`, `points` and `frame` (`home`, `service`, `hub`, `audience`, `about`, `contact`, `article`). A hub is the overview of a topic, an audience page is for one group of people; both have sections they require: [page frames with required sections](references/composition.md#page-frames-with-required-sections). Without an AI connector the plan comes from the rules of the contract (`source: rules`) and is the same for the same input; that is normal, not a fault. The rules leave out patterns that need images while the media library has none, post teasers below three posts, and proof or offer patterns, which carry facts of the person; on a shop the home plan uses the shop patterns. Leave `ai` false unless the person wants the goal and points sent to the AI provider the site owner set up.
+Call `leitvia/plan-page` with `goal`, `points` and `frame` (`home`, `service`, `hub`, `topic`, `audience`, `about`, `contact`, `article`). A hub is the overview of a topic with offers (prices and steps), a topic page the overview of a place or a topic without them, an audience page is for one group of people; all three have sections they require: [page frames with required sections](references/composition.md#page-frames-with-required-sections). Without an AI connector the plan comes from the rules of the contract (`source: rules`) and is the same for the same input; that is normal, not a fault. The rules leave out patterns that need images while the media library has none, post teasers below three posts, and proof or offer patterns, which carry facts of the person; on a shop the home plan uses the shop patterns. Leave `ai` false unless the person wants the goal and points sent to the AI provider the site owner set up.
 
 The plan gives per section the pattern, its role, its slot, text lengths (`length.heading`, `length.text` in characters) and the points it carries. Treat it as a first outline, not as the answer. Replace a planned section when:
 
@@ -77,6 +78,7 @@ A post or an entry of a post type of the content model is no page: `leitvia/comp
 - `leitvia/get-page-outline` with `post`: status, template and the sections.
 - `leitvia/audit-site` for published pages: pass the ID before the page as `after` and `limit: 1`, or page through with `next`. The page needs no findings.
 - When the page is live, run the [page check](../leitvia-a11y/references/page-check.md) on its URL: 1920 to 320 px, axe, other hosts.
+- Before a site goes to a person, the skill `leitvia-audit` checks every block, every page and the site as a whole.
 
 ## Failure modes / debugging
 

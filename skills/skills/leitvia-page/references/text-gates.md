@@ -10,12 +10,26 @@ Every text you write for a page, a post, a title, an excerpt, a menu or an alt t
 - German texts use real umlauts and the sharp s, never ae, oe, ue or ss in their place (fuer, ueber, moeglich, Groesse are wrong). Only names and code keep their spelling.
 - Name an AI agent as such in news and marketing texts: "AI agent" or "KI-Agent", or AI or KI in the same paragraph. A bare "agent" is ambiguous (a travel agent, an agency, a user agent). Product names are no bare agent: Agent-Gateway, Agent gateway, Agent-Skills, Agent skills, Leitvia Agent.
 - No sentences that say nothing: no summary of what the section just said, no outlook, no closing line. Vary the sentence length; not three sentences in a row that start the same way.
+- No negation that only sets up the point ("not X, but Y", "more than just X", "not only, but also"): say Y. No groups of three for effect: three adjectives, three short sentences or a list of exactly three because it sounds complete. Count what there is.
+- No source without a name ("experts say", "studies show", "many customers"), no praise and no round figure without the person, the place or the year behind it.
+- Say a point once: a paragraph or the list after it, not both.
+- Headings are statements: no h1 as label, colon, benefit; no tautology ("workflows for work processes").
+- One name per thing over the site: services, groups, spellings of companies and roles, the main call to action, date formats.
+
+### Layout
+
+The gate holds for the build of a page as well; a page of sections that all look alike reads as machine-made, whatever its words.
+
+- Never two sections of the same build in a row: not two numbered rows, two card grids of the same column count or two icon lists one below the other. Between them stands a section of another kind (text with media, a quote, key figures, a band), or one of the two takes another pattern.
+- Numbers (01, 02, 03) only where the order means something: steps of a process, a ranking, a timeline. Offers, services, benefits and areas are no sequence; they get an icon or an image each, never a number. At most one numbered sequence per page.
+- Not every section in the same frame of eyebrow, heading and three or four equal columns. Vary column count, width, tone of the band and density over the page.
+- No card without an image, an icon or a figure of its own, and no section that is empty or half empty.
 
 ## SEO and GEO gate
 
 | What | Rule |
 |---|---|
-| Title | At most 60 characters, the topic first. It is the h1. |
+| Title | At most 60 characters, the topic first. It is the h1. No two pages of one language share title or h1. |
 | Description (excerpt) | 120 to 160 characters, one or two full sentences from the text, with a figure where the text has one. Legal pages need one, any length. |
 | h1 | Exactly one per page; posts get theirs from the title, so the content has none. |
 | h2 | A text of more than 300 words has h2 sections, each heading names its section. No heading level is skipped (h2 to h4). |

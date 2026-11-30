@@ -66,15 +66,19 @@ final class Read_Structure {
 			array(
 				'type'       => 'object',
 				'properties' => array(
-					'id'         => array( 'type' => 'integer' ),
-					'type'       => $string,
-					'hash'       => $hash,
-					'title'      => $string,
-					'status'     => $string,
-					'template'   => $string,
-					'kind'       => $string,
-					'blocks'     => $nodes,
-					'shortcodes' => array(
+					'id'                   => array( 'type' => 'integer' ),
+					'type'                 => $string,
+					'hash'                 => $hash,
+					'title'                => $string,
+					'status'               => $string,
+					'template'             => $string,
+					'kind'                 => $string,
+					'featured_image_place' => array(
+						'type'        => 'string',
+						'description' => __( 'Only for types with a featured image: the place of the featured image of this post (top, after_first or hidden) from leitvia/update-content, empty while it follows leitvia/set-post-details.', 'leitvia-studio' ),
+					),
+					'blocks'               => $nodes,
+					'shortcodes'           => array(
 						'type'        => 'array',
 						'description' => __( 'Only when present: name and block of each.', 'leitvia-studio' ),
 						'items'       => array(

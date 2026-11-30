@@ -291,4 +291,24 @@ class Test_Gateway_Type_Edits extends WP_UnitTestCase {
 
 		$this->assertWPError( Block_Edit::apply( $markup, 'p:0', array( 'attributes' => array( 'backgroundColor' => 'surface-extra-sky' ) ) ) );
 	}
+
+	/**
+	 * The call to action of a post teaser: text on a core/read-more sets its content, as attributes does; markup and
+	 * an empty text are refused, null gives back the text of core.
+	 */
+	public function test_read_more_takes_its_text(): void {
+		$markup  = '<!-- wp:group --><div class="wp-block-group"><!-- wp:post-title /--><!-- wp:read-more /--></div><!-- /wp:group -->';
+		$content = Block_Edit::apply( $markup, 'p:0.1', array( 'text' => 'Visit the exhibition' ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:read-more {"content":"Visit the exhibition"} /-->', $content );
+
+		$content = Block_Edit::apply( $content, 'p:0.1', array( 'attributes' => array( 'content' => 'Zur Ausstellung' ) ) );
+		$this->assertStringContainsString( '<!-- wp:read-more {"content":"Zur Ausstellung"} /-->', $content );
+
+		$this->assertWPError( Block_Edit::apply( $content, 'p:0.1', array( 'text' => '<strong>Now</strong>' ) ) );
+		$this->assertWPError( Block_Edit::apply( $content, 'p:0.1', array( 'text' => '' ) ) );
+
+		$content = Block_Edit::apply( $content, 'p:0.1', array( 'attributes' => array( 'content' => null ) ) );
+		$this->assertStringContainsString( '<!-- wp:read-more /-->', $content );
+	}
 }

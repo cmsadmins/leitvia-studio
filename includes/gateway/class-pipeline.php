@@ -52,7 +52,8 @@ final class Pipeline {
 	public const TERM_META = array( 'product_cat' => array( 'thumbnail_id' ) );
 
 	/**
-	 * Meta keys of the state of a term of a taxonomy: TERM_META and what add-ons add.
+	 * Meta keys of the state of a term of a taxonomy: TERM_META, what add-ons add and the SEO title and description of
+	 * the active SEO plugin (Abilities\Seo::term_keys()).
 	 *
 	 * @param string $taxonomy Taxonomy.
 	 * @return list<string>
@@ -66,17 +67,18 @@ final class Pipeline {
 		 * @param array<string, list<string>> $keys Meta keys by taxonomy.
 		 */
 		$keys = (array) apply_filters( 'leitvia_studio_term_meta', self::TERM_META );
-		return array_values( array_filter( array_map( 'strval', (array) ( $keys[ $taxonomy ] ?? array() ) ) ) );
+		return array_values( array_unique( array_filter( array_map( 'strval', array_merge( (array) ( $keys[ $taxonomy ] ?? array() ), Abilities\Seo::term_keys() ) ) ) ) );
 	}
 
 	/**
 	 * Options an operation may target: the organization data of the site, the reading settings, the pages a recipe
 	 * connects and the options a recipe may turn off (see schemas/recipe.schema.json). Every option counts as
 	 * organization data. The site settings of the content model are open as well, see model_setting(), and the options
-	 * of add-ons, see addon_options(). The SEO texts of archives (Abilities\Seo::ARCHIVE_OPTION) and the details of the
-	 * single post (Abilities\Setup::POST_DETAILS_OPTION) count as well.
+	 * of add-ons, see addon_options(). The SEO texts of archives (Abilities\Seo::ARCHIVE_OPTION), those of terms in
+	 * Yoast SEO (Abilities\Seo::YOAST_TERMS) and the details of the single post (Abilities\Setup::POST_DETAILS_OPTION)
+	 * count as well.
 	 */
-	public const OPTIONS = array( 'blogname', 'blogdescription', 'site_logo', 'site_icon', 'show_on_front', 'page_on_front', 'page_for_posts', 'leitvia_studio_settings', 'default_pingback_flag', 'default_ping_status', 'default_comment_status', 'show_avatars', 'wp_page_for_privacy_policy', 'permalink_structure', 'category_base', 'tag_base', 'woocommerce_terms_page_id', 'woocommerce_feature_order_attribution_enabled', 'woocommerce_allow_tracking', 'woocommerce_show_marketplace_suggestions', 'woocommerce_feature_remote_logging_enabled', Abilities\Seo::ARCHIVE_OPTION, Abilities\Setup::POST_DETAILS_OPTION );
+	public const OPTIONS = array( 'blogname', 'blogdescription', 'site_logo', 'site_icon', 'show_on_front', 'page_on_front', 'page_for_posts', 'leitvia_studio_settings', 'default_pingback_flag', 'default_ping_status', 'default_comment_status', 'show_avatars', 'wp_page_for_privacy_policy', 'permalink_structure', 'category_base', 'tag_base', 'woocommerce_terms_page_id', 'woocommerce_feature_order_attribution_enabled', 'woocommerce_allow_tracking', 'woocommerce_show_marketplace_suggestions', 'woocommerce_feature_remote_logging_enabled', Abilities\Seo::ARCHIVE_OPTION, Abilities\Seo::YOAST_TERMS, Abilities\Setup::POST_DETAILS_OPTION );
 
 	/**
 	 * Core options that stay closed to add-ons, see protected_option().
@@ -297,13 +299,13 @@ final class Pipeline {
 			$rollback                  => null,
 			self::json( $after )       => self::unsafe_json( (string) $after['post_content'] ),
 			// Term descriptions and product texts are classic HTML; the markup checks apply all the same.
-			isset( $after['term'] )    => self::unsafe( (string) ( $after['term']['description'] ?? '' ), true ),
+			isset( $after['term'] )    => self::unsafe( (string) ( $after['term']['description'] ?? '' ), true, (string) ( $before['term']['description'] ?? '' ) ),
 			// Names of an attribute and its values are plain text, see Commerce::describe_update_attribute().
 			isset( $after['attribute'] ) => null,
 			// A review changes by its rating, verified flag and status only; its text stays.
 			isset( $after['review'] )    => null,
 			// A block a product description holds already stays as it is, as in other content.
-			isset( $after['product'] ) => self::unsafe( (string) $after['post_content'], true, (string) ( $before['post_content'] ?? '' ) ) ?? self::unsafe( (string) $after['post_excerpt'], true ),
+			isset( $after['product'] ) => self::unsafe( (string) $after['post_content'], true, (string) ( $before['post_content'] ?? '' ) ) ?? self::unsafe( (string) $after['post_excerpt'], true, (string) ( $before['post_excerpt'] ?? '' ) ),
 			// Content that replaces classic content whole keeps no classic block (target replace, see update-content).
 			// Only blocks the write changes count: a block stored as it is (a block of a plugin that is gone, with markup
 			// KSES would cut) stays byte for byte, see stored_unsafe().
@@ -360,7 +362,7 @@ final class Pipeline {
 		}
 		// 6. Checks, counting only what this write brings: findings the target had before are not its business.
 		$findings = $rollback ? array() : self::check( $op, $after );
-		$findings = $findings && ! $op->creates() ? self::introduced( $findings, self::check( $op, $before ) ) : $findings;
+		$findings = $findings && ! $op->creates() ? self::introduced( $findings, self::check( $op, $before ), (string) ( $after['post_content'] ?? '' ), (string) ( $before['post_content'] ?? '' ) ) : $findings;
 		$findings = $findings ? Content_Checks::places( $findings, (string) ( $after['post_content'] ?? '' ) ) : $findings;
 		$findings = $findings && ! $op->creates() ? self::skips_from_above( $findings, $before, $after ) : $findings;
 		$errors   = array_values( array_filter( $findings, static fn( array $finding ): bool => 'warning' !== ( $finding['severity'] ?? 'error' ) ) );
@@ -429,7 +431,7 @@ final class Pipeline {
 			return $denied;
 		}
 		// 8. Snapshot, write; on any failure the previous state comes back.
-		return self::execute( $op, $before, $after, $result, $rollback && ! empty( $op->target['delete'] ), $rollback || self::stored_unsafe( $op, $after ), $rollback );
+		return self::execute( $op, $before, $after, $result, $rollback && ! empty( $op->target['delete'] ), $rollback || self::stored_unsafe( $op, $before, $after ), $rollback );
 	}
 
 	/**
@@ -481,26 +483,45 @@ final class Pipeline {
 	}
 
 	/**
-	 * Findings of the state after that the state before did not have. The same check, severity, block and message count
-	 * as the same finding, as often as the state before had it.
-	 * ponytail: a finding whose block got another path ID (a block inserted above it without leitviaId) or whose message
-	 * names a changed number counts as new and fails the write as before; match on more than the message if that bites.
+	 * Findings of the state after that the state before did not have, each finding before matching at most one after.
+	 * A finding matches by check, severity, the content of its block (Content_Checks::block_keys()) and its message
+	 * without digits: a section inserted above an old page shifts the path IDs (p:17 becomes p:18) and the leitviaIds a
+	 * write assigns replace them, yet the raw values of the unchanged blocks below are no business of the write, and a
+	 * page finding that names a count stays the same finding. Failing that, it matches as before by check, severity,
+	 * block ID and the exact message, so a changed block keeps a finding it had. One more of the same counts as new.
 	 *
-	 * @param list<array<string, mixed>> $after  Findings of the state after.
-	 * @param list<array<string, mixed>> $before Findings of the state before.
+	 * @param list<array<string, mixed>> $after          Findings of the state after.
+	 * @param list<array<string, mixed>> $before         Findings of the state before.
+	 * @param string                     $after_content  Block markup of the state after.
+	 * @param string                     $before_content Block markup of the state before.
 	 * @return list<array<string, mixed>>
 	 */
-	private static function introduced( array $after, array $before ): array {
-		$key  = static fn( array $finding ): string => (string) wp_json_encode( array( $finding['check'] ?? '', $finding['severity'] ?? 'error', $finding['block'] ?? '', $finding['message'] ?? '' ) );
-		$seen = array_count_values( array_map( $key, $before ) );
+	private static function introduced( array $after, array $before, string $after_content = '', string $before_content = '' ): array {
+		$keys = static function ( array $finding, array $blocks ): array {
+			$head  = array( $finding['check'] ?? '', $finding['severity'] ?? 'error' );
+			$block = (string) ( $finding['block'] ?? '' );
+			return array(
+				(string) wp_json_encode( array_merge( $head, array( $blocks[ $block ] ?? $block, preg_replace( '/\d+/', '#', (string) ( $finding['message'] ?? '' ) ) ) ) ),
+				(string) wp_json_encode( array_merge( $head, array( $block, (string) ( $finding['message'] ?? '' ) ) ) ),
+			);
+		};
+		$now  = Content_Checks::block_keys( $after_content );
+		$then = Content_Checks::block_keys( $before_content );
+		$pool = array_map( static fn( array $finding ): array => $keys( $finding, $then ), $before );
 		$new  = array();
 		foreach ( $after as $finding ) {
-			$id = $key( $finding );
-			if ( empty( $seen[ $id ] ) ) {
+			$wanted = $keys( $finding, $now );
+			$match  = null;
+			foreach ( array( 0, 1 ) as $by ) {
+				foreach ( $pool as $index => $have ) {
+					$match = null === $match && $have[ $by ] === $wanted[ $by ] ? $index : $match;
+				}
+			}
+			if ( null === $match ) {
 				$new[] = $finding;
 				continue;
 			}
-			--$seen[ $id ];
+			unset( $pool[ $match ] );
 		}
 		return $new;
 	}
@@ -773,6 +794,11 @@ final class Pipeline {
 	 * A block whose own markup and attributes the content before holds as they are is not checked again (its inner
 	 * blocks are): what is stored was written by a person or passed before, and a write elsewhere must not fail on it.
 	 * A copy of such a block in the same post passes as well, on purpose: it brings no markup the post did not hold.
+	 * Content the write leaves as it is (a change of meta, title or status) is not checked at all, classic content
+	 * included, whose stored markup has no blocks to compare: an old inline style must not stop a write of meta.
+	 * A stored block also counts as known when only the number of its inner blocks changed (remove, repeat, insert and
+	 * move of update-block): its pieces of markup around them are the same, see own_part(). Content that held classic
+	 * blocks before may change them while their number does not grow.
 	 *
 	 * @param string $content Block markup.
 	 * @param bool   $classic Whether the current content is classic.
@@ -780,24 +806,34 @@ final class Pipeline {
 	 * @return array{block: string, reason: string, tag: string, attribute: string, excerpt: string}|null
 	 */
 	public static function unsafe( string $content, bool $classic = false, string $before = '' ): ?array {
-		$known = array();
-		foreach ( '' !== $before && has_blocks( $before ) ? self::own_parts( parse_blocks( $before ) ) : array() as $part ) {
+		if ( '' !== $before && $content === $before ) {
+			return null;
+		}
+		$known  = array();
+		$stored = '' !== $before && has_blocks( $before ) ? parse_blocks( $before ) : array();
+		foreach ( array_merge( self::own_parts( $stored ), self::own_parts( $stored, true ) ) as $part ) {
 			$known[ $part ] = true;
 		}
-		return self::unsafe_blocks( parse_blocks( $content ), 'p:', $classic, $known );
+		$blocks = parse_blocks( $content );
+		// Older content that mixes blocks with classic blocks keeps them: a correction in one of them (an address, an
+		// alt text) passes as long as the content holds no more classic blocks than before. Their markup is checked.
+		$count   = static fn( array $parsed ): int => count( array_filter( $parsed, static fn( array $block ): bool => in_array( (string) $block['blockName'], array( '', 'core/freeform' ), true ) && '' !== trim( (string) $block['innerHTML'] ) ) );
+		$classic = $classic || ( $stored && $count( $stored ) > 0 && $count( $blocks ) <= $count( $stored ) );
+		return self::unsafe_blocks( $blocks, 'p:', $classic, $known );
 	}
 
 	/**
 	 * Keys of the own markup and attributes of every block, inner blocks included.
 	 *
 	 * @param array<int|string, array<string, mixed>> $blocks Parsed blocks.
+	 * @param bool                                    $loose  Keys without the places of the inner blocks, see own_part().
 	 * @return list<string>
 	 */
-	public static function own_parts( array $blocks ): array {
+	public static function own_parts( array $blocks, bool $loose = false ): array {
 		$parts = array();
 		foreach ( $blocks as $block ) {
-			$parts[] = self::own_part( $block );
-			array_push( $parts, ...self::own_parts( (array) $block['innerBlocks'] ) );
+			$parts[] = self::own_part( $block, $loose );
+			array_push( $parts, ...self::own_parts( (array) $block['innerBlocks'], $loose ) );
 		}
 		return $parts;
 	}
@@ -807,26 +843,37 @@ final class Pipeline {
 	 * included: a stored block whose markup holds a separator must not match a new block that splits that markup around
 	 * an inner block (<a href="java|script:..."> against <a href="java<!-- wp:x /-->script:...">).
 	 *
+	 * The loose key holds the pieces of markup alone, one by one, trimmed and without those of whitespace: a container
+	 * that lost or gained an inner block keeps it. Pieces never join in it, so the split above still gives another key.
+	 * shortcut: a container that lost its last inner block has one piece and no stored key, so old unsafe markup on it is reported; compare the joined pieces when that shows.
+	 *
 	 * @param array<string, mixed> $block Parsed block.
+	 * @param bool                 $loose Loose key.
 	 */
-	public static function own_part( array $block ): string {
-		return md5( (string) wp_json_encode( array( (string) $block['blockName'], array_values( (array) $block['innerContent'] ), $block['attrs'] ) ) );
+	public static function own_part( array $block, bool $loose = false ): string {
+		$pieces = array_values( (array) $block['innerContent'] );
+		// The loose key trims each piece as well: a classic block of older content that moves on the top level keeps its
+		// markup and only gains or loses the blank lines around it.
+		$pieces = $loose ? array( 'loose', array_values( array_map( 'trim', array_filter( $pieces, static fn( $piece ): bool => is_string( $piece ) && '' !== trim( $piece ) ) ) ) ) : $pieces;
+		return md5( (string) wp_json_encode( array( (string) $block['blockName'], $pieces, $block['attrs'] ) ) );
 	}
 
 	/**
-	 * Whether the content after the write keeps stored blocks that KSES would change (see unsafe()): then the write
-	 * passes by the KSES filter of post content, so they stay byte for byte. unsafe() found every block the write
-	 * changes safe, that is kept by KSES.
+	 * Whether the content after the write keeps stored markup that KSES would change (see unsafe()): then the write
+	 * passes by the KSES filter of post content, so it stays byte for byte. That is content the write leaves as it is
+	 * (classic content with an old inline style under a change of meta), and stored blocks KSES would change. unsafe()
+	 * found every block the write changes safe, that is kept by KSES.
 	 *
-	 * @param Operation            $op    Operation.
-	 * @param array<string, mixed> $after State after.
+	 * @param Operation            $op     Operation.
+	 * @param array<string, mixed> $before State before.
+	 * @param array<string, mixed> $after  State after.
 	 */
-	private static function stored_unsafe( Operation $op, array $after ): bool {
+	private static function stored_unsafe( Operation $op, array $before, array $after ): bool {
 		if ( $op->no_post() || self::json( $after ) || ! is_string( $after['post_content'] ?? null ) ) {
 			return false;
 		}
 		$content = $after['post_content'];
-		return has_blocks( $content ) && null !== self::unsafe_blocks( parse_blocks( $content ), 'p:', false );
+		return ( ! $op->creates() && ( $before['post_content'] ?? null ) === $content ) || ( has_blocks( $content ) && null !== self::unsafe_blocks( parse_blocks( $content ), 'p:', false ) );
 	}
 
 	/**
@@ -845,7 +892,7 @@ final class Pipeline {
 			$id     = Block_Ids::id( $block );
 			$id     = '' !== $id ? $id : $path . $index;
 			$reason = match ( true ) {
-				isset( $known[ self::own_part( $block ) ] ) => '',
+				isset( $known[ self::own_part( $block ) ] ) || isset( $known[ self::own_part( $block, true ) ] ) => '',
 				self::broken_comment( $block ) => 'block_comment',
 				'core/html' === $name => 'html_block',
 				( '' === $name || 'core/freeform' === $name ) && ! $classic && '' !== trim( $html ) => 'classic_block',
@@ -1094,8 +1141,10 @@ final class Pipeline {
 	 */
 	private static function kses_safe( string $html ): bool {
 		// Space before the end of a tag counts as spelling too: KSES drops it, and the HTML API leaves it where it
-		// removed the last attribute (<a class="x" > after an href goes).
-		$normal = static fn( string $markup ): string => (string) preg_replace( '#\s*/?>#', '>', html_entity_decode( $markup, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		// removed the last attribute (<a class="x" > after an href goes). So do runs of space between attributes, which
+		// KSES joins to one: the HTML API leaves two where it removed an attribute in the middle (a style between href
+		// and target), which refused every button with target and rel once its fixed colors went.
+		$normal = static fn( string $markup ): string => (string) preg_replace( array( '#\s+#', '#\s?/?>#' ), array( ' ', '>' ), html_entity_decode( $markup, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 		add_filter( 'safecss_filter_attr_allow_css', array( self::class, 'allow_colors' ), 10, 2 );
 		$kept   = wp_kses_post( $html );
 		remove_filter( 'safecss_filter_attr_allow_css', array( self::class, 'allow_colors' ), 10 );
@@ -1404,6 +1453,12 @@ final class Pipeline {
 				require_once ABSPATH . 'wp-admin/includes/media.php';
 				wp_update_attachment_metadata( $id, wp_generate_attachment_metadata( $id, (string) $after['file'] ) );
 			}
+			// A plugin that fills the alt text of a new upload from its file name (on add_attachment or with the
+			// metadata) writes after core stored the one of the operation: the alt text the operation names stays.
+			$alt = $after['meta_input']['_wp_attachment_image_alt'] ?? '';
+			if ( $id && ! $swap && is_string( $alt ) && '' !== $alt && get_post_meta( $id, '_wp_attachment_image_alt', true ) !== $alt ) {
+				update_post_meta( $id, '_wp_attachment_image_alt', wp_slash( $alt ) );
+			}
 		}
 		if ( false !== $kses ) {
 			add_filter( 'content_save_pre', 'wp_filter_post_kses', $kses );
@@ -1504,9 +1559,19 @@ final class Pipeline {
 		if ( isset( $fields['product'] ) && Commerce::handles( (string) get_post_type( $id ) ) ) {
 			return Commerce::save( $id, $fields );
 		}
-		$row     = array_diff_key( (array) get_post( $id, ARRAY_A ), array_flip( array( 'page_template', 'ancestors', 'post_category', 'tags_input' ) ) );
-		$written = wp_insert_post( wp_slash( array( 'ID' => $id ) + Content::prepare( $id, $fields ) + $row ), true );
-		return is_wp_error( $written ) || ( Content::set_terms( $id, $fields ) && Content::set_rows( $id, $fields ) ) ? $written : self::failed( array( 'post' => $id ) );
+		$row      = array_diff_key( (array) get_post( $id, ARRAY_A ), array_flip( array( 'page_template', 'ancestors', 'post_category', 'tags_input' ) ) );
+		$prepared = Content::prepare( $id, $fields );
+		// Empty meta prepare() left out that the post has goes, so an empty value or a rollback to a key the post did not
+		// have deletes it. Only what was there before the write: meta a hook adds during it (former_skus of an add-on) stays.
+		$gone    = array_filter( array_keys( array_diff_key( (array) ( $fields['meta_input'] ?? array() ), (array) ( $prepared['meta_input'] ?? array() ) ) ), static fn( $key ): bool => metadata_exists( 'post', $id, (string) $key ) );
+		$written = wp_insert_post( wp_slash( array( 'ID' => $id ) + $prepared + $row ), true );
+		if ( is_wp_error( $written ) ) {
+			return $written;
+		}
+		foreach ( $gone as $key ) {
+			delete_post_meta( $id, (string) $key );
+		}
+		return Content::set_terms( $id, $fields ) && Content::set_rows( $id, $fields ) ? $written : self::failed( array( 'post' => $id ) );
 	}
 
 	/**
@@ -1541,7 +1606,9 @@ final class Pipeline {
 			return false;
 		}
 		foreach ( self::term_meta( $term->taxonomy ) as $key ) {
-			if ( array_key_exists( $key, $fields ) ) {
+			if ( array_key_exists( $key, $fields ) && '' === (string) $fields[ $key ] ) {
+				delete_term_meta( $id, $key );
+			} elseif ( array_key_exists( $key, $fields ) ) {
 				update_term_meta( $id, $key, (string) $fields[ $key ] );
 			}
 		}

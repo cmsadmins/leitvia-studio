@@ -311,6 +311,21 @@ class Test_Gateway_Person_Decides extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'is-lv-motion-bold', do_blocks( '<!-- wp:paragraph {"leitviaAnimation":"fade"} --><p>A</p><!-- /wp:paragraph -->' ) );
 		$this->assertWPError( self::call( 'leitvia/set-motion', array( 'motion' => 'loud' ) ) );
 		$this->assertWPError( self::call( 'leitvia/set-motion', array() ) );
+		// A switch of the whole site changes with motion as it is; the other switch stays.
+		$this->apply_as_person(
+			$this->assert_package(
+				self::call(
+					'leitvia/set-motion',
+					array(
+						'motion'          => 'bold',
+						'page_transition' => true,
+					)
+				)
+			)
+		);
+		$this->assertTrue( leitvia_studio_setting( 'page_transition' ) );
+		$this->assertFalse( leitvia_studio_setting( 'reading_progress' ) );
+		$this->assertSame( 'bold', \LeitviaStudio\Blocks\Animation::site() );
 	}
 
 	/**

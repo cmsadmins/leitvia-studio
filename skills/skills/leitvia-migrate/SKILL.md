@@ -11,6 +11,7 @@ A migration takes a site built with a classic theme and the classic editor and l
 ## When to use
 
 - A site with a classic theme and the classic editor moves to Leitvia, or content comes over from another site.
+- Older content that stays in place after the switch (classic posts and old blocks edited where they are, media of other hosts, alt texts, links): [older content](references/legacy-content.md).
 - Not for a fresh site (leitvia-setup) or content of page builders and other plugins, which stays an open item.
 
 ## Inputs required

@@ -319,6 +319,10 @@ class Test_Organization extends WP_UnitTestCase {
 			$operation['change']( array( 'value' => array( 'organization_city' => 'Kassel' ) ) )['value']
 		);
 		$this->assertWPError( \LeitviaStudio\Gateway\Abilities\Setup::describe_set_organization( array() ) );
+		// A consultancy or a law firm is a service business of its own type.
+		$this->assertContains( 'ProfessionalService', Organization::TYPES );
+		$service = \LeitviaStudio\Gateway\Abilities\Setup::describe_set_organization( array( 'type' => 'ProfessionalService' ) );
+		$this->assertSame( 'ProfessionalService', $service['change']( array( 'value' => array() ) )['value']['organization_type'] );
 
 		self::save(
 			array(
@@ -338,6 +342,20 @@ class Test_Organization extends WP_UnitTestCase {
 		// The schema the end-to-end tests check the node against lists the same kinds of business.
 		$fixture = wp_json_file_decode( dirname( __DIR__ ) . '/fixtures/news/organization.schema.json', array( 'associative' => true ) );
 		$this->assertSame( Organization::TYPES, $fixture['properties']['@type']['enum'] );
+
+		// base_hash is organization_hash of get-seo: a wrong one is stale, the read one writes, an empty one too.
+		$set   = static fn( string $hash ) => wp_get_ability( 'leitvia/set-organization' )->execute(
+			array(
+				'city'      => 'Fulda',
+				'base_hash' => $hash,
+			)
+		);
+		$stale = $set( 'wrong' );
+		$this->assertWPError( $stale );
+		$this->assertSame( 'leitvia_stale_hash', $stale->get_error_code() );
+		$this->assertSame( $seo['organization_hash'], $stale->get_error_data()['current_hash'] );
+		$this->assertIsArray( $set( $seo['organization_hash'] ) );
+		$this->assertIsArray( $set( '' ) );
 	}
 
 	/**

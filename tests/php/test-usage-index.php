@@ -375,4 +375,38 @@ class Test_Usage_Index extends WP_UnitTestCase {
 		LeitviaStudio\Avatars\Avatars::deactivate();
 		$this->assertFalse( get_option( Usage_Index::BUILT ) );
 	}
+
+	/**
+	 * Only public types of the content model get the column; a type without visitors of its own (ads) has no patterns.
+	 */
+	public function test_status_column_only_for_public_types(): void {
+		update_option(
+			LeitviaStudio\Model\Model::OPTION,
+			array(
+				'version'   => 1,
+				'postTypes' => array(
+					'lv_show' => array(
+						'label'         => 'Shows',
+						'singularLabel' => 'Show',
+						'public'        => true,
+					),
+					'lv_note' => array(
+						'label'         => 'Notes',
+						'singularLabel' => 'Note',
+						'public'        => false,
+					),
+				),
+			)
+		);
+		LeitviaStudio\Model\Model::forget();
+		LeitviaStudio\Model\Registrar::register();
+
+		$types = LeitviaStudio\Admin\Admin::status_types();
+		$this->assertContains( 'page', $types );
+		$this->assertContains( 'lv_show', $types );
+		$this->assertNotContains( 'lv_note', $types );
+
+		delete_option( LeitviaStudio\Model\Model::OPTION );
+		LeitviaStudio\Model\Model::forget();
+	}
 }

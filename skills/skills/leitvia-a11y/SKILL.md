@@ -27,7 +27,7 @@ You check a site for barriers, remove the ones the abilities can remove and say 
 
 - **Never call a site accessible, barrier free or compliant.** Automated checks find a part of the barriers. Without the tests of a person (see step 6) the report says "no automatically detectable barriers on the checked pages", nothing more.
 - **Several text fixes of one post** fit into one `leitvia/update-content` call; writes to one post in one package build on each other ([mode package](../../handbook/README.md#mode-package)).
-- **Only what a write brings counts:** findings the post already had do not block a write; one that adds a finding or makes one worse is rejected with `leitvia_check_failed`, which names it.
+- **Only what a write brings counts:** findings the post already had do not block a write; one that adds a finding or makes one worse is rejected with `leitvia_check_failed`, which names it. Unchanged blocks keep their old findings even when a section above them shifts their path IDs (`p:17` becomes `p:18`), when writing and when a package is applied; raw values in an old page are no reason to rebuild it.
 - The theme comes with its own test report; it covers the theme, not the content of this site. Judge the site by what you find on the site.
 
 ## Procedure
