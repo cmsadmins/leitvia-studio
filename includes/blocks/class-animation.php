@@ -72,6 +72,18 @@ final class Animation {
 	public const SITE = array( 'off', 'subtle', 'bold' );
 
 	/**
+	 * Hover effects of leitviaHover: lift (the block rises and takes the raised shadow) and zoom (its images grow
+	 * inside their frame). Only where the block holds a link, so nothing moves that cannot be clicked
+	 * (assets/hover.css).
+	 */
+	public const HOVERS = array( 'lift', 'zoom' );
+
+	/**
+	 * Blocks that take leitviaHover: the frames of cards and teasers. src/editor/animation.js keeps the same list.
+	 */
+	public const HOVER_BLOCKS = array( 'core/group', 'core/column', 'core/cover', 'core/media-text', 'core/image' );
+
+	/**
 	 * Blocks without an outer element of their own, whose markup is not theirs to change, that animate already, or
 	 * that belong to the header and navigation, where motion only distracts. src/editor/animation.js keeps the same
 	 * list (tests/unit/animation.test.mjs compares them).
@@ -102,7 +114,7 @@ final class Animation {
 	/**
 	 * When the attribute fits, for agents: the block catalog copies the description of each attribute.
 	 */
-	private const DESCRIPTION = 'Every block accepts leitviaAnimation, also core blocks: fade, rise, zoom, slide-start, slide-end, blur, wipe-up, wipe-start (headings, images, covers), mask (images) or stagger (the direct children one after another, up to the sixth; a child with an effect of its own keeps it) once as the block scrolls into view, or parallax (the background of a cover, the line of a timeline) while it scrolls. Use it sparingly, for one or two sections of a landing page; never in the first screen, the header, the navigation or content needed right away. Visitors with reduced motion and pages without JavaScript show the block without the effect.';
+	private const DESCRIPTION = 'Every block accepts leitviaAnimation, also core blocks: fade, rise, zoom, slide-start, slide-end, blur, wipe-up, wipe-start (headings, images, covers), mask (images) or stagger (the direct children one after another, up to the twelfth; a child with an effect of its own keeps it) once as the block scrolls into view, or parallax (the background of a cover, the line of a timeline) while it scrolls. Use it sparingly, for one or two sections of a landing page; never in the first screen, the header, the navigation or content needed right away. Visitors with reduced motion and pages without JavaScript show the block without the effect.';
 
 	/**
 	 * Description of leitviaMotion for the block catalog.
@@ -220,6 +232,13 @@ final class Animation {
 			'enum'        => self::STRENGTHS,
 			'description' => self::MOTION_DESCRIPTION,
 		);
+		if ( in_array( $name, self::HOVER_BLOCKS, true ) ) {
+			$args['attributes']['leitviaHover'] = array(
+				'type'        => 'string',
+				'enum'        => self::HOVERS,
+				'description' => 'Hover effect of a card that holds a link: lift (rises 2px with the raised shadow) or zoom (its images grow a little inside their frame). Leave it out for the theme default, which lifts linked cards in a grid. Keyboard focus on the link shows the same; reduced motion and Motion off show none.',
+			);
+		}
 		return $args;
 	}
 
@@ -238,6 +257,16 @@ final class Animation {
 		$name = (string) $block['blockName'];
 		if ( 'off' === $site ) {
 			return $content;
+		}
+		$hover = $block['attrs']['leitviaHover'] ?? null;
+		if ( in_array( $hover, self::HOVERS, true ) && in_array( $name, self::HOVER_BLOCKS, true ) ) {
+			$tags = new \WP_HTML_Tag_Processor( $content );
+			if ( $tags->next_tag() ) {
+				$tags->add_class( 'has-lv-hover-' . $hover );
+				$content = $tags->get_updated_html();
+				wp_enqueue_style( 'leitvia-studio-hover', plugins_url( 'assets/hover.css', LEITVIA_STUDIO_FILE ), array(), LEITVIA_STUDIO_VERSION );
+				wp_style_add_data( 'leitvia-studio-hover', 'path', dirname( LEITVIA_STUDIO_FILE ) . '/assets/hover.css' );
+			}
 		}
 		$data = array(
 			'kind'  => 'entry',
@@ -314,7 +343,7 @@ final class Animation {
 	}
 
 	/**
-	 * Block attributes with new values for leitviaAnimation and leitviaMotion, in the order the editor saves them:
+	 * Block attributes with new values for leitviaAnimation, leitviaMotion and leitviaHover, in the order the editor saves them:
 	 * after the attributes of the block, lock and metadata, before those of the block supports. The default none and
 	 * a null leave the key out, as the editor does. For agents (Gateway\Block_Edit): only the block comment changes.
 	 *
@@ -324,7 +353,7 @@ final class Animation {
 	 * @return array<string, mixed>
 	 */
 	public static function with_attrs( string $name, array $attrs, array $values ): array {
-		$own    = array( 'leitviaAnimation', 'leitviaMotion' );
+		$own    = array( 'leitviaAnimation', 'leitviaMotion', 'leitviaHover' );
 		$type   = \WP_Block_Type_Registry::get_instance()->get_registered( $name );
 		$order  = array_flip( array_keys( (array) ( $type->attributes ?? array() ) ) );
 		$at     = $order['leitviaAnimation'] ?? PHP_INT_MAX;

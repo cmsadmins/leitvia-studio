@@ -26,7 +26,7 @@ class Test_Theme_Query_No_Results extends WP_UnitTestCase {
 	 * The teaser lists render the line instead of cards when the query finds nothing.
 	 */
 	public function test_teaser_patterns_say_when_nothing_matches(): void {
-		foreach ( array( 'teaser-posts-badge', 'teaser-posts-grid', 'teaser-posts-list', 'teaser-posts-row', 'teaser-posts-trio' ) as $slug ) {
+		foreach ( array( 'teaser-posts-grid', 'teaser-posts-list', 'teaser-posts-row', 'teaser-posts-trio' ) as $slug ) {
 			$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'leitvia/' . $slug );
 			$this->assertIsArray( $pattern, $slug );
 			$this->assertStringContainsString( '<!-- wp:query-no-results -->', $pattern['content'], $slug );

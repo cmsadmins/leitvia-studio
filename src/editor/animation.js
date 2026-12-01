@@ -41,6 +41,15 @@ export const EXCLUDED = [
 // Blocks whose parallax has something to move: the background of a cover, the line of a timeline.
 const PARALLAX = [ 'core/cover', 'leitvia/timeline' ];
 
+// Same list as Animation::HOVER_BLOCKS: the frames of cards and teasers.
+export const HOVER_BLOCKS = [
+	'core/group',
+	'core/column',
+	'core/cover',
+	'core/media-text',
+	'core/image',
+];
+
 // Site default of the Studio settings (Registrar::enqueue_editor()): off, subtle or bold.
 const SITE = window.leitviaStudioMotion ?? 'subtle';
 
@@ -109,7 +118,7 @@ function preview( clientId, effect, motion ) {
 	targets.forEach( ( target, step ) => {
 		target.style.setProperty(
 			'--leitvia-reveal-step',
-			String( Math.min( step, 5 ) )
+			String( Math.min( step, 11 ) )
 		);
 		target.classList.add( 'is-lv-revealed' );
 	} );
@@ -117,7 +126,11 @@ function preview( clientId, effect, motion ) {
 }
 
 function Panel( { name, clientId, attributes, setAttributes } ) {
-	const { leitviaAnimation: effect, leitviaMotion: motion } = attributes;
+	const {
+		leitviaAnimation: effect,
+		leitviaMotion: motion,
+		leitviaHover: hover,
+	} = attributes;
 	// "One after another" needs inner blocks, parallax a cover or a timeline; a block that has one keeps it.
 	const hasChildren = useSelect(
 		( select ) => select( blockEditorStore ).getBlockCount( clientId ) > 0,
@@ -140,7 +153,7 @@ function Panel( { name, clientId, attributes, setAttributes } ) {
 		<InspectorControls>
 			<PanelBody
 				title={ __( 'Animation', 'leitvia-studio' ) }
-				initialOpen={ 'none' !== effect }
+				initialOpen={ 'none' !== effect || !! hover }
 			>
 				<SelectControl
 					__next40pxDefaultSize
@@ -215,6 +228,36 @@ function Panel( { name, clientId, attributes, setAttributes } ) {
 						) }
 					</>
 				) }
+				{ HOVER_BLOCKS.includes( name ) && (
+					<SelectControl
+						__next40pxDefaultSize
+						label={ __( 'Effect on hover', 'leitvia-studio' ) }
+						value={ hover ?? '' }
+						options={ [
+							{
+								value: '',
+								label: __( 'Theme default', 'leitvia-studio' ),
+							},
+							{
+								value: 'lift',
+								label: __( 'Lift', 'leitvia-studio' ),
+							},
+							{
+								value: 'zoom',
+								label: __( 'Zoom image', 'leitvia-studio' ),
+							},
+						] }
+						onChange={ ( value ) =>
+							setAttributes( {
+								leitviaHover: value || undefined,
+							} )
+						}
+						help={ __(
+							'Only for a card that holds a link. Keyboard focus on the link shows the same.',
+							'leitvia-studio'
+						) }
+					/>
+				) }
 			</PanelBody>
 		</InspectorControls>
 	);
@@ -253,6 +296,14 @@ addFilter(
 							type: 'string',
 							enum: [ 'subtle', 'bold' ],
 						},
+						...( HOVER_BLOCKS.includes( name )
+							? {
+									leitviaHover: {
+										type: 'string',
+										enum: [ 'lift', 'zoom' ],
+									},
+								}
+							: {} ),
 					},
 				}
 );

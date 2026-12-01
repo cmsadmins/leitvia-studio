@@ -6,7 +6,8 @@
 // Timing as with ScrollReveal: a block counts as in view once a fifth of it is above a line 12 % over the bottom edge
 // of the window; a block taller than the window needs only a third of the window height (0.3 of it, as a share of the
 // block), so tall blocks start as well. One after another watches each direct child on its own, so stacked cards on a
-// phone come one by one; children that come into view together start 100 ms apart (--leitvia-reveal-step).
+// phone come one by one; children that come into view together start one step apart, up to the twelfth
+// (--leitvia-reveal-step).
 // Keyboard focus and a jump to an anchor show the block at once, without the effect: the target and everything above
 // it.
 //
@@ -40,7 +41,7 @@ if ( ! window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ) {
 					if ( target.parentElement.matches( STAGGER ) ) {
 						target.style.setProperty(
 							'--leitvia-reveal-step',
-							Math.min( step++, 5 )
+							Math.min( step++, 11 )
 						);
 					}
 					target.classList.replace( PENDING, 'is-lv-revealed' );

@@ -1,6 +1,12 @@
-== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.58 ==
+== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.59 ==
 
 Newer versions are listed in readme.txt.
+
+= 1.3.59 =
+* New: Pattern mega-menu-overview, the standard panel of a mega menu: four columns headed by an icon and a linked title in capitals above a fine line, one-line entries, a link to all of each topic, a card of 300 px and a footer row. Wide panels line up with the header row, keep their type small and fit 1440 x 900 without scrolling; below 1200 px the columns go two by two.
+* New: Block edits and insert take bind (metadata.bindings of a registered source), insert builds core/buttons and core/button, leitvia/get-pattern returns the panel patterns of a mega menu, and leitvia/update-template-part with delete moves a panel nobody uses to the trash.
+* New: leitvia/check-composition judges firstScreen by the measured model of the stage, the service bar of the header and the front page; leitvia/get-page-outline marks cut texts with text_truncated and text_length.
+* Change: The icons of top-level menu items show from 1280 px in the header row. The preview link of a change package is signed for the package, so a person opens what the agent asked for. A form field with an address in the wrong form gets its own message.
 
 = 1.3.58 =
 * New: Mega menus for agents. leitvia/update-template-part creates a panel as mega-menu-<name> from a panel pattern with edits, leitvia/get-contract lists panels and panel patterns under megaMenu, leitvia/update-navigation adds the item with type mega, panel and the overview page as url.

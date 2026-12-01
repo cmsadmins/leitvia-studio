@@ -169,7 +169,7 @@ final class Command {
 		$slugs = $args ? $args : array_column( self::patterns(), 'slug' );
 		$list  = array();
 		foreach ( $slugs as $slug ) {
-			$pattern = self::ok( Read_Design::pattern( (string) $slug ), $assoc );
+			$pattern = self::ok( Read_Design::pattern( (string) $slug, 'full' ), $assoc );
 			$list[]  = array_intersect_key( $pattern, array_flip( array( 'slug', 'title', 'description', 'categories', 'content' ) ) );
 		}
 		self::show( $list, $assoc );

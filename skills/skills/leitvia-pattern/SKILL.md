@@ -35,7 +35,7 @@ A pattern is a reusable section of block markup. New patterns start in the Lab o
 A new pattern is the last resort. First look for one that fits:
 
 - `leitvia/list-patterns` with `role`, `tone` or `layout` (the `composition` metadata), or `category`, the slug of a block pattern category such as `text`, `header`, `footer`, `posts` or `leitvia-shop` (the shop patterns). Read `description`, `useWhen`, `avoidWhen`, `images` and `status` of each candidate; skip deprecated ones (`replacedBy` set).
-- `leitvia/get-pattern` shows the markup and where the pattern is used.
+- `leitvia/get-pattern` with `detail` `full` shows the markup and outline; without it you get `slots`, one line per block. Both show where the pattern is used.
 
 Then decide:
 
@@ -55,7 +55,7 @@ Create it with `leitvia/create-pattern`: `title`, `content`, `base_hash: ""`, `p
 
 ### 3. Vary an existing pattern
 
-`leitvia/vary-pattern` with `original` set to a slug from `leitvia/list-patterns` or `block:<ID>` of a Lab pattern, a `title`, and either `edits` (path IDs from the markup of `leitvia/get-pattern`, as in the skill `leitvia-page`) or a full new `content` that follows the rules of step 2. Variants are made from the original, never from another variant. The variant starts as a draft in the Lab.
+`leitvia/vary-pattern` with `original` set to a slug from `leitvia/list-patterns` or `block:<ID>` of a Lab pattern, a `title`, and either `edits` (path IDs from the `slots` of `leitvia/get-pattern`, as in the skill `leitvia-page`) or a full new `content` that follows the rules of step 2. Variants are made from the original, never from another variant. The variant starts as a draft in the Lab.
 
 ### 4. Handle rejections
 

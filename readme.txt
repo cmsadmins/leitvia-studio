@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.63
+Stable tag: 1.3.64
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,7 +128,7 @@ Yes. Leitvia Studio works with any MCP client that connects over streamable HTTP
 
 = How do AI agents use Leitvia? =
 
-An AI agent such as Claude Code, Codex or Cursor connects to your site over MCP or the REST API with the application password of an agent user from Leitvia Studio, Agents, and a chat app such as claude.ai over an OAuth connection to such a user. It reads the design contract and the outline of a page first, then calls the Leitvia abilities, and every change runs through the gateway checks and your autonomy levels. No service of ours sits in between: the agent signs in as a user of your site that an administrator created, with the role Leitvia Agent and without administrator rights. It works on content, media, navigation, template parts and token set drafts. It cannot install, activate, update or remove plugins or themes, manage users, log in to wp-admin or edit code. The role itself stores no capability: Studio gives an agent the rights for content, media and theme options only while it runs. Deactivate Studio or remove its folder and the agent has the rights of a user without a role: it can sign in and change its own profile, as any WordPress user can, and nothing on the site. Its application password stays and works again when you activate Studio. Deleting Studio in the admin removes the application passwords of agents and the role; the users and their content stay. Application passwords come into being only when an administrator creates an agent or a new password on the Agents screen, and the password is shown there once. Changes to site settings (such as the front page or the comment defaults), the content model, the active token set or the global styles only ever reach the inbox as a suggestion that a person applies or rejects, whatever the autonomy profile. Ready-made agent skills for setup, design, pages, patterns, maintenance, accessibility and migration, with the full reference of all abilities, are described in the [Leitvia documentation](https://leitvia.com/docs/).
+An AI agent such as Claude Code, Codex or Cursor connects to your site over MCP or the REST API with the application password of an agent user from Leitvia Studio, Agents, and a chat app such as claude.ai over an OAuth connection to such a user. It reads the design contract and the outline of a page first, then calls the Leitvia abilities (a pattern comes as slots, one line per block, a fraction of the tokens of its markup), and every change runs through the gateway checks and your autonomy levels. No service of ours sits in between: the agent signs in as a user of your site that an administrator created, with the role Leitvia Agent and without administrator rights. It works on content, media, navigation, template parts and token set drafts. It cannot install, activate, update or remove plugins or themes, manage users, log in to wp-admin or edit code. The role itself stores no capability: Studio gives an agent the rights for content, media and theme options only while it runs. Deactivate Studio or remove its folder and the agent has the rights of a user without a role: it can sign in and change its own profile, as any WordPress user can, and nothing on the site. Its application password stays and works again when you activate Studio. Deleting Studio in the admin removes the application passwords of agents and the role; the users and their content stay. Application passwords come into being only when an administrator creates an agent or a new password on the Agents screen, and the password is shown there once. Changes to site settings (such as the front page or the comment defaults), the content model, the active token set or the global styles only ever reach the inbox as a suggestion that a person applies or rejects, whatever the autonomy profile. Ready-made agent skills for setup, design, pages, patterns, maintenance, accessibility and migration, with the full reference of all abilities, are described in the [Leitvia documentation](https://leitvia.com/docs/).
 
 = Does Leitvia Studio need an API key or an account? =
 
@@ -165,7 +165,7 @@ Pages in easy language (Leichte Sprache), which public bodies in Germany offer u
 
 = Does the plugin work without the Leitvia theme? =
 
-Yes. It works with any block theme. The theme Leitvia adds a design contract with fixed roles for colors, spacing and font sizes, 82 patterns and shop templates, which AI agents and the Pattern Lab read.
+Yes. It works with any block theme. The theme Leitvia adds a design contract with fixed roles for colors, spacing and font sizes, 90 patterns and shop templates, which AI agents and the Pattern Lab read.
 
 = What happens when I deactivate Leitvia Studio? =
 
@@ -286,6 +286,13 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.64 =
+* New: leitvia/get-pattern returns slots by default, one line per block with path ID, block, text, links and image, a fraction of the tokens of markup and outline. detail full returns markup and outline as before.
+* New: Hover effect per block: leitviaHover lift or zoom on groups, columns, covers, media and text and images that hold a link, in the panel Animation and through leitvia/update-block. Keyboard focus shows the same; reduced motion and motion off show none.
+* New: One after another reaches the twelfth child, one step apart from the motion tokens of the theme (100 ms, bold 140 ms); way and duration of the effects come from the same tokens.
+* Removed: Patterns content-faq-schema (content-faq of the theme gets the FAQ data from Studio), content-spotlight-scene (use content-spotlight) and mega-menu-columns (use mega-menu-columns-card and remove its card column). Pages built from them keep their blocks.
+* Change: Every pattern checked against the skills; descriptions and the advice for agents on when to use a pattern are sharper, sample links without a target are gone.
+
 = 1.3.63 =
 * New: Block style Loop for core/video: the video plays muted in a loop with a pause button (WCAG 2.2.2). With reduced motion it waits until the visitor presses Play video, without JavaScript it keeps its controls and does not start by itself. The script loads only on pages with such a video.
 * New: Site settings reading_progress and page_transition, both off by default and CSS only. The reading progress is a line in the accent color at the foot of the sticky header of posts and article pages; the page transition fades the old content out in 100 ms and the new one in 150 ms while header and footer stay. Both are off with reduced motion and motion off, and set-motion switches them one by one.
@@ -366,9 +373,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * Fix: The contact form fills its column, and a cell of a grid of grids fills only itself on hover and focus.
 * Fix: Table of contents, page outline, FAQ, llms.txt and the places of findings keep non-breaking spaces, and the outline shows shortcodes resolved as on the page.
 * Fix: Under multisite the global styles count as unchanged when KSES strips only unsafe parts. The Agents screen lists the connections under SQLite (Playground) and recognizes a blocked OAuth discovery, with the two nginx directives to copy.
-
-= 1.3.59 =
-* New: Pattern mega-menu-overview, the standard panel of a mega menu: four columns headed by an icon and a linked title in capitals above a fine line, one-line entries, a link to all of each topic, a card of 300 px and a footer row. Wide panels line up with the header row, keep their type small and fit 1440 x 900 without scrolling; below 1200 px the columns go two by two.
-* New: Block edits and insert take bind (metadata.bindings of a registered source), insert builds core/buttons and core/button, leitvia/get-pattern returns the panel patterns of a mega menu, and leitvia/update-template-part with delete moves a panel nobody uses to the trash.
-* New: leitvia/check-composition judges firstScreen by the measured model of the stage, the service bar of the header and the front page; leitvia/get-page-outline marks cut texts with text_truncated and text_length.
-* Change: The icons of top-level menu items show from 1280 px in the header row. The preview link of a change package is signed for the package, so a person opens what the agent asked for. A form field with an address in the wrong form gets its own message.

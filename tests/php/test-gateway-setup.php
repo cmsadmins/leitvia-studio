@@ -833,7 +833,7 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 				'leitvia/update-template-part',
 				array(
 					'part'    => 'mega-menu-services',
-					'pattern' => 'leitvia-studio/mega-menu-columns',
+					'pattern' => 'leitvia-studio/mega-menu-columns-card',
 				)
 			)
 		);
@@ -853,14 +853,14 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 			)
 		);
 		$this->assertContains( 'leitvia-studio/mega-menu-columns-card', $data['patterns'] );
-		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-template-part', array( 'part' => 'mega-menu-', 'pattern' => 'leitvia-studio/mega-menu-columns' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One input.
+		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-template-part', array( 'part' => 'mega-menu-', 'pattern' => 'leitvia-studio/mega-menu-columns-card' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One input.
 
 		$contract = wp_get_ability( 'leitvia/get-contract' )->execute();
 		$panels   = array_column( $contract['megaMenu']['panels'], 'hash', 'part' );
 		$this->assertSame( Hashes::document( $panel->wp_id ), $panels['mega-menu-services'] );
 		$this->assertSame( $panels['mega-menu-services'], $contract['hashes']['templateParts']['mega-menu-services'] );
 		$names = array_column( $contract['megaMenu']['patterns'], 'name' );
-		foreach ( array( 'leitvia-studio/mega-menu-panel', 'leitvia-studio/mega-menu-columns', 'leitvia-studio/mega-menu-columns-card', 'leitvia-studio/mega-menu-overview' ) as $name ) {
+		foreach ( array( 'leitvia-studio/mega-menu-panel', 'leitvia-studio/mega-menu-columns-card', 'leitvia-studio/mega-menu-overview' ) as $name ) {
 			$this->assertContains( $name, $names );
 		}
 
@@ -927,7 +927,12 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 		$this->assertSame( array( 'leitvia/navigation' ), array_column( $data['findings'], 'check' ) );
 
 		// get-pattern knows the panel patterns, with their blockTypes.
-		$pattern = wp_get_ability( 'leitvia/get-pattern' )->execute( array( 'slug' => 'leitvia-studio/mega-menu-overview' ) );
+		$pattern = wp_get_ability( 'leitvia/get-pattern' )->execute(
+			array(
+				'slug'   => 'leitvia-studio/mega-menu-overview',
+				'detail' => 'full',
+			)
+		);
 		$this->assertSame( array( 'template-part', array( 'core/template-part/mega-menu' ) ), array( $pattern['source'], $pattern['blockTypes'] ) );
 		$this->assertStringContainsString( 'leitvia-mega-menu-entry', $pattern['content'] );
 

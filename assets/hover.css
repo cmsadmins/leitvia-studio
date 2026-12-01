@@ -1,0 +1,40 @@
+/*
+ * Hover effects of Leitvia Studio (attribute leitviaHover, Blocks\Animation): lift raises a card that holds a link by
+ * the hover lift of the motion tokens and gives it the raised shadow, zoom lets its images grow a little inside their
+ * frame. Keyboard focus on the link shows the same (WCAG 2.4.7). Only where the block holds a link, without reduced
+ * motion and without Motion off; nothing is shown only on hover. translate and scale, not transform, so an effect on
+ * scroll of the same block keeps its own transform. Durations and values come from settings.custom.motion of the theme.
+ */
+@media (prefers-reduced-motion: no-preference) {
+	:root:not(.leitvia-motion-off) body:not(.leitvia-motion-off) .has-lv-hover-lift:has(a[href]) {
+		transition: translate var(--wp--custom--motion--hover-duration, 200ms) ease-out, box-shadow var(--wp--custom--motion--hover-duration, 200ms) ease-out;
+	}
+
+	:root:not(.leitvia-motion-off) body:not(.leitvia-motion-off) .has-lv-hover-lift:has(a:focus-visible) {
+		translate: 0 var(--wp--custom--motion--hover-lift, -2px);
+		box-shadow: var(--wp--preset--shadow--raised);
+	}
+
+	:root:not(.leitvia-motion-off) body:not(.leitvia-motion-off) .has-lv-hover-zoom:has(a[href]) :is(.wp-block-image, .wp-block-post-featured-image, .wp-block-cover, .wp-block-media-text__media) {
+		overflow: clip;
+	}
+
+	:root:not(.leitvia-motion-off) body:not(.leitvia-motion-off) .has-lv-hover-zoom:has(a[href]) :is(img, .wp-block-cover__image-background) {
+		transition: scale var(--wp--custom--motion--hover-duration, 200ms) ease-out;
+	}
+
+	:root:not(.leitvia-motion-off) body:not(.leitvia-motion-off) .has-lv-hover-zoom:has(a:focus-visible) :is(img, .wp-block-cover__image-background) {
+		scale: var(--wp--custom--motion--hover-scale, 1.03);
+	}
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+	:root:not(.leitvia-motion-off) body:not(.leitvia-motion-off) .has-lv-hover-lift:has(a[href]):hover {
+		translate: 0 var(--wp--custom--motion--hover-lift, -2px);
+		box-shadow: var(--wp--preset--shadow--raised);
+	}
+
+	:root:not(.leitvia-motion-off) body:not(.leitvia-motion-off) .has-lv-hover-zoom:has(a[href]):hover :is(img, .wp-block-cover__image-background) {
+		scale: var(--wp--custom--motion--hover-scale, 1.03);
+	}
+}

@@ -162,7 +162,7 @@ class Test_Pattern_Sources extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( self::TEMPLATE, $items );
 		$this->assertSame( array( 'theme', 'trusted' ), array( $items['leitvia/hero-split-image']['source'], $items['leitvia/hero-split-image']['trust'] ) );
 		$this->assertContains( self::PLUGIN, Read_Design::slugs() );
-		$pattern = Read_Design::pattern( self::PLUGIN );
+		$pattern = Read_Design::pattern( self::PLUGIN, 'full' );
 		$this->assertSame( 'untrusted', $pattern['trust'] );
 		$this->assertStringContainsString( '<h2', $pattern['content'] );
 		$this->assertSame( 'single', Read_Design::pattern( self::TEMPLATE )['templateTypes'][0] );

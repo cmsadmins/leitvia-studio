@@ -145,7 +145,7 @@ class Test_Faq extends WP_UnitTestCase {
 		$this->render( $section( 'leitvia/content-video', $items ) );
 		$this->assertSame( array(), self::nodes(), 'a transcript in details is no FAQ' );
 
-		$this->render( $section( 'leitvia-studio/content-faq-schema', self::faq( array( self::details( 'Only once?', self::paragraph( 'Yes.' ) ) ) ) ) );
+		$this->render( $section( 'leitvia/content-faq', self::faq( array( self::details( 'Only once?', self::paragraph( 'Yes.' ) ) ) ) ) );
 		$this->assertCount( 1, self::nodes()[0]['mainEntity'] );
 	}
 

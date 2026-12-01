@@ -64,7 +64,7 @@ Below `min_score`: revise the outline **once**. Use `suggestions`: each names th
 
 ### 4. Fill the sections
 
-For each section call `leitvia/get-pattern` and read its markup. Write one edit per block by path ID with `text`, `url`, `image`, or `remove` and `repeat` for fewer or more entries than the pattern ([edits](references/composition.md#edits)), following the [content rules](references/content.md) for texts, links and images.
+For each section call `leitvia/get-pattern` and read its `slots`: one line per block with path ID, block, text, links and image. Write one edit per block by path ID with `text`, `url`, `image`, or `remove` and `repeat` for fewer or more entries than the pattern ([edits](references/composition.md#edits)), following the [content rules](references/content.md) for texts, links and images.
 
 ### 5. Build the page
 

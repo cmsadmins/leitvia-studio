@@ -353,7 +353,13 @@ class Test_Gateway_Read_Design extends WP_UnitTestCase {
 		);
 		$this->assertContains( 'block:' . $approved, wp_list_pluck( $role['items'], 'slug' ) );
 
-		$result = $this->call( 'leitvia/get-pattern', array( 'slug' => 'block:' . $approved ) );
+		$result = $this->call(
+			'leitvia/get-pattern',
+			array(
+				'slug'   => 'block:' . $approved,
+				'detail' => 'full',
+			)
+		);
 		$this->assertStringContainsString( 'Lab quote', $result['content'] );
 	}
 
@@ -370,7 +376,18 @@ class Test_Gateway_Read_Design extends WP_UnitTestCase {
 			)
 		);
 		$result = $this->call( 'leitvia/get-pattern', array( 'slug' => self::PATTERN ) );
-		$this->assertStringContainsString( '<!-- wp:', $result['content'] );
+		$this->assertArrayNotHasKey( 'content', $result );
+		$this->assertMatchesRegularExpression( '/^p:0 \S+/', $result['slots'][0] );
+		$full = $this->call(
+			'leitvia/get-pattern',
+			array(
+				'slug'   => self::PATTERN,
+				'detail' => 'full',
+			)
+		);
+		$this->assertStringContainsString( '<!-- wp:', $full['content'] );
+		// The blocks as slots take less than half of markup and outline; usage is the same in both.
+		$this->assertLessThan( strlen( (string) wp_json_encode( array( $full['content'], $full['outline'] ) ) ) / 2, strlen( (string) wp_json_encode( $result['slots'] ) ) );
 		$this->assertSame( 'hook', $result['composition']['role'] );
 		$this->assertCount( 20, $result['usage']['items'] );
 		$this->assertTrue( $result['usage']['more'] );
@@ -393,7 +410,13 @@ class Test_Gateway_Read_Design extends WP_UnitTestCase {
 				'templateTypes' => array( 'single' ),
 			)
 		);
-		$pattern = $this->call( 'leitvia/get-pattern', array( 'slug' => 'leitvia-test/single-wide' ) );
+		$pattern = $this->call(
+			'leitvia/get-pattern',
+			array(
+				'slug'   => 'leitvia-test/single-wide',
+				'detail' => 'full',
+			)
+		);
 		unregister_block_pattern( 'leitvia-test/single-wide' );
 		$this->assertSame( array( 'template', array( 'single' ), '<!-- wp:post-content /-->' ), array( $pattern['source'], $pattern['templateTypes'], $pattern['content'] ) );
 	}

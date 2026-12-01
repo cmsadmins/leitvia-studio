@@ -248,7 +248,7 @@ final class Resources {
 			),
 			self::PATTERN        => array(
 				'title'       => __( 'Pattern', 'leitvia-studio' ),
-				'description' => __( 'One pattern with markup, outline and usage, as leitvia-get-pattern returns it. The slug may contain a slash, such as leitvia/hero-split-image, or be block:<ID>.', 'leitvia-studio' ),
+				'description' => __( 'One pattern with its blocks as slots and usage, as leitvia-get-pattern returns it. The slug may contain a slash, such as leitvia/hero-split-image, or be block:<ID>.', 'leitvia-studio' ),
 			),
 			Prompts::FILES       => array(
 				'title'       => __( 'Skill file', 'leitvia-studio' ),

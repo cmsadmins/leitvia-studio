@@ -1521,7 +1521,7 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	public function test_replace_pattern_restores_a_group_with_edits(): void {
 		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
 		$slug    = 'leitvia-studio/content-process-timeline';
-		$outline = \LeitviaStudio\Gateway\Abilities\Read_Design::pattern( $slug )['outline'];
+		$outline = \LeitviaStudio\Gateway\Abilities\Read_Design::pattern( $slug, 'full' )['outline'];
 		$this->assertSame( 'p:0.0.1.0', $outline[0]['children'][0]['children'][1]['children'][0]['id'], 'outline with the path IDs of the pattern' );
 		$old = Build::edit(
 			Build::pattern( $slug )['content'],

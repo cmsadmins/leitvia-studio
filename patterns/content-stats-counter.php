@@ -34,7 +34,7 @@ ob_start();
 		<!-- /wp:paragraph -->
 	</div>
 	<!-- /wp:group -->
-	<!-- wp:group {"align":"wide","style":{"spacing":{"margin":{"top":"var:preset|spacing|l"},"blockGap":"var:preset|spacing|l"}},"layout":{"type":"grid","columnCount":2,"minimumColumnWidth":"21rem"}} -->
+	<!-- wp:group {"leitviaAnimation":"stagger","align":"wide","style":{"spacing":{"margin":{"top":"var:preset|spacing|l"},"blockGap":"var:preset|spacing|l"}},"layout":{"type":"grid","columnCount":2,"minimumColumnWidth":"21rem"}} -->
 	<div class="wp-block-group alignwide" style="margin-top:var(--wp--preset--spacing--l)">
 	<?php foreach ( $leitvia_studio_rows as $leitvia_studio_row ) : ?>
 		<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|l"}},"layout":{"type":"grid","columnCount":2,"minimumColumnWidth":"9rem"}} -->
@@ -54,7 +54,7 @@ ob_start();
 <?php
 return array(
 	'title'       => __( 'Counted key figures', 'leitvia-studio' ),
-	'description' => __( 'Heading and a short intro above four figures that count up as they scroll into view, four across on wide screens and two by two on narrower ones. Use to back up a claim with numbers where a little motion fits.', 'leitvia-studio' ),
+	'description' => __( 'Heading and a short intro above four figures of the block Counter that count up once they come into view, four across on wide screens and two by two on narrower ones. Use for plain numbers with a unit on a lively landing or company page; figures in words and calm pages take leitvia/content-stats.', 'leitvia-studio' ),
 	'categories'  => array( 'featured', 'text' ),
 	'keywords'    => array( __( 'counter', 'leitvia-studio' ), __( 'figures', 'leitvia-studio' ), __( 'numbers', 'leitvia-studio' ), __( 'stats', 'leitvia-studio' ) ),
 	'content'     => (string) ob_get_clean(),

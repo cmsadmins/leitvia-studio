@@ -29,8 +29,8 @@ ob_start();
 			<!-- /wp:group -->
 		<!-- /wp:post-template -->
 		<!-- wp:query-no-results -->
-			<!-- wp:paragraph -->
-			<p><?php echo esc_html__( 'There are no entries yet.', 'leitvia-studio' ); ?></p>
+			<!-- wp:paragraph {"textColor":"ink-muted"} -->
+			<p class="has-ink-muted-color has-text-color"><?php echo esc_html__( 'There are no entries yet.', 'leitvia-studio' ); ?></p>
 			<!-- /wp:paragraph -->
 		<!-- /wp:query-no-results -->
 	</div>

@@ -15,10 +15,10 @@ Leitvia Studio gives every block two attributes, core blocks included. `leitviaA
 | `wipe-start` | uncovers itself from the start of the line | headings, images, covers |
 | `blur` | fades in out of an 8 px / 16 px blur | images, a quote |
 | `mask` | an image uncovers itself from its centre, 15 % / 30 % of each side | images, galleries |
-| `stagger` | each direct child as `rise`, each when it comes into view itself; children that come into view together start 100 ms apart up to the sixth. A child with an effect of its own keeps it | cards, columns, icon lists, grids |
+| `stagger` | each direct child as `rise`, each when it comes into view itself; children that come into view together start 100 ms / 140 ms apart up to the twelfth. A child with an effect of its own keeps it, so `zoom` on the cards makes a zooming row | cards, columns, icon lists, grids, the post template of a query |
 | `parallax` | bound to the scroll position: the background of a cover moves by up to 8 % / 14 % of its height, the line of a timeline (`leitvia/timeline`) draws itself along | `core/cover`, `leitvia/timeline` only |
 
-Every reveal runs once, in 800 ms (subtle) or 1200 ms (bold) on a soft curve (GSAP power3.out, bold expo.out). Parallax only runs in browsers with scroll-driven animations; elsewhere the cover and the line stand still. Effects use opacity, transform, clip-path and filter only, so nothing moves the layout.
+Every reveal runs once, in 800 ms (subtle) or 1200 ms (bold) on a soft curve (GSAP power3.out, bold expo.out). Durations, ways, the stagger step and the hover values are motion tokens of the theme (`settings.custom.motion` in `theme.json`: `duration`, `durationBold`, `distance`, `distanceBold`, `step`, `stepBold`, `hoverDuration`, `hoverLift`, `hoverScale`); a style variation or a child theme changes the motion of the whole site there, never per block. Parallax only runs in browsers with scroll-driven animations; elsewhere the cover and the line stand still. Effects use opacity, transform, clip-path and filter only, so nothing moves the layout.
 
 What a visitor sees: the script hides only blocks that start below the visible area when the page loads; what is in view stays as it is, so nothing flickers and LCP and CLS do not change. A hidden block starts once a fifth of it is above a line 12 % over the bottom edge of the window; a block taller than the window starts once a third of the window height of it is in view. Keyboard focus inside a hidden block and a jump to an anchor (the target and everything above it) show it at once, without the effect. Without JavaScript, with reduced motion (`prefers-reduced-motion: reduce`), with the switch "Motion off" of the accessibility bar, in print and in the editor every block is simply there. With the site setting "Motion off" Studio loads neither style nor script.
 
@@ -47,8 +47,9 @@ Key order as the editor saves it: `leitviaAnimation`, then `leitviaMotion`, come
 Every page of a site moves alike; strength and duration come from the site setting `motion` (`off`, `subtle`, `bold`).
 
 - **Never `leitviaMotion`:** a block with a strength of its own runs longer or shorter than its neighbours.
-- **Sections** get one entry effect for the whole site, `fade` as in every shipped pattern, never `rise` beside it; **cards and grids** `stagger`; **covers and timelines** `parallax`.
+- **Sections** get one entry effect for the whole site, `fade`, never `rise` beside it (most shipped sections stay still and only their grid moves); **cards and grids** `stagger`; **covers and timelines** `parallax`.
 - **Striking effects** (zoom, slide, wipe, blur, mask): one kind per page, at most three blocks; shipped patterns use `mask` only, so add no other kind.
+- **Key figures** that count up are the block `leitvia/counter`; the grid around them gets `stagger`.
 - **Nothing else moves** but counter, scroll story, slider, marquee and the effects and styles of add-ons (below). No custom animations, delays or durations.
 - **More or less motion:** `leitvia/set-motion` (`bold`, `subtle`, `off`), never effects on more blocks.
 
@@ -67,7 +68,7 @@ Two site settings of Studio add motion that belongs to no block. Both are off by
 - **Never in the first screen.** No effect on the hero, the first section after it or the block that holds the largest image or heading of the first view (LCP), parallax included. On a short screen the second section is already in the first view. Nothing fades in on load either, text included: the hero heading is often the LCP element, and a start from opacity 0 delays it.
 - **Never** on the header, the navigation, forms, notices and messages (form errors, announcement bar, consent, alerts), legal texts or content a visitor needs right away (opening hours of today, prices next to a checkout, a warning).
 - **Calls to action never wait.** No effect on a buttons block or a band whose purpose is the button; in a `stagger` the main button is never one of the later children. A closing band with a call to action stays still.
-- **One effect per section,** on its root block or on its grid, not on both and not nested. Text sections: the one entry effect of the site, `fade`, as in every shipped pattern. Cards, icon lists, columns, feature groups, bento and pricing grids: `stagger` on the block whose direct children are the cards or items (`core/columns`, `leitvia/icon-list`, the grid group), not on the outer band. Images and covers: `mask`, the one striking effect of the shipped patterns, at most three per page. Never split a heading into words.
+- **One effect per section,** on its root block or on its grid, not on both and not nested. Text sections: the one entry effect of the site, `fade`, or none. Cards, icon lists, columns, feature groups, bento and pricing grids: `stagger` on the block whose direct children are the cards or items (`core/columns`, `leitvia/icon-list`, the grid group), not on the outer band. Images and covers: `mask`, the one striking effect of the shipped patterns, at most three per page. Never split a heading into words.
 - **Calm sectors** such as a law firm, a medical practice, a public authority, an association, an insurer or a funeral home: `fade` only, `subtle`, or no animation at all. When in doubt, none.
 - **Tone of the brand:** lively brands (a restaurant, an agency, a shop for young buyers, software) get the site setting `bold`; a site that reads quiet stays `subtle`.
 
@@ -77,13 +78,14 @@ Two site settings of Studio add motion that belongs to no block. Both are off by
 - Reduced motion, Motion off, no JavaScript and print show everything at once; that is the state to judge contrast, reading order and focus in, and the state an accessibility check sees.
 - A reveal runs once and lasts at most 1.2 s, parallax follows the scroll and stops with it (WCAG 2.2.2 needs no pause button for either); nothing flashes (2.3.1). The accessibility bar has the switch "Motion off" (2.3.3), stored in the browser of the visitor.
 - A hidden block shows itself when it gets focus, so keyboard users never land in invisible content (2.4.7, 2.4.11).
-- The theme adds a mild hover of its own: a card with a link lifts 2px with the `raised` shadow, linked images scale to 1.03 inside their frame, in 200 ms, the same for keyboard focus, never with reduced motion or Motion off. It needs no attribute; never build hover effects into a pattern. A block style of an add-on that brings its own hover is a style, not markup, and may be used.
+- The theme adds a mild hover of its own: a card with a link in a grid or column lifts 2px with the `raised` shadow, linked images scale to 1.03 inside their frame, in 200 ms, the same for keyboard focus, never with reduced motion or Motion off. It needs no attribute.
+- **`leitviaHover`** chooses the hover of a card frame where the theme default does not reach or should differ: `lift` (rises with the `raised` shadow) or `zoom` (its images grow inside their frame), on `core/group`, `core/column`, `core/cover`, `core/media-text` and `core/image`, in the block comment after `leitviaMotion`. It only acts when the block holds a link, keyboard focus shows the same. Leave it out for the theme default; never build hover effects with CSS or classes into a pattern. A block style of an add-on that brings its own hover is a style, not markup, and may be used.
 
 ## Through the abilities
 
 - **New pattern or variant:** set `leitviaAnimation` and `leitviaMotion` in the markup of `leitvia/create-pattern`, or of `leitvia/vary-pattern` with a full `content`. `edits` of a variant set them too, with `attributes: {"leitviaAnimation": "fade"}` at a block ID, as `leitvia/update-block` does.
 - **New page:** `leitvia/compose-page` keeps the attributes the patterns carry; its edits set or remove them the same way.
-- **Existing page:** `leitvia/update-block` with `attributes: { "leitviaAnimation": "fade" }` works on every block that lists the attributes, core blocks and blocks with saved markup included, since only the block comment changes; they go with other attributes in the same call. `"leitviaAnimation": "none"` removes the effect, `"leitviaMotion": null` returns to the site setting.
+- **Existing page:** `leitvia/update-block` with `attributes: { "leitviaAnimation": "fade" }` works on every block that lists the attributes, core blocks and blocks with saved markup included, since only the block comment changes; they go with other attributes in the same call. `"leitviaAnimation": "none"` removes the effect, `"leitviaMotion": null` returns to the site setting, `"leitviaHover": "lift"` or `null` sets or removes the hover.
 - **Whole site:** `leitvia/set-motion` (`motion`), waits in a package. A block without the attributes (the excluded ones above) is refused with `leitvia_invalid_input`.
 
 ## Effects of add-ons

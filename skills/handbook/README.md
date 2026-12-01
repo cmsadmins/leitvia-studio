@@ -1,6 +1,6 @@
 # Leitvia agent handbook
 
-Generated from Leitvia Studio 1.3.63. Do not edit.
+Generated from Leitvia Studio 1.3.64. Do not edit.
 
 What an agent needs on a WordPress site with Leitvia Studio through its 82 abilities. Read this file before the first call, with Leitvia Pro also [pro.md](https://leitvia.com/docs/pro/).
 
@@ -131,7 +131,7 @@ Read abilities change nothing.
 | [`leitvia/get-contract`](abilities/leitvia-get-contract.md) | Returns the site this connection works on and the design contract of the active theme. |
 | [`leitvia/get-package`](abilities/leitvia-get-package.md) | Returns a change package with its operations. |
 | [`leitvia/get-page-outline`](abilities/leitvia-get-page-outline.md) | Returns a post as a compact block tree. |
-| [`leitvia/get-pattern`](abilities/leitvia-get-pattern.md) | Returns one pattern of the theme or of Leitvia Studio with its markup, metadata and the first 20 posts and templates that use it. |
+| [`leitvia/get-pattern`](abilities/leitvia-get-pattern.md) | Returns one pattern of the theme or of Leitvia Studio with its metadata, its blocks and the first 20 posts and templates that use it. |
 | [`leitvia/get-product`](abilities/leitvia-get-product.md) | Returns one product or variation. |
 | [`leitvia/get-seo`](abilities/leitvia-get-seo.md) | Returns the SEO data of posts, pages and entries from the active SEO plugin. |
 | [`leitvia/get-site-health`](abilities/leitvia-get-site-health.md) | Returns the versions of WordPress, PHP, the theme and the plugins and the updates WordPress knows of, read from its last update check; nothing is requested. |

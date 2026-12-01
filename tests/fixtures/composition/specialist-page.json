@@ -7,7 +7,7 @@
 		"core/gallery",
 		"leitvia/content-text-figures",
 		"leitvia/content-text-figures",
-		"leitvia/content-video-wide",
+		"leitvia/content-video",
 		"leitvia/content-text",
 		"core/group",
 		"core/image",
@@ -22,7 +22,7 @@
 		4
 	],
 	"mediaPatterns": [
-		"leitvia/content-video-wide",
+		"leitvia/content-video",
 		"leitvia/content-gallery"
 	],
 	"issues": [],

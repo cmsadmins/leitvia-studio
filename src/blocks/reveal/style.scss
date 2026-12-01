@@ -4,10 +4,11 @@
 // block from the bottom up or from the start of the line (Wipe up, Wipe from start, clip-path on the whole element, so
 // headings are never split into spans), a fade out of a blur (Blur) or an image that uncovers itself from its centre
 // (Mask). "One after another" moves each direct child, each when it comes into view itself; children that come in
-// together start 100 ms apart up to the sixth. A child that carries an effect of its own keeps it, the others rise.
+// together start one step apart (100 ms, bold 140 ms, settings.custom.motion of the theme) up to the twelfth. A child that carries an effect of its own keeps it, the others rise.
 // Opacity, transform, clip-path and filter only, so nothing moves the layout (CLS 0).
 //
-// Two strengths through custom properties, one set of rules: subtle (the default) moves 2.5rem in 800 ms, zooms from
+// Two strengths through custom properties, one set of rules (durations, ways and steps from settings.custom.motion of
+// the theme, the values here as fallback): subtle (the default) moves 2.5rem in 800 ms, zooms from
 // 0.92, blurs 8 px and masks 15 % of each side; bold doubles the way (5rem, 0.84, 16 px, 30 %) on the longer curve of
 // expo.out in 1200 ms. The block gets is-lv-motion-bold from its attribute leitviaMotion or from the site default in
 // the Studio settings (includes/blocks/class-animation.php). Children of One after another take the strength of their
@@ -47,8 +48,9 @@ $expo: linear(0, 0.352, 0.58, 0.727, 0.823, 0.885, 0.926, 0.952, 0.969, 0.98, 0.
 	html:not(.leitvia-motion-off) {
 		// Strength.
 		:is(#{$animated}) {
-			--lv-motion-distance: 2.5rem;
-			--lv-motion-duration: 800ms;
+			--lv-motion-distance: var(--wp--custom--motion--distance, 2.5rem);
+			--lv-motion-duration: var(--wp--custom--motion--duration, 800ms);
+			--lv-motion-step: var(--wp--custom--motion--step, 100ms);
 			--lv-motion-ease: #{$power3};
 			--lv-motion-scale: 0.92;
 			--lv-motion-blur: 8px;
@@ -58,8 +60,9 @@ $expo: linear(0, 0.352, 0.58, 0.727, 0.823, 0.885, 0.926, 0.952, 0.969, 0.98, 0.
 		}
 
 		:is(#{$animated}).is-lv-motion-bold {
-			--lv-motion-distance: 5rem;
-			--lv-motion-duration: 1200ms;
+			--lv-motion-distance: var(--wp--custom--motion--distance-bold, 5rem);
+			--lv-motion-duration: var(--wp--custom--motion--duration-bold, 1200ms);
+			--lv-motion-step: var(--wp--custom--motion--step-bold, 140ms);
 			--lv-motion-ease: #{$expo};
 			--lv-motion-scale: 0.84;
 			--lv-motion-blur: 16px;
@@ -154,10 +157,11 @@ $expo: linear(0, 0.352, 0.58, 0.727, 0.823, 0.885, 0.926, 0.952, 0.969, 0.98, 0.
 			opacity: 0;
 		}
 
-		// view.js sets --leitvia-reveal-step on the children of One after another that come into view together (0 to 5).
+		// view.js sets --leitvia-reveal-step on the children of One after another that come into view together (0 to 11),
+		// each step --lv-motion-step apart (motion tokens of the theme).
 		:is(#{$animated}).is-lv-revealed,
 		:is(#{$stagger}) > .is-lv-revealed {
-			animation: leitvia-reveal var(--lv-motion-duration) var(--lv-motion-ease) calc(var(--leitvia-reveal-step, 0) * 100ms) backwards;
+			animation: leitvia-reveal var(--lv-motion-duration) var(--lv-motion-ease) calc(var(--leitvia-reveal-step, 0) * var(--lv-motion-step, 100ms)) backwards;
 		}
 
 		// Only the wipes and the mask animate clip-path. It runs on the main thread, every frame a style pass; the other

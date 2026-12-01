@@ -42,8 +42,8 @@ ob_start();
 			<!-- wp:paragraph {"textColor":"ink-muted"} -->
 			<p class="has-ink-muted-color has-text-color"><?php echo esc_html__( 'Updates, backups and monitoring in a fixed rhythm, with a short report each month.', 'leitvia-studio' ); ?></p>
 			<!-- /wp:paragraph -->
-			<!-- wp:paragraph {"style":{"typography":{"fontWeight":"600"}}} -->
-			<p style="font-weight:600"><a><?php echo esc_html__( 'More about maintenance', 'leitvia-studio' ); ?></a></p>
+			<!-- wp:paragraph {"className":"leitvia-card-cta","style":{"typography":{"fontWeight":"600"}}} -->
+			<p class="leitvia-card-cta" style="font-weight:600"><a><?php echo esc_html__( 'More about maintenance', 'leitvia-studio' ); ?></a></p>
 			<!-- /wp:paragraph -->
 		</div>
 		<!-- /wp:group -->
@@ -56,8 +56,8 @@ ob_start();
 			<!-- wp:paragraph {"textColor":"ink-muted"} -->
 			<p class="has-ink-muted-color has-text-color"><?php echo esc_html__( 'Fast servers in a data centre near you, with daily backups and a contact who knows your site.', 'leitvia-studio' ); ?></p>
 			<!-- /wp:paragraph -->
-			<!-- wp:paragraph {"style":{"typography":{"fontWeight":"600"}}} -->
-			<p style="font-weight:600"><a><?php echo esc_html__( 'More about hosting', 'leitvia-studio' ); ?></a></p>
+			<!-- wp:paragraph {"className":"leitvia-card-cta","style":{"typography":{"fontWeight":"600"}}} -->
+			<p class="leitvia-card-cta" style="font-weight:600"><a><?php echo esc_html__( 'More about hosting', 'leitvia-studio' ); ?></a></p>
 			<!-- /wp:paragraph -->
 		</div>
 		<!-- /wp:group -->
@@ -70,8 +70,8 @@ ob_start();
 			<!-- wp:paragraph {"textColor":"ink-muted"} -->
 			<p class="has-ink-muted-color has-text-color"><?php echo esc_html__( 'Hardening, a review of who can log in and help within hours when something went wrong.', 'leitvia-studio' ); ?></p>
 			<!-- /wp:paragraph -->
-			<!-- wp:paragraph {"style":{"typography":{"fontWeight":"600"}}} -->
-			<p style="font-weight:600"><a><?php echo esc_html__( 'More about security', 'leitvia-studio' ); ?></a></p>
+			<!-- wp:paragraph {"className":"leitvia-card-cta","style":{"typography":{"fontWeight":"600"}}} -->
+			<p class="leitvia-card-cta" style="font-weight:600"><a><?php echo esc_html__( 'More about security', 'leitvia-studio' ); ?></a></p>
 			<!-- /wp:paragraph -->
 		</div>
 		<!-- /wp:group -->
@@ -84,8 +84,8 @@ ob_start();
 			<!-- wp:paragraph {"textColor":"ink-muted"} -->
 			<p class="has-ink-muted-color has-text-color"><?php echo esc_html__( 'A new site from the first sketch to launch, and the care that keeps it working afterwards.', 'leitvia-studio' ); ?></p>
 			<!-- /wp:paragraph -->
-			<!-- wp:paragraph {"style":{"typography":{"fontWeight":"600"}}} -->
-			<p style="font-weight:600"><a><?php echo esc_html__( 'More about design', 'leitvia-studio' ); ?></a></p>
+			<!-- wp:paragraph {"className":"leitvia-card-cta","style":{"typography":{"fontWeight":"600"}}} -->
+			<p class="leitvia-card-cta" style="font-weight:600"><a><?php echo esc_html__( 'More about design', 'leitvia-studio' ); ?></a></p>
 			<!-- /wp:paragraph -->
 		</div>
 		<!-- /wp:group -->

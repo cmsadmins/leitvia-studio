@@ -36,7 +36,7 @@ For each `deprecated-pattern` finding: `leitvia/get-page-outline` for the `hash`
 
 `successor-pattern` (notice): when the newer form is wanted, `leitvia/replace-pattern` with `block` and no `pattern`, one section per call; content moves over by role ([sections with icons](../../leitvia-page/references/icon-sections.md)), then set the icon of each entry.
 
-A section into a pattern with `pattern` and `carry` (also its own pattern, to get back a group such as the key figure of `leitvia-studio/content-process-timeline`): `leitvia/get-pattern` returns `outline` with the path IDs of the pattern, and `edits` name those. Edits apply first; carry then fills the rest from the old section and leaves the blocks the edits changed, so an edited group stays although the old section had no counterpart. A group of the pattern without counterpart and without edit goes as a whole.
+A section into a pattern with `pattern` and `carry` (also its own pattern, to get back a group such as the key figure of `leitvia-studio/content-process-timeline`): `leitvia/get-pattern` returns `slots` with the path IDs of the pattern, and `edits` name those. Edits apply first; carry then fills the rest from the old section and leaves the blocks the edits changed, so an edited group stays although the old section had no counterpart. A group of the pattern without counterpart and without edit goes as a whole.
 
 ## Outdated content
 

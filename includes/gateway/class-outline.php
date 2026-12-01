@@ -119,6 +119,33 @@ final class Outline {
 	}
 
 	/**
+	 * The outline of markup as one line per block, indented by depth: ID, block name without core/, text, links and
+	 * image. Holds what an agent needs to fill a pattern by path ID at a fraction of the tokens of markup and outline.
+	 *
+	 * @param list<array<string, mixed>> $nodes Nodes of markup() or page().
+	 * @param int                        $depth Depth of the nodes.
+	 * @return list<string>
+	 */
+	public static function lines( array $nodes, int $depth = 0 ): array {
+		$lines = array();
+		foreach ( $nodes as $node ) {
+			$line = str_repeat( '  ', $depth ) . $node['id'] . ' ' . preg_replace( '#^core/#', '', (string) $node['name'] );
+			if ( '' !== $node['text'] ) {
+				$line .= ': ' . $node['text'] . ( empty( $node['text_truncated'] ) ? '' : '…' );
+			}
+			if ( ! empty( $node['links'] ) ) {
+				$line .= ' -> ' . implode( ' ', $node['links'] );
+			}
+			if ( ! empty( $node['image'] ) ) {
+				$line .= ' [img' . ( $node['image']['decorative'] ? ' decorative' : ' alt=' . (string) $node['image']['alt'] ) . ']';
+			}
+			$lines[] = $line;
+			array_push( $lines, ...self::lines( $node['children'], $depth + 1 ) );
+		}
+		return $lines;
+	}
+
+	/**
 	 * A parsed block and its path ID, found by leitviaId or path ID; null when there is none.
 	 *
 	 * @param list<array<string, mixed>> $blocks Parsed blocks without whitespace, see Block_Ids::blocks().

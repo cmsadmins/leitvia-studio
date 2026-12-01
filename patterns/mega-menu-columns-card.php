@@ -1,6 +1,10 @@
 <?php
 /**
- * Pattern "Mega menu with a highlighted card": the columns of mega-menu-columns and, as the last column, a card with an accent border, icon, text and button for the offer that stands out. Registered as leitvia-studio/mega-menu-columns-card (Blocks::patterns()).
+ * Pattern "Mega menu with a highlighted card": three columns, each headed by an icon and a title that links to the overview
+ * of its topic, with entries of a link and one sentence, as the last column a card with an accent border, icon, text and
+ * button for the offer that stands out, and a line of links below. Without an offer that stands out, remove the card
+ * column; the pattern then is the plain mega menu with column heads. Registered as leitvia-studio/mega-menu-columns-card
+ * (Blocks::patterns()).
  *
  * Column heads carry the class leitvia-mega-menu-head: in the mobile overlay view.js of the mega menu turns each into
  * a button that shows its column, a second level of the accordion. An agent fills the pattern with
@@ -162,7 +166,7 @@ ob_start();
 <?php
 return array(
 	'title'       => __( 'Mega menu with a highlighted card', 'leitvia-studio' ),
-	'description' => __( 'Three columns headed by an icon and a linked title and a card with an accent border for the offer that stands out, for the panel of a mega menu.', 'leitvia-studio' ),
+	'description' => __( 'Three columns headed by an icon and a linked title with one sentence per entry, an optional card with an accent border for the offer that stands out and a line of links below, for the panel of a mega menu.', 'leitvia-studio' ),
 	'categories'  => array( 'header' ),
 	'keywords'    => array( __( 'mega menu', 'leitvia-studio' ), __( 'navigation', 'leitvia-studio' ), __( 'card', 'leitvia-studio' ) ),
 	'blockTypes'  => array( 'core/template-part/mega-menu' ),

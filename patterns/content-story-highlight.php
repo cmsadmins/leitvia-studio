@@ -1,6 +1,6 @@
 <?php
 /**
- * Pattern "Story with highlight": a heading with highlighted words beside a few paragraphs that rise into view while
+ * Pattern "Story with highlight": a heading with highlighted words beside a few paragraphs that fade in while
  * scrolling. Registered as leitvia-studio/content-story-highlight (Blocks::patterns()).
  *
  * @package LeitviaStudio
@@ -45,7 +45,7 @@ ob_start();
 <?php
 return array(
 	'title'       => __( 'Story with highlight', 'leitvia-studio' ),
-	'description' => __( 'Heading with highlighted words beside three paragraphs that rise into view while scrolling, with one key sentence underlined. Use to make an argument where a few words must stand out.', 'leitvia-studio' ),
+	'description' => __( 'Heading with marked words beside three paragraphs that fade in together, one key sentence underlined. Use for an argument without pictures where a few words must stand out.', 'leitvia-studio' ),
 	'categories'  => array( 'text' ),
 	'keywords'    => array( __( 'story', 'leitvia-studio' ), __( 'highlight', 'leitvia-studio' ), __( 'reveal', 'leitvia-studio' ), __( 'text', 'leitvia-studio' ) ),
 	'content'     => (string) ob_get_clean(),

@@ -12,7 +12,7 @@
 			"slug": "home",
 			"title": "Home",
 			"frame": "home",
-			"sections": [ "leitvia/hero-editorial", "leitvia/teaser-featured-post", "leitvia/teaser-posts-list", "leitvia/content-quote", "leitvia/teaser-posts-badge" ]
+			"sections": [ "leitvia/hero-editorial", "leitvia/teaser-featured-post", "leitvia/teaser-posts-list", "leitvia/content-quote", "leitvia/teaser-posts-grid" ]
 		},
 		{
 			"slug": "news",

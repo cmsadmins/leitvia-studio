@@ -75,7 +75,7 @@ ob_start();
 <?php
 return array(
 	'title'       => __( 'Feature catalog with filter', 'leitvia-studio' ),
-	'description' => __( 'Introduction beside a list of six features, each with the plan that includes it, and a filter by plan that works without JavaScript. Use on a product or pricing page to answer what each plan contains.', 'leitvia-studio' ),
+	'description' => __( 'Introduction beside one list of six features, each with the plan that includes it, and a filter by plan that works without JavaScript.', 'leitvia-studio' ),
 	'categories'  => array( 'featured', 'text' ),
 	'keywords'    => array( __( 'features', 'leitvia-studio' ), __( 'catalog', 'leitvia-studio' ), __( 'filter', 'leitvia-studio' ), __( 'plans', 'leitvia-studio' ) ),
 	'content'     => (string) ob_get_clean(),

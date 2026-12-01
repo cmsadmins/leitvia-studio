@@ -1,6 +1,6 @@
 <?php
 /**
- * Studio patterns built on the FAQ, icon list and share blocks: they render the blocks as the patterns promise.
+ * Studio patterns built on the icon list and share blocks: they render the blocks as the patterns promise.
  *
  * @package LeitviaStudio
  */
@@ -9,7 +9,7 @@ use LeitviaStudio\Blocks\Icon;
 use LeitviaStudio\Blocks\Schema_Nodes;
 
 /**
- * Renders the registered patterns content-faq-schema, content-icon-benefits and content-share-post on a single post.
+ * Renders the registered patterns content-icon-benefits and content-share-post on a single post.
  */
 class Test_Block_Patterns extends WP_UnitTestCase {
 
@@ -34,30 +34,6 @@ class Test_Block_Patterns extends WP_UnitTestCase {
 		$this->go_to( get_permalink( $id ) );
 		$GLOBALS['post'] = get_post( $id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The loop of a single template.
 		return do_blocks( $pattern['content'] );
-	}
-
-	/**
-	 * FAQ with structured data: one h2, five questions with one shared name (one answer open at a time), the first
-	 * open, and one FAQPage node with all five.
-	 */
-	public function test_faq_pattern_adds_one_faq_page_node(): void {
-		$html  = $this->render( 'leitvia-studio/content-faq-schema' );
-		$tags  = new WP_HTML_Tag_Processor( $html );
-		$names = array();
-		$open  = array();
-		while ( $tags->next_tag( 'details' ) ) {
-			$names[] = $tags->get_attribute( 'name' );
-			$open[]  = null !== $tags->get_attribute( 'open' );
-		}
-		$this->assertSame( 1, substr_count( $html, '<h2' ) );
-		$this->assertCount( 5, $names );
-		$this->assertIsString( $names[0] );
-		$this->assertCount( 1, array_unique( $names ) );
-		$this->assertSame( array( true, false, false, false, false ), $open );
-		$nodes = Schema_Nodes::current()['@graph'] ?? array();
-		$this->assertCount( 1, $nodes );
-		$this->assertSame( 'FAQPage', $nodes[0]['@type'] );
-		$this->assertCount( 5, $nodes[0]['mainEntity'] );
 	}
 
 	/**

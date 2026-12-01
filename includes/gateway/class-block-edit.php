@@ -1973,7 +1973,7 @@ final class Block_Edit {
 			}
 		}
 		// The effect on scroll lives in the block comment only, so it goes with any other change of the same call.
-		$motion = array_intersect_key( $attrs, array_flip( array( 'leitviaAnimation', 'leitviaMotion' ) ) );
+		$motion = array_intersect_key( $attrs, array_flip( array( 'leitviaAnimation', 'leitviaMotion', 'leitviaHover' ) ) );
 		if ( $motion ) {
 			$block = self::animation( $block, $motion, $target );
 			$attrs = array_diff_key( $attrs, $motion );
@@ -3767,6 +3767,9 @@ final class Block_Edit {
 		foreach ( $attrs as $key => $value ) {
 			if ( null === $value ) {
 				continue;
+			}
+			if ( ! isset( $schema[ $key ] ) ) {
+				return self::invalid( 'attributes', __( 'This block takes no hover effect.', 'leitvia-studio' ), $target, 'leitvia/list-blocks' );
 			}
 			$valid = rest_validate_value_from_schema( $value, array_diff_key( (array) $schema[ $key ], array( 'default' => true ) ), (string) $key );
 			if ( is_wp_error( $valid ) ) {

@@ -26,7 +26,7 @@ ob_start();
 			<p class="has-ink-muted-color has-text-color has-lead-font-size"><?php echo esc_html__( 'Nine years passed between the first sketch and the opening day. These are the dates that decided it.', 'leitvia-studio' ); ?></p>
 			<!-- /wp:paragraph -->
 			<!-- wp:paragraph -->
-			<p><a href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php echo esc_html__( 'Read the full story', 'leitvia-studio' ); ?></a></p>
+			<p><a><?php echo esc_html__( 'Read the full story', 'leitvia-studio' ); ?></a></p>
 			<!-- /wp:paragraph -->
 		</div>
 		<!-- /wp:column -->
