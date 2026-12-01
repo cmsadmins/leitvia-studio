@@ -1,5 +1,5 @@
-// Settings screen: the option leitvia_studio_settings on DataForm in three tabs (General, Privacy, Design and search),
-// saved at once through /wp/v2/settings with one button. Each field has one plain sentence; what an expert or the
+// Settings screen: the option leitvia_studio_settings on DataForm in four tabs (General, Privacy, Business and SEO,
+// Effects), saved at once through /wp/v2/settings with one button, which also keeps what other tabs changed. Each field has one plain sentence; what an expert or the
 // privacy policy needs sits in a closed details block below the fields of its tab. The add-on list is on General.
 // Lists (consent providers, area served, opening hours, profiles) are rows or text areas with one entry per line; the
 // server cleans them (Settings::sanitize()).
@@ -18,7 +18,8 @@ import {
 	TextControl,
 	TextareaControl,
 } from '@wordpress/components';
-import { errorText } from '../common';
+import { addQueryArgs, getQueryArg } from '@wordpress/url';
+import { errorText, screenUrl } from '../common';
 import Loading from '../loading';
 import More from '../more';
 import { notify } from '../notify';
@@ -940,6 +941,15 @@ function General( { form } ) {
 					) }
 				</p>
 			</More>
+			<Group
+				title={ __( 'Site Editor', 'leitvia-studio' ) }
+				text={ __(
+					'Uses the contrast pairs of the active theme. Token sets in Studio are always checked.',
+					'leitvia-studio'
+				) }
+			>
+				{ form( [ 'guard_site_editor_contrast' ] ) }
+			</Group>
 			<More summary={ __( 'Extensions', 'leitvia-studio' ) }>
 				<Extensions />
 			</More>
@@ -977,7 +987,7 @@ function Privacy( { form } ) {
 				<Background
 					label={ __( 'Embedded content:', 'leitvia-studio' ) }
 					text={ __(
-						'Videos, posts and other embeds from providers such as YouTube or X show a placeholder until the visitor loads them. Nothing is requested from the provider before that. Visitors can always allow a provider and revoke it again with the Consent Settings block.',
+						'Videos, posts and other embeds from providers such as YouTube or X show a placeholder until the visitor loads them. Nothing is requested from the provider before that. Visitors can always allow a provider and revoke it again with the Consent settings block.',
 						'leitvia-studio'
 					) }
 				/>
@@ -1010,54 +1020,78 @@ function Privacy( { form } ) {
 	);
 }
 
-function DesignAndSearch( { form } ) {
+// Heading of a group of fields within a long tab, with one sentence on what the group is for.
+function Group( { title: heading, text, children } ) {
+	return (
+		<section className="leitvia-studio-settings__group">
+			<h2>{ heading }</h2>
+			{ text && <p>{ text }</p> }
+			{ children }
+		</section>
+	);
+}
+
+function Business( { form } ) {
 	return (
 		<>
-			{ form( [
-				'guard_site_editor_contrast',
-				'motion',
-				'reading_progress',
-				'page_transition',
-				'news_schema',
-				'author_website',
-				'organization_street',
-				'organization_postal_code',
-				'organization_city',
-				'organization_country',
-				'organization_phone',
-				'organization_email',
-				'organization_type',
-				'organization_founding_date',
-				'organization_founder',
-				'organization_copyright_since',
-				'organization_copyright_holder',
-				'organization_area_served',
-				'organization_opening_hours',
-				'organization_same_as',
-				'news_categories',
-				'news_sitemap',
-				'title_site_name',
-				'editorial_page',
-				'page_tags',
-			] ) }
+			<Group
+				title={ __( 'Your business', 'leitvia-studio' ) }
+				text={ __(
+					'These facts go into the structured data that search engines show next to your site. The site details of the Content Model fill the blocks of your pages and are kept apart: when your address or phone number changes, change it there too.',
+					'leitvia-studio'
+				) }
+			>
+				<p>
+					<a
+						href={ screenUrl( 'leitvia-studio-model', {
+							tab: 'details',
+						} ) }
+					>
+						{ __( 'Open the site details', 'leitvia-studio' ) }
+					</a>
+				</p>
+				{ form( [
+					'organization_type',
+					'organization_street',
+					'organization_postal_code',
+					'organization_city',
+					'organization_country',
+					'organization_phone',
+					'organization_email',
+					'organization_founding_date',
+					'organization_founder',
+					'organization_area_served',
+					'organization_opening_hours',
+					'organization_same_as',
+					'organization_copyright_since',
+					'organization_copyright_holder',
+				] ) }
+			</Group>
+			<Group
+				title={ __( 'Search engines', 'leitvia-studio' ) }
+				text={ __(
+					'What search engines learn about your pages, posts and authors.',
+					'leitvia-studio'
+				) }
+			>
+				{ form( [
+					'news_schema',
+					'author_website',
+					'title_site_name',
+					'editorial_page',
+					'page_tags',
+				] ) }
+			</Group>
+			<Group
+				title={ __( 'News', 'leitvia-studio' ) }
+				text={ __(
+					'Which posts count as news, and the sitemap for Google News.',
+					'leitvia-studio'
+				) }
+			>
+				{ form( [ 'news_categories', 'news_sitemap' ] ) }
+			</Group>
 			<More>
-				<Background
-					label={ __(
-						'Contrast in the Site Editor:',
-						'leitvia-studio'
-					) }
-					text={ __(
-						'Uses the contrast pairs of the active theme. Token sets in Studio are always checked.',
-						'leitvia-studio'
-					) }
-				/>
-				<Background
-					label={ __( 'Motion on scroll:', 'leitvia-studio' ) }
-					text={ __(
-						'Subtle moves a block 2.5rem in 800 ms as it scrolls into view, bold twice the way in 1200 ms; a block can choose its own strength in the panel Animation. Visitors who reduce motion in their system or turn on "Motion off" in the accessibility bar never see motion. Off loads neither style nor script and also stops the hover motion of the theme.',
-						'leitvia-studio'
-					) }
-				/>
 				<Background
 					label={ __( 'Structured data:', 'leitvia-studio' ) }
 					text={ sprintf(
@@ -1092,21 +1126,56 @@ function DesignAndSearch( { form } ) {
 	);
 }
 
+function Effects( { form } ) {
+	return (
+		<>
+			<p>
+				{ __(
+					'Motion and small effects for visitors. Visitors who reduce motion never see them move.',
+					'leitvia-studio'
+				) }
+			</p>
+			{ form( [ 'motion', 'reading_progress', 'page_transition' ] ) }
+			<More>
+				<Background
+					label={ __( 'Motion on scroll:', 'leitvia-studio' ) }
+					text={ __(
+						'Subtle moves a block 2.5rem in 800 ms as it scrolls into view, bold twice the way in 1200 ms; a block can choose its own strength in the panel Animation. Visitors who reduce motion in their system or turn on "Motion off" in the accessibility bar never see motion. Off loads neither style nor script and also stops the hover motion of the theme.',
+						'leitvia-studio'
+					) }
+				/>
+			</More>
+		</>
+	);
+}
+
 const TABS = [
 	{ name: 'general', title: __( 'General', 'leitvia-studio' ), Tab: General },
 	{ name: 'privacy', title: __( 'Privacy', 'leitvia-studio' ), Tab: Privacy },
 	{
-		name: 'design',
-		title: __( 'Design and search', 'leitvia-studio' ),
-		Tab: DesignAndSearch,
+		name: 'business',
+		title: __( 'Business and SEO', 'leitvia-studio' ),
+		Tab: Business,
 	},
+	{ name: 'effects', title: __( 'Effects', 'leitvia-studio' ), Tab: Effects },
 ];
+
+// The earlier tab "Design and search" held what Business and SEO holds now; its links open that tab.
+if ( 'design' === getQueryArg( window.location.href, 'tab' ) ) {
+	window.history.replaceState(
+		window.history.state,
+		'',
+		addQueryArgs( window.location.href, { tab: 'business' } )
+	);
+}
 
 export default function Settings() {
 	const [ data, setData ] = useState( null );
 	const [ isSaving, setIsSaving ] = useState( false );
 	// Counts the saves: the tab renders anew with the cleaned values, so text areas of lists drop what the server dropped.
 	const [ saves, setSaves ] = useState( 0 );
+	// Changes not saved yet, from any tab: the hint at the button says that saving keeps them all.
+	const [ dirty, setDirty ] = useState( false );
 
 	useEffect( () => {
 		apiFetch( { path: `/wp/v2/settings?_fields=${ OPTION }` } )
@@ -1131,6 +1200,7 @@ export default function Settings() {
 			} );
 			setData( response[ OPTION ] );
 			setSaves( ( count ) => count + 1 );
+			setDirty( false );
 			notify( 'success', __( 'Settings saved.', 'leitvia-studio' ) );
 			// Providers without a name or a valid host are not saved (Consent::sanitize_providers()); say so.
 			const dropped =
@@ -1169,9 +1239,10 @@ export default function Settings() {
 			data={ data }
 			fields={ FIELDS }
 			form={ formOf( ids ) }
-			onChange={ ( edits ) =>
-				setData( ( current ) => ( { ...current, ...edits } ) )
-			}
+			onChange={ ( edits ) => {
+				setDirty( true );
+				setData( ( current ) => ( { ...current, ...edits } ) );
+			} }
 		/>
 	);
 
@@ -1212,6 +1283,14 @@ export default function Settings() {
 					>
 						{ __( 'Save settings', 'leitvia-studio' ) }
 					</Button>
+					{ dirty && (
+						<p className="leitvia-studio-settings__unsaved">
+							{ __(
+								'Unsaved changes. Saving keeps the changes of every tab.',
+								'leitvia-studio'
+							) }
+						</p>
+					) }
 				</Flex>
 			</Flex>
 		</form>

@@ -159,7 +159,7 @@ function CreateDialog( { onClose } ) {
 						__nextHasNoMarginBottom
 						label={ __( 'Source', 'leitvia-studio' ) }
 						help={ __(
-							'The new set starts with the values of this source.',
+							'The new set starts with the values of this source. Current site: the theme with your changes from the Site Editor. Active theme: the theme as delivered, without your changes. Style variations: one of the color and font variants of the theme.',
 							'leitvia-studio'
 						) }
 						value={ choice }
@@ -242,7 +242,7 @@ const FIELDS = [
 	},
 	{
 		id: 'overlay',
-		label: __( 'Overlay', 'leitvia-studio' ),
+		label: __( 'Temporary change', 'leitvia-studio' ),
 		enableSorting: false,
 		filterBy: false,
 		getValue: ( { item } ) => overlaySummary( item.overlay, item.valid ),
@@ -528,9 +528,15 @@ export default function List() {
 				empty={
 					<p>
 						{ __(
-							'No token sets yet. Create one from the theme or import a file.',
+							'A token set holds the colors, fonts and spacing of your site. There is none yet: create one from the theme or import a file.',
 							'leitvia-studio'
-						) }
+						) }{ ' ' }
+						<Button
+							variant="link"
+							onClick={ () => setDialog( 'create' ) }
+						>
+							{ __( 'Create set', 'leitvia-studio' ) }
+						</Button>
 					</p>
 				}
 			/>

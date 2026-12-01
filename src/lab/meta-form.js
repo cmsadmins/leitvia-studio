@@ -258,7 +258,7 @@ export default function MetaForm( { item, block, onSaved } ) {
 			elements: STATUSES,
 			Edit: 'select',
 			description: __(
-				'Only approved patterns are ready for pages; drafts and patterns in review stay out of the inserter.',
+				'Tracks the upkeep of the pattern: Draft, In review, Approved, Deprecated. Only approved patterns are ready for pages; drafts and patterns in review stay out of the inserter. Whether agents may use a pattern from outside the design contract is decided under Approval for agents.',
 				'leitvia-studio'
 			),
 			readOnly,

@@ -116,6 +116,20 @@ class Test_Brand extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The filter leitvia_studio_menu_icon may set an image URL; the menu then sizes the image.
+	 */
+	public function test_menu_icon_filter(): void {
+		$icon = static fn(): string => 'https://example.org/wp-content/uploads/acme-150x150.png';
+		add_filter( 'leitvia_studio_menu_icon', $icon );
+		Admin::register_menu();
+		remove_filter( 'leitvia_studio_menu_icon', $icon );
+		global $menu;
+		// add_menu_page() passes the icon through set_url_scheme(), so the scheme follows is_ssl().
+		$this->assertSame( set_url_scheme( 'https://example.org/wp-content/uploads/acme-150x150.png' ), $menu[61][6] );
+		$this->assertStringContainsString( 'toplevel_page_leitvia-studio .wp-menu-image img{width:20px', implode( '', (array) wp_styles()->get_data( 'admin-menu', 'after' ) ) );
+	}
+
+	/**
 	 * The admin app gets the brand name and the agent role through the inline data.
 	 */
 	public function test_inline_data_carries_brand(): void {

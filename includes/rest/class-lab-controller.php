@@ -559,7 +559,7 @@ final class Lab_Controller extends \WP_REST_Controller {
 				static fn( array $item ): bool => ( '' === $search || str_contains( strtolower( $item['title'] . ' ' . $item['ref'] ), $search ) )
 					&& ( ! $status || in_array( $item['status'], $status, true ) )
 					// Variants are listed by their original; the source filter of the gallery does not apply to them.
-					&& ( '' === $source || $parent || $source === $item['source'] )
+					&& ( '' === $source || $parent || $source === $item['source'] || ( 'addon' === $item['source'] && 'addon:' . $item['addon'] === $source ) )
 			)
 		);
 		$sign    = 'asc' === $request['order'] ? 1 : -1;
@@ -608,6 +608,7 @@ final class Lab_Controller extends \WP_REST_Controller {
 					'ref'              => $ref,
 					'title'            => (string) $pattern['title'],
 					'source'           => $in_theme ? 'theme' : 'addon',
+					'addon'            => $in_theme ? '' : self::addon( (string) $pattern['name'] ),
 					'categories'       => array_values( (array) ( $pattern['categories'] ?? array() ) ),
 					'status'           => Status::own( $ref ),
 					'effective_status' => Status::effective( $ref ),
@@ -625,6 +626,42 @@ final class Lab_Controller extends \WP_REST_Controller {
 			);
 		}
 		return $items;
+	}
+
+	/**
+	 * Slug of the compatible add-on (Studio included) whose namespace the pattern name has, '' for core and other
+	 * plugins.
+	 *
+	 * @param string $name Pattern name.
+	 */
+	private static function addon( string $name ): string {
+		$slug  = strstr( $name, '/', true );
+		$addon = false === $slug ? null : ( leitvia_studio()->extensions()->all()[ $slug ] ?? null );
+		return $addon && $addon['compatible'] ? $slug : '';
+	}
+
+	/**
+	 * Add-ons with at least one pattern in the Lab, for the source filter of the gallery.
+	 *
+	 * @return list<array{value: string, label: string}>
+	 */
+	public static function addon_sources(): array {
+		$slugs = array();
+		foreach ( \WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
+			if ( false !== ( $pattern['inserter'] ?? true ) && ! Foreign_Patterns::in_theme( $pattern ) ) {
+				$slugs[ self::addon( (string) $pattern['name'] ) ] = true;
+			}
+		}
+		$sources = array();
+		foreach ( leitvia_studio()->extensions()->all() as $slug => $addon ) {
+			if ( isset( $slugs[ $slug ] ) ) {
+				$sources[] = array(
+					'value' => 'addon:' . $slug,
+					'label' => (string) $addon['label'],
+				);
+			}
+		}
+		return $sources;
 	}
 
 	/**
@@ -792,9 +829,9 @@ final class Lab_Controller extends \WP_REST_Controller {
 			'default'     => array(),
 		);
 		$params['source']     = array(
-			'description' => __( 'Limit to patterns of the active theme (theme), of core, plugins and add-ons (addon) or to own patterns (user).', 'leitvia-studio' ),
+			'description' => __( 'Limit to patterns of the active theme (theme), of core, plugins and add-ons (addon), of one Leitvia add-on (addon:<slug>, addon: for core and other plugins) or to own patterns (user).', 'leitvia-studio' ),
 			'type'        => 'string',
-			'enum'        => array( '', 'theme', 'addon', 'user' ),
+			'pattern'     => '^(theme|addon|user|addon:[a-z0-9-]*)?$',
 			'default'     => '',
 		);
 		$params['orderby']    = array(
@@ -997,6 +1034,7 @@ final class Lab_Controller extends \WP_REST_Controller {
 						'description' => __( 'theme: active theme, addon: core, plugins and add-ons, user: own wp_block pattern.', 'leitvia-studio' ),
 						'enum'        => array( 'theme', 'addon', 'user' ),
 					) + $string,
+					'addon'                  => array( 'description' => __( 'For source addon: slug of the Leitvia add-on whose pattern it is (leitvia-studio for Studio), empty for core and other plugins.', 'leitvia-studio' ) ) + $string,
 					'categories'             => array(
 						'type'     => 'array',
 						'items'    => array( 'type' => 'string' ),

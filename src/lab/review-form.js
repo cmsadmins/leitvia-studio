@@ -83,7 +83,7 @@ export default function ReviewForm( { item, onSaved } ) {
 			</h3>
 			<p>
 				{ __(
-					'This pattern comes from the theme, the child theme or another plugin and has no entry in the design contract. Agents put it on pages only after you approve it. Composition data lets the composition check know it; set all six values or none.',
+					'Separate from the status above, which tracks the upkeep of the pattern: here you decide whether agents may use it. This pattern comes from the theme, the child theme or another plugin and has no entry in the design contract. Agents put it on pages only after you approve it. Composition data lets the composition check know it; set all six values or none.',
 					'leitvia-studio'
 				) }
 			</p>

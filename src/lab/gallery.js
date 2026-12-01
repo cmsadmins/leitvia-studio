@@ -118,11 +118,17 @@ const FIELDS = [
 	{
 		id: 'source',
 		label: __( 'Source', 'leitvia-studio' ),
+		getValue: ( { item } ) =>
+			'addon' === item.source
+				? `addon:${ item.addon ?? '' }`
+				: item.source,
 		elements: [
 			{ value: 'theme', label: __( 'Theme', 'leitvia-studio' ) },
+			// Studio and add-ons with patterns, from the server; the rest of the plugins below.
+			...( settings.patternSources ?? [] ),
 			{
-				value: 'addon',
-				label: __( 'Plugins and core', 'leitvia-studio' ),
+				value: 'addon:',
+				label: __( 'Other plugins and core', 'leitvia-studio' ),
 			},
 			{ value: 'user', label: __( 'My patterns', 'leitvia-studio' ) },
 		],
@@ -568,6 +574,7 @@ export default function Gallery() {
 			</p>
 			<Flex
 				justify="flex-start"
+				wrap
 				className="leitvia-studio-gallery__header"
 			>
 				<Button
@@ -577,6 +584,12 @@ export default function Gallery() {
 				>
 					{ __( 'Import patterns', 'leitvia-studio' ) }
 				</Button>
+				<p>
+					{ __(
+						'Export is available for My patterns only. Patterns of the theme and of plugins come with them.',
+						'leitvia-studio'
+					) }
+				</p>
 			</Flex>
 			<UsageIndexNotice />
 			{ isImporting && (

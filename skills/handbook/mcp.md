@@ -1,6 +1,6 @@
 # MCP server leitvia
 
-Generated from Leitvia Studio 1.3.64. Do not edit. Hashes, autonomy and rejections: [agent handbook](README.md).
+Generated from Leitvia Studio 1.3.65. Do not edit. Hashes, autonomy and rejections: [agent handbook](README.md).
 
 The MCP server `leitvia` is part of Leitvia Studio. It answers at `POST <address of the site>/wp-json/leitvia-studio/v1/mcp` over streamable HTTP and speaks the revisions `2026-07-28` and `2025-11-25` of MCP. Its tools are the abilities of the [handbook](README.md#abilities), with the same checks, autonomy levels and change packages as over REST.
 
@@ -19,7 +19,7 @@ The server is the whole route `<address of the site>/wp-json/leitvia-studio/v1/m
 - **Application password:** `Authorization: Basic` with user and application password of the agent user.
 - **OAuth 2.1:** `Authorization: Bearer` with an access token. A 401 carries `WWW-Authenticate` with `resource_metadata`, where the client finds the authorization server of the site. A person agrees on the page Connect agent and picks an agent user or themselves. Scopes: `leitvia:read`, `leitvia:write` (agent users only) and `leitvia:approve` (a person for themselves, only for the tools of an add-on that shows packages for approval; without such an add-on the connection reads only). Access tokens last 1 hour, refresh tokens 30 days and rotate with every use. `leitvia:approve` gets no refresh token (after an hour the person agrees again) and needs a person with manage_options who is no agent. Every connection ends 90 days after consent.
 - **Rate limit per OAuth connection and tool:** 120 calls per minute for tools that read, 30 for tools that write. Over it: HTTP 429 with `Retry-After`; wait, then send the same call.
-- **Discovery blocked:** a host whose nginx has a rule such as `location ~ /\.` (the template of ISPConfig) answers 403 to every path with `/.well-known/` before WordPress runs, and the client finds no authorization server. Add these directives to the site, in ISPConfig under Website, Options, nginx Directives: `location ^~ /.well-known/oauth-protected-resource { try_files $uri /index.php?$args; }` and `location ^~ /.well-known/oauth-authorization-server { try_files $uri /index.php?$args; }`. The screen Agents of Leitvia Studio shows when the discovery of the site is blocked.
+- **Discovery blocked:** a host whose nginx has a rule such as `location ~ /\.` (common in the templates of hosting panels) answers 403 to every path with `/.well-known/` before WordPress runs, and the client finds no authorization server. Add these directives to the nginx configuration of the site, wherever your host takes extra nginx directives:`location ^~ /.well-known/oauth-protected-resource { try_files $uri /index.php?$args; }` and `location ^~ /.well-known/oauth-authorization-server { try_files $uri /index.php?$args; }`. The screen Agents of Leitvia Studio shows when the discovery of the site is blocked.
 
 ## Tools
 

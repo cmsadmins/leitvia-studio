@@ -3,7 +3,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews/wp';
-import { errorText } from '../common';
+import { errorText, screenUrl } from '../common';
 import { notify } from '../notify';
 import {
 	STATES,
@@ -13,6 +13,8 @@ import {
 	operationStatus,
 	verifyText,
 } from './common';
+
+const CAN_MANAGE = window.leitviaStudioAdmin?.canManage ?? true;
 
 const FIELDS = [
 	{
@@ -51,14 +53,14 @@ const FIELDS = [
 	},
 	{
 		id: 'operations',
-		label: __( 'Operations', 'leitvia-studio' ),
+		label: __( 'Steps', 'leitvia-studio' ),
 		enableSorting: false,
 		getValue: ( { item } ) =>
 			Object.entries( item.operations )
 				.filter( ( [ , count ] ) => count > 0 )
 				.map( ( [ status, count ] ) =>
 					sprintf(
-						/* translators: 1: number of operations, 2: their status such as Open. */
+						/* translators: 1: number of steps, 2: their status such as Open. */
 						__( '%1$d %2$s', 'leitvia-studio' ),
 						count,
 						operationStatus( status ).toLowerCase()
@@ -74,7 +76,7 @@ const FIELDS = [
 	},
 	{
 		id: 'verify',
-		label: __( 'Verify after writing', 'leitvia-studio' ),
+		label: __( 'Page check after the change', 'leitvia-studio' ),
 		enableSorting: false,
 		getValue: ( { item } ) => verifyText( item.verify ),
 	},
@@ -149,6 +151,11 @@ export default function InboxList() {
 						{ __(
 							'No changes to review. Agents put a change here when the autonomy settings leave the decision to you.',
 							'leitvia-studio'
+						) }{ ' ' }
+						{ CAN_MANAGE && (
+							<a href={ screenUrl( 'leitvia-studio-agents' ) }>
+								{ __( 'Connect an agent', 'leitvia-studio' ) }
+							</a>
 						) }
 					</p>
 				}

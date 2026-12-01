@@ -73,7 +73,7 @@ Call `leitvia/create-content` with `post_type` `post` (or the type of the conten
 
 ## Report
 
-A hidden site first, as high. Then package ID, Inbox link `/wp-admin/admin.php?page=leitvia-studio-agents&tab=inbox&package=<id>`, title, sources, the duplicates you dropped with the post they match, the SEO title and description, and open questions (image, SEO plugin, editorial page).
+A hidden site first, as high. Then package ID, Inbox link `/wp-admin/admin.php?page=leitvia-studio-inbox&package=<id>`, title, sources, the duplicates you dropped with the post they match, the SEO title and description, and open questions (image, SEO plugin, editorial page).
 
 ## Escalation
 

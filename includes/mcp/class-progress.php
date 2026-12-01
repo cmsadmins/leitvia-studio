@@ -17,6 +17,13 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Progress {
 
+	/**
+	 * Action an ability fires to report its progress; a tools/call with a progress token streams each report.
+	 *
+	 * @param int    $done    Steps done so far.
+	 * @param int    $total   Steps in all, 0 when unknown.
+	 * @param string $message Short message in English, may be ''.
+	 */
 	public const ACTION = 'leitvia_studio_progress';
 
 	/**

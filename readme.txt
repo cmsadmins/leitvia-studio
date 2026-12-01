@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.64
+Stable tag: 1.3.65
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -48,7 +48,7 @@ Core preset slugs such as base, contrast or spacing 50 map to the roles of the d
 
 == Privacy ==
 
-Leitvia Studio sends no visitor data anywhere and sets no cookies. Embeds from other sites (the Embed block and its variations such as YouTube, and iframes from other sites in classic content and in Custom HTML blocks) show a placeholder until the visitor clicks "Load content from" followed by the name of the provider (for example "Load content from YouTube"); only then does the visitor's browser contact the provider. When a visitor ticks "Always allow YouTube on this site" (with the name of the provider), the list of allowed providers is stored in the visitor's browser (localStorage, key `leitvia-consent`), never on the server; the Consent Settings block lists and revokes these entries. Without JavaScript the placeholder only links to the content on the provider's site. The setting "Ask visitors before loading embedded content from other sites" turns the placeholder off; deactivating Leitvia Studio also brings back the embeds as WordPress renders them. When you save a post, WordPress itself asks the provider for the embed code (oEmbed), as without the plugin; that request comes from your server and carries no visitor data.
+Leitvia Studio sends no visitor data anywhere and sets no cookies. Embeds from other sites (the Embed block and its variations such as YouTube, and iframes from other sites in classic content and in Custom HTML blocks) show a placeholder until the visitor clicks "Load content from" followed by the name of the provider (for example "Load content from YouTube"); only then does the visitor's browser contact the provider. When a visitor ticks "Always allow YouTube on this site" (with the name of the provider), the list of allowed providers is stored in the visitor's browser (localStorage, key `leitvia-consent`), never on the server; the Consent settings block lists and revokes these entries. Without JavaScript the placeholder only links to the content on the provider's site. The setting "Ask visitors before loading embedded content from other sites" turns the placeholder off; deactivating Leitvia Studio also brings back the embeds as WordPress renders them. When you save a post, WordPress itself asks the provider for the embed code (oEmbed), as without the plugin; that request comes from your server and carries no visitor data.
 
 The list carries the path of the site in its key (`leitvia-consent:/` for a site at the root, `leitvia-consent:/club/` for a site below `/club/`), because sites of a subdirectory network or installations in folders of one domain share the local storage of the browser. Consent given on one of them never applies to another. A list stored by an older version under `leitvia-consent` carries over on a site at the root path only.
 
@@ -152,7 +152,7 @@ No plugin can make a site accessible on its own, and Leitvia Studio does not cla
 
 Leitvia Studio is built to meet WCAG 2.2 level AA and BITV 2.0 in its admin screens and in the blocks it adds to the front end:
 
-* The admin screens Pattern Lab, Tokens, Content Model, Recipes, Agents with its Inbox tab and Settings work with the keyboard, keep a visible focus, label every field and announce results in a status message. Wide tables scroll in their own box at 320 px instead of the page.
+* The admin screens Inbox, Pattern Lab, Tokens, Content Model, Recipes, Agents and Settings work with the keyboard, keep a visible focus, label every field and announce results in a status message. Wide tables scroll in their own box at 320 px instead of the page.
 * The inbox shows each change of an agent as a block diff in plain text with the text before and after, never by color alone. Revoking an agent and the profile "Fully autonomous" ask for a confirmation.
 * Blocks keep their content readable without JavaScript: tabs, table of contents, mega menu links, pricing period switch, comparison tables and the form error summary. Moving blocks (marquee, counter, reveal) stand still when the operating system asks for reduced motion, and the marquee has a Pause button.
 * Before an agent change goes live, the gateway checks heading structure, alt text, link text, color pairs of the active palette and the landmarks of the rendered page, and refuses changes that bring new findings.
@@ -185,7 +185,7 @@ A building block is one content feature of an add-on, such as events or a team: 
 
 = How do I mark posts as news articles? =
 
-Every post is a news article until you choose categories under Studio, Settings, Design and search, "Posts that are news"; posts outside them get the type BlogPosting and stay out of the news sitemap. The filter `leitvia_studio_news_categories` receives that list and can return other slugs or IDs. The setting "Add structured data to the front page, posts and author pages" switches the structured data off, "Publish a news sitemap for Google News" the sitemap; the sitemap also stays off while the site discourages search engines or another plugin makes a news sitemap (filter `leitvia_studio_news_sitemap_enabled`). The filter `leitvia_studio_seo_plugin_active` tells Leitvia Studio about an SEO plugin it does not detect.
+Every post is a news article until you choose categories under Studio, Settings, Business and SEO, "Posts that are news"; posts outside them get the type BlogPosting and stay out of the news sitemap. The filter `leitvia_studio_news_categories` receives that list and can return other slugs or IDs. The setting "Add structured data to the front page, posts and author pages" switches the structured data off, "Publish a news sitemap for Google News" the sitemap; the sitemap also stays off while the site discourages search engines or another plugin makes a news sitemap (filter `leitvia_studio_news_sitemap_enabled`). The filter `leitvia_studio_seo_plugin_active` tells Leitvia Studio about an SEO plugin it does not detect.
 
 Posts, archives and author pages get structured data for search engines (JSON-LD): NewsArticle or BlogPosting, CollectionPage and ProfilePage, with three image sizes of 1200 px made on upload. The front page describes the organization behind the site with the kind of business, address, founding date, area served, opening hours and profiles from Studio, Settings; posts name the same organization as publisher. The news sitemap for Google News lists the last 48 hours at /news.xml. While an SEO plugin such as Yoast SEO or Rank Math is active, Leitvia Studio prints none, so that plugin stays the only source.
 
@@ -286,6 +286,18 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.65 =
+* New: Inbox is the first item of the Leitvia Studio menu, with a counter of the change packages that wait; a click on Leitvia Studio opens it.
+* New: Settings in four tabs (General, Privacy, Business and SEO, Effects) with one Save button and a note on unsaved changes.
+* New: Copy address beside the MCP address. After Create agent the screen shows the ready command for Claude Code, with a note that it holds the password, and the way for Codex with an environment variable.
+* New: A token set can start from the source Current site, the theme with your changes from the Site Editor. The token editor has its own Activate button.
+* New: The Pattern Lab explains status and approval for agents and filters by source: Theme, Leitvia Studio, Leitvia Pro, Other plugins and core, My patterns. leitvia/list-patterns takes the source addon:<slug>.
+* New: Filter leitvia_studio_menu_icon sets the menu icon, for example the logo of an agency under white label.
+* Change: Clearer words: JSON (for experts) instead of Declaration, Steps instead of Operations, Check the page after each change, Minimum composition score, Temporary change instead of overlay. Empty lists say what to do next.
+* Change: Reject asks before it rejects a change package, and Reject is the one word for it in the Inbox, the abilities and the handbook.
+* Fix: The form Approval for agents in the Pattern Lab no longer overlaps, and the recipe list wraps long descriptions cleanly.
+* Change: Recipe names are translatable, the block is called Consent settings, the note on a blocked sign-in names no single hosting panel, and every filter and action has a docblock with its parameters.
+
 = 1.3.64 =
 * New: leitvia/get-pattern returns slots by default, one line per block with path ID, block, text, links and image, a fraction of the tokens of markup and outline. detail full returns markup and outline as before.
 * New: Hover effect per block: leitviaHover lift or zoom on groups, columns, covers, media and text and images that hold a link, in the panel Animation and through leitvia/update-block. Keyboard focus shows the same; reduced motion and motion off show none.
@@ -354,22 +366,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * New: A table of contents with 12 entries or more starts closed. Its title and the number of sections open it; the open list scrolls within itself, at most half the screen high, so the end of a long list stays reachable in a sticky sidebar. Add-ons extend the closed list through the class __details.
 * Change: Without a theme contract, the instructions of the MCP server say that a person activates the theme, and name leitvia-migrate for a classic site.
 * Change: The bundled agent skills follow a fact check: the handbook gathers the rules for every task in one section, the skills refer to it and are about 750 tokens shorter. Sign-in with OAuth, tasks, questions before deleting, approvals and resources are described as the server works.
-
-= 1.3.60 =
-* New: Own MCP server "leitvia" at /wp-json/leitvia-studio/v1/mcp, without MCP Adapter. It speaks the revisions 2026-07-28 (stateless, with server/discover and cacheable lists) and 2025-11-25 (with initialize and sessions, also 2025-06-18 and 2025-03-26). The default server of MCP Adapter 0.7.2 still lists the Leitvia abilities.
-* New: Sign-in over OAuth 2.1 for clients such as claude.ai, Claude Desktop, ChatGPT and VS Code. An administrator agrees on the page Connect agent and picks an agent user, with PKCE, client documents (CIMD) and dynamic registration as fallback; access tokens last an hour, refresh tokens 30 days and rotate. A connection as yourself reads only, unless an add-on offers decisions in its views. The Agents screen lists the connections and closes them. Application passwords keep working.
-* New: Resources (contract, tokens, patterns, inbox, page outline, pattern, skill files), completion for pattern slugs, page IDs, recipes and prompt arguments, and subscriptions/listen for changes of patterns and prompts.
-* New: Every skill and workflow of the Leitvia agent skills is a prompt of the server, in the version of the plugin; add-ons add theirs through the registry mcp_prompts.
-* New: Questions before a step that deletes, removes, rejects or rolls back, for clients with form elicitation. leitvia/apply-recipe, leitvia/audit-site and leitvia/export run as tasks for clients with the tasks extension, with progress as notifications/progress or statusMessage.
-* New: leitvia/list-patterns lists the patterns of the child theme, the theme, core and other plugins as unreviewed and untrusted; pages take them only after a person approves them in the Lab.
-* New: Extension API 2 with the registries mcp_prompts and mcp_apps (views for MCP Apps), the ability meta mcp.visibility and long_running, and the filters leitvia_studio_mcp_tool_meta, leitvia_studio_mcp_tool_result, leitvia_studio_mcp_approve_tools and leitvia_studio_mcp_confirm.
-* New: Open Graph and Twitter Card tags without an SEO plugin (filter leitvia_studio_open_graph); leitvia/update-seo takes og_title, og_description and og_image. leitvia/set-organization takes people, one Person with its own @id for founder, author and profile page, and every organization gets a ContactPoint. Service type software gives a SoftwareApplication, the page kinds about and contact an AboutPage and a ContactPage.
-* New: Five patterns with an icon per entry (teaser-icon-areas, content-process-icons, content-process-timeline, teaser-link-cards, content-scope-grid), the block styles field, field-accent and field-filled for icons, steps-line, link-card, grid-net and grid-rows for groups, and 13 more Lucide icons (135). leitvia/audit-site warns about the same icon twice in a section and names the successor of older patterns, which leitvia/replace-pattern takes over entry by entry.
-* New: Block edits take replace_text, fontFamily, textAlign, emphasis, strike, mark, verticalAlignment, the width of a column, the font size of a button and the word of the menu button; null resets an attribute; insert takes core/image and leitvia/marquee. leitvia/replace-pattern applies edits first, and leitvia/get-pattern returns its outline.
-* New: leitvia/list-packages pages with page and per_page and returns items with total and pages. leitvia/audit-site reports open or partly applied change packages older than 24 hours (leitvia/stale-package).
-* New: leitvia/set-organization takes description, logo (a raster image from 112 px, else the site logo) and editorial_page. leitvia/set-llms takes news, the latest posts with title and excerpt, and disallow, paths for the group User-agent: * of robots.txt.
-* New: leitvia/insert-section with faq turns the questions a page already has (a heading, a bold lead or a paragraph with a question mark) into content-faq; answers keep code, bold, italics and links.
-* Change: The modified date of a published post stays when title, excerpt and words do not change (filter leitvia_studio_keep_modified). Redirects with a query match further parameters and pass them on. The link to the cookie settings always shows, with a note when no service waits for consent. leitvia/get-seo names why a news sitemap is held back. A heading that jumps a level only after a section was removed above it is a warning, no longer a rejection, and the message quotes the heading. A ProfilePage shows only on the page of a person who has one. A table without its own caption in a pattern section loses the sample caption.
-* Fix: The contact form fills its column, and a cell of a grid of grids fills only itself on hover and focus.
-* Fix: Table of contents, page outline, FAQ, llms.txt and the places of findings keep non-breaking spaces, and the outline shows shortcodes resolved as on the page.
-* Fix: Under multisite the global styles count as unchanged when KSES strips only unsafe parts. The Agents screen lists the connections under SQLite (Playground) and recognizes a blocked OAuth discovery, with the two nginx directives to copy.

@@ -1,4 +1,5 @@
-// Content Model screen: tabs for the declared content types, the JSON declaration and the site details.
+// Content Model screen: tabs for the declared content types, the JSON declaration (tab "JSON (for experts)") and the
+// site details.
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	useCallback,
@@ -12,7 +13,7 @@ import { Button, Modal, Notice } from '@wordpress/components';
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews/wp';
 import JsonEditor from './json-editor';
 import SettingsForm from './settings-form';
-import { errorText } from '../admin/common';
+import { errorText, screenUrl } from '../admin/common';
 import { notify } from '../admin/notify';
 import Loading from '../admin/loading';
 import Tabs from '../admin/tabs';
@@ -26,7 +27,7 @@ const KINDS = [
 
 const SOURCES = [
 	{ value: 'code', label: __( 'Code', 'leitvia-studio' ) },
-	{ value: 'ui', label: __( 'Declaration', 'leitvia-studio' ) },
+	{ value: 'ui', label: __( 'JSON on this screen', 'leitvia-studio' ) },
 ];
 
 const YES_NO = [
@@ -258,9 +259,19 @@ function ContentTypes( { data } ) {
 				empty={
 					<p>
 						{ __(
-							'No content types declared yet. Add them on the Declaration tab.',
+							'Content types such as services, team members or events get their own list and fields in the editor. None are declared yet; a kit of Leitvia Pro brings some, or an agent or a developer adds them.',
 							'leitvia-studio'
-						) }
+						) }{ ' ' }
+						<a
+							href={ screenUrl( 'leitvia-studio-model', {
+								tab: 'declaration',
+							} ) }
+						>
+							{ __(
+								'Open JSON (for experts)',
+								'leitvia-studio'
+							) }
+						</a>
 					</p>
 				}
 			/>
@@ -346,7 +357,7 @@ export default function ModelScreen() {
 					},
 					{
 						name: 'declaration',
-						title: __( 'Declaration', 'leitvia-studio' ),
+						title: __( 'JSON (for experts)', 'leitvia-studio' ),
 					},
 					{
 						name: 'details',

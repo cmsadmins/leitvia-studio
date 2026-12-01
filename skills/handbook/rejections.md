@@ -1,6 +1,6 @@
 # Rejections
 
-Generated from Leitvia Studio 1.3.64. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
+Generated from Leitvia Studio 1.3.65. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
 
 Every rejection of Leitvia Studio with its retry rule and next ability. Messages with `%s` or `%d` get a value at run time; codes with several rows come from several places.
 
@@ -47,7 +47,6 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_invalid_input` | 422 | `once` | set at run time | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | none | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/list-content` | Built at run time; read the message. |
-| `leitvia_invalid_input` | 422 | `never` | none | Coordinates are off on this site. Ask a person to choose a service under Sync, Coordinates; until then leave latitude and longitude empty. |
 | `leitvia_invalid_input` | 422 | `never` | none | Every form key needs lower case letters, digits or hyphens and a group name of 1 to 160 characters. |
 | `leitvia_invalid_input` | 422 | `never` | none | Every kind needs a key of lower case letters, digits or hyphens, a name, at least one duration of 15, 30 or 60 minutes, at least one time window as HH:MM from and to, and a place: phone, or link with an https link_url. |
 | `leitvia_invalid_input` | 422 | `never` | none | Every product needs a unique article number, a name, a net price of 0 or more and one to six terms between 1 and 120 months. |

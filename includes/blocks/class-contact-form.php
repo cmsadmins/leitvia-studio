@@ -156,6 +156,12 @@ final class Contact_Form {
 		$ip    = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ?? '' ) );
 		$limit = 'leitvia_contact_' . substr( wp_hash( 'leitvia-contact-limit|' . $ip ), 0, 24 );
 		$count = (int) get_transient( $limit );
+		/**
+		 * Messages of the contact form per IP address and hour. A site behind a proxy that hides REMOTE_ADDR raises it,
+		 * since all visitors then share one counter.
+		 *
+		 * @param int $limit 5 by default.
+		 */
 		if ( $count >= (int) apply_filters( 'leitvia_studio_contact_form_limit', self::LIMIT ) ) {
 			return array( 'alert' => __( 'Too many messages came from your connection. Please try again later.', 'leitvia-studio' ) ) + $result;
 		}

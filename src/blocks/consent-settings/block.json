@@ -3,7 +3,7 @@
 	"apiVersion": 3,
 	"name": "leitvia/consent-settings",
 	"version": "0.1.0",
-	"title": "Consent Settings",
+	"title": "Consent settings",
 	"category": "leitvia",
 	"icon": "privacy",
 	"description": "Lists the providers a visitor always allows, such as YouTube, and lets them revoke each one. Place it on the privacy policy page.",

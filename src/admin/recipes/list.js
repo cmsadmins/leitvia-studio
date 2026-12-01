@@ -10,6 +10,9 @@ import {
 	statusLabel,
 	statusOf,
 } from './common';
+import { screenUrl } from '../common';
+
+const CAN_MANAGE = window.leitviaStudioAdmin?.canManage ?? true;
 
 const FIELDS = [
 	{
@@ -64,7 +67,8 @@ const DEFAULT_VIEW = {
 	sort: { field: 'title', direction: 'asc' },
 	titleField: 'title',
 	fields: [ 'description', 'source', 'status' ],
-	layout: {},
+	// The title column takes what is left, so the description gets a share of its own instead of a narrow strip.
+	layout: { styles: { description: { width: '45%' } } },
 };
 
 const ACTIONS = [
@@ -98,7 +102,15 @@ export default function RecipeList( { items } ) {
 				searchLabel={ __( 'Search recipes', 'leitvia-studio' ) }
 				empty={
 					<p>
-						{ __( 'No recipes are registered.', 'leitvia-studio' ) }
+						{ __(
+							'No recipes are registered yet. Add-ons such as the kits of Leitvia Pro bring recipes; an agent can also set up pages without one.',
+							'leitvia-studio'
+						) }{ ' ' }
+						{ CAN_MANAGE && (
+							<a href={ screenUrl( 'leitvia-studio-agents' ) }>
+								{ __( 'Connect an agent', 'leitvia-studio' ) }
+							</a>
+						) }
 					</p>
 				}
 			/>

@@ -282,14 +282,14 @@ final class Overlays {
 			return new WP_Error( 'leitvia_studio_overlay_invalid', __( 'Start and end must be dates with a time.', 'leitvia-studio' ), array( 'status' => 400 ) );
 		}
 		if ( $range['end'] <= $range['start'] ) {
-			return new WP_Error( 'leitvia_studio_overlay_range', __( 'The overlay must end after it starts.', 'leitvia-studio' ), array( 'status' => 422 ) );
+			return new WP_Error( 'leitvia_studio_overlay_range', __( 'The temporary change must end after it starts.', 'leitvia-studio' ), array( 'status' => 422 ) );
 		}
 		foreach ( array_diff_key( self::windows(), array( $id => true ) ) as $other => $window ) {
 			if ( $range['start'] < $window['end'] && $window['start'] < $range['end'] ) {
 				return new WP_Error(
 					'leitvia_studio_overlay_overlap',
 					/* translators: %s: title of the other token set. */
-					sprintf( __( 'The overlay overlaps the overlay of “%s”. Only one overlay can run at a time.', 'leitvia-studio' ), get_post_field( 'post_title', $other ) ),
+					sprintf( __( 'This temporary change overlaps the one of “%s”. Only one can run at a time.', 'leitvia-studio' ), get_post_field( 'post_title', $other ) ),
 					array( 'status' => 422 )
 				);
 			}

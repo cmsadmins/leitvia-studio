@@ -54,31 +54,31 @@ class Test_Admin extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The top-level menu sits after Appearance, the Pattern Lab is its first page.
+	 * The top-level menu sits after Appearance, the Inbox is its first page and opens on a click on the menu.
 	 */
 	public function test_menu(): void {
 		global $menu, $submenu;
 		$this->assertSame( 'leitvia-studio', $menu[61][2] );
 		$this->assertSame( 'edit_theme_options', $menu[61][1] );
 		$this->assertSame( Admin::menu_icon(), $menu[61][6] );
-		$this->assertSame( array( 'Pattern Lab', 'edit_theme_options', 'leitvia-studio' ), array_slice( $submenu['leitvia-studio'][0], 0, 3 ) );
-		$this->assertSame( array( 'Tokens', 'edit_theme_options', 'leitvia-studio-tokens' ), array_slice( $submenu['leitvia-studio'][1], 0, 3 ) );
-		$this->assertSame( array( 'Recipes', 'edit_theme_options', 'leitvia-studio-recipes' ), array_slice( $submenu['leitvia-studio'][3], 0, 3 ) );
-		$this->assertSame( array( 'Agents', 'edit_theme_options', 'leitvia-studio-agents' ), array_slice( $submenu['leitvia-studio'][4], 0, 3 ) );
-		$this->assertSame( array( 'Settings', 'manage_options', 'leitvia-studio-settings' ), array_slice( $submenu['leitvia-studio'][5], 0, 3 ) );
-		$this->assertCount( 6, $submenu['leitvia-studio'] );
+		$this->assertSame( array( 'Inbox', 'edit_theme_options', Admin::INBOX_SLUG ), array_slice( $submenu['leitvia-studio'][0], 0, 3 ) );
+		$this->assertSame( array( 'Pattern Lab', 'edit_theme_options', 'leitvia-studio' ), array_slice( $submenu['leitvia-studio'][1], 0, 3 ) );
+		$this->assertSame( array( 'Tokens', 'edit_theme_options', 'leitvia-studio-tokens' ), array_slice( $submenu['leitvia-studio'][2], 0, 3 ) );
+		$this->assertSame( array( 'Recipes', 'edit_theme_options', 'leitvia-studio-recipes' ), array_slice( $submenu['leitvia-studio'][4], 0, 3 ) );
+		$this->assertSame( array( 'Agents', 'edit_theme_options', 'leitvia-studio-agents' ), array_slice( $submenu['leitvia-studio'][5], 0, 3 ) );
+		$this->assertSame( array( 'Settings', 'manage_options', 'leitvia-studio-settings' ), array_slice( $submenu['leitvia-studio'][6], 0, 3 ) );
+		$this->assertCount( 7, $submenu['leitvia-studio'] );
 	}
 
 	/**
-	 * The Inbox is a tab of Agents: no menu entry, the old slug forwards with ?package=, and open changes show as a
-	 * count next to "Agents".
+	 * The Inbox has its own entry with the count of open changes; Agents with ?tab=inbox forwards to it, and Agents is
+	 * hidden from people without manage_options, for whom it only forwards.
 	 */
-	public function test_inbox_is_a_tab_of_agents(): void {
+	public function test_inbox_has_its_own_entry(): void {
 		global $submenu;
-		$this->assertNotContains( Admin::INBOX_SLUG, array_column( $submenu['leitvia-studio'], 2 ) );
-		$this->assertSame( 10, has_action( 'load-' . get_plugin_page_hookname( Admin::INBOX_SLUG, '' ), array( Admin::class, 'redirect_inbox' ) ) );
-		$this->assertSame( admin_url( 'admin.php?page=leitvia-studio-agents&tab=inbox' ), Admin::inbox_url() );
-		$this->assertSame( admin_url( 'admin.php?page=leitvia-studio-agents&tab=inbox&package=7' ), Admin::inbox_url( 7 ) );
+		$this->assertSame( 10, has_action( 'load-' . get_plugin_page_hookname( 'leitvia-studio-agents', 'leitvia-studio' ), array( Admin::class, 'redirect_inbox' ) ) );
+		$this->assertSame( admin_url( 'admin.php?page=leitvia-studio-inbox' ), Admin::inbox_url() );
+		$this->assertSame( admin_url( 'admin.php?page=leitvia-studio-inbox&package=7' ), Admin::inbox_url( 7 ) );
 
 		$id = self::factory()->post->create(
 			array(
@@ -89,9 +89,17 @@ class Test_Admin extends WP_UnitTestCase {
 		update_post_meta( $id, \LeitviaStudio\Gateway\Packages::STATE_META, 'open' );
 		$submenu = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Fresh admin menu.
 		Admin::register_menu();
-		$this->assertStringStartsWith( 'Agents <span class="awaiting-mod count-1">', $submenu['leitvia-studio'][4][0] );
-		$this->assertStringContainsString( '1 open change in the Inbox', $submenu['leitvia-studio'][4][0] );
-		$this->assertSame( 'Agents', $submenu['leitvia-studio'][4][3] );
+		$this->assertStringStartsWith( 'Inbox <span class="awaiting-mod count-1">', $submenu['leitvia-studio'][0][0] );
+		$this->assertStringContainsString( '1 open change in the Inbox', $submenu['leitvia-studio'][0][0] );
+		$this->assertSame( 'Inbox', $submenu['leitvia-studio'][0][3] );
+		$this->assertSame( 'Agents', $submenu['leitvia-studio'][5][0] );
+
+		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
+		get_user_by( 'id', $editor )->add_cap( 'edit_theme_options' );
+		wp_set_current_user( $editor );
+		$submenu = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Fresh admin menu.
+		Admin::register_menu();
+		$this->assertSame( array( Admin::INBOX_SLUG, 'leitvia-studio', 'leitvia-studio-tokens', 'leitvia-studio-recipes' ), array_column( $submenu['leitvia-studio'], 2 ) );
 	}
 
 	/**

@@ -30,8 +30,8 @@ final class Admin {
 		'leitvia-studio-recipes'  => array(
 			'capability' => 'edit_theme_options',
 		),
-		// The Inbox is a tab of this screen, so editors who may decide on changes reach it; the other tabs need
-		// manage_options (canManage in enqueue()).
+		// Its tabs need manage_options (canManage in enqueue()); the page stays at edit_theme_options so the earlier
+		// Inbox address ?tab=inbox still forwards for editors (redirect_inbox()). The menu shows it to managers only.
 		'leitvia-studio-agents'   => array(
 			'capability' => 'edit_theme_options',
 		),
@@ -41,8 +41,8 @@ final class Admin {
 	);
 
 	/**
-	 * Earlier page slug of the Inbox, now the tab "inbox" of the Agents screen. It stays registered as a hidden page
-	 * that forwards there, so links of add-ons, agents and bookmarks keep working.
+	 * Page slug of the Inbox, the first entry of the menu for everyone who may decide on changes (edit_theme_options).
+	 * The earlier address, the tab "inbox" of the Agents screen, forwards here (redirect_inbox()).
 	 */
 	public const INBOX_SLUG = 'leitvia-studio-inbox';
 
@@ -65,6 +65,7 @@ final class Admin {
 	 */
 	private static function titles(): array {
 		return array(
+			self::INBOX_SLUG          => __( 'Inbox', 'leitvia-studio' ),
 			'leitvia-studio'          => __( 'Pattern Lab', 'leitvia-studio' ),
 			'leitvia-studio-tokens'   => __( 'Tokens', 'leitvia-studio' ),
 			'leitvia-studio-model'    => __( 'Content Model', 'leitvia-studio' ),
@@ -78,36 +79,52 @@ final class Admin {
 	 * Adds the menu after Appearance. Runs on admin_menu.
 	 */
 	public static function register_menu(): void {
-		$titles      = self::titles();
-		$brand       = leitvia_studio_brand();
-		self::$hooks = array();
-		$hook        = add_menu_page(
+		$titles = self::titles();
+		$brand  = leitvia_studio_brand();
+		/**
+		 * Filters the icon of the admin menu: a dashicons class, a base64 SVG data URI or the URL of an image, which
+		 * the menu shows 20 pixels wide.
+		 *
+		 * @param string $icon  Default: the Leitvia mark, or a neutral dashicon under another brand with a logo.
+		 * @param array  $brand Brand from leitvia_studio_brand().
+		 */
+		$icon = (string) apply_filters( 'leitvia_studio_menu_icon', '' === $brand['logo_url'] ? self::menu_icon() : 'dashicons-art', $brand );
+		if ( 1 === preg_match( '#^https?://#', $icon ) ) {
+			// wp-admin gives an image icon no size of its own.
+			wp_add_inline_style( 'admin-menu', '#adminmenu .toplevel_page_leitvia-studio .wp-menu-image img{width:20px;height:20px;object-fit:contain;box-sizing:content-box}' );
+		}
+		self::$hooks          = array();
+		$hook                 = add_menu_page(
 			$brand['name'],
 			$brand['menu_title'],
 			self::SCREENS['leitvia-studio']['capability'],
 			'leitvia-studio',
 			array( self::class, 'render' ),
-			// A logo of any size would break the menu; another brand gets a neutral dashicon instead of the mark.
-			'' === $brand['logo_url'] ? self::menu_icon() : 'dashicons-art',
+			$icon,
 			61
 		);
 		self::$hooks[ $hook ] = 'leitvia-studio';
 		foreach ( self::SCREENS as $slug => $screen ) {
-			$menu = 'leitvia-studio-agents' === $slug ? $titles[ $slug ] . self::inbox_bubble() : $titles[ $slug ];
-			$hook = add_submenu_page( 'leitvia-studio', $titles[ $slug ], $menu, $screen['capability'], $slug, array( self::class, 'render' ) );
+			// Without manage_options Agents has nothing to show; the page stays reachable, hidden, for redirect_inbox().
+			$parent = 'leitvia-studio-agents' !== $slug || current_user_can( 'manage_options' ) ? 'leitvia-studio' : '';
+			$hook   = add_submenu_page( $parent, $titles[ $slug ], $titles[ $slug ], $screen['capability'], $slug, array( self::class, 'render' ) );
 			if ( $hook ) {
 				self::$hooks[ $hook ] = $slug;
+				if ( 'leitvia-studio-agents' === $slug ) {
+					add_action( 'load-' . $hook, array( self::class, 'redirect_inbox' ) );
+				}
 			}
 		}
-		// Hidden: no menu entry, the page only forwards before anything is printed.
-		$hook = add_submenu_page( '', $titles['leitvia-studio-agents'], '', self::SCREENS['leitvia-studio-agents']['capability'], self::INBOX_SLUG, array( self::class, 'render' ) );
+		// First entry, so a click on the top-level menu opens the Inbox. Added last at position 0: added first, WordPress
+		// would put the Pattern Lab in front of it as the page of the top-level menu.
+		$hook = add_submenu_page( 'leitvia-studio', $titles[ self::INBOX_SLUG ], $titles[ self::INBOX_SLUG ] . self::inbox_bubble(), 'edit_theme_options', self::INBOX_SLUG, array( self::class, 'render' ), 0 );
 		if ( $hook ) {
-			add_action( 'load-' . $hook, array( self::class, 'redirect_inbox' ) );
+			self::$hooks[ $hook ] = self::INBOX_SLUG;
 		}
 	}
 
 	/**
-	 * The count bubble of open changes in the Inbox next to "Agents", like the one of Comments; '' without any.
+	 * The count bubble of open changes next to "Inbox", like the one of Comments; '' without any.
 	 */
 	private static function inbox_bubble(): string {
 		$count = current_user_can( 'edit_theme_options' ) ? \LeitviaStudio\Gateway\Packages::count_open() : 0;
@@ -129,7 +146,7 @@ final class Admin {
 	}
 
 	/**
-	 * URL of the Inbox tab, or of one change in it.
+	 * URL of the Inbox, or of one change in it.
 	 *
 	 * @param int $package Change package ID, 0 for the list.
 	 */
@@ -137,8 +154,7 @@ final class Admin {
 		return add_query_arg(
 			array_filter(
 				array(
-					'page'    => 'leitvia-studio-agents',
-					'tab'     => 'inbox',
+					'page'    => self::INBOX_SLUG,
 					'package' => $package,
 				)
 			),
@@ -147,10 +163,16 @@ final class Admin {
 	}
 
 	/**
-	 * Forwards the earlier Inbox page to its tab, with ?package=. Runs on load-{hook} of INBOX_SLUG.
+	 * Forwards the earlier Inbox address, Agents with ?tab=inbox, to the Inbox with its ?package=, and so does Agents
+	 * for a person without manage_options, for whom the Inbox was its only tab. Runs on load-{hook} of Agents.
 	 */
 	public static function redirect_inbox(): void {
-		wp_safe_redirect( self::inbox_url( absint( wp_unslash( $_GET['package'] ?? 0 ) ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only forwards to another screen.
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only forwards to another screen.
+		if ( 'inbox' !== sanitize_key( wp_unslash( $_GET['tab'] ?? '' ) ) && current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		wp_safe_redirect( self::inbox_url( absint( wp_unslash( $_GET['package'] ?? 0 ) ) ) );
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		exit;
 	}
 
@@ -431,6 +453,8 @@ final class Admin {
 			// Values the Lab offers when a person approves a pattern outside the contract (Foreign_Patterns::save()).
 			'patternReview'  => \LeitviaStudio\Lab\Foreign_Patterns::choices(),
 			'canReview'      => current_user_can( 'edit_theme_options' ),
+			// Leitvia add-ons with patterns, each its own entry in the source filter of the Lab.
+			'patternSources' => \LeitviaStudio\Rest\Lab_Controller::addon_sources(),
 			// Exports of add-ons in the token list; Studio's own download is the action "Export".
 			'syncTargets'    => array_map(
 				static fn( string $name, array $target ): array => array(

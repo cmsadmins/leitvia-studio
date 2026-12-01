@@ -5,7 +5,7 @@ import { useEffect, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { DataForm } from '@wordpress/dataviews/wp';
 import { Button, Flex } from '@wordpress/components';
-import { errorText } from '../admin/common';
+import { errorText, screenUrl } from '../admin/common';
 import { notify } from '../admin/notify';
 import Loading from '../admin/loading';
 
@@ -75,7 +75,7 @@ export default function SettingsForm( { settings = NONE } ) {
 		return (
 			<p>
 				{ __(
-					'No site details are declared. Add them under "settings" on the Declaration tab.',
+					'Site details are facts such as your name, phone number or opening hours that blocks show on your pages. None are declared yet; add them under "settings" on the tab JSON (for experts).',
 					'leitvia-studio'
 				) }
 			</p>
@@ -127,6 +127,22 @@ export default function SettingsForm( { settings = NONE } ) {
 			align="stretch"
 			className="leitvia-studio-model__settings"
 		>
+			<p>
+				{ __(
+					'Blocks on your pages show these details. What search engines learn about your business is kept apart: when your address or phone number changes, change it there too.',
+					'leitvia-studio'
+				) }{ ' ' }
+				<a
+					href={ screenUrl( 'leitvia-studio-settings', {
+						tab: 'business',
+					} ) }
+				>
+					{ __(
+						'Open Settings, Business and SEO',
+						'leitvia-studio'
+					) }
+				</a>
+			</p>
 			<DataForm
 				data={ data }
 				fields={ keys.map( ( key ) =>

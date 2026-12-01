@@ -110,11 +110,18 @@ final class Recipes {
 	 * @param \LeitviaStudio\Extension\Studio $studio Studio.
 	 */
 	public static function register( \LeitviaStudio\Extension\Studio $studio ): void {
+		$labels = array(
+			'blog'          => __( 'Blog', 'leitvia-studio' ),
+			'company'       => __( 'Company', 'leitvia-studio' ),
+			'documentation' => __( 'Documentation', 'leitvia-studio' ),
+			'publication'   => __( 'Publication', 'leitvia-studio' ),
+			'shop'          => __( 'Shop', 'leitvia-studio' ),
+		);
 		foreach ( self::BASE as $name ) {
 			$studio->registry( 'recipes' )->register(
 				'leitvia/' . $name,
 				array(
-					'label' => ucfirst( $name ),
+					'label' => $labels[ $name ],
 					'path'  => dirname( LEITVIA_STUDIO_FILE ) . '/recipes/' . $name . '/recipe.json',
 				),
 				'leitvia-studio'

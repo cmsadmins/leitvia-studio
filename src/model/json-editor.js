@@ -252,7 +252,7 @@ export default function JsonEditor( { model, onSaved, draft } ) {
 					htmlFor="leitvia-studio-model-json"
 					className="leitvia-studio-model__label"
 				>
-					{ __( 'Declaration (JSON)', 'leitvia-studio' ) }
+					{ __( 'Content model as JSON', 'leitvia-studio' ) }
 				</label>
 				<p id={ HELP_ID } className="description">
 					{ __(
@@ -315,7 +315,10 @@ export default function JsonEditor( { model, onSaved, draft } ) {
 									onClick={ () => goTo( error.path ) }
 								>
 									{ error.path ||
-										__( 'Declaration', 'leitvia-studio' ) }
+										__(
+											'Content model',
+											'leitvia-studio'
+										) }
 								</Button>
 								{ ': ' }
 								{ error.message }

@@ -1,14 +1,13 @@
-// Agents screen in three tabs: Overview (the status of the connection at a glance and the agent users with their
-// application passwords, shown once), Inbox (the changes agents propose, or one of them with ?package=<id>) and
-// Autonomy and checks (the checks before and after every write and the autonomy of the gateway). Access comes from
+// Agents screen in two tabs: Overview (the status of the connection at a glance and the agent users with their
+// application passwords, shown once) and Autonomy and checks (the checks before and after every write and the autonomy
+// of the gateway). The changes agents propose have their own Inbox screen. Access comes from
 // /leitvia-studio/v1/gateway/access, settings are saved through /leitvia-studio/v1/gateway/settings; each form sends
-// only its own keys, so one form never discards what the other is editing. Users without manage_options see the
-// Inbox only.
+// only its own keys, so one form never discards what the other is editing. The screen needs manage_options; anyone
+// else is forwarded to the Inbox (Admin::redirect_inbox()).
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { useCopyToClipboard } from '@wordpress/compose';
-import { getQueryArg } from '@wordpress/url';
 import { DataForm } from '@wordpress/dataviews/wp';
 import {
 	Button,
@@ -25,8 +24,6 @@ import More from '../more';
 import { notify } from '../notify';
 import StatusList from '../status-list';
 import Tabs from '../tabs';
-import InboxDetail from '../inbox/detail';
-import InboxList from '../inbox/list';
 import { formatDate } from '../inbox/common';
 import { AREAS, KINDS, LEVELS } from './common';
 
@@ -215,6 +212,13 @@ function Status( { access, settings } ) {
 		{
 			name: __( 'Direct connection for AI apps', 'leitvia-studio' ),
 			...serverRow( access.server ),
+			action: (
+				<CopyButton
+					text={ access.server.url }
+					label={ __( 'Copy address', 'leitvia-studio' ) }
+					done={ __( 'Address copied.', 'leitvia-studio' ) }
+				/>
+			),
 		},
 		{
 			name: __( 'MCP Adapter', 'leitvia-studio' ),
@@ -245,14 +249,39 @@ function Status( { access, settings } ) {
 	);
 }
 
+function CopyButton( { text, label, done } ) {
+	const [ copied, setCopied ] = useState( false );
+	const copy = useCopyToClipboard( text, () => {
+		setCopied( true );
+		notify( 'success', done );
+	} );
+	return (
+		<Button __next40pxDefaultSize variant="secondary" ref={ copy }>
+			{ copied ? __( 'Copied', 'leitvia-studio' ) : label }
+		</Button>
+	);
+}
+
+// Basic credentials of user:password; btoa takes only Latin-1, so the UTF-8 bytes go through as such.
+const basic = ( login, password ) =>
+	window.btoa(
+		String.fromCharCode(
+			...new TextEncoder().encode( `${ login }:${ password }` )
+		)
+	);
+
 // The plain text of a new application password, shown once; the server keeps only its hash.
-function OneTimePassword( { secret, onDone } ) {
+function OneTimePassword( { secret, server, onDone } ) {
 	const heading = useRef();
 	const [ copied, setCopied ] = useState( false );
 	const copy = useCopyToClipboard( secret.password, () => {
 		setCopied( true );
 		notify( 'success', __( 'Password copied.', 'leitvia-studio' ) );
 	} );
+	const command = `claude mcp add --transport http leitvia ${ server } --header "Authorization: Basic ${ basic(
+		secret.agent.login,
+		secret.password
+	) }"`;
 	useEffect( () => heading.current?.focus(), [] );
 	return (
 		<section
@@ -282,12 +311,27 @@ function OneTimePassword( { secret, onDone } ) {
 					{ secret.password }
 				</code>
 			</p>
+			<p>{ __( 'Command for Claude Code:', 'leitvia-studio' ) }</p>
+			<pre className="leitvia-studio-agents__directives">
+				<code>{ command }</code>
+			</pre>
+			<p className="description">
+				{ __(
+					'The command holds the password. Your terminal keeps it in its history and Claude Code saves it in its settings, so run it only on your own computer. Codex and other tools read the password from an environment variable instead.',
+					'leitvia-studio'
+				) }
+			</p>
 			<Flex justify="flex-start" wrap>
 				<Button __next40pxDefaultSize variant="primary" ref={ copy }>
 					{ copied
 						? __( 'Copied', 'leitvia-studio' )
 						: __( 'Copy password', 'leitvia-studio' ) }
 				</Button>
+				<CopyButton
+					text={ command }
+					label={ __( 'Copy command', 'leitvia-studio' ) }
+					done={ __( 'Command copied.', 'leitvia-studio' ) }
+				/>
 				<Button
 					__next40pxDefaultSize
 					variant="secondary"
@@ -403,6 +447,7 @@ function Access( { access, reload } ) {
 			{ secret && (
 				<OneTimePassword
 					secret={ secret }
+					server={ access.server.url }
 					onDone={ () => setSecret( null ) }
 				/>
 			) }
@@ -588,7 +633,7 @@ function useSave( onSaved, success ) {
 const CHECK_FIELDS = [
 	{
 		id: 'verify',
-		label: __( 'Verify after writing', 'leitvia-studio' ),
+		label: __( 'Check the page after each change', 'leitvia-studio' ),
 		description: __(
 			'Opens every changed page afterwards and undoes a change an agent made on its own if the page broke.',
 			'leitvia-studio'
@@ -598,9 +643,9 @@ const CHECK_FIELDS = [
 	},
 	{
 		id: 'min_composition_score',
-		label: __( 'Minimum layout score', 'leitvia-studio' ),
+		label: __( 'Minimum composition score', 'leitvia-studio' ),
 		description: __(
-			'From 0 to 100; a change that makes the layout of a page worse than this waits in the Inbox for you.',
+			'From 0 to 100; a change that leaves the composition score of a page below this waits in the Inbox for you.',
 			'leitvia-studio'
 		),
 		type: 'integer',
@@ -661,7 +706,7 @@ const OAUTH_FIELDS = [
 		id: 'oauth_dcr',
 		label: __( 'Allow dynamic client registration', 'leitvia-studio' ),
 		description: __(
-			'For older clients without a client document (RFC 7591, deprecated in MCP). New clients name themselves with a client document.',
+			'Lets a client sign itself up on its first connection, without a client document. Only for older clients (RFC 7591, deprecated in MCP); new clients name themselves with a client document.',
 			'leitvia-studio'
 		),
 		type: 'boolean',
@@ -697,7 +742,7 @@ function Discovery() {
 						text: sprintf(
 							/* translators: %d: HTTP status code, 0 when the site did not answer. */
 							__(
-								'Clients find no sign-in: the site answers %d at /.well-known/. An nginx rule such as location ~ /\\. stops these paths before WordPress runs. Add the directives below to the site, in ISPConfig under Website, Options, nginx Directives.',
+								'Clients find no sign-in: the site answers %d at /.well-known/. An nginx rule such as location ~ /\\. stops these paths before WordPress runs. Add the directives below to the nginx configuration of the site, wherever your host takes extra nginx directives (in ISPConfig, for example, under Website, Options).',
 								'leitvia-studio'
 							),
 							discovery.status
@@ -781,6 +826,18 @@ function Connections( { access, gateway, reload, onSaved } ) {
 					'leitvia-studio'
 				) }
 			</p>
+			{ access.oauth.active && (
+				<p>
+					{ sprintf(
+						/* translators: %s: address of the MCP server. */
+						__(
+							'To connect claude.ai or ChatGPT with your own account, add %s there as a connector. The page "Connect agent" opens on this site; under "Work as", choose Myself.',
+							'leitvia-studio'
+						),
+						access.server.url
+					) }
+				</p>
+			) }
 			{ ! access.oauth.available && (
 				<p>
 					{ __(
@@ -996,13 +1053,13 @@ function Checks( { access, gateway, onSaved } ) {
 			<More>
 				<p>
 					{ __(
-						'Verify after writing loads each changed page as a visitor sees it and checks the HTTP status, PHP messages, one h1, landmarks, raw block markup and contrast. A failed autonomous change is rolled back, any other one gets a note in the Inbox.',
+						'The check after each change loads every changed page as a visitor sees it and checks the HTTP status, PHP messages, one h1, landmarks, raw block markup and contrast. A failed autonomous change is rolled back, any other one gets a note in the Inbox.',
 						'leitvia-studio'
 					) }
 				</p>
 				<p>
 					{ __(
-						'The layout score is the composition score of the page: an autonomous change that leaves a page below the minimum and below its previous score goes to the Inbox instead.',
+						'An autonomous change that leaves the composition score of a page below the minimum and below its previous score goes to the Inbox instead.',
 						'leitvia-studio'
 					) }
 				</p>
@@ -1083,6 +1140,12 @@ function Autonomy( { gateway, onSaved } ) {
 			<h2 id="leitvia-studio-autonomy">
 				{ __( 'Autonomy', 'leitvia-studio' ) }
 			</h2>
+			<p>
+				{ __(
+					'Autonomy decides which changes agents make on their own and which wait in the Inbox until you apply them.',
+					'leitvia-studio'
+				) }
+			</p>
 			<SelectControl
 				__next40pxDefaultSize
 				__nextHasNoMarginBottom
@@ -1241,22 +1304,16 @@ function Autonomy( { gateway, onSaved } ) {
 	);
 }
 
-function Inbox() {
-	const id = Number( getQueryArg( window.location.href, 'package' ) );
-	return id > 0 ? <InboxDetail id={ id } /> : <InboxList />;
-}
-
 const TABS = [
-	CAN_MANAGE && {
+	{
 		name: 'overview',
 		title: __( 'Overview', 'leitvia-studio' ),
 	},
-	{ name: 'inbox', title: __( 'Inbox', 'leitvia-studio' ) },
-	CAN_MANAGE && {
+	{
 		name: 'autonomy',
 		title: __( 'Autonomy and checks', 'leitvia-studio' ),
 	},
-].filter( Boolean );
+];
 
 export default function AgentsScreen() {
 	const [ access, setAccess ] = useState( null );
@@ -1299,9 +1356,6 @@ export default function AgentsScreen() {
 	}, [] );
 
 	const content = ( name ) => {
-		if ( 'inbox' === name ) {
-			return <Inbox />;
-		}
 		if ( ! access || ! gateway ) {
 			return <Loading />;
 		}

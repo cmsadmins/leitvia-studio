@@ -167,6 +167,15 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 	margin-top: 16px;
 }
 
+// Groups of fields in a long settings tab; the hint on unsaved changes sits next to the button.
+.leitvia-studio-settings__group > h2 {
+	margin: 8px 0 4px;
+}
+
+.leitvia-studio-settings__unsaved {
+	margin: 0;
+}
+
 // Rows of the settings that hold a list: consent providers and opening hours. Square corners like the other boxes.
 .leitvia-studio-settings__rows {
 	margin: 0;
@@ -219,6 +228,11 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 	code {
 		overflow-wrap: anywhere;
 	}
+}
+
+// DataViews keeps cell text on one line, so a long recipe description ran over the columns Source and Status.
+.leitvia-studio-recipes .dataviews-view-table tbody .dataviews-view-table__cell-content-wrapper {
+	white-space: normal;
 }
 
 // Way back from a detail view (breadcrumbs.js); links get a 24 px target (WCAG 2.5.8).
@@ -345,6 +359,41 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 
 	h3 {
 		margin: 0;
+	}
+}
+
+// A column of Flex (components) fills the height of its parent and lets its items shrink below their content. In the
+// sidebar the details and the approval form each took the height of the preview, so the fields overlapped and the
+// form ran out of the page over the footer. They take the height of their content instead.
+// The wrapper outranks the class of the components, which loads later.
+.leitvia-studio {
+	.leitvia-studio-detail,
+	.leitvia-studio-detail__main,
+	.leitvia-studio-detail__side,
+	.leitvia-studio-meta-form,
+	.leitvia-studio-review {
+		height: auto;
+	}
+}
+
+.leitvia-studio-review {
+	p {
+		margin: 0;
+	}
+
+	fieldset {
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	legend {
+		margin-bottom: 8px;
+		font-weight: 600;
+	}
+
+	.components-checkbox-control + .components-checkbox-control {
+		margin-top: 8px;
 	}
 }
 

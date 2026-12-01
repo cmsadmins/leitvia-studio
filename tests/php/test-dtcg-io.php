@@ -141,6 +141,33 @@ class Test_Dtcg_Io extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Source current-site: the first entry, it keeps the changes from the Site Editor that active-theme leaves out.
+	 */
+	public function test_current_site_source(): void {
+		$styles = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/global-styles/themes/leitvia/variations' ) )->get_data();
+		$this->assertSame( 200, self::save_styles( $styles[0] )->get_status() );
+		$expected = self::preset_variables();
+
+		$sources = rest_do_request( new WP_REST_Request( 'GET', '/leitvia-studio/v1/token-sources' ) )->get_data();
+		$this->assertSame( 'leitvia/current-site', $sources[0]['name'] );
+		$this->assertCount( 1, $sources[0]['documents'] );
+		$sources = array_column( $sources, null, 'name' );
+		$this->assertNotSame( $sources['leitvia/active-theme']['documents'][0]['document'], $sources['leitvia/current-site']['documents'][0]['document'] );
+
+		$request = new WP_REST_Request( 'POST', '/leitvia-studio/v1/token-sets' );
+		$request->set_body_params( array( 'source' => 'leitvia/current-site' ) );
+		$response = rest_do_request( $request );
+		$this->assertSame( 201, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
+		$id = $response->get_data()['id'];
+
+		// Activated on a site without the changes, the set brings them back.
+		self::reset_styles();
+		$this->assertNotSame( $expected, self::preset_variables() );
+		$this->assertSame( 200, rest_do_request( new WP_REST_Request( 'POST', "/leitvia-studio/v1/token-sets/$id/activate" ) )->get_status() );
+		$this->assertSame( $expected, self::preset_variables() );
+	}
+
+	/**
 	 * Invalid imports are rejected with a concrete reason and store nothing.
 	 */
 	public function test_invalid_imports(): void {

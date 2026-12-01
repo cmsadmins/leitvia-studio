@@ -154,7 +154,7 @@ final class Autonomy {
 		}
 		/**
 		 * Filters the content kinds of an operation, for example product prices of a commerce add-on. Known kinds are
-		 * prices, legal, slugs and organization; each caps the level at "suggest" unless unlocked in the settings.
+		 * prices, legal, slugs and organization; each caps the level at "suggest" unless the settings allow more.
 		 *
 		 * @param string[]             $kinds  Content kinds.
 		 * @param Operation            $op     Operation.

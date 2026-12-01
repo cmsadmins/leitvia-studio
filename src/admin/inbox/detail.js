@@ -6,6 +6,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { Button, CheckboxControl, Flex, Notice } from '@wordpress/components';
 import Breadcrumbs from '../breadcrumbs';
 import { errorText } from '../common';
+import ConfirmDialog from '../confirm-dialog';
 import Loading from '../loading';
 import More from '../more';
 import { notify } from '../notify';
@@ -79,7 +80,7 @@ function Diff( { item } ) {
 		return (
 			<p>
 				{ __(
-					'The changes of this operation cannot be shown. Use the preview.',
+					'The changes of this step cannot be shown. Use the preview.',
 					'leitvia-studio'
 				) }
 			</p>
@@ -93,8 +94,8 @@ function Diff( { item } ) {
 			<table className="widefat striped">
 				<caption>
 					{ sprintf(
-						/* translators: %d: operation number. */
-						__( 'Changes of operation %d', 'leitvia-studio' ),
+						/* translators: %d: step number. */
+						__( 'Changes of step %d', 'leitvia-studio' ),
 						item.id
 					) }
 				</caption>
@@ -181,15 +182,15 @@ function StylesSummary( { item } ) {
 		[
 			colors,
 			true,
-			/* translators: %d: operation number. */
-			__( 'Colors that change with operation %d', 'leitvia-studio' ),
+			/* translators: %d: step number. */
+			__( 'Colors that change with step %d', 'leitvia-studio' ),
 			__( 'Color', 'leitvia-studio' ),
 		],
 		[
 			fonts,
 			false,
-			/* translators: %d: operation number. */
-			__( 'Fonts that change with operation %d', 'leitvia-studio' ),
+			/* translators: %d: step number. */
+			__( 'Fonts that change with step %d', 'leitvia-studio' ),
 			__( 'Font', 'leitvia-studio' ),
 		],
 	];
@@ -263,7 +264,7 @@ function Operation( { item, checked, onToggle } ) {
 	const heading = `leitvia-studio-op-${ item.id }`;
 	const facts = [
 		sprintf(
-			/* translators: %s: status of the operation. */
+			/* translators: %s: status of the step. */
 			__( 'Status: %s', 'leitvia-studio' ),
 			operationStatus( item.status )
 		),
@@ -294,8 +295,8 @@ function Operation( { item, checked, onToggle } ) {
 		>
 			<h4 id={ heading }>
 				{ sprintf(
-					/* translators: %d: operation number. */
-					__( 'Operation %d', 'leitvia-studio' ),
+					/* translators: %d: step number. */
+					__( 'Step %d', 'leitvia-studio' ),
 					item.id
 				) }
 			</h4>
@@ -303,8 +304,8 @@ function Operation( { item, checked, onToggle } ) {
 				<CheckboxControl
 					__nextHasNoMarginBottom
 					label={ sprintf(
-						/* translators: %d: operation number. */
-						__( 'Apply operation %d', 'leitvia-studio' ),
+						/* translators: %d: step number. */
+						__( 'Apply step %d', 'leitvia-studio' ),
 						item.id
 					) }
 					checked={ checked }
@@ -371,6 +372,7 @@ export default function InboxDetail( { id } ) {
 	const [ selected, setSelected ] = useState( [] );
 	const [ busy, setBusy ] = useState( '' );
 	const [ rollbackConflicts, setRollbackConflicts ] = useState( [] );
+	const [ rejecting, setRejecting ] = useState( false );
 
 	const load = useCallback(
 		() =>
@@ -451,17 +453,17 @@ export default function InboxDetail( { id } ) {
 		if ( ! selected.length ) {
 			notify(
 				'error',
-				__( 'Select at least one operation.', 'leitvia-studio' )
+				__( 'Select at least one step.', 'leitvia-studio' )
 			);
 			return;
 		}
 		run( 'apply', { operations: selected }, ( report ) => {
 			const parts = [
 				sprintf(
-					/* translators: %d: number of operations. */
+					/* translators: %d: number of steps. */
 					_n(
-						'%d operation applied.',
-						'%d operations applied.',
+						'%d step applied.',
+						'%d steps applied.',
 						report.applied.length,
 						'leitvia-studio'
 					),
@@ -471,10 +473,10 @@ export default function InboxDetail( { id } ) {
 			if ( report.conflicts.length ) {
 				parts.push(
 					sprintf(
-						/* translators: %d: number of operations. */
+						/* translators: %d: number of steps. */
 						_n(
-							'%d operation has a conflict.',
-							'%d operations have a conflict.',
+							'%d step has a conflict.',
+							'%d steps have a conflict.',
 							report.conflicts.length,
 							'leitvia-studio'
 						),
@@ -485,10 +487,10 @@ export default function InboxDetail( { id } ) {
 			if ( report.errors.length ) {
 				parts.push(
 					sprintf(
-						/* translators: %d: number of operations. */
+						/* translators: %d: number of steps. */
 						_n(
-							'%d operation was refused.',
-							'%d operations were refused.',
+							'%d step was refused.',
+							'%d steps were refused.',
 							report.errors.length,
 							'leitvia-studio'
 						),
@@ -509,7 +511,7 @@ export default function InboxDetail( { id } ) {
 		[ __( 'Created', 'leitvia-studio' ), formatDate( pkg.created ) ],
 		[ __( 'Check result', 'leitvia-studio' ), checksText( pkg.checks ) ],
 		[
-			__( 'Verify after writing', 'leitvia-studio' ),
+			__( 'Page check after the change', 'leitvia-studio' ),
 			verifyText( pkg.verify ),
 		],
 	];
@@ -558,11 +560,8 @@ export default function InboxDetail( { id } ) {
 						{ rollbackConflicts.map( ( conflict ) => (
 							<li key={ conflict.op }>
 								{ sprintf(
-									/* translators: 1: operation number, 2: sentence about the change. */
-									__(
-										'Operation %1$d: %2$s',
-										'leitvia-studio'
-									),
+									/* translators: 1: step number, 2: sentence about the change. */
+									__( 'Step %1$d: %2$s', 'leitvia-studio' ),
 									conflict.op,
 									conflictText(
 										pkg.items.find(
@@ -584,7 +583,7 @@ export default function InboxDetail( { id } ) {
 				</Notice>
 			) }
 			<form onSubmit={ apply }>
-				<h3>{ __( 'Operations', 'leitvia-studio' ) }</h3>
+				<h3>{ __( 'Steps', 'leitvia-studio' ) }</h3>
 				{ pkg.items.map( ( item ) => (
 					<Operation
 						key={ item.id }
@@ -621,11 +620,7 @@ export default function InboxDetail( { id } ) {
 							isBusy={ 'reject' === busy }
 							disabled={ '' !== busy }
 							accessibleWhenDisabled
-							onClick={ () =>
-								run( 'reject', {}, () =>
-									__( 'Change rejected.', 'leitvia-studio' )
-								)
-							}
+							onClick={ () => setRejecting( true ) }
 						>
 							{ __( 'Reject', 'leitvia-studio' ) }
 						</Button>
@@ -651,6 +646,27 @@ export default function InboxDetail( { id } ) {
 					) }
 				</Flex>
 			</form>
+			{ rejecting && (
+				<ConfirmDialog
+					title={ __( 'Reject this change?', 'leitvia-studio' ) }
+					confirmLabel={ __( 'Reject', 'leitvia-studio' ) }
+					isDestructive
+					isBusy={ 'reject' === busy }
+					onCancel={ () => setRejecting( false ) }
+					onConfirm={ () =>
+						run( 'reject', {}, () =>
+							__( 'Change rejected.', 'leitvia-studio' )
+						).then( () => setRejecting( false ) )
+					}
+				>
+					<p>
+						{ __(
+							'The open steps of this change are not applied. Steps already applied stay.',
+							'leitvia-studio'
+						) }
+					</p>
+				</ConfirmDialog>
+			) }
 		</div>
 	);
 }

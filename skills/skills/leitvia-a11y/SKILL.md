@@ -63,7 +63,7 @@ Landmarks and the h1 of a template, classic content and blocks of other plugins,
 
 ### 5. After the person applied the package
 
-The person applies your package (its ID comes with every write) at `/wp-admin/admin.php?page=leitvia-studio-agents&tab=inbox&package=<id>` (checkpoint **Package applied**). Then `leitvia/get-package` for conflicts, `leitvia/audit-site` and the public pages again: the "after" of your report.
+The person applies your package (its ID comes with every write) at `/wp-admin/admin.php?page=leitvia-studio-inbox&package=<id>` (checkpoint **Package applied**). Then `leitvia/get-package` for conflicts, `leitvia/audit-site` and the public pages again: the "after" of your report.
 
 ### 6. What only a person can test
 

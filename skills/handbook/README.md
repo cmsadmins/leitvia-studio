@@ -1,6 +1,6 @@
 # Leitvia agent handbook
 
-Generated from Leitvia Studio 1.3.64. Do not edit.
+Generated from Leitvia Studio 1.3.65. Do not edit.
 
 What an agent needs on a WordPress site with Leitvia Studio through its 82 abilities. Read this file before the first call, with Leitvia Pro also [pro.md](https://leitvia.com/docs/pro/).
 
@@ -209,7 +209,7 @@ Texts, links, alt text, patterns of sections, trash, media deletion, products an
 | [`leitvia/fix-presets`](abilities/leitvia-fix-presets.md) | Removes presets the active theme lacks from many posts, such as the colors and font sizes of an earlier theme (textColor, backgroundColor, borderColor, fontSize and fontFamily with an unknown slug, and var:preset or var references in style). |
 | [`leitvia/insert-section`](abilities/leitvia-insert-section.md) | Inserts sections into the content of an existing post, page or entry, or moves one of its top-level sections; the rest of the content stays as it is. |
 | [`leitvia/localize-media`](abilities/leitvia-localize-media.md) | Points every place of one post that loads a file of another host to a file of the media library instead. |
-| [`leitvia/reject-package`](abilities/leitvia-reject-package.md) | Discards an open or partly applied change package. |
+| [`leitvia/reject-package`](abilities/leitvia-reject-package.md) | Rejects an open or partly applied change package. |
 | [`leitvia/remove-section`](abilities/leitvia-remove-section.md) | Takes one top-level section out of the content of a post, page or entry; the rest of the content stays as it is. |
 | [`leitvia/repair-links`](abilities/leitvia-repair-links.md) | Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects. |
 | [`leitvia/replace-pattern`](abilities/leitvia-replace-pattern.md) | Replaces top-level sections of one post with another pattern. |

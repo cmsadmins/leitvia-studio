@@ -125,8 +125,8 @@ final class Packages {
 		);
 		self::write(
 			'leitvia/reject-package',
-			__( 'Discard change package', 'leitvia-studio' ),
-			__( 'Discards an open or partly applied change package. Its open operations stay unwritten and their waiting files are deleted, operations already applied stay. Use it for your own package when a run took a wrong turn; users with manage_options may discard any package. The package stays with the state rejected and the audit log keeps the call. It cannot be undone, so build the change again with a new package key.', 'leitvia-studio' ),
+			__( 'Reject change package', 'leitvia-studio' ),
+			__( 'Rejects an open or partly applied change package. Its open operations stay unwritten and their waiting files are deleted, operations already applied stay. Use it for your own package when a run took a wrong turn; users with manage_options may reject any package. The package stays with the state rejected and the audit log keeps the call. It cannot be undone, so build the change again with a new package key.', 'leitvia-studio' ),
 			false,
 			$id,
 			static fn( array $input ) => self::own( (int) $input['id'] ) ?? Store::reject( (int) $input['id'] )

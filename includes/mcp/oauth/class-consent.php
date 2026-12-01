@@ -63,6 +63,8 @@ final class Consent {
 	 * Checks the request before the page prints anything; an error the client may see goes back to it at once.
 	 */
 	public static function load(): void {
+		// A page without a parent gets no title from get_admin_page_title(); admin-header.php would pass null to strip_tags().
+		$GLOBALS['title'] = __( 'Connect agent', 'leitvia-studio' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The admin title of this hidden page.
 		self::guard();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The authorization request of the client; request() compares every field, the form of this page carries the nonce.
 		self::$request = self::request( wp_unslash( $_GET ) );

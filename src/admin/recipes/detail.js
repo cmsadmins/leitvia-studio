@@ -5,7 +5,7 @@
 // (answer field partial) is listed with its errors. Progress and result go to the live region. Steps and codes of
 // add-ons are named by the filter
 // leitvia_studio_recipe_step_labels (window.leitviaStudioAdmin.recipeLabels).
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __, _n, _x, sprintf } from '@wordpress/i18n';
 import { useEffect, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs } from '@wordpress/url';
@@ -121,7 +121,7 @@ function Plan( { recipe } ) {
 	return (
 		<section aria-labelledby="leitvia-studio-recipes-plan">
 			<h3 id="leitvia-studio-recipes-plan">
-				{ __( 'Plan', 'leitvia-studio' ) }
+				{ _x( 'Plan', 'what a recipe will do', 'leitvia-studio' ) }
 			</h3>
 			<p>
 				{ __(

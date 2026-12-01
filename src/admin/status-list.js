@@ -14,8 +14,8 @@ const STATES = {
 };
 
 /**
- * @param {Object}                                                                                                                     props
- * @param {Array<{name: string, state: 'ok'|'warning'|'error'|'info', title: string, text: string, link?: string, linkText?: string}>} props.rows Rows.
+ * @param {Object}                                                                                                                                      props
+ * @param {Array<{name: string, state: 'ok'|'warning'|'error'|'info', title: string, text: string, link?: string, linkText?: string, action?: Object}>} props.rows Rows.
  */
 export default function StatusList( { rows } ) {
 	return (
@@ -45,6 +45,12 @@ export default function StatusList( { rows } ) {
 							<>
 								{ ' ' }
 								<a href={ row.link }>{ row.linkText }</a>
+							</>
+						) }
+						{ row.action && (
+							<>
+								<br />
+								{ row.action }
 							</>
 						) }
 					</span>

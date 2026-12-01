@@ -461,13 +461,13 @@ final class Compiler {
 			)
 		);
 
+		self::forget_weak();
 		/**
 		 * Fires after a token set was written into the user global styles.
 		 *
 		 * @param int                  $set_id   Token set ID.
 		 * @param array<string, mixed> $settings The compiled theme.json settings.
 		 */
-		self::forget_weak();
 		do_action( 'leitvia_studio_token_set_activated', $set_id, $settings );
 		return true;
 	}

@@ -1,5 +1,4 @@
-// Labels and texts shared by the Inbox list and the detail view of a change package. The Inbox is a tab of the Agents
-// screen; the page slug leitvia-studio-inbox forwards there (Admin::redirect_inbox()).
+// Labels and texts shared by the Inbox list and the detail view of a change package, both on the Inbox screen.
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { screenUrl } from '../common';
 
@@ -33,7 +32,7 @@ export const changeLabel = ( value ) => CHANGES[ value ] ?? value;
 
 // Kept for the modules that import it; screenUrl() is the shared helper.
 export const inboxUrl = ( id ) =>
-	screenUrl( 'leitvia-studio-agents', { tab: 'inbox', package: id } );
+	screenUrl( 'leitvia-studio-inbox', { package: id } );
 
 /**
  * Date and time of a UTC timestamp from the database in the language of the admin.
@@ -51,7 +50,7 @@ export function formatDate( value ) {
 }
 
 /**
- * Result of the checks before writing: number of findings and the lowest composition score, called layout score.
+ * Result of the checks before writing: number of findings and the lowest composition score.
  *
  * @param {{findings: number, score: ?number}} checks Checks of a package summary.
  * @return {string} Text.
@@ -74,8 +73,8 @@ export function checksText( checks ) {
 	if ( null !== checks?.score && undefined !== checks?.score ) {
 		parts.push(
 			sprintf(
-				/* translators: %d: layout score from 0 to 100. */
-				__( 'layout score %d of 100', 'leitvia-studio' ),
+				/* translators: %d: composition score from 0 to 100. */
+				__( 'composition score %d of 100', 'leitvia-studio' ),
 				checks.score
 			)
 		);

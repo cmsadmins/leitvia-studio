@@ -119,8 +119,8 @@ export default function OverlayForm( { id, initial, valid } ) {
 			notify(
 				'success',
 				value
-					? __( 'Overlay scheduled.', 'leitvia-studio' )
-					: __( 'Overlay removed.', 'leitvia-studio' )
+					? __( 'Temporary change scheduled.', 'leitvia-studio' )
+					: __( 'Temporary change removed.', 'leitvia-studio' )
 			);
 			if ( ! value ) {
 				setStart( '' );
@@ -155,7 +155,7 @@ export default function OverlayForm( { id, initial, valid } ) {
 			className="leitvia-studio-tokens__section"
 		>
 			<h2 id="leitvia-studio-tokens-overlay">
-				{ __( 'Schedule as overlay', 'leitvia-studio' ) }
+				{ __( 'Schedule as temporary change', 'leitvia-studio' ) }
 			</h2>
 			<p>
 				{ __(
@@ -167,7 +167,7 @@ export default function OverlayForm( { id, initial, valid } ) {
 				{ summary
 					? sprintf(
 							/* translators: %s: period and state of the overlay. */
-							__( 'Overlay: %s', 'leitvia-studio' ),
+							__( 'Temporary change: %s', 'leitvia-studio' ),
 							summary
 						)
 					: __( 'This set is not scheduled.', 'leitvia-studio' ) }

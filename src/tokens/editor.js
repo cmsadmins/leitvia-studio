@@ -819,6 +819,24 @@ export default function Editor( { id } ) {
 						>
 							{ __( 'Save token set', 'leitvia-studio' ) }
 						</Button>
+						{ /* Same action as Activate in the list; it activates the saved state. */ }
+						<Button
+							__next40pxDefaultSize
+							variant="secondary"
+							onClick={ () => setIsActivating( true ) }
+							disabled={ isDirty }
+							accessibleWhenDisabled
+							description={
+								isDirty
+									? __(
+											'Save your changes first.',
+											'leitvia-studio'
+										)
+									: undefined
+							}
+						>
+							{ __( 'Activate', 'leitvia-studio' ) }
+						</Button>
 						{ /* Always rendered, so the live region announces when saving gets blocked or free again. */ }
 						<p
 							id="leitvia-studio-tokens-reason"
