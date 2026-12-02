@@ -127,8 +127,9 @@ export default function InboxList() {
 		[ items, view ]
 	);
 
+	// The class carries the table styles of style.scss (headers and cells wrap).
 	return (
-		<>
+		<div className="leitvia-studio-inbox">
 			<p>
 				{ __(
 					'Changes that agents propose wait here until you apply or reject them.',
@@ -160,6 +161,6 @@ export default function InboxList() {
 					</p>
 				}
 			/>
-		</>
+		</div>
 	);
 }

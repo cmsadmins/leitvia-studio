@@ -228,7 +228,7 @@
 										},
 										"edits": {
 											"type": "array",
-											"description": "Edits at block IDs of the pattern outline, as in leitvia/compose-page: text, link_text and url. Links starting with / point into the site, tel: and mailto: links stay as they are.",
+											"description": "Edits at block IDs of the pattern outline, as in leitvia/compose-page: text, link_text, url and attributes. Links starting with / point into the site, tel: and mailto: links stay as they are.",
 											"items": {
 												"type": "object",
 												"additionalProperties": false,
@@ -248,6 +248,10 @@
 													},
 													"url": {
 														"type": "string"
+													},
+													"attributes": {
+														"type": "object",
+														"description": "Attributes as in leitvia/update-block, checked the same way, such as className with a block style and minHeight on a core/cover."
 													}
 												}
 											}

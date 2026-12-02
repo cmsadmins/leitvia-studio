@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.66
+Stable tag: 1.3.67
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -286,6 +286,11 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.67 =
+* New: A recipe sets attributes in the edits of a page section too, such as a block style or the height of a cover, checked as in leitvia/update-block.
+* Fix: The column headers of the Inbox list wrap as well; 1.3.66 reached only the detail view.
+* Change: A change that waits in a package for a person tells the agent so in notice: leitvia/apply-package refuses it for agents.
+
 = 1.3.66 =
 * New: Change packages of a recipe carry the name of the recipe in the Inbox, for example Recipe SaaS and software, instead of the key of the recipe.
 * New: A deleted pattern that a page or template still names shows its successor instead of an empty spot. Add-ons name their own deleted patterns with the filter leitvia_studio_retired_patterns.
@@ -343,26 +348,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * Fix: sizeSlug on an image no longer fails as static markup in insert or as an edit, and remove, repeat, insert and move no longer fail on older markup of the container.
 * Fix: robots.txt and llms.txt are read only as a loopback on paths of the own site.
 * Fix: sample-text counts sample words with a real link target as done.
-
-= 1.3.62 =
-* New: leitvia/get-template reads a template or template part, stored or from the theme, with hash, outline and patterns; for single also the post details in effect. leitvia/set-post-details sets the date labels (such as "Updated %s"), heading and source of related posts and the aspect ratio of the featured image.
-* New: leitvia/update-term changes name and description of categories, tags and taxonomies of the content model through the pipeline. Descriptions keep paragraphs, headings and lists; leitvia/audit-site reports an h1 in a term description (leitvia/term-h1).
-* New: leitvia/update-block and the edits of compose-page and insert-pattern take taxQuery for core/query in both formats of core and keys that add-ons declare as JSON schema (filter leitvia_studio_query_attribute_keys). leitvia/list-content takes terms_of and returns term_list with ID, slug, name, count, parent, description and hash.
-* New: Setting page_tags (off by default) gives pages tags, so tag archives list posts and pages; field page_tags in leitvia/set-permalinks.
-* New: Groups of a header part take backgroundColor ink in edits, for a dark header. Studio measures the first row of header-two-rows, which scrolls away, and counts only the bar as the height of a tall header.
-* New: leitvia/fix-button-colors gives the buttons of many posts the colors of the theme again, one change package with a diff per post; leitvia/audit-site reports buttons with fixed colors (leitvia/button-color), as an error where the text misses 4.5:1. leitvia/update-block takes style {"color": null} on a core/button and backgroundColor with textColor as a pair of roles.
-* New: leitvia/update-block and the edits of compose-page and insert-pattern take aspectRatio and sizeSlug on core/post-featured-image, such as 4:3 images in cards, and namespace on core/query; the block catalog lists core/post-featured-image.
-* New: leitvia/list-content pages through more than 500 terms (terms_page, term_list_next, term_list_total) and finds terms by terms_search or terms_slugs.
-* New: leitvia/add-read-more gives the query loops of many posts their call to action (core/read-more as the last block of each card), one change package with a diff per post; core/read-more is in the block catalog and the edit insert adds it to an existing card.
-* New: leitvia/update-block and the blocks of leitvia/update-content take remove, repeat, move and insert with position on an existing page, as the edits of compose-page.
-* New: The groups of the template part navigation-overlay take backgroundColor with textColor as a pair of roles (ink with surface for a dark menu, accent with on-accent, surface, surface-alt or an extra surface with ink).
-* New: Page frame topic for a place or a topic without offers: it requires hook, answer, facts, tiles and faq, but no prices and no steps.
-* Fix: leitvia/set-organization checks its base_hash, organization_hash of leitvia/get-seo; an empty one writes as before.
-* Fix: Buttons and links with target and rel no longer fail as unsafe content once an attribute between them goes (fix-button-colors, update-block); a batch whose posts all fail lists each result in items.
-* Fix: leitvia/audit-site no longer reports images in media-alt that are marked decorative wherever they stand, and the link check takes the short call of a static card (leitvia-card-cta) as named by the heading of its card, as the theme Leitvia renders it.
-* New: The author name of a user links to the page of their profile in leitvia/set-organization people when there is one, on every post at once, as the structured data already did.
-* New: An edit with url "" and no link_text removes the one link of a paragraph, heading or list item and keeps its words, such as the head of a mega menu column without a page of its own.
-* New: Filter leitvia_studio_post_meta lets post meta of add-ons pass the pipeline with state, hash and rollback.
-* Fix: The DTCG export reads hsl() colors; before they came out black.
-* Fix: The check after a write reports 401 and 403, such as a site behind basic auth, as unverifiable (leitvia_verify_forbidden) instead of failed.
-* Change: The code is simpler in many places with the same behavior.

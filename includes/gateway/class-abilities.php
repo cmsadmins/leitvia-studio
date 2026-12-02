@@ -172,6 +172,10 @@ final class Abilities {
 		}
 		// A notice may also be a callable, read after the change ran (update-block, Block_Edit::notices()).
 		$notice = is_callable( $parts['notice'] ?? null ) ? (string) ( $parts['notice'] )() : (string) ( $parts['notice'] ?? '' );
+		// An agent that reads "package" alone may believe it can apply the change itself; leitvia/apply-package refuses it.
+		if ( 'package' === $result['mode'] && 'autonomous' !== $result['level'] && Gateway::is_agent() ) {
+			$notice = trim( $notice . ' ' . __( 'The change waits in the Inbox for a person to decide; leitvia/apply-package refuses it for agents.', 'leitvia-studio' ) );
+		}
 		if ( '' !== $notice ) {
 			$result['notice'] = $notice;
 		}

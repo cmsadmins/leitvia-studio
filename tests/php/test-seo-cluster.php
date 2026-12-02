@@ -504,7 +504,7 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 				'base_hash' => '',
 			)
 		);
-		$this->assertSame( '', is_array( $result ) ? (string) ( $result['notice'] ?? '' ) : 'error', 'take_over clears the reason' );
+		$this->assertStringNotContainsString( 'Rank Math', is_array( $result ) ? (string) ( $result['notice'] ?? '' ) : 'error', 'take_over clears the reason' );
 		$this->apply( $result );
 		$this->assertSame( array( 'studio', true, true ), array( $read()['served_by'], $read()['enabled'], $read()['take_over'] ) );
 		$this->assertTrue( Llms::enabled() );

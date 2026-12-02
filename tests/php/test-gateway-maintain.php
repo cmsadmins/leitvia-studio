@@ -206,6 +206,7 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-content', $page, array( 'post' => $page ) ) );
 		$package = $this->assert_ok( self::call( 'leitvia/update-content', $page, $input ) );
 		$this->assertSame( array( 'package', 'draft' ), array( $package['mode'], $package['level'] ) );
+		$this->assertStringContainsString( 'leitvia/apply-package refuses it for agents', $package['notice'] ?? '', 'the agent learns that a person decides' );
 		$this->assertSame( 'Original title', get_the_title( $page ) );
 
 		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
