@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.65
+Stable tag: 1.3.66
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -286,6 +286,11 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.66 =
+* New: Change packages of a recipe carry the name of the recipe in the Inbox, for example Recipe SaaS and software, instead of the key of the recipe.
+* New: A deleted pattern that a page or template still names shows its successor instead of an empty spot. Add-ons name their own deleted patterns with the filter leitvia_studio_retired_patterns.
+* Fix: Column headers of the tables in Inbox, Agents and Recipes wrap instead of being cut off on narrow screens.
+
 = 1.3.65 =
 * New: Inbox is the first item of the Leitvia Studio menu, with a counter of the change packages that wait; a click on Leitvia Studio opens it.
 * New: Settings in four tabs (General, Privacy, Business and SEO, Effects) with one Save button and a note on unsaved changes.
@@ -361,8 +366,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * Fix: The DTCG export reads hsl() colors; before they came out black.
 * Fix: The check after a write reports 401 and 403, such as a site behind basic auth, as unverifiable (leitvia_verify_forbidden) instead of failed.
 * Change: The code is simpler in many places with the same behavior.
-
-= 1.3.61 =
-* New: A table of contents with 12 entries or more starts closed. Its title and the number of sections open it; the open list scrolls within itself, at most half the screen high, so the end of a long list stays reachable in a sticky sidebar. Add-ons extend the closed list through the class __details.
-* Change: Without a theme contract, the instructions of the MCP server say that a person activates the theme, and name leitvia-migrate for a classic site.
-* Change: The bundled agent skills follow a fact check: the handbook gathers the rules for every task in one section, the skills refer to it and are about 750 tokens shorter. Sign-in with OAuth, tasks, questions before deleting, approvals and resources are described as the server works.

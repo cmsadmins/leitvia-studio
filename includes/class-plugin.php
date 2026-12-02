@@ -233,6 +233,7 @@ final class Plugin {
 		add_filter( 'render_block_leitvia/announcement-bar', array( Blocks\Announcement_Bar::class, 'render' ) );
 		add_filter( 'register_block_type_args', array( Blocks\Product_Compare::class, 'block_args' ), 10, 2 );
 		add_action( 'init', array( Blocks\Blocks::class, 'patterns' ) );
+		add_action( 'init', array( Blocks\Blocks::class, 'retired' ), 999 );
 		add_action( 'init', array( Consent\Consent::class, 'register_module' ) );
 		add_filter( 'render_block_core/embed', array( Consent\Consent::class, 'filter_embed' ), 10, 2 );
 		add_filter( 'render_block', array( Consent\Consent::class, 'filter_legacy_embed' ), 10, 2 );

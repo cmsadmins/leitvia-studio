@@ -260,6 +260,7 @@ class Test_Gateway_Recipes extends WP_UnitTestCase {
 		$pages  = (int) wp_count_posts( 'page' )->draft + (int) wp_count_posts( 'page' )->publish;
 		$result = $this->apply( 'leitvia/company' );
 		$this->assertGreaterThan( 0, $result['package'] );
+		$this->assertSame( 'Recipe Company', get_post_field( 'post_title', $result['package'], 'raw' ), 'the Inbox names the recipe, not the key' );
 		$this->assertSame( array( 'package', 'package', 'package', 'package', 'package' ), self::statuses( $result, 'pages' ) );
 		$operations = Packages::operations( $result['package'] );
 		$abilities  = array_count_values( array_column( $operations, 'ability' ) );

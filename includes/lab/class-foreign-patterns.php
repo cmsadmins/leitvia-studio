@@ -122,10 +122,11 @@ final class Foreign_Patterns {
 	 * @return array<string, array<string, mixed>>
 	 */
 	public static function all(): array {
-		$items = array();
+		$items   = array();
+		$retired = \LeitviaStudio\Blocks\Blocks::retired_slugs();
 		foreach ( \WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
 			$name = (string) ( $pattern['name'] ?? '' );
-			if ( strlen( $name ) > 100 || ! preg_match( '#^[a-z0-9_-]+/[a-z0-9_.-]+$#D', $name ) || ! self::is_foreign_name( $name ) || ! empty( $pattern['templateTypes'] ) ) {
+			if ( strlen( $name ) > 100 || ! preg_match( '#^[a-z0-9_-]+/[a-z0-9_.-]+$#D', $name ) || ! self::is_foreign_name( $name ) || ! empty( $pattern['templateTypes'] ) || isset( $retired[ $name ] ) ) {
 				continue;
 			}
 			$theme = self::in_theme( $pattern );

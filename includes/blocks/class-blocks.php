@@ -65,6 +65,56 @@ final class Blocks {
 	}
 
 	/**
+	 * Deleted patterns and their successors. A page or template saved with a pattern block of an old slug renders the
+	 * successor instead of nothing; the inserter and leitvia/list-patterns leave the old slugs out. Add-ons add theirs
+	 * through leitvia_studio_retired_patterns.
+	 */
+	public const RETIRED = array(
+		'leitvia-studio/content-faq-schema'      => 'leitvia/content-faq',
+		'leitvia-studio/content-spotlight-scene' => 'leitvia-studio/content-spotlight',
+		'leitvia-studio/mega-menu-columns'       => 'leitvia-studio/mega-menu-columns-card',
+		'leitvia/content-video-wide'             => 'leitvia/content-video',
+		'leitvia/navigation-overlay-fill'        => 'leitvia/navigation-overlay-dark',
+		'leitvia/teaser-posts-badge'             => 'leitvia/teaser-posts-grid',
+	);
+
+	/**
+	 * RETIRED with the deleted patterns of add-ons.
+	 *
+	 * @return array<string, string> Successor by deleted slug.
+	 */
+	public static function retired_slugs(): array {
+		/**
+		 * Filters the deleted patterns and their successors. An add-on adds the patterns it deleted, so pages and
+		 * templates that still name them render the successor.
+		 *
+		 * @param array<string, string> $retired Slug of the successor by deleted slug.
+		 */
+		return array_map( 'strval', (array) apply_filters( 'leitvia_studio_retired_patterns', self::RETIRED ) );
+	}
+
+	/**
+	 * Registers each slug of retired_slugs() with the content of its successor, hidden from the inserter. Runs on init
+	 * after the theme, Studio and add-ons registered theirs.
+	 */
+	public static function retired(): void {
+		$registry = \WP_Block_Patterns_Registry::get_instance();
+		foreach ( self::retired_slugs() as $old => $new ) {
+			$pattern = $registry->get_registered( $new );
+			if ( $pattern && ! $registry->is_registered( $old ) ) {
+				register_block_pattern(
+					$old,
+					array(
+						'title'    => (string) $pattern['title'],
+						'content'  => (string) $pattern['content'],
+						'inserter' => false,
+					)
+				);
+			}
+		}
+	}
+
+	/**
 	 * Adds the inserter category leitvia. Runs on block_categories_all.
 	 *
 	 * @param array<int, array<string, mixed>> $categories Block categories.

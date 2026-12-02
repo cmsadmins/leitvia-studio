@@ -715,6 +715,21 @@ final class Recipes {
 		}
 		$steps = array_map( static fn( $step ): array => (array) $step + array( 'part' => self::part_of( (array) $step ) ), $steps );
 		$ids   = array_filter( array_column( $steps, 'package' ) );
+		// The Inbox shows the post title of a package, which is the key: recipe-leitvia-shop says little to a person. A key from the caller stays.
+		$label = (string) ( leitvia_studio()->registry( 'recipes' )->get( $name )['label'] ?? $name );
+		foreach ( $dry || ! str_starts_with( $key, 'recipe-' ) ? array() : array_unique( array_merge( $ids, array( Packages::find( $key ) ) ) ) as $id ) {
+			if ( $id && get_post_field( 'post_title', (int) $id, 'raw' ) === $key ) {
+				wp_update_post(
+					wp_slash(
+						array(
+							'ID'         => (int) $id,
+							/* translators: %s: name of the recipe, such as "Shop" */
+							'post_title' => sprintf( __( 'Recipe %s', 'leitvia-studio' ), $label ),
+						)
+					)
+				);
+			}
+		}
 		// A settled run lists the packages it applied at once (each rolls back in the Inbox) and those applied in part.
 		$out = array(
 			'recipe'  => $name,

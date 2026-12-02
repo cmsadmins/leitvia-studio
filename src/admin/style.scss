@@ -228,6 +228,13 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 	code {
 		overflow-wrap: anywhere;
 	}
+
+	// DataViews keeps titles and cells on one line, so the last column of the Inbox ran out of the screen at 1280 px.
+	.dataviews-view-table :is(th .components-button, .dataviews-view-table__cell-content-wrapper) {
+		height: auto;
+		white-space: normal;
+		text-align: start;
+	}
 }
 
 // DataViews keeps cell text on one line, so a long recipe description ran over the columns Source and Status.
