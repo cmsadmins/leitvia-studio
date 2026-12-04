@@ -28,9 +28,11 @@ class Test_Uninstall extends WP_UnitTestCase {
 		$content = self::site_content( $sites );
 		$user    = self::factory()->user->create();
 		update_user_meta( $user, 'leitvia_studio_notes_dismissed', 1 );
+		update_user_meta( $user, 'leitvia_studio_mode', 'expert' );
 		self::assign_pictures( $user, $sites );
 		self::uninstall();
 		$this->assertSame( '', get_user_meta( $user, 'leitvia_studio_notes_dismissed', true ) );
+		$this->assertSame( '', get_user_meta( $user, 'leitvia_studio_mode', true ) );
 		foreach ( $sites as $site => $set ) {
 			self::switch_to( $site );
 			$this->assertSame( self::$pictures[ $site ], (int) get_user_option( 'leitvia_avatar', $user ), 'profile picture assignment stays' );

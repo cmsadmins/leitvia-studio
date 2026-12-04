@@ -76,6 +76,7 @@ final class Plugin {
 		add_action( 'deleted_post', array( Tokens\Compiler::class, 'forget' ) );
 		add_filter( 'get_edit_post_link', array( Tokens\Token_Sets::class, 'edit_link' ), 10, 3 );
 		add_action( 'rest_api_init', static fn() => ( new Rest\Tokens_Controller() )->register_routes() );
+		add_action( 'rest_api_init', array( Tokens\Fonts::class, 'register_routes' ) );
 		foreach ( array( 'before_delete_post', 'wp_trash_post', 'untrashed_post' ) as $hook ) {
 			add_action( $hook, array( Lab\Pattern_Meta::class, 'follow_original' ) );
 		}
@@ -101,8 +102,28 @@ final class Plugin {
 		add_action( 'template_redirect', array( Lab\Preview::class, 'maybe_render' ), 0 );
 		add_action( 'leitvia_studio_init', array( Admin\Admin::class, 'register_panels' ) );
 		add_action( 'admin_menu', array( Admin\Admin::class, 'register_menu' ) );
+		add_action( 'admin_page_access_denied', array( Admin\Admin::class, 'forward' ) );
+		add_action( 'admin_init', array( Admin\Admin::class, 'forward' ) );
 		add_action( 'admin_enqueue_scripts', array( Admin\Admin::class, 'enqueue' ), 20 );
-		add_action( 'init', array( Admin\Settings::class, 'register' ) );
+		add_action( 'leitvia_studio_register_settings', array( Admin\Settings::class, 'register_sections' ) );
+		// Sections come on init 5, after the text domain, so their labels translate; the options follow on init 20.
+		add_action(
+			'init',
+			static function (): void {
+				/**
+				 * Fires on init 5 for adding sections to the settings register with
+				 * leitvia_studio_register_settings_section().
+				 */
+				do_action( 'leitvia_studio_register_settings' );
+			},
+			5
+		);
+		add_action( 'init', array( Settings\Registry::class, 'register_all' ), 20 );
+		add_filter( 'rest_pre_get_setting', array( Settings\Secrets::class, 'pre_get' ), 10, 2 );
+		add_filter( 'rest_request_before_callbacks', array( Settings\Registry::class, 'validate_rest' ), 10, 3 );
+		add_filter( 'rest_request_after_callbacks', array( Settings\Registry::class, 'display_rest' ), 10, 3 );
+		add_action( 'rest_api_init', array( Settings\Actions::class, 'register_routes' ) );
+		add_action( 'init', array( Settings\Mode::class, 'register' ) );
 		// Core adds the admin hooks of the emoji loader after init, so admin_init removes those.
 		add_action( 'init', array( Admin\Settings::class, 'remove_emoji_loader' ) );
 		add_action( 'admin_init', array( Admin\Settings::class, 'remove_emoji_loader' ) );
@@ -110,6 +131,12 @@ final class Plugin {
 		add_action( 'pre_get_posts', array( Admin\Settings::class, 'page_tag_archive' ) );
 		add_action( 'rest_api_init', array( Admin\Admin::class, 'register_routes' ) );
 		add_action( 'leitvia_studio_screen_notes', array( Admin\Admin::class, 'pro_note' ) );
+		// Setup assistant: hidden full-screen page, one redirect after the activation, draft and state routes.
+		add_action( 'admin_menu', array( Setup\Setup::class, 'register_page' ) );
+		add_action( 'admin_init', array( Setup\Setup::class, 'maybe_redirect' ) );
+		add_action( 'admin_enqueue_scripts', array( Setup\Setup::class, 'enqueue' ), 20 );
+		add_filter( 'leitvia_studio_framed_pages', array( Setup\Setup::class, 'framed' ) );
+		add_action( 'rest_api_init', array( Setup\Setup::class, 'register_routes' ) );
 		Avatars\Avatars::boot();
 		add_action( 'init', array( Gateway\Building_Blocks::class, 'refresh' ), 8 );
 		add_action( 'init', array( Model\Registrar::class, 'register' ), 9 );
@@ -299,11 +326,11 @@ final class Plugin {
 	}
 
 	/**
-	 * Loads the CodeMirror JSON editor of core on the Model screen; window.leitviaStudioCodeEditor holds its settings,
-	 * false when the user turned syntax highlighting off.
+	 * Loads the CodeMirror JSON editor of core on the page Content, whose tab Content Model uses it;
+	 * window.leitviaStudioCodeEditor holds its settings, false when the user turned syntax highlighting off.
 	 */
 	public static function enqueue_model_editor(): void {
-		if ( 'leitvia-studio-model' === Admin\Admin::current_screen() ) {
+		if ( 'leitvia-studio-content' === Admin\Admin::current_screen() ) {
 			$settings = wp_enqueue_code_editor( array( 'type' => 'application/json' ) );
 			wp_add_inline_script( 'leitvia-studio-admin', 'window.leitviaStudioCodeEditor = ' . wp_json_encode( $settings ) . ';', 'before' );
 		}
@@ -348,5 +375,6 @@ final class Plugin {
 			$asset['version'],
 			true
 		);
+		wp_set_script_translations( 'leitvia-studio-api', 'leitvia-studio' );
 	}
 }

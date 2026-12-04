@@ -9,18 +9,20 @@ namespace LeitviaStudio\Admin;
 
 use LeitviaStudio\Consent\Consent;
 use LeitviaStudio\Organization\Organization;
+use LeitviaStudio\Settings\Registry;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Registers the option leitvia_studio_settings; the Settings screen reads and saves it through /wp/v2/settings.
+ * The option leitvia_studio_settings with its defaults and sanitizing; its fields are four sections of the settings
+ * register, which registers it for /wp/v2/settings.
  */
 final class Settings {
 
 	public const OPTION = 'leitvia_studio_settings';
 
 	/**
-	 * Every setting with its default.
+	 * Every setting with its default; the sections of the register take their defaults from here.
 	 */
 	public const DEFAULTS = array(
 		'hide_product_notes'            => false,
@@ -47,6 +49,8 @@ final class Settings {
 		'organization_phone'            => '',
 		'organization_email'            => '',
 		'organization_contact_type'     => '',
+		'organization_legal_form'       => '',
+		'organization_register'         => '',
 		'consent_providers'             => array(),
 		'organization_type'             => 'Organization',
 		'organization_founding_date'    => '',
@@ -87,12 +91,12 @@ final class Settings {
 	/**
 	 * A tile URL: https, with the placeholders {z}, {x} and {y}, no spaces, quotes or angle brackets.
 	 */
-	private const TILE_URL_PATTERN = '^https://(?=[^\s]*\{z\})(?=[^\s]*\{x\})(?=[^\s]*\{y\})[^\s"\'<>]+$';
+	public const TILE_URL_PATTERN = '^https://(?=[^\s]*\{z\})(?=[^\s]*\{x\})(?=[^\s]*\{y\})[^\s"\'<>]+$';
 
 	/**
 	 * Settings that hold a list, with the schema of one item. news_categories, a list of term IDs, is not one of them.
 	 */
-	private const LISTS = array(
+	public const LISTS = array(
 		'robots_disallow'            => array(
 			'type'    => 'string',
 			'pattern' => \LeitviaStudio\Seo\Llms::DISALLOW_PATTERN,
@@ -176,141 +180,62 @@ final class Settings {
 	private const MAX_ENTRIES = 50;
 
 	/**
-	 * Registers the option for the settings API and REST. Runs on init.
+	 * Adds the sections general, privacy, business and effects of the option to the settings register. The fields
+	 * live in includes/settings/sections/. Runs on leitvia_studio_register_settings.
 	 */
-	public static function register(): void {
-		register_setting(
-			'leitvia_studio',
-			self::OPTION,
-			array(
-				'type'              => 'object',
-				'description'       => __( 'Leitvia Studio settings.', 'leitvia-studio' ),
-				'default'           => self::DEFAULTS,
-				'sanitize_callback' => array( self::class, 'sanitize' ),
-				'show_in_rest'      => array(
-					'schema' => array(
-						'type'                 => 'object',
-						// array_map() with two arrays drops the keys, array_combine() puts them back.
-						'properties'           => array_combine(
-							array_keys( self::DEFAULTS ),
-							array_map(
-								static fn( $fallback, string $key ): array => match ( true ) {
-									is_bool( $fallback )  => array(
-										'type'    => 'boolean',
-										'default' => $fallback,
-									),
-									is_int( $fallback )   => array(
-										'type'    => 'integer',
-										'default' => $fallback,
-										'minimum' => 0,
-									),
-									isset( self::LISTS[ $key ] ) => array(
-										'type'    => 'array',
-										'default' => $fallback,
-										'items'   => self::LISTS[ $key ],
-									),
-									'organization_type' === $key => array(
-										'type'    => 'string',
-										'default' => $fallback,
-										'enum'    => Organization::TYPES,
-									),
-									'organization_founding_date' === $key => array(
-										'type'    => 'string',
-										'default' => $fallback,
-										'pattern' => Organization::DATE,
-									),
-									'organization_copyright_since' === $key => array(
-										'type'    => 'string',
-										'default' => $fallback,
-										'pattern' => Organization::YEAR,
-									),
-									'organization_rating_value' === $key => array(
-										'type'    => 'string',
-										'default' => $fallback,
-										'pattern' => self::RATING,
-									),
-									'llms_summary' === $key => array(
-										'type'      => 'string',
-										'default'   => $fallback,
-										'maxLength' => self::SUMMARY_MAX,
-									),
-									is_array( $fallback ) => array(
-										'type'    => 'array',
-										'default' => $fallback,
-										'items'   => array(
-											'type'    => 'integer',
-											'minimum' => 1,
-										),
-									),
-									'motion' === $key     => array(
-										'type'    => 'string',
-										'default' => $fallback,
-										'enum'    => \LeitviaStudio\Blocks\Animation::SITE,
-									),
-									str_starts_with( $key, 'organization_' ) => array(
-										'type'    => 'string',
-										'default' => $fallback,
-									),
-									default               => array(
-										'type'    => 'string',
-										'default' => $fallback,
-										'pattern' => self::TILE_URL_PATTERN,
-									),
-								},
-								self::DEFAULTS,
-								array_keys( self::DEFAULTS )
-							)
-						),
-						'additionalProperties' => false,
-					),
-				),
-			)
-		);
+	public static function register_sections(): void {
+		foreach ( array( 'general', 'privacy', 'business', 'fonts', 'effects' ) as $id ) {
+			leitvia_studio_register_settings_section( $id, require dirname( __DIR__ ) . '/settings/sections/' . $id . '.php' );
+		}
 	}
 
 	/**
-	 * Keeps the known keys as booleans, page IDs and lists of term IDs, the number of news in llms.txt up to
-	 * Llms::MAX_NEWS, the Disallow paths of robots.txt as Llms::disallow_paths() keeps them, the tile URL as a valid tile URL, motion as off,
-	 * subtle or bold (else the saved value or its default), the organization details as plain text, the lists of consent
-	 * providers, area served, opening hours and profiles as their valid entries (Consent::sanitize_providers(),
-	 * Organization::hours()), the kind of business as one of Organization::TYPES and the founding date as YYYY, YYYY-MM
-	 * or a valid YYYY-MM-DD, and drops the rest. Missing keys and an invalid tile URL keep their saved value, so a partial
-	 * update through /wp/v2/settings changes only the keys it sends; without a saved value they get their default.
+	 * The sanitize function of a field of the register, see sanitize_value().
 	 *
-	 * @param mixed $value Submitted value.
-	 * @return array<string, mixed>
+	 * @param string $key Setting name, a key of DEFAULTS.
 	 */
-	public static function sanitize( $value ): array {
-		$value = is_array( $value ) ? $value : array();
-		$clean = array();
-		foreach ( self::DEFAULTS as $key => $fallback ) {
-			$given         = array_key_exists( $key, $value ) ? $value[ $key ] : self::get( $key );
-			$clean[ $key ] = match ( true ) {
-				is_bool( $fallback )  => array_key_exists( $key, $value ) ? filter_var( $given, FILTER_VALIDATE_BOOLEAN ) : (bool) $given,
-				'llms_news' === $key  => min( \LeitviaStudio\Seo\Llms::MAX_NEWS, absint( $given ) ),
-				is_int( $fallback )   => absint( $given ),
-				'consent_providers' === $key => Consent::sanitize_providers( $given ),
-				'organization_opening_hours' === $key => Organization::hours( $given ),
-				'organization_area_served' === $key => self::texts( $given ),
-				'organization_same_as' === $key => self::https_urls( $given ),
-				'organization_people' === $key => Organization::clean_people( $given ),
-				'organization_type' === $key => is_string( $given ) && in_array( $given, Organization::TYPES, true ) ? $given : self::DEFAULTS['organization_type'],
-				'organization_founding_date' === $key => self::founding_date( $given ),
-				'organization_copyright_since' === $key => is_string( $given ) && preg_match( '#' . Organization::YEAR . '#', $given ) ? $given : '',
-				'organization_rating_value' === $key => self::rating_value( $given ),
-				'organization_rating_source' === $key => self::https_url( $given ),
-				'llms_summary' === $key => mb_substr( sanitize_textarea_field( (string) $given ), 0, self::SUMMARY_MAX ),
-				'redirects' === $key  => \LeitviaStudio\Seo\Redirects::sanitize( $given ),
-				'robots_disallow' === $key => \LeitviaStudio\Seo\Llms::disallow_paths( $given ),
-				'organization_description' === $key => mb_substr( sanitize_text_field( (string) $given ), 0, Organization::DESCRIPTION_MAX ),
-				is_array( $fallback ) => array_values( array_unique( array_filter( array_map( 'absint', (array) $given ) ) ) ),
-				'motion' === $key     => in_array( $given, \LeitviaStudio\Blocks\Animation::SITE, true ) ? $given : self::motion(),
-				'organization_email' === $key => sanitize_email( (string) $given ),
-				str_starts_with( $key, 'organization_' ) => sanitize_text_field( (string) $given ),
-				default               => self::tile_url( $given ),
-			};
-		}
-		return $clean;
+	public static function sanitizer( string $key ): \Closure {
+		return static fn( $value ) => self::sanitize_value( $key, $value );
+	}
+
+	/**
+	 * Cleans one setting: booleans, page IDs and lists of term IDs, the number of news in llms.txt up to
+	 * Llms::MAX_NEWS, the Disallow paths of robots.txt as Llms::disallow_paths() keeps them, the tile URL as a valid tile
+	 * URL (else the saved one), motion as off, subtle or bold (else the saved value or its default), the organization
+	 * details as plain text, the lists of consent providers, area served, opening hours and profiles as their valid
+	 * entries (Consent::sanitize_providers(), Organization::hours()), the kind of business as one of Organization::TYPES
+	 * and the founding date as YYYY, YYYY-MM or a valid YYYY-MM-DD. The register keeps keys that are not sent.
+	 *
+	 * @param string $key   Setting name, a key of DEFAULTS.
+	 * @param mixed  $given Submitted value.
+	 */
+	public static function sanitize_value( string $key, $given ): mixed {
+		$fallback = self::DEFAULTS[ $key ];
+		return match ( true ) {
+			is_bool( $fallback )  => filter_var( $given, FILTER_VALIDATE_BOOLEAN ),
+			'llms_news' === $key  => min( \LeitviaStudio\Seo\Llms::MAX_NEWS, absint( $given ) ),
+			is_int( $fallback )   => absint( $given ),
+			'consent_providers' === $key => Consent::sanitize_providers( $given ),
+			'organization_opening_hours' === $key => Organization::hours( $given ),
+			'organization_area_served' === $key => self::texts( $given ),
+			'organization_same_as' === $key => self::https_urls( $given ),
+			'organization_people' === $key => Organization::clean_people( $given ),
+			'organization_type' === $key => is_string( $given ) && in_array( $given, Organization::TYPES, true ) ? $given : self::DEFAULTS['organization_type'],
+			'organization_founding_date' === $key => self::founding_date( $given ),
+			'organization_copyright_since' === $key => is_string( $given ) && preg_match( '#' . Organization::YEAR . '#', $given ) ? $given : '',
+			'organization_rating_value' === $key => self::rating_value( $given ),
+			'organization_rating_source' === $key => self::https_url( $given ),
+			'llms_summary' === $key => mb_substr( sanitize_textarea_field( (string) $given ), 0, self::SUMMARY_MAX ),
+			'redirects' === $key  => \LeitviaStudio\Seo\Redirects::sanitize( $given ),
+			'robots_disallow' === $key => \LeitviaStudio\Seo\Llms::disallow_paths( $given ),
+			'organization_description' === $key => mb_substr( sanitize_text_field( (string) $given ), 0, Organization::DESCRIPTION_MAX ),
+			is_array( $fallback ) => array_values( array_unique( array_filter( array_map( 'absint', (array) $given ) ) ) ),
+			'motion' === $key     => in_array( $given, \LeitviaStudio\Blocks\Animation::SITE, true ) ? $given : self::motion(),
+			'organization_email' === $key => sanitize_email( (string) $given ),
+			str_starts_with( $key, 'organization_' ) => sanitize_text_field( (string) $given ),
+			// Only map_tile_url is left.
+			default               => self::tile_url( $given ),
+		};
 	}
 
 	/**
@@ -438,11 +363,16 @@ final class Settings {
 	}
 
 	/**
-	 * One setting, or its default when it is not saved.
+	 * One setting through the section of the register that holds it, or the saved value or its default before the
+	 * sections are registered (init 5) and on uninstall.
 	 *
-	 * @param string $key Setting name, a key of DEFAULTS.
+	 * @param string $key Setting name, a key of DEFAULTS or a field such as default_mode.
 	 */
 	public static function get( string $key ): mixed {
+		$section = Registry::section_of( self::OPTION, $key );
+		if ( null !== $section ) {
+			return Registry::get( $section, $key );
+		}
 		$value = get_option( self::OPTION );
 		return is_array( $value ) && array_key_exists( $key, $value ) ? $value[ $key ] : ( self::DEFAULTS[ $key ] ?? null );
 	}

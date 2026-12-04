@@ -147,15 +147,40 @@ final class Setup {
 		Abilities::write(
 			'leitvia/set-variation',
 			__( 'Set style variation', 'leitvia-studio' ),
-			__( 'Applies a style variation of the contract to the global styles of the active theme: a full variation replaces them, a colors or typography variation replaces only its part. Names come from the style variations of leitvia/get-contract. The base hash is the hash of the global styles. leitvia/get-tokens returns it as hash.', 'leitvia-studio' ),
+			__( 'Applies a style variation of the contract to the global styles of the active theme: a full variation replaces them, a colors or typography variation replaces only its part. Names come from the style variations of leitvia/get-contract. heading and body set fonts of leitvia/list-fonts for headings and text over that. The base hash is the hash of the global styles. leitvia/get-tokens returns it as hash.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
 				'properties' => array(
-					'variation' => array(
+					'variation'  => array(
 						'type'        => 'string',
 						'pattern'     => '^[a-z0-9-]+$',
 						'description' => __( 'Slug of a style variation from leitvia/get-contract.', 'leitvia-studio' ),
+					),
+					'colors'     => array(
+						'type'        => 'string',
+						'pattern'     => '^[a-z0-9-]+$',
+						'description' => __( 'Slug of a colors variation laid over the style variation.', 'leitvia-studio' ),
+					),
+					'typography' => array(
+						'type'        => 'string',
+						'pattern'     => '^[a-z0-9-]+$',
+						'description' => __( 'Slug of a typography variation laid over the style variation.', 'leitvia-studio' ),
+					),
+					'heading'    => array(
+						'type'        => 'string',
+						'pattern'     => '^[a-z0-9-]+$',
+						'description' => __( 'Slug of a font from leitvia/list-fonts for headings, laid over the variations: it replaces the font of the preset heading.', 'leitvia-studio' ),
+					),
+					'body'       => array(
+						'type'        => 'string',
+						'pattern'     => '^[a-z0-9-]+$',
+						'description' => __( 'Slug of a font from leitvia/list-fonts for text, laid over the variations: it replaces the font of the preset body.', 'leitvia-studio' ),
+					),
+					'accent'     => array(
+						'type'        => 'string',
+						'pattern'     => '^#[0-9a-fA-F]{6}$',
+						'description' => __( 'Own accent color as #rrggbb. Leitvia picks white or ink as text color on it and refuses colors where neither reaches 4.5:1.', 'leitvia-studio' ),
 					),
 				),
 				'required'   => array( 'variation' ),
@@ -1002,14 +1027,22 @@ final class Setup {
 				$kind = (string) ( $variation['kind'] ?? 'full' );
 			}
 		}
-		$data = null;
-		foreach ( \WP_Theme_JSON_Resolver::get_style_variations() as $variation ) {
-			if ( ( $variation['slug'] ?? sanitize_title( (string) ( $variation['title'] ?? '' ) ) ) === $slug ) {
-				$data = array_intersect_key( $variation, array_flip( array( 'settings', 'styles' ) ) );
-			}
-		}
-		if ( '' === $kind || null === $data ) {
+		if ( '' === $kind || null === \LeitviaStudio\Tokens\Look::variation( $slug ) ) {
 			return Block_Edit::invalid( 'variation', __( 'The contract has no style variation with this slug.', 'leitvia-studio' ), array( 'variation' => $slug ), 'leitvia/get-contract' );
+		}
+		$data = \LeitviaStudio\Tokens\Look::theme_json(
+			array(
+				'variation'  => $slug,
+				'colors'     => $input['colors'] ?? '',
+				'typography' => $input['typography'] ?? '',
+				'heading'    => $input['heading'] ?? '',
+				'body'       => $input['body'] ?? '',
+				'accent'     => $input['accent'] ?? '',
+			)
+		);
+		if ( is_wp_error( $data ) ) {
+			$field = str_starts_with( (string) $data->get_error_code(), 'leitvia_accent_' ) ? 'accent' : (string) ( $data->get_error_data()['field'] ?? 'variation' );
+			return Block_Edit::invalid( $field, $data->get_error_message(), array( 'variation' => $slug ), 'leitvia/get-contract' );
 		}
 		return self::styles(
 			array(),
@@ -1071,7 +1104,7 @@ final class Setup {
 
 	/**
 	 * Operation of set-organization: the fields of the input over the saved Studio settings, which sanitize them
-	 * (Settings::sanitize()).
+	 * (Settings::sanitize_value()).
 	 *
 	 * @param array<string, mixed> $input Input.
 	 * @return array<string, mixed>|\WP_Error
@@ -2150,7 +2183,7 @@ final class Setup {
 	 * @param array<mixed> $partial Variation data.
 	 * @return array<mixed>
 	 */
-	private static function merge( array $data, array $partial ): array {
+	public static function merge( array $data, array $partial ): array {
 		foreach ( $partial as $key => $value ) {
 			$data[ $key ] = is_array( $value ) && ! array_is_list( $value ) && is_array( $data[ $key ] ?? null ) ? self::merge( $data[ $key ], $value ) : $value;
 		}

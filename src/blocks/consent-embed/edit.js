@@ -310,7 +310,7 @@ export default function Edit( { attributes, setAttributes } ) {
 			{ provider && ! provider.listed && (
 				<Notice status="info" isDismissible={ false }>
 					{ __(
-						'This host is not in the list of providers, so the placeholder names the host and links to no privacy policy. Add the provider under Leitvia Studio, Settings, Privacy.',
+						'This host is not in the list of providers, so the placeholder names the host and links to no privacy policy. Add the provider under Leitvia › Settings › Privacy.',
 						'leitvia-studio'
 					) }
 				</Notice>

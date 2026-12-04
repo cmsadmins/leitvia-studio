@@ -775,6 +775,74 @@ trailer
 	}
 
 	/**
+	 * The field replace_text in classic blocks of older posts: classic content without blocks, a classic block of a plugin and
+	 * core/freeform. Only the text changes; tags, an old inline style KSES would change and a script stay byte for
+	 * byte, and only the new words are checked, as text without markup. Words a block keeps in its comment as well are
+	 * refused, and so is content that replaces classic content whole with a classic block.
+	 */
+	public function test_replace_text_in_classic_blocks(): void {
+		$old = "<p>Visit us at <span style=\"cursor: help; behavior: url(x.htc)\">Main Street 1, 80331 Munich</span>.</p>\n<script>var zip = '80331';</script>\n<p>Call <a href=\"/contact/\">us</a>.</p>";
+		// Stored by a person who may write such markup, not through the KSES of the agent.
+		kses_remove_filters();
+		$classic = self::page( $old );
+		$this->assertNotNull( Pipeline::unsafe( "<!-- wp:paragraph -->\n" . $old . "\n<!-- /wp:paragraph -->" ), 'the old markup is no markup an agent may write' );
+		$replace = static fn( string $find, string $with ): array => array(
+			'replace_text' => array(
+				'find' => $find,
+				'with' => $with,
+			),
+		);
+		$content = self::edit( $classic, $replace( '80331 Munich', '80333 Munich <b>' ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame( str_replace( '80331 Munich<', '80333 Munich &lt;b&gt;<', $old ), $content );
+		// New markup in the text, or a change inside the script, is checked whole.
+		$this->assertNotNull( Pipeline::unsafe( str_replace( 'Main Street', 'Main <img src=x onerror=alert(1)> Street', $old ), true, $old ) );
+		$this->assertNotNull( Pipeline::unsafe( str_replace( 'var zip', 'alert(1); var zip', $old ), true, $old ) );
+		$this->assertNull( Pipeline::unsafe( str_replace( 'Main Street', 'Market Street', $old ), true, $old ) );
+
+		$mixed = self::page( "<!-- wp:tadv/classic-paragraph -->\n<p>Office: <span style=\"cursor: help\">80331</span> Munich</p>\n<!-- /wp:tadv/classic-paragraph -->\n\n<!-- wp:freeform -->\n<p>Since 1998 in <em>80331</em>.</p>\n<!-- /wp:freeform -->\n\n<!-- wp:acme/zip {\"zip\":\"80331\"} -->\n<div class=\"wp-block-acme-zip\">80331</div>\n<!-- /wp:acme/zip -->" );
+		kses_init();
+		$this->assert_done(
+			self::call(
+				'leitvia/update-content',
+				array(
+					'post'      => $mixed,
+					'blocks'    => array(
+						array( 'block' => 'p:0' ) + $replace( '80331', '80333' ),
+						array( 'block' => 'p:1' ) + $replace( '80331', '80333' ),
+					),
+					'base_hash' => Hashes::document( $mixed ),
+				)
+			)
+		);
+		$stored = get_post( $mixed )->post_content;
+		$this->assertStringContainsString( '<p>Office: <span style="cursor: help">80333</span> Munich</p>', $stored );
+		$this->assertStringContainsString( '<p>Since 1998 in <em>80333</em>.</p>', $stored );
+		$refused = self::call(
+			'leitvia/update-block',
+			array(
+				'post'      => $mixed,
+				'block'     => 'p:2',
+				'base_hash' => Hashes::document( $mixed ),
+			) + $replace( '80331', '80333' )
+		);
+		$this->assert_rejected( 'leitvia_invalid_input', $refused );
+		$this->assertStringContainsString( 'attributes', $refused->get_error_message() );
+
+		$this->assert_rejected(
+			'leitvia_unsafe_content',
+			self::call(
+				'leitvia/update-content',
+				array(
+					'post'      => $classic,
+					'content'   => str_replace( '80333', '80335', $content ),
+					'base_hash' => Hashes::document( $classic ),
+				)
+			)
+		);
+	}
+
+	/**
 	 * A find with normal spaces finds protected ones (&nbsp;, U+00A0, U+202F) and replaces the place as it stands. A
 	 * repeated run into the same open package is checked against the state of that package, and the rejection says so.
 	 */

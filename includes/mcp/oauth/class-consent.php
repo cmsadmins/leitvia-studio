@@ -274,7 +274,7 @@ final class Consent {
 			printf( '<p><label><input type="radio" name="subject" value="%1$d" required> %2$s (%3$s)</label></p>', (int) $agent->ID, esc_html( $agent->display_name ), esc_html( $agent->user_login ) );
 		}
 		if ( ! $agents ) {
-			printf( '<p>%1$s <a href="%2$s">%3$s</a></p>', esc_html__( 'There is no agent you may connect yet.', 'leitvia-studio' ), esc_url( admin_url( 'admin.php?page=leitvia-studio-agents' ) ), esc_html__( 'Create an agent', 'leitvia-studio' ) );
+			printf( '<p>%1$s <a href="%2$s">%3$s</a></p>', esc_html__( 'There is no agent you may connect yet.', 'leitvia-studio' ), esc_url( admin_url( 'admin.php?page=leitvia-studio-ai&tab=agents' ) ), esc_html__( 'Create an agent', 'leitvia-studio' ) );
 		}
 		printf( '<p><label><input type="radio" name="subject" value="self" required> %s</label></p>', esc_html( $myself ) );
 		echo '</fieldset>';

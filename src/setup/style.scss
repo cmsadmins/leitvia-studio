@@ -1,0 +1,628 @@
+// Setup assistant after wizard-layout.html: lines #dcdcde, active choice as a 2 px outline, the current progress
+// segment in orange #FF6800 (a mark, not text), focus #B84A00 as on the other Studio screens. Sharp corners.
+// Loads after the Studio stylesheet (Setup::enqueue()); the full-screen rules of the page are there.
+
+$line: #dcdcde;
+$muted: #50575e;
+$ink: #1e1e1e;
+$accent: #b84a00; // 5.3:1 with white text, the mark of the current step and the chosen card.
+
+body.leitvia-setup-fullscreen #leitvia-setup-root:has(.leitvia-setup-wizard) {
+	padding: 0;
+}
+
+.leitvia-setup-wizard {
+	display: flex;
+	height: 100vh;
+	height: 100dvh;
+	background: #fff;
+	color: $ink;
+
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+
+	:focus-visible {
+		outline: 2px solid #b84a00;
+		outline-offset: 2px;
+	}
+}
+
+.leitvia-setup__panel {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	width: 400px;
+	border-inline-end: 1px solid $line;
+}
+
+.leitvia-setup__head {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 14px 24px;
+	border-bottom: 1px solid $line;
+}
+
+.leitvia-setup__logo {
+	display: block;
+	width: auto;
+	height: 24px;
+}
+
+.leitvia-setup__brand {
+	font-weight: 700;
+	font-size: 15px;
+}
+
+// Grey and underlined as in the layout: 7.0:1 on white. Same weight as the link rule of the Studio screens, later.
+.leitvia-studio a.leitvia-setup__later {
+	color: $muted;
+	font-size: 12px;
+	text-decoration: underline;
+
+	&:hover,
+	&:active {
+		color: $ink;
+	}
+}
+
+.leitvia-setup__progress {
+	display: grid;
+	grid-auto-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
+	gap: 4px;
+	margin: 0;
+	padding: 16px 24px 12px;
+	border-bottom: 1px solid $line;
+	list-style: none;
+
+	li {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin: 0;
+
+		// The bar above each step: done ink, current orange, open grey.
+		&::before {
+			height: 4px;
+			background: $line;
+			content: "";
+		}
+
+		&.is-done::before {
+			background: $ink;
+		}
+
+		&.is-current::before {
+			background: #ff6800;
+		}
+	}
+
+	// Number above the name: five names fit next to each other in 400 px.
+	.leitvia-setup__stepitem {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		align-items: flex-start;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: $muted;
+		font: inherit;
+		font-size: 12px;
+		text-align: start;
+		white-space: nowrap;
+	}
+
+	button.leitvia-setup__stepitem {
+		color: $ink;
+		cursor: pointer;
+
+		&:hover .leitvia-setup__stepname {
+			text-decoration: underline;
+		}
+	}
+
+	.is-current > .leitvia-setup__stepitem {
+		color: $ink;
+		font-weight: 700;
+	}
+}
+
+.leitvia-setup__stepname {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.leitvia-setup__mark {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border: 1px solid #8c8f94;
+	color: $muted;
+	font-size: 11px;
+	font-weight: 600;
+
+	.is-done & {
+		border-color: $ink;
+		background: $ink;
+		color: #fff;
+	}
+
+	.is-current & {
+		border-color: $accent;
+		background: $accent;
+		color: #fff;
+	}
+}
+
+.leitvia-setup__step {
+	margin: 0;
+	padding: 12px 24px 0;
+	color: $muted;
+	font-size: 12px;
+}
+
+.leitvia-setup__content {
+	flex: 1;
+	overflow: auto;
+	padding: 4px 24px 16px;
+
+	h2 {
+		margin: 0 0 4px;
+		font-size: 18px;
+	}
+
+	// The choices of the steps: cards and swatches get the frame, the chosen one a 2 px outline.
+	.is-chosen {
+		outline: 2px solid $ink;
+		outline-offset: -2px;
+	}
+
+	// A chosen card: accent frame and a check mark on the picture.
+	.leitvia-setup-card__face.is-chosen {
+		position: relative;
+		outline-color: $accent;
+	}
+}
+
+.leitvia-setup__foot {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 12px 24px;
+	border-top: 1px solid $line;
+}
+
+.leitvia-setup__next {
+	margin-inline-start: auto;
+}
+
+.leitvia-setup__side {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	background: #f0f0f1;
+}
+
+.leitvia-setup__toggle.components-button {
+	display: none;
+}
+
+.leitvia-setup__preview {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.leitvia-setup-preview {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.leitvia-setup-preview__bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 10px;
+	align-items: center;
+	padding: 10px 16px;
+	border-bottom: 1px solid $line;
+	background: #fff;
+	font-size: 12px;
+}
+
+.leitvia-setup-preview__devices {
+	display: flex;
+	border: 1px solid #8c8f94;
+
+	.components-button {
+		border-radius: 0;
+	}
+}
+
+.leitvia-setup-preview__note {
+	margin: 0 0 0 auto;
+	color: $muted;
+}
+
+.leitvia-setup-preview__stage {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	padding: 16px;
+}
+
+.leitvia-setup-preview__device {
+	position: relative;
+	width: 100%;
+	max-width: 100%;
+	margin-inline: auto;
+	border: 1px solid $line;
+	background: #fff;
+}
+
+// The shown page above, the one loading below it, invisible until it is ready; then it fades in over the old one,
+// which goes invisible when the fade is over.
+.leitvia-setup-preview__frame {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+
+	&.is-active {
+		z-index: 1;
+		opacity: 1;
+		visibility: visible;
+		transition: opacity 0.25s ease, visibility 0s;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.leitvia-setup-preview__frame,
+	.leitvia-setup-preview__frame.is-active {
+		transition: none;
+	}
+}
+
+// Below the admin breakpoint: the panel first, the preview under it in its own region that can be hidden.
+@media (max-width: 781px) {
+	// On a phone only the current step keeps its name; the others show the number or the check mark.
+	.leitvia-setup__progress li:not(.is-current) .leitvia-setup__stepname {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	.leitvia-setup-wizard {
+		flex-direction: column;
+		height: auto;
+		min-height: 100vh;
+	}
+
+	.leitvia-setup__panel {
+		width: auto;
+		border-inline-end: 0;
+		border-bottom: 1px solid $line;
+	}
+
+	.leitvia-setup__content {
+		overflow: visible;
+	}
+
+	.leitvia-setup__toggle.components-button {
+		display: inline-flex;
+		align-self: flex-start;
+		margin: 12px 16px 0;
+	}
+
+	.leitvia-setup__preview {
+		height: 70vh;
+		min-height: 480px;
+
+		&.is-hidden {
+			display: none;
+		}
+	}
+
+	.leitvia-setup-preview__note {
+		margin-inline-start: 0;
+	}
+}
+
+// Steps: labels, choice cards (radio group), swatches, the Pro kit cards and their large view.
+// Each block of a step starts with a grey band over the full width of the panel, so the blocks stay apart.
+.leitvia-setup__label {
+	margin: 20px -24px 12px;
+	padding: 9px 24px;
+	border-block: 1px solid $line;
+	background: #f6f7f7;
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.leitvia-setup__locked,
+.leitvia-setup__error {
+	margin: 12px 0;
+	padding: 8px 10px;
+	border: 1px solid $line;
+	font-size: 13px;
+}
+
+.leitvia-setup__error {
+	border-color: #cc1818;
+	color: #cc1818;
+}
+
+.leitvia-setup__pages {
+	margin: 12px 0;
+	padding: 0;
+	border: 0;
+
+	// A legend keeps the width of its text; floated it takes the full bar like the other labels.
+	> legend {
+		float: left;
+		box-sizing: content-box;
+		width: 100%;
+	}
+
+	> legend + * {
+		clear: both;
+	}
+
+	> .components-checkbox-control:not(:last-child) {
+		margin-bottom: 12px;
+	}
+}
+
+.leitvia-setup__create {
+	margin-top: 16px;
+}
+
+.leitvia-setup__pro-hint {
+	margin: 16px 0;
+	padding: 8px 10px;
+	border: 1px solid $line;
+	background: #f6f7f7;
+	font-size: 13px;
+}
+
+.leitvia-setup__picker {
+	margin: 12px 0;
+}
+
+.leitvia-setup__logo-preview {
+	display: block;
+	max-width: 160px;
+	max-height: 64px;
+	margin-bottom: 8px;
+}
+
+.leitvia-setup__logo-actions {
+	display: flex;
+	gap: 8px;
+}
+
+// The register fields of a step: the screen reader name of the group stays, the heading of the settings screen goes.
+.leitvia-setup__fields .leitvia-studio-settings__section > h2 {
+	display: none;
+}
+
+.leitvia-setup-cards {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+
+	&.is-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	&.is-dots {
+		flex-direction: row;
+		flex-wrap: wrap;
+	}
+}
+
+.leitvia-setup-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-bottom: 8px;
+
+	.leitvia-setup-cards > & {
+		margin-bottom: 0;
+	}
+
+	&.is-disabled .leitvia-setup-card__face {
+		color: $muted;
+	}
+}
+
+.leitvia-setup-card__face {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	width: 100%;
+	padding: 6px;
+	border: 1px solid $line;
+	background: #fff;
+	color: $ink;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+
+	&[aria-disabled="true"] {
+		cursor: not-allowed;
+	}
+}
+
+.leitvia-setup-card__title {
+	display: block;
+	font-weight: 600;
+}
+
+.leitvia-setup-card__hint,
+.leitvia-setup-card__reason {
+	display: block;
+	margin: 0;
+	color: $muted;
+	font-size: 12px;
+}
+
+// A fixed area for the picture of a starting point; it stays calm while the picture is missing.
+.leitvia-setup-card__media {
+	display: block;
+	aspect-ratio: 16 / 9;
+	overflow: hidden;
+	background: #f0f0f1;
+
+	img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+}
+
+.leitvia-setup-card__swatches {
+	display: flex;
+	height: 40px;
+
+	span {
+		flex: 1;
+	}
+}
+
+.is-dots {
+	.leitvia-setup-card {
+		margin: 0;
+	}
+
+	.leitvia-setup-card__face {
+		width: 72px;
+	}
+
+	.leitvia-setup-card__hint {
+		display: none;
+	}
+}
+
+// Greyed advertising cards of the kits: the picture is calm, the text keeps 4.5:1 ($muted on white is 6.3:1), the
+// card cannot be chosen but stays focusable and shows the kit large.
+.leitvia-setup-pro {
+	margin-bottom: 8px;
+
+	.leitvia-setup-card__media img {
+		opacity: 0.55;
+	}
+
+	.leitvia-setup-card__face {
+		cursor: default;
+	}
+}
+
+// Edition of a starting point, a label after the title: Free outlined, Pro filled. Both keep 4.5:1.
+.leitvia-setup-badge {
+	display: inline-block;
+	margin-inline-start: 8px;
+	padding: 0 6px;
+	border: 1px solid $ink;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 18px;
+	vertical-align: 1px;
+
+	&.is-free {
+		background: #fff;
+		color: $ink;
+	}
+
+	&.is-pro {
+		background: $ink;
+		color: #fff;
+	}
+}
+
+.leitvia-setup-card__check {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	background: $accent;
+	color: #fff;
+}
+
+.leitvia-setup-card__lock {
+	display: inline-block;
+	margin-inline-end: 4px;
+	vertical-align: -2px;
+}
+
+.leitvia-setup-pro__link {
+	align-self: flex-start;
+}
+
+.leitvia-setup__slot {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+
+	&[hidden] {
+		display: none;
+	}
+}
+
+.leitvia-setup-pro-preview {
+	flex: 1;
+	overflow: auto;
+	padding: 24px;
+	background: #fff;
+
+	img {
+		display: block;
+		width: 100%;
+		max-height: 60vh;
+		margin-bottom: 16px;
+		object-fit: contain;
+	}
+
+	h3 {
+		margin: 0 0 8px;
+		font-size: 20px;
+	}
+
+	p {
+		max-width: 60ch;
+	}
+}
+
+.leitvia-setup-pro-preview__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}

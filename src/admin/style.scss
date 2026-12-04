@@ -167,16 +167,244 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 	margin-top: 16px;
 }
 
-// Groups of fields in a long settings tab; the hint on unsaved changes sits next to the button.
-.leitvia-studio-settings__group > h2 {
-	margin: 8px 0 4px;
+// Head of the Settings screen: the search, and the mode switch as a bordered group, so it reads as one control.
+.leitvia-studio-settings__bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 12px 16px;
 }
 
-.leitvia-studio-settings__unsaved {
+.leitvia-studio-search {
+	position: relative;
+	flex: 1 1 240px;
+	max-width: 420px;
+}
+
+.leitvia-studio-search__results {
+	position: absolute;
+	top: calc(100% + 4px);
+	inset-inline: 0;
+	z-index: 20;
+	background: #fff;
+	border: 1px solid #1e1e1e;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+
+	ul {
+		max-height: 60vh;
+		margin: 0;
+		overflow: auto;
+		list-style: none;
+	}
+
+	li {
+		margin: 0;
+		padding: 10px 14px;
+		border-bottom: 1px solid #e6e6e6;
+		cursor: pointer;
+
+		&:hover,
+		&.is-active {
+			background: #f0f0f1;
+		}
+
+		// The option the arrow keys reached; the focus stays in the search field.
+		&.is-active {
+			box-shadow: inset 0 0 0 2px var(--wp-admin-theme-color);
+		}
+	}
+
+	small {
+		display: block;
+		color: #50575e;
+	}
+
+	p {
+		margin: 0;
+		padding: 8px 14px;
+		color: #50575e;
+		font-size: 12px;
+	}
+}
+
+.leitvia-studio-search__level {
+	margin-inline-start: 8px;
+	padding: 0 5px;
+	border: 1px solid #757575;
+	color: #50575e;
+	font-size: 11px;
+}
+
+.leitvia-studio-mode {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 4px 4px 10px;
+	background: #fff;
+	border: 1px solid #1e1e1e;
+}
+
+.leitvia-studio-mode__state {
+	color: #50575e;
+}
+
+.leitvia-studio-mode__info {
+	width: min(300px, 80vw);
+	padding: 14px 16px;
+
+	p {
+		margin: 0 0 8px;
+	}
+}
+
+// A section: title, intro and doc link, then one bordered box per field, as the other boxes with square corners.
+.leitvia-studio-settings__section {
+	max-width: 720px;
+
+	> h2 {
+		margin: 0 0 2px;
+	}
+
+	> p {
+		margin: 0 0 8px;
+		color: #50575e;
+	}
+
+	// The section Fonts renders the picker right after the docs link; the gap of the fields keeps them apart (WCAG 2.5.8).
+	> .leitvia-fonts {
+		margin-top: 16px;
+	}
+}
+
+.leitvia-studio-settings__fields {
+	display: grid;
+	margin-top: 16px;
+}
+
+.leitvia-studio-setting {
+	display: grid;
+	gap: 8px;
+	margin-bottom: -1px;
+	padding: 14px 16px;
+	border: 1px solid #dcdcde;
+
+	> .leitvia-studio-help-link,
+	> .leitvia-studio-setting__reset {
+		justify-self: start;
+		// 24px high, so the link and the reset button below it stay apart however the page lays out (WCAG 2.5.8).
+		display: inline-flex;
+		align-items: center;
+		min-height: 24px;
+	}
+
+	// Focused by script after a search or a reset (tabindex -1).
+	&:focus {
+		outline: 2px solid var(--wp-admin-theme-color);
+		outline-offset: 2px;
+	}
+}
+
+.leitvia-studio-settings__auto {
+	margin: 12px 0 0;
+	padding: 10px 16px;
+	border: 1px solid #dcdcde;
+	color: #50575e;
+}
+
+// Error of the section's validate callback, at its field or, without one, above the fields.
+.leitvia-studio-setting__error,
+.leitvia-studio-settings__section > .leitvia-studio-settings__error {
 	margin: 0;
+	color: #cc1818;
+	font-weight: 600;
 }
 
-// Rows of the settings that hold a list: consent providers and opening hours. Square corners like the other boxes.
+.leitvia-studio-settings__section > .leitvia-studio-settings__error {
+	margin-top: 12px;
+	padding: 10px 16px;
+	border: 1px solid #cc1818;
+}
+
+// Buttons of the section's actions, under its fields.
+.leitvia-studio-settings__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.leitvia-studio-settings__section + * {
+	margin-top: 16px;
+}
+
+// Save bar at the foot of the viewport; focused fields scroll clear of it (WCAG 2.4.11).
+.leitvia-studio-save-bar {
+	position: sticky;
+	bottom: 0;
+	z-index: 10;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 16px;
+	padding: 10px 16px;
+	background: #fff;
+	border-top: 1px solid #dcdcde;
+
+	p {
+		margin: 0;
+		color: #50575e;
+	}
+}
+
+.leitvia-studio-settings * {
+	scroll-margin-bottom: 80px;
+}
+
+// Tabs with overflow (tabs.js): the menu "More" sits at the end of the row, in the room the row keeps free for it.
+.leitvia-studio-tabs-overflow {
+	position: relative;
+
+	.components-tab-panel__tabs {
+		padding-inline-end: 48px;
+	}
+}
+
+.leitvia-studio-tabs__more {
+	position: absolute;
+	top: 0;
+	inset-inline-end: 0;
+}
+
+// The Pro tab of Free: no form, only what Pro adds.
+.leitvia-studio-tabs .components-tab-panel__tabs-item.is-locked {
+	color: #50575e;
+}
+
+// Rows of the settings that hold a list (consent providers, opening hours, people, redirects) and groups of choices.
+// Square corners like the other boxes. The gap keeps stacked checkboxes 24px apart (WCAG 2.5.8 target size).
+.leitvia-studio-settings__choices {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+
+	> legend {
+		padding: 0;
+		font-weight: 600;
+	}
+}
+
+.leitvia-studio-settings__image {
+	display: block;
+	max-width: 150px;
+	height: auto;
+	margin-bottom: 8px;
+}
+
 .leitvia-studio-settings__rows {
 	margin: 0;
 	padding: 0;
@@ -534,9 +762,13 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 // the DataViews fields; an outline in a system color takes its place (WCAG 2.4.7). Important, because the button
 // variants of the components set their own outline with more specific selectors.
 @media (forced-colors: active) {
-	.leitvia-studio :focus-visible {
+	.leitvia-studio :focus-visible,
+	.components-popover :focus-visible,
+	.components-modal__frame :focus-visible {
 		outline: 2px solid Highlight !important;
 		outline-offset: 2px;
+		// Core links ease their colors in; an outline that grows from 0 would read as none right after the focus.
+		transition: none !important;
 	}
 }
 
@@ -544,12 +776,178 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 .leitvia-studio-more {
 	max-width: 720px;
 
+	// At least 24px high (WCAG 2.5.8): two closed details in a row are otherwise targets too small and too close.
 	summary {
 		cursor: pointer;
 		font-weight: 600;
+		padding-block: 4px;
 	}
 
 	.leitvia-studio-more__body > :first-child {
 		margin-block-start: 8px;
 	}
+}
+
+// Setup assistant (admin.php?page=leitvia-setup): full screen like the Site Editor, without admin menu and toolbar.
+// The body class comes from Setup::load().
+html:has(body.leitvia-setup-fullscreen) {
+	padding-top: 0;
+}
+
+body.leitvia-setup-fullscreen {
+	#adminmenumain,
+	#wpadminbar,
+	#wpfooter {
+		display: none;
+	}
+
+	#wpcontent,
+	#wpfooter {
+		margin-left: 0;
+	}
+
+	#wpcontent {
+		padding-left: 0;
+	}
+
+	#wpbody-content {
+		padding-bottom: 0;
+
+		// Notices of other plugins would sit above the assistant; the Site Editor shows none either. The rule
+		// (no admin notices in free code) allows no hook here, so the output is hidden.
+		> :not(#leitvia-setup-root) {
+			display: none;
+		}
+	}
+
+	.leitvia-setup {
+		box-sizing: border-box;
+		min-height: 100vh;
+		padding: 24px;
+	}
+}
+
+// Font picker (src/admin/fonts/), in the setup wizard and the section Fonts: cards with a sample in the real fonts,
+// sharp corners, the chosen card with a 2 px outline in the accent as in the wizard.
+.leitvia-fonts {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 12px;
+	max-width: 720px;
+
+	.leitvia-setup-cards {
+		align-self: stretch;
+	}
+
+	.leitvia-setup-cards.is-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		gap: 8px;
+	}
+
+	.leitvia-setup-card__face {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		width: 100%;
+		height: 100%;
+		padding: 8px;
+		border: 1px solid #dcdcde;
+		background: #fff;
+		color: #1e1e1e;
+		font: inherit;
+		text-align: start;
+		cursor: pointer;
+
+		&.is-chosen {
+			outline: 2px solid $leitvia-studio-accent;
+			outline-offset: -2px;
+		}
+
+		&:focus-visible {
+			outline: 2px solid $leitvia-studio-accent;
+			outline-offset: 2px;
+		}
+	}
+
+	.leitvia-setup-card__check {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		background: $leitvia-studio-accent;
+		color: #fff;
+	}
+
+	.leitvia-setup-card__title {
+		font-weight: 600;
+	}
+
+	.leitvia-setup-card__hint {
+		color: #50575e;
+		font-size: 12px;
+	}
+}
+
+.leitvia-fonts__sample {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding-inline-end: 28px;
+}
+
+.leitvia-fonts__sample-heading {
+	font-size: 20px;
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+.leitvia-fonts__sample-body {
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.leitvia-fonts__apart {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+	align-self: stretch;
+
+	.leitvia-fonts__sample {
+		grid-column: 1 / -1;
+	}
+}
+
+.leitvia-fonts__results {
+	margin: 12px 0 0;
+	padding: 0;
+	list-style: none;
+
+	li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 8px 0;
+		border-bottom: 1px solid #e6e6e6;
+	}
+
+	img {
+		display: block;
+		max-width: 220px;
+		height: 24px;
+	}
+}
+
+.leitvia-fonts__result-name {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.leitvia-fonts__result-category {
+	margin-inline-start: 8px;
+	color: #50575e;
+	font-size: 12px;
 }

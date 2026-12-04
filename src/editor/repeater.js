@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from '@wordpress/element';
 import { useDispatch } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { Button, Flex, Notice } from '@wordpress/components';
-import { DataForm } from '@wordpress/dataviews/wp';
+import { DataForm } from '../form-controls';
 import { speak } from '@wordpress/a11y';
 
 const empty = ( value ) =>

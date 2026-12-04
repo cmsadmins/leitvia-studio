@@ -980,6 +980,46 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A rollback of set-redirects removes the redirects although the stored settings hold only the keys someone set:
+	 * the snapshot replaces the option instead of merging into it. A key stored before keeps its value, and a change
+	 * by a person after the agent still blocks the rollback.
+	 */
+	public function test_rollback_of_a_setting_removes_keys_set_after_the_snapshot(): void {
+		delete_option( Settings::OPTION );
+		update_option( Settings::OPTION, array( 'page_tags' => true ) );
+		$rows   = Redirects::sanitize(
+			array(
+				array(
+					'from' => '/old/',
+					'to'   => '/new/',
+				),
+			)
+		);
+		$result = wp_get_ability( 'leitvia/set-redirects' )->execute(
+			array(
+				'redirects' => $rows,
+				'base_hash' => '',
+			)
+		);
+		$this->apply( $result );
+		$this->assertSame( $rows, leitvia_studio_setting( 'redirects' ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		update_option( Settings::OPTION, array( 'title_site_name' => false ) );
+		$denied = Packages::rollback( $result['package'] );
+		$this->assertWPError( $denied );
+		$this->assertSame( 'leitvia_rollback_conflict', $denied->get_error_code() );
+		// Removing the key again gives the same state, in the same key order, as the agent left it.
+		update_option( Settings::OPTION, array( 'title_site_name' => null ) );
+
+		$report = Packages::rollback( $result['package'] );
+		$this->assertIsArray( $report, is_wp_error( $report ) ? wp_json_encode( $report->get_error_data() ) : '' );
+		$this->assertSame( 'rolled_back', $report['state'] );
+		$this->assertSame( array( 'page_tags' => true ), get_option( Settings::OPTION ) );
+		$this->assertSame( array(), leitvia_studio_setting( 'redirects' ) );
+	}
+
+	/**
 	 * The rating shows only when a person confirmed it, with count and source; a star in an SEO title must equal it.
 	 */
 	public function test_rating_and_star_title(): void {

@@ -106,6 +106,7 @@ final class Gateway {
 		add_action( 'leitvia_studio_init', array( Abilities\Read_Design::class, 'register' ) );
 		add_action( 'leitvia_studio_init', array( Abilities\Build::class, 'register' ) );
 		add_action( 'leitvia_studio_init', array( Abilities\Setup::class, 'register' ) );
+		add_action( 'leitvia_studio_init', array( Abilities\Fonts::class, 'register' ) );
 		add_action( 'leitvia_studio_init', array( Recipes::class, 'register' ) );
 		add_action( 'leitvia_studio_init', array( Abilities\Recipes::class, 'register' ) );
 		add_action( 'leitvia_studio_init', array( Abilities\Building_Blocks::class, 'register' ) );

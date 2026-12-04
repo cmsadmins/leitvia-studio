@@ -64,3 +64,10 @@ Tell the person about these points; there is no ability for them:
 - A header written as `content` keeps the navigation block of the theme with its attributes, only its items change: [navigation in the header](sticky-header.md#navigation-in-the-header).
 - The sample post "Hello world!" and the "Sample Page" of a new WordPress stay; no ability deletes content. Ask the person to delete them.
 - No recipe creates an accessibility statement. Build it with `leitvia/compose-page`, `frame` `contact` (the frame the recipes use for legal pages), `kind` `accessibility` and the pattern `leitvia/page-accessibility-statement`; its content is a legal text from the person (skill `leitvia-a11y`). Its placeholders in square brackets, such as `[Organization name]`, stay until the person supplies the facts; `leitvia/audit-site` lists each with the check `legal-placeholder`, an open point for the report.
+
+## Legal pages, placeholders and overrides
+
+- Every recipe creates imprint, privacy policy and accessibility statement, linked in the footer. The privacy policy page set in WordPress is used first. The imprint holds placeholders such as `[Company name]`, filled from Leitvia › Settings › Business when the page is built; an empty field stays a placeholder (`legal-placeholder` of `leitvia/audit-site`).
+- Titles and texts of a recipe of Studio come in the language of the site.
+- `overrides` of `leitvia/apply-recipe` changes one run: `look` (`variation`, `colors`, `typography`, `heading` and `body` as fonts of `leitvia/list-fonts`, `accent`, sent to `leitvia/set-variation`), `templateParts` (`header`, `footer` as pattern names) and `sections` (`{"home": {"0": "leitvia/hero-editorial"}}`, recipe page slug and section index from 0). The pattern must be registered and share the first category of the one it replaces, else `leitvia_override_pattern`; an `accent` without 4.5:1 against white or ink gives `leitvia_invalid_input`, field `accent`; a font the site does not have gives it with field `heading` or `body`.
+- The setup assistant (Leitvia › Start) uses the same calls; an agent sends `overrides` itself.

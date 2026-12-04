@@ -682,8 +682,9 @@ class Test_Gateway_Security extends WP_UnitTestCase {
 			}
 		}
 		$inputs = $this->write_inputs();
-		// Discarding a package writes no target, so there is nothing to run through the pipeline.
-		$this->assertEqualsCanonicalizing( array_diff( $writes, array( 'leitvia/reject-package' ) ), array_keys( $inputs ), 'Every write ability has a fixture.' );
+		// Discarding a package writes no target, so there is nothing to run through the pipeline. Installing a font only adds
+		// a family to the font library of WordPress; it shows on the site once set-variation, which runs through it, sets it.
+		$this->assertEqualsCanonicalizing( array_diff( $writes, array( 'leitvia/reject-package', 'leitvia/install-font' ) ), array_keys( $inputs ), 'Every write ability has a fixture.' );
 		foreach ( $inputs as $name => $input ) {
 			$before = $runs;
 			$result = self::call( $name, $input() );
@@ -805,7 +806,7 @@ class Test_Gateway_Security extends WP_UnitTestCase {
 	/**
 	 * Agents plan by annotations and schemas (lints of WordPress/agent-skills): every ability states readonly,
 	 * destructive, idempotent and openWorldHint as booleans, a read is never destructive, and only plan-page (AI
-	 * connector), import-post (images of the old site) and lookups of add-ons reach the open world. Every required field has a description, no enum is
+	 * connector), import-post (images of the old site), list-fonts and install-font (font collection) and lookups of add-ons reach the open world. Every required field has a description, no enum is
 	 * empty, and a default at the root is an empty object, so a call without input passes the validation of core.
 	 */
 	public function test_annotations_and_schemas_are_complete(): void {
@@ -824,7 +825,7 @@ class Test_Gateway_Security extends WP_UnitTestCase {
 				$this->assertFalse( $notes['destructive'], $name );
 				$this->assertTrue( $notes['idempotent'], $name );
 			}
-			$this->assertSame( in_array( $name, array( 'leitvia/plan-page', 'leitvia/import-post' ), true ), $notes['openWorldHint'], $name );
+			$this->assertSame( in_array( $name, array( 'leitvia/plan-page', 'leitvia/import-post', 'leitvia/list-fonts', 'leitvia/install-font' ), true ), $notes['openWorldHint'], $name );
 			$schema = $ability->get_input_schema();
 			if ( array_key_exists( 'default', $schema ) ) {
 				$this->assertEquals( new stdClass(), $schema['default'], $name );

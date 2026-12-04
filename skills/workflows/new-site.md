@@ -36,18 +36,18 @@ Some steps belong to a person by design: the area `admin` is locked for agents, 
 
 | Step | Where | Needed for |
 |---|---|---|
-| Apply the change package | Inbox `/wp-admin/admin.php?page=leitvia-studio-inbox&package=<id>`, or `leitvia/apply-package` called by an administrator | Everything after "Package applied": entries of new types, texts on recipe pages, token set activation, checks of the live site |
+| Apply the change package | Inbox `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=<id>`, or `leitvia/apply-package` called by an administrator | Everything after "Package applied": entries of new types, texts on recipe pages, token set activation, checks of the live site |
 | Shop settings (recipe `leitvia/shop`) | WooCommerce, Settings: payment method, store address with state (`DE:DE-SN`), currency, taxes, a shipping zone with a shipping method, store country and currency, visibility "Live" on a live site (on a dev site behind folder protection "Coming soon" stays off, or the shop cannot be tested), vouchers "Virtual" ([recipe details](../skills/leitvia-setup/references/recipe.md#shop-sites)) | The checkout |
 | Brand fonts that are not bundled (warning `font_not_bundled`) | Appearance, Editor, Styles, Typography, Fonts, tab Upload (WOFF2 files, license checked; not the tab with the font catalog), before the token set is activated. Operator: [commands](new-site-operator.md#brand-fonts) | The brand font; without it the site shows the system font |
 | Admin settings | Settings, General: site title and tagline (the agent proposes both from the briefing); logo (a PNG, [no SVG](../skills/leitvia-design/references/tokens.md#limits)) and site icon, avatars off (Gravatar is a third party), the sample post "Hello world!" and the "Sample Page" deleted. No ability changes them. | A finished site: header, footer and the browser tab show the site title |
 | Search visibility | Settings, Reading: untick "Discourage search engines" once the site is live | Being found; without it the report lists it as open, high |
 | Leitvia Child as active theme (design of its own) | Operator, [child theme from the start](new-site-operator.md#child-theme-from-the-start); site style findings go into `assets/css/site.css` of the child theme | Every site style; `theme.slug` of `leitvia/get-site-health` is `leitvia-child` |
 | Publish drafts (mode `direct`) | Pages, Publish | Pages of a run in mode `direct` |
-| Open a content type to other AI tools (`showInAbilities`) | Leitvia Studio, Content Model (`/wp-admin/admin.php?page=leitvia-studio-model`) | Only abilities outside Leitvia; Leitvia's own abilities do not need it |
+| Open a content type to other AI tools (`showInAbilities`) | Leitvia › Content › Content Model (`/wp-admin/admin.php?page=leitvia-studio-content&tab=model`) | Only abilities outside Leitvia; Leitvia's own abilities do not need it |
 
 A second language: pages with slugs of their own, the rest is the [operator's](new-site-operator.md#a-second-language-polylang).
 
-The report lists the open ones under the heading "For the person", numbered, each with what to do, where, and which step of the workflow waits for it, for example: "1. Apply package 10 (26 operations) at `/wp-admin/admin.php?page=leitvia-studio-inbox&package=10`. Step 4 waits for it." The next run goes on as the section on the mode says, and checks the shop settings on the checkout page.
+The report lists the open ones under the heading "For the person", numbered, each with what to do, where, and which step of the workflow waits for it, for example: "1. Apply package 10 (26 operations) at `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=10`. Step 4 waits for it." The next run goes on as the section on the mode says, and checks the shop settings on the checkout page.
 
 ## Invented sites
 
@@ -80,7 +80,7 @@ A briefing that says the site is invented (a demo, a test, a fictional brand) is
 ### 4. Review of the package
 
 - `leitvia/list-packages` with `state: open` shows exactly one package with your key; `leitvia/get-package` with its `id` lists every operation with its diff and the `preview` link. `preview` stays empty while the package only creates pages and nothing it changes has an address yet; the inbox shows the block diff all the same.
-- **Checkpoint "Package applied":** "Package <id> holds <n> changes: <short list>. Please review it in the inbox at `/wp-admin/admin.php?page=leitvia-studio-inbox&package=<id>` (block diff and preview) and apply it. Shall I wait?" Do not continue before the person applied it.
+- **Checkpoint "Package applied":** "Package <id> holds <n> changes: <short list>. Please review it in the inbox at `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=<id>` (block diff and preview) and apply it. Shall I wait?" Do not continue before the person applied it.
 - After it is applied: `leitvia/apply-recipe` with the same recipe and key reports `package: 0` and only `exists` (leitvia-setup, step 5).
 
 ### 5. Legal texts and activation

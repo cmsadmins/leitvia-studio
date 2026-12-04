@@ -127,6 +127,18 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$this->assertSame( 'Repairs | Bike Shop', $item['defaults']['title'] );
 		$this->assertSame( 'We repair city bikes and e-bikes in 2 days, from 40 euros.', $item['defaults']['description'] );
 		$this->assertSame( get_permalink( $page ), $item['defaults']['canonical'] );
+		// What the head prints, with its source: the title WordPress builds and the description from the excerpt.
+		$this->assertSame(
+			array(
+				'title'       => 'Repairs | Bike Shop',
+				'description' => 'We repair city bikes and e-bikes in 2 days, from 40 euros.',
+				'source'      => array(
+					'title'       => 'template',
+					'description' => 'excerpt',
+				),
+			),
+			$item['effective']
+		);
 		add_filter( 'leitvia_studio_seo_plugin_active', '__return_true' );
 		$this->assertNull( wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $page ) ) )['plugin'] );
 		$this->assert_rejected( 'leitvia_no_seo_plugin', 'seo_plugin', self::update( $page, array( 'title' => 'Bike repairs' ) ) );
@@ -327,6 +339,8 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$this->assertSame( 'live', $live['mode'] );
 		$this->assertSame( 'City bike repairs', get_term_meta( $term, 'rank_math_title', true ) );
 		$this->assertSame( $live['hash'], Hashes::term( $term ) );
+		// Without the code of Rank Math Leitvia Studio cannot tell what it prints.
+		$this->assertNull( $read['terms'][0]['effective'] );
 		$this->assertSame( 'City bike repairs', wp_get_ability( 'leitvia/get-seo' )->execute( array( 'terms' => array( $term ) ) )['terms'][0]['seo']['title'] );
 		$this->assert_rejected( 'leitvia_invalid_input', 'unsupported_fact', wp_get_ability( 'leitvia/update-seo' )->execute( array( 'description' => 'Repairs for city bikes in 3 days: brakes, gears, lights and wheels, at the workshop.' ) + $texts ) );
 		$this->assert_rejected( 'leitvia_invalid_input', 'term', wp_get_ability( 'leitvia/update-seo' )->execute( array( 'noindex' => true ) + $texts ) );
@@ -357,6 +371,25 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$this->go_to( get_term_link( $term ) );
 		$this->assertStringContainsString( 'City bike repairs', html_entity_decode( wp_get_document_title(), ENT_QUOTES, 'UTF-8' ) );
 		$this->assertStringContainsString( '<meta name="description" content="Repairs for city bikes in 2 days', get_echo( array( Head::class, 'print' ) ) );
+		$effective = wp_get_ability( 'leitvia/get-seo' )->execute( array( 'terms' => array( $term ) ) )['terms'][0]['effective'];
+		$this->assertSame( array( 'City bike repairs | Bike Shop', 'stored', 'stored' ), array( $effective['title'], $effective['source']['title'], $effective['source']['description'] ) );
+		// Without a stored description the archive prints none; a short one is written with a notice.
+		$short = wp_get_ability( 'leitvia/update-seo' )->execute(
+			array(
+				'description' => 'City bikes.',
+				'base_hash'   => Hashes::term( $term ),
+			) + $texts
+		);
+		$this->assertStringContainsString( 'The description has 11 characters', $short['notice'] );
+		$empty     = wp_get_ability( 'leitvia/update-seo' )->execute(
+			array(
+				'description' => '',
+				'base_hash'   => Hashes::term( $term ),
+			) + $texts
+		);
+		$effective = wp_get_ability( 'leitvia/get-seo' )->execute( array( 'terms' => array( $term ) ) )['terms'][0]['effective'];
+		$this->assertIsArray( $empty );
+		$this->assertSame( array( '', 'none' ), array( $effective['description'], $effective['source']['description'] ) );
 	}
 
 	/**
@@ -384,10 +417,20 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$page = $this->page();
 		$this->assert_rejected( 'leitvia_invalid_input', 'change', self::update( $page, array() ) );
 		$this->assert_rejected( 'leitvia_invalid_input', 'length', self::update( $page, array( 'title' => str_repeat( 'a', 61 ) ) ) );
-		$this->assert_rejected( 'leitvia_invalid_input', 'length', self::update( $page, array( 'description' => 'Too short.' ) ) );
+		// A description outside 50 to 160 characters is written all the same, with a notice: a person may have chosen it.
+		$short = self::update( $page, array( 'description' => 'Repairs in 2 days.' ) );
+		$this->assertSame( 'package', $short['mode'] );
+		$this->assertStringContainsString( 'The description has 18 characters', $short['notice'] );
+		$this->assertStringContainsString( 'has 161 characters', self::update( $page, array( 'description' => 'Repairs in 2 days ' . str_repeat( 'a', 143 ) ) )['notice'] );
 		$this->assert_rejected( 'leitvia_invalid_input', 'unsupported_fact', self::update( $page, array( 'title' => 'Bike repairs since 1998' ) ) );
 		$this->assertSame( '', get_post_meta( $page, '_seopress_titles_title', true ) );
 		$this->assertSame( 'package', self::update( $page, array( 'title' => 'Bike repairs from 40 euros' ) )['mode'] );
+		// A title that ranks on the old site moves along longer than the limit with keep_length.
+		$long = array(
+			'title'       => str_repeat( 'a', 70 ),
+			'keep_length' => true,
+		);
+		$this->assertSame( 'package', self::update( $page, $long )['mode'] );
 		// The year of the date of the post is a fact of the post, though no text names it.
 		$this->assertSame( 'package', self::update( $page, array( 'title' => 'Bike repairs in ' . get_the_date( 'Y', $page ) ) )['mode'] );
 	}

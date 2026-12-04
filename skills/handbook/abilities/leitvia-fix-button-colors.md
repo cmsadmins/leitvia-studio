@@ -1,6 +1,6 @@
 # leitvia/fix-button-colors
 
-Generated from Leitvia Studio 1.3.67. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.68. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Fix button colors.** Gives the buttons of many posts the colors of the theme again: every core/button with fixed colors (style.color, such as a hex value from older content or another editor) loses them in the block comment and in the inline style of its link, so it takes the button colors of the token set, which pass the contrast checks in every palette. Other attributes, texts and links stay. leitvia/audit-site reports such posts (leitvia/button-color); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline. With a package key every change waits in that change package, where leitvia/get-package shows the diff per post before a person applies it. One button gets its colors back with leitvia/update-block and attributes {"style": {"color": null}}, or a pair of roles with backgroundColor and textColor.
 

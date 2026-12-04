@@ -140,6 +140,8 @@ final class Recipes {
 		foreach ( leitvia_studio()->registry( 'recipes' )->all() as $name => $entry ) {
 			$recipe = self::document( (string) $name, (string) $entry['path'] );
 			$error  = is_wp_error( $recipe ) ? $recipe->get_error_message() : self::unavailable( $name, $recipe );
+			// The list is for the person: title and description in the language of the user, see listed().
+			$recipe = ! is_wp_error( $recipe ) && 'leitvia-studio' === $entry['owner'] ? self::listed( $recipe ) : $recipe;
 			$list[] = array(
 				'name'        => $name,
 				'owner'       => (string) $entry['owner'],
@@ -199,7 +201,8 @@ final class Recipes {
 
 	/**
 	 * A registered recipe as runs, dry runs, the plan and the list use it: the file checked against the schema, then
-	 * passed through leitvia_studio_recipe_document.
+	 * passed through leitvia_studio_recipe_document. Runs and dry runs translate the texts of a recipe of Studio into
+	 * the language of the site, see localized().
 	 *
 	 * @param string $name Registry name of the recipe.
 	 * @param string $path Path to recipe.json.
@@ -219,6 +222,71 @@ final class Recipes {
 		 * @param string               $name   Registry name of the recipe.
 		 */
 		return (array) apply_filters( 'leitvia_studio_recipe_document', $recipe, $name );
+	}
+
+	/**
+	 * A recipe of Studio with its texts in the language of the site (get_locale(), not the language of the person who
+	 * runs it), as runs and dry runs write them: title, description, page titles (which also label navigation and
+	 * footer links) and the text of every edit. Lists for the person keep the language of the user, see headline().
+	 * recipe-strings.php lists these texts for the extraction.
+	 *
+	 * @param array<string, mixed> $recipe Recipe.
+	 * @return array<string, mixed>
+	 */
+	public static function localized( array $recipe ): array {
+		return Placeholders::in_site_locale(
+			static function () use ( $recipe ): array {
+				// phpcs:ignore WordPress.WP.I18n.LowLevelTranslationFunction,WordPress.WP.I18n.NonSingularStringLiteralText -- The texts are listed in recipe-strings.php.
+				$text   = static fn( $value ): string => translate( (string) $value, 'leitvia-studio' );
+				$edits  = static function ( $section ) use ( $text ) {
+					foreach ( is_array( $section ) ? (array) ( $section['edits'] ?? array() ) : array() as $index => $edit ) {
+						if ( isset( $edit['text'] ) ) {
+							$section['edits'][ $index ]['text'] = $text( $edit['text'] );
+						}
+					}
+					return $section;
+				};
+				$recipe = self::headline( $recipe );
+				foreach ( (array) $recipe['pages'] as $index => $page ) {
+					$recipe['pages'][ $index ]['title']    = $text( $page['title'] );
+					$recipe['pages'][ $index ]['sections'] = array_map( $edits, (array) $page['sections'] );
+				}
+				if ( isset( $recipe['templateParts'] ) ) {
+					$recipe['templateParts'] = array_map( $edits, (array) $recipe['templateParts'] );
+				}
+				return $recipe;
+			}
+		);
+	}
+
+	/**
+	 * A recipe of Studio as lists for the person show it: title, description and page titles in the current language,
+	 * which is the language of the user on admin screens and in REST requests of the admin.
+	 *
+	 * @param array<string, mixed> $recipe Recipe.
+	 * @return array<string, mixed>
+	 */
+	public static function listed( array $recipe ): array {
+		$recipe = self::headline( $recipe );
+		foreach ( (array) $recipe['pages'] as $index => $page ) {
+			// phpcs:ignore WordPress.WP.I18n.LowLevelTranslationFunction,WordPress.WP.I18n.NonSingularStringLiteralText -- The texts are listed in recipe-strings.php.
+			$recipe['pages'][ $index ]['title'] = translate( (string) $page['title'], 'leitvia-studio' );
+		}
+		return $recipe;
+	}
+
+	/**
+	 * Title (context "recipe title") and description of a recipe of Studio in the current language.
+	 *
+	 * @param array<string, mixed> $recipe Recipe.
+	 * @return array<string, mixed>
+	 */
+	private static function headline( array $recipe ): array {
+		// phpcs:disable WordPress.WP.I18n.LowLevelTranslationFunction,WordPress.WP.I18n.NonSingularStringLiteralText -- The texts are listed in recipe-strings.php.
+		$recipe['title']       = translate_with_gettext_context( (string) $recipe['title'], 'recipe title', 'leitvia-studio' );
+		$recipe['description'] = translate( (string) $recipe['description'], 'leitvia-studio' );
+		// phpcs:enable
+		return $recipe;
 	}
 
 	/**
@@ -263,8 +331,21 @@ final class Recipes {
 		$active  = array_merge( (array) get_option( 'active_plugins', array() ), array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) );
 		$slugs   = array_map( static fn( $file ): string => '.' === dirname( (string) $file ) ? basename( (string) $file, '.php' ) : dirname( (string) $file ), $active );
 		$missing = array_diff( (array) ( $recipe['requires'] ?? array() ), $slugs );
-		/* translators: %s: comma-separated plugin slugs. */
-		return $missing ? sprintf( __( 'Requires the plugins: %s.', 'leitvia-studio' ), implode( ', ', $missing ) ) : '';
+		if ( ! $missing ) {
+			return '';
+		}
+		// An installed plugin goes by its name (WooCommerce), one the site does not have by its slug.
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		$names = array();
+		foreach ( get_plugins() as $file => $plugin ) {
+			$slug           = '.' === dirname( $file ) ? basename( $file, '.php' ) : dirname( $file );
+			$names[ $slug ] = (string) $plugin['Name'];
+		}
+		$missing = array_map( static fn( $slug ): string => $names[ $slug ] ?? (string) $slug, $missing );
+		/* translators: %s: comma-separated plugin names. */
+		return sprintf( __( 'Requires the plugins: %s.', 'leitvia-studio' ), implode( ', ', $missing ) );
 	}
 
 	/**
@@ -292,8 +373,8 @@ final class Recipes {
 	 *
 	 * @param string               $name      Registry name of the recipe.
 	 * @param string               $package   Package key, '' for recipe-<name>.
-	 * @param array<string, mixed> $selection Optional parts, pages, buildingBlocks and dryRun, see selection(), and slugs,
-	 *                                        see renamed().
+	 * @param array<string, mixed> $selection Optional parts, pages, buildingBlocks and dryRun, see selection(), slugs,
+	 *                                        see renamed(), and overrides, see overridden().
 	 * @param bool                 $settle    Apply what collects at once where may_settle() allows it.
 	 * @return array<string, mixed>|\WP_Error Recipe name, package ID (0 when everything went live) and the steps with
 	 *                                        their status (live, draft, package, unchanged, exists, waiting,
@@ -314,6 +395,14 @@ final class Recipes {
 		if ( '' !== $missing ) {
 			return Rejection::make( 'leitvia_recipe_unavailable', $missing, 422, 'requires', array( 'recipe' => $name ), 'leitvia/list-recipes', 'never' );
 		}
+		// What a run writes is content of the site, in its language.
+		if ( 'leitvia-studio' === $entry['owner'] ) {
+			$recipe = self::localized( $recipe );
+		}
+		$recipe = self::overridden( $recipe, (array) ( $selection['overrides'] ?? array() ) );
+		if ( is_wp_error( $recipe ) ) {
+			return $recipe;
+		}
 		$slugs  = array_map( 'strval', (array) ( $selection['slugs'] ?? array() ) );
 		$recipe = self::renamed( $recipe, $slugs );
 		if ( is_wp_error( $recipe ) ) {
@@ -331,7 +420,8 @@ final class Recipes {
 	/**
 	 * Runs writes that collect in the package of the key: the autonomy decides what goes live, the rest waits in that
 	 * one package, see Pipeline. A key from the caller instead puts everything into its package. With settle, and when
-	 * may_settle() allows it, Building_Blocks::settle() applies the package during the run.
+	 * may_settle() allows it, Building_Blocks::settle() applies the package during the run, and areas at the level draft
+	 * count as autonomous, so new pages are published instead of left as drafts.
 	 *
 	 * @param string   $key    Package key.
 	 * @param callable $run    The writes.
@@ -343,9 +433,15 @@ final class Recipes {
 		self::$collect = $key;
 		self::$settle  = $settle && self::may_settle();
 		self::$settled = array();
+		// A settling person chose the parts: what the autonomy would leave as a draft goes live like the package does.
+		$live = static fn( array $levels ): array => array_map( static fn( $level ) => 'draft' === $level ? 'autonomous' : $level, $levels );
+		if ( self::$settle ) {
+			add_filter( 'leitvia_studio_gateway_areas', $live, PHP_INT_MAX );
+		}
 		try {
 			return $run();
 		} finally {
+			remove_filter( 'leitvia_studio_gateway_areas', $live, PHP_INT_MAX );
 			[ self::$collect, self::$settle, self::$settled ] = $previous;
 		}
 	}
@@ -424,6 +520,79 @@ final class Recipes {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * The recipe with the overrides of the caller: look (variation, colors, typography, heading, body, accent) replaces the variation
+	 * and goes whole to leitvia/set-variation, templateParts names another pattern per part, sections another pattern
+	 * per page slug of the recipe and section index (from 0). A swapped part or section loses its edits. Each pattern is
+	 * checked by swappable().
+	 *
+	 * @param array<string, mixed> $recipe    Recipe.
+	 * @param array<string, mixed> $overrides Overrides: look, templateParts and sections, each optional.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function overridden( array $recipe, array $overrides ) {
+		// overridden: parts this run writes differently from the last run of the recipe, see plan().
+		if ( ! empty( $overrides['look'] ) && ! isset( $overrides['look']['variation'] ) && ! isset( $recipe['variation'] ) ) {
+			return Block_Edit::invalid( 'overrides', __( 'overrides.look needs a variation, since this recipe has none to lay colors, typography or accent over.', 'leitvia-studio' ), array(), 'leitvia/get-contract' );
+		}
+		if ( ! empty( $overrides['look'] ) ) {
+			$recipe['look']         = (array) $overrides['look'];
+			$recipe['overridden'][] = 'variation';
+		}
+		$name_of = static fn( $entry ): string => (string) ( is_array( $entry ) ? ( $entry['pattern'] ?? '' ) : $entry );
+		foreach ( (array) ( $overrides['templateParts'] ?? array() ) as $part => $pattern ) {
+			$error = self::swappable( $name_of( $recipe['templateParts'][ $part ] ?? '' ), (string) $pattern );
+			if ( $error ) {
+				return $error;
+			}
+			$recipe['templateParts'][ $part ] = (string) $pattern;
+			$recipe['overridden'][]           = 'part:' . $part;
+		}
+		$pages = array_flip( array_map( 'strval', array_column( (array) $recipe['pages'], 'slug' ) ) );
+		foreach ( (array) ( $overrides['sections'] ?? array() ) as $slug => $swaps ) {
+			foreach ( (array) $swaps as $number => $pattern ) {
+				$page = $pages[ (string) $slug ] ?? null;
+				if ( null === $page || ! isset( $recipe['pages'][ $page ]['sections'][ (int) $number ] ) ) {
+					return Block_Edit::invalid( 'overrides', __( 'overrides.sections names a page slug or section index the recipe does not have. Use the page slugs of leitvia/list-recipes and count the sections from 0.', 'leitvia-studio' ), array( 'page' => (string) $slug ), 'leitvia/list-recipes' );
+				}
+				$error = self::swappable( $name_of( $recipe['pages'][ $page ]['sections'][ (int) $number ] ), (string) $pattern );
+				if ( $error ) {
+					return $error;
+				}
+				$recipe['pages'][ $page ]['sections'][ (int) $number ] = (string) $pattern;
+			}
+		}
+		return $recipe;
+	}
+
+	/**
+	 * Why a pattern may not replace another one in a recipe, null when it may: it must be registered and have the same
+	 * first category, so a hero stays a hero and a header a header.
+	 *
+	 * @param string $old Pattern of the recipe.
+	 * @param string $swap Pattern of the override.
+	 */
+	private static function swappable( string $old, string $swap ): ?\WP_Error {
+		$registry = \WP_Block_Patterns_Registry::get_instance();
+		$first    = static fn( string $name ): string => (string) ( ( (array) ( $registry->get_registered( $name )['categories'] ?? array() ) )[0] ?? '' );
+		if ( $registry->is_registered( $swap ) && $registry->is_registered( $old ) && '' !== $first( $old ) && $first( $old ) === $first( $swap ) ) {
+			return null;
+		}
+		return Rejection::make(
+			'leitvia_override_pattern',
+			/* translators: 1: pattern of the override, 2: pattern it replaces */
+			sprintf( __( 'The pattern %1$s cannot replace %2$s: it must be registered and have the same first category. List the patterns and pick one of that category.', 'leitvia-studio' ), $swap, '' !== $old ? $old : '-' ),
+			422,
+			'overrides',
+			array(
+				'pattern'  => $swap,
+				'replaces' => $old,
+			),
+			'leitvia/list-patterns',
+			'never'
+		);
 	}
 
 	/**
@@ -553,12 +722,14 @@ final class Recipes {
 				self::token_set_exists( (string) $recipe['title'] ) ? 'exists' : 'new'
 			);
 		}
-		if ( isset( $recipe['variation'] ) && $has( 'design' ) ) {
+		// A look of the caller replaces the variation of the recipe and goes to set-variation whole.
+		$look = array_filter( array_map( 'strval', (array) ( $recipe['look'] ?? array() ) ) ) + ( isset( $recipe['variation'] ) ? array( 'variation' => (string) $recipe['variation'] ) : array() );
+		if ( isset( $look['variation'] ) && $has( 'design' ) ) {
 			// An active token set replaces the presets of a variation; setting the variation again would undo the brand.
 			if ( (int) get_option( Compiler::ACTIVE_OPTION ) || self::changed( 'variation' ) ) {
-				$steps[] = self::step( 'variation', 'leitvia/set-variation', 'exists', array( 'variation' => (string) $recipe['variation'] ) );
+				$steps[] = self::step( 'variation', 'leitvia/set-variation', 'exists', array( 'variation' => $look['variation'] ) );
 			} else {
-				self::remember( 'variation', $call( 'variation', 'leitvia/set-variation', array( 'variation' => (string) $recipe['variation'] ), self::planned( 'variation' ) ) );
+				self::remember( 'variation', $call( 'variation', 'leitvia/set-variation', $look, self::plan( 'variation', $recipe ) ) );
 			}
 		}
 		// Recipe pages this run creates or that wait in its package. Links of the navigation and the footer to other recipe
@@ -602,13 +773,15 @@ final class Recipes {
 					'templateParts',
 					'leitvia/update-template-part',
 					array( 'part' => (string) $part ) + ( '' !== $part_content ? array( 'content' => $part_content ) : array( 'pattern' => $pattern ) ),
-					$saved ? self::planned( 'part:' . $part ) : 'new'
+					$saved && $saved->wp_id ? self::plan( 'part:' . $part, $recipe ) : 'new'
 				)
 			);
 		}
 		$pages   = array();
 		$planned = array();
 		$queued  = self::queued( $key );
+		$values  = Placeholders::values();
+		$labels  = Placeholders::labels();
 		foreach ( (array) $recipe['pages'] as $page ) {
 			$slug   = (string) $page['slug'];
 			$parent = (string) ( $page['parent'] ?? '' );
@@ -642,7 +815,7 @@ final class Recipes {
 				continue;
 			}
 			$input = array_intersect_key( $page, array_flip( array( 'title', 'frame', 'kind', 'slug', 'template' ) ) ) + array(
-				'sections' => array_map( static fn( $section ): array => is_string( $section ) ? array( 'pattern' => $section ) : $section, (array) $page['sections'] ),
+				'sections' => array_map( static fn( $section ): array => is_string( $section ) ? array( 'pattern' => $section ) : self::filled( $section, $values, $labels ), (array) $page['sections'] ),
 			);
 			if ( '' !== $parent ) {
 				$input['parent'] = $pages[ $parent ];
@@ -657,7 +830,7 @@ final class Recipes {
 				$items = self::links( (array) $recipe['navigation'], $recipe, $pages, $coming );
 				// Without any of its pages the navigation waits for them; a menu needs at least one link.
 				if ( $items ) {
-					self::remember( 'navigation', $call( 'navigation', 'leitvia/update-navigation', array( 'items' => $items ), self::planned( 'navigation' ) ) );
+					self::remember( 'navigation', $call( 'navigation', 'leitvia/update-navigation', array( 'items' => $items ), self::navigation_plan() ) );
 				} else {
 					$steps[] = self::step( 'navigation', 'leitvia/update-navigation', 'waiting', array(), 'page_missing' );
 				}
@@ -954,6 +1127,17 @@ final class Recipes {
 	}
 
 	/**
+	 * Plan of a dry run for a part, see planned(); a part an override changes is replaced, since the run writes
+	 * something else than the recipe wrote before.
+	 *
+	 * @param string               $name   Part: variation or part:<name>.
+	 * @param array<string, mixed> $recipe Recipe with overrides, see overridden().
+	 */
+	private static function plan( string $name, array $recipe ): string {
+		return in_array( $name, (array) ( $recipe['overridden'] ?? array() ), true ) ? 'replace' : self::planned( $name );
+	}
+
+	/**
 	 * Hash of the post a recipe wrote for a part now and right after the write, '' each when there is none.
 	 *
 	 * @param string $name Part: variation, navigation or part:<name>.
@@ -1048,6 +1232,51 @@ final class Recipes {
 	}
 
 	/**
+	 * Whether a run would overwrite a value of the user: the current value is not empty and differs. A static front
+	 * page is the user's only when show_on_front says page; the page for posts never counts, so it cannot block the
+	 * front page.
+	 *
+	 * @param string $option Option name.
+	 * @param string $value  Value the recipe sets; for a page option the ID or slug of a page.
+	 */
+	private static function overwrites( string $option, string $value ): bool {
+		$current = (string) get_option( $option );
+		switch ( $option ) {
+			case 'page_for_posts':
+				return false;
+			case 'show_on_front':
+				return 'page' === $current && (int) get_option( 'page_on_front' ) > 0 && $current !== $value;
+			case 'page_on_front':
+				return 'page' === get_option( 'show_on_front' ) && (int) $current > 0 && $current !== $value;
+			default:
+				return '' !== $current && '0' !== $current && $current !== $value;
+		}
+	}
+
+	/**
+	 * Plan of a dry run for the navigation: see planned() when a recipe wrote it, replace for a menu with content that
+	 * no recipe wrote, else new.
+	 */
+	private static function navigation_plan(): string {
+		if ( '' !== self::hashes( 'navigation' )[0] ) {
+			return self::planned( 'navigation' );
+		}
+		foreach ( get_posts(
+			array(
+				'post_type'      => 'wp_navigation',
+				'post_status'    => array( 'publish', 'draft' ),
+				'posts_per_page' => 20,
+				'no_found_rows'  => true,
+			)
+		) as $menu ) {
+			if ( '' !== trim( $menu->post_content ) ) {
+				return 'replace';
+			}
+		}
+		return 'new';
+	}
+
+	/**
 	 * Sets one reading setting, page connection or data-saving option through the pipeline; page slugs become page IDs.
 	 *
 	 * @param string                   $option  Option name.
@@ -1065,7 +1294,7 @@ final class Recipes {
 			if ( ! empty( $pages[ $value ] ) ) {
 				$value = (string) $pages[ $value ];
 			} elseif ( isset( $planned[ $value ] ) ) {
-				return self::step( $step, 'leitvia/apply-recipe', 'replace', $target + array( 'page' => $value ) );
+				return self::step( $step, 'leitvia/apply-recipe', self::overwrites( $option, $value ) ? 'replace' : 'new', $target + array( 'page' => $value ) );
 			} elseif ( in_array( 'page:' . $value, self::queued( $key ), true ) ) {
 				// The page waits in the package: the stored value is its slug until applying the package sets its ID.
 				$target['page'] = $value;
@@ -1077,10 +1306,27 @@ final class Recipes {
 			return self::step( $step, 'leitvia/apply-recipe', $queued ? 'package' : 'exists', $target );
 		}
 		if ( null !== $planned ) {
-			return self::step( $step, 'leitvia/apply-recipe', 'replace', $target );
+			return self::step( $step, 'leitvia/apply-recipe', self::overwrites( $option, $value ) ? 'replace' : 'new', $target );
 		}
 		$op = new Operation( 'leitvia/apply-recipe', 'structure', $target, Hashes::of( (string) wp_json_encode( get_option( $option ) ) ), static fn(): array => array( 'value' => $value ), array(), $key );
 		return self::result( $step, 'leitvia/apply-recipe', Pipeline::run( $op ), $target );
+	}
+
+	/**
+	 * The section with the company data in its texts, see Placeholders.
+	 *
+	 * @param array<string, mixed>  $section Section with pattern and edits.
+	 * @param array<string, string> $values  Values, see Placeholders::values().
+	 * @param array<string, string> $labels  Labels, see Placeholders::labels().
+	 * @return array<string, mixed>
+	 */
+	private static function filled( array $section, array $values, array $labels ): array {
+		foreach ( (array) ( $section['edits'] ?? array() ) as $index => $edit ) {
+			if ( isset( $edit['text'] ) ) {
+				$section['edits'][ $index ]['text'] = Placeholders::fill( (string) $edit['text'], $values, false, $labels );
+			}
+		}
+		return $section;
 	}
 
 	/**
@@ -1089,8 +1335,15 @@ final class Recipes {
 	 * @param array<string, mixed> $page      Recipe page.
 	 * @param int                  $parent_id Parent page ID.
 	 */
-	private static function find( array $page, int $parent_id ): int {
+	public static function find( array $page, int $parent_id ): int {
 		$statuses = array_values( array_diff( Scope::STATUSES, array( 'inherit' ) ) );
+		// The privacy page of WordPress counts, a draft too: it is linked, not copied.
+		// get_post( 0 ) would return the global post.
+		$privacy_id = (int) get_option( 'wp_page_for_privacy_policy' );
+		$privacy    = 'privacy' === ( $page['kind'] ?? '' ) && $privacy_id > 0 ? get_post( $privacy_id ) : null;
+		if ( $privacy && 'page' === $privacy->post_type && 'trash' !== $privacy->post_status ) {
+			return $privacy->ID;
+		}
 		if ( isset( $page['kind'] ) ) {
 			$ids = get_posts(
 				array(

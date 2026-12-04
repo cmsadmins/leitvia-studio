@@ -27,12 +27,11 @@ final class Site_Editor_Guard {
 	 * @return mixed The response, or WP_Error with status 422.
 	 */
 	public static function validate_rest( $response, $handler, \WP_REST_Request $request ) {
-		$options = get_option( 'leitvia_studio_settings', array() );
 		if (
 			null !== $response
 			|| 'GET' === $request->get_method()
 			|| ! preg_match( '#^/wp/v2/global-styles/\d+$#D', $request->get_route() )
-			|| ! ( is_array( $options ) ? $options['guard_site_editor_contrast'] ?? true : true )
+			|| ! \LeitviaStudio\Admin\Settings::get( 'guard_site_editor_contrast' )
 		) {
 			return $response;
 		}

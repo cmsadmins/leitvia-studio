@@ -1025,11 +1025,13 @@ final class Content {
 		if ( is_wp_error( $media ) ) {
 			return $media;
 		}
-		$seo = isset( $input['seo'] ) ? Seo::texts( (array) $input['seo'], $target ) : array();
+		$none  = null;
+		$notes = array();
+		$seo   = isset( $input['seo'] ) ? Seo::texts( (array) $input['seo'], $target, $none, $notes ) : array();
 		if ( is_wp_error( $seo ) ) {
 			return $seo;
 		}
-		$notice  = $seo && ! Seo::writable() ? __( 'No SEO plugin Leitvia Studio can write to is active, so the SEO title and description were left out.', 'leitvia-studio' ) : '';
+		$notice  = $seo && ! Seo::writable() ? __( 'No SEO plugin Leitvia Studio can write to is active, so the SEO title and description were left out.', 'leitvia-studio' ) : implode( ' ', (array) $notes );
 		$seo     = '' === $notice ? $seo : array();
 		$meta    = array_filter(
 			array(

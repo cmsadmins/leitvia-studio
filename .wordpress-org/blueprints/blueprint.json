@@ -5,7 +5,7 @@
 		"description": "The theme Leitvia and Leitvia Studio with the recipe company applied, its pages published and its change package taken over by the admin.",
 		"author": "contexlabs"
 	},
-	"landingPage": "/wp-admin/admin.php?page=leitvia-studio",
+	"landingPage": "/wp-admin/admin.php?page=leitvia-studio&tab=lab",
 	"login": true,
 	"preferredVersions": {
 		"php": "8.4",

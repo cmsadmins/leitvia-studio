@@ -72,7 +72,7 @@ More than three images, or a newsletter sign-up: [shop pages](references/shop-pa
 
 ### 8. The package
 
-After the last write: `leitvia/get-package` with the `package` ID of your writes, and check each diff. Do not call `leitvia/apply-package`: the area `products` and the kinds `prices`, `tax` and `shipping` are not `autonomous` by default, and the person reviews the package at `/wp-admin/admin.php?page=leitvia-studio-inbox&package=<id>`. Checkpoint **Package applied**.
+After the last write: `leitvia/get-package` with the `package` ID of your writes, and check each diff. Do not call `leitvia/apply-package`: the area `products` and the kinds `prices`, `tax` and `shipping` are not `autonomous` by default, and the person reviews the package at `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=<id>`. Checkpoint **Package applied**.
 
 ## Verification
 

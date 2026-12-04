@@ -28,3 +28,43 @@ store( 'leitvia/spotlight', {
 		},
 	},
 } );
+
+// Points on the image closer than one marker to another would cover each other, and a covered marker is no target of
+// 24 px any more (WCAG 2.5.8, axe target-size). Such a spotlight keeps the list layout at that width (class is-list,
+// style.scss) until it is wide enough. Centres in pixels from --x and --y of each point, as style.scss places them.
+const crowded = ( spotlight ) => {
+	const image = spotlight.querySelector( ':scope > .wp-block-image img' );
+	const summary = spotlight.querySelector( ':scope > details > summary' );
+	if ( ! image || ! summary ) {
+		return false;
+	}
+	const size = parseFloat(
+		window.getComputedStyle( summary, '::before' ).width
+	);
+	const { width, height } = image.getBoundingClientRect();
+	const centres = [ ...spotlight.querySelectorAll( ':scope > details' ) ].map(
+		( point ) => [
+			( parseFloat( point.style.getPropertyValue( '--x' ) ) * width ) /
+				100,
+			( parseFloat( point.style.getPropertyValue( '--y' ) ) * height ) /
+				100,
+		]
+	);
+	return centres.some( ( [ x, y ], i ) =>
+		centres
+			.slice( i + 1 )
+			.some(
+				( [ u, v ] ) =>
+					Math.abs( x - u ) < size && Math.abs( y - v ) < size
+			)
+	);
+};
+
+const observer = new window.ResizeObserver( ( entries ) =>
+	entries.forEach( ( { target } ) =>
+		target.classList.toggle( 'is-list', crowded( target ) )
+	)
+);
+document
+	.querySelectorAll( '.wp-block-leitvia-spotlight' )
+	.forEach( ( spotlight ) => observer.observe( spotlight ) );

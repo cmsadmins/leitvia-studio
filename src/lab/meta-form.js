@@ -3,7 +3,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs } from '@wordpress/url';
-import { DataForm } from '@wordpress/dataviews/wp';
+import { DataForm } from '../form-controls';
 import { useDebounce } from '@wordpress/compose';
 import {
 	Button,

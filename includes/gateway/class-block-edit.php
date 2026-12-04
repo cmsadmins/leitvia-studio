@@ -32,6 +32,8 @@ final class Block_Edit {
 		'core/button'              => array( 'class_name' => 'wp-block-button__link' ),
 		'core/quote'               => array( 'tag_name' => 'cite' ),
 		'core/details'             => array( 'tag_name' => 'summary' ),
+		// Commands and code keep their line breaks as typed, see text().
+		'core/code'                => array( 'tag_name' => 'code' ),
 		'leitvia/icon-list-item'   => array( 'class_name' => 'wp-block-leitvia-icon-list-item__text' ),
 		// One sentence with at most one link: text, link_text and url set it, in an edit and in an insert.
 		'leitvia/announcement-bar' => array( 'class_name' => 'wp-block-leitvia-announcement-bar__text' ),
@@ -77,6 +79,10 @@ final class Block_Edit {
 	 * through className like that of every core block, also in the edits of a template part.
 	 */
 	public const CORE_ATTRIBUTES = array(
+		// A numbered list (ol) for steps in order, false for bullets (ul).
+		'core/list'                => array(
+			'ordered' => array( 'type' => 'boolean' ),
+		),
 		'core/heading'             => array(
 			'level' => array(
 				'type'    => 'integer',
@@ -344,6 +350,14 @@ final class Block_Edit {
 		// A list takes its items as inner blocks, each with text, such as the statements of a marquee.
 		'core/list'        => '<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item --><li></li><!-- /wp:list-item --></ul><!-- /wp:list -->',
 		'core/list-item'   => '<!-- wp:list-item --><li></li><!-- /wp:list-item -->',
+		// A table takes its cells from table (head, rows), its caption from caption.
+		'core/table'       => '<!-- wp:table --><figure class="wp-block-table"><table class="has-fixed-layout"><tbody></tbody></table></figure><!-- /wp:table -->',
+		// Code or a command line takes its text from text; the block style terminal goes through className.
+		'core/code'        => '<!-- wp:code --><pre class="wp-block-code"><code></code></pre><!-- /wp:code -->',
+		// A question of an FAQ (inside leitvia/faq) or a box that opens: text is the summary, inner the answer.
+		'core/details'     => '<!-- wp:details --><details class="wp-block-details"><summary></summary><!-- wp:paragraph --><p></p><!-- /wp:paragraph --></details><!-- /wp:details -->',
+		// A box around its inner blocks, such as a notice with the block style note, tip, warning or success (className).
+		'core/group'       => '<!-- wp:group {"layout":{"type":"default"}} --><div class="wp-block-group"><!-- wp:paragraph --><p></p><!-- /wp:paragraph --></div><!-- /wp:group -->',
 	);
 
 	/**
@@ -507,7 +521,8 @@ final class Block_Edit {
 		if ( ( $type->parent && ! in_array( $parent_name, (array) $type->parent, true ) ) || ( is_array( $allowed ) && ! in_array( $name, $allowed, true ) ) ) {
 			return self::invalid( 'block', __( 'This block cannot stand here: its parent or the allowed inner blocks of the block around it rule it out (parent and innerBlocks in leitvia/list-blocks).', 'leitvia-studio' ), $target, 'leitvia/list-blocks' );
 		}
-		$example = array_values( array_filter( parse_blocks( (string) ( $entry['example'] ?? '' ) ), static fn( array $block ): bool => $name === $block['blockName'] ) );
+		// A core block of the catalog without an example of its own (core/code) starts from CORE_INSERTS.
+		$example = array_values( array_filter( parse_blocks( (string) ( $entry['example'] ?? self::CORE_INSERTS[ $name ] ?? '' ) ), static fn( array $block ): bool => $name === $block['blockName'] ) );
 		if ( $example ) {
 			$block = $example[0];
 			// The caption of the example is English sample text: a new comparison table has none until the call names one.
@@ -601,6 +616,18 @@ final class Block_Edit {
 		if ( 'core/buttons' === $name && empty( $spec['inner'] ) ) {
 			return self::invalid( 'insert', __( 'A new core/buttons needs inner: one or two core/button, each with text and url.', 'leitvia-studio' ), $target );
 		}
+		if ( 'core/table' === $name && empty( $spec['table'] ) ) {
+			return self::invalid( 'insert', __( 'A new core/table needs table: head with the column headers and rows with the cells.', 'leitvia-studio' ), $target );
+		}
+		if ( 'core/code' === $name && '' === trim( (string) ( $spec['text'] ?? '' ) ) ) {
+			return self::invalid( 'insert', __( 'A new core/code needs text: the code or command as plain text.', 'leitvia-studio' ), $target );
+		}
+		if ( 'core/details' === $name && ( '' === trim( (string) ( $spec['text'] ?? '' ) ) || empty( $spec['inner'] ) ) ) {
+			return self::invalid( 'insert', __( 'A new core/details needs text (the question or summary) and inner (the answer, such as a core/paragraph with text).', 'leitvia-studio' ), $target );
+		}
+		if ( 'core/group' === $name && empty( $spec['inner'] ) ) {
+			return self::invalid( 'insert', __( 'A new core/group needs inner, such as a core/paragraph with text; a notice takes className is-style-note, is-style-tip, is-style-warning or is-style-success.', 'leitvia-studio' ), $target );
+		}
 		if ( isset( $spec['bind'] ) ) {
 			$change['bind'] = $spec['bind'];
 		}
@@ -611,14 +638,17 @@ final class Block_Edit {
 	/**
 	 * Content with one block removed from its parent, repeated right after itself, with a new block from build() after
 	 * or before it (insert, position), or moved after or before a sibling (move, position), for sections with fewer or
-	 * more entries than the pattern, a block the pattern lacks or another order. IDs of the blocks after it shift, so
+	 * more entries than the pattern, a block the pattern lacks or another order; or with the block and the siblings
+	 * after it unchanged in a new core/group with a block style (wrap), or a core/group replaced by its blocks (unwrap).
+	 * IDs of the blocks after it shift, so
 	 * edits in one list build on each other: work from the last block to the first. Copies lose their leitviaId; core
 	 * gives them a new one on save.
 	 *
 	 * @param string               $content Block markup.
 	 * @param string               $id      leitviaId or path ID.
-	 * @param array<string, mixed> $change  remove (true), repeat (number of copies), insert (a block for build()) or
-	 *                                      move (ID of a sibling), insert and move with position (after or before).
+	 * @param array<string, mixed> $change  remove (true), repeat (number of copies), insert (a block for build()),
+	 *                                      move (ID of a sibling), wrap (count and className) or unwrap (true), insert
+	 *                                      and move with position (after or before).
 	 * @param array<string, mixed> $target  Target for rejections.
 	 * @return string|\WP_Error
 	 */
@@ -627,11 +657,17 @@ final class Block_Edit {
 
 		$blocks  = parse_blocks( $content );
 		$path    = self::path( $blocks, $id, 'p:' );
+		$page    = isset( $target['post'] ) && ! isset( $target['block'] );
 		$target += array( 'block' => $id );
 		if ( '' === $path ) {
 			return Rejection::make( 'leitvia_not_found', __( 'There is no block with this ID. Read the outline for the current IDs.', 'leitvia-studio' ), 404, 'block', $target, 'leitvia/get-page-outline' );
 		}
 		$dot = strrpos( $path, '.' );
+		// On a page a block goes in next to a section as well; the section itself stays as it is.
+		if ( false === $dot && $page && isset( $change['insert'] ) ) {
+			$filled = array_keys( array_filter( $blocks, static fn( array $block ): bool => null !== $block['blockName'] || '' !== trim( (string) $block['innerHTML'] ) ) );
+			return self::top_level( array_values( array_intersect_key( $blocks, array_flip( $filled ) ) ), (int) substr( $path, 2 ), $change, $target );
+		}
 		if ( false === $dot ) {
 			// A block of running text on the top level (older content: a paragraph, an image, a shortcode, a classic
 			// block) is no section of a pattern: it goes, repeats, moves and gets a block next to it like any other
@@ -649,7 +685,9 @@ final class Block_Edit {
 			}
 		}
 		if ( false === $dot ) {
-			return self::invalid( 'structure', __( 'The outer block of a pattern stays. Leave a section out, or list it twice, in sections.', 'leitvia-studio' ), $target );
+			return $page
+				? self::invalid( 'structure', __( 'This block is a section of a pattern: remove it with leitvia/remove-section, add a section with leitvia/insert-section or swap its pattern with leitvia/replace-pattern. A single block goes in next to it with insert.', 'leitvia-studio' ), $target, 'leitvia/remove-section' )
+				: self::invalid( 'structure', __( 'The outer block of a pattern stays. Leave a section out, or list it twice, in sections.', 'leitvia-studio' ), $target );
 		}
 		$index = (int) substr( $path, $dot + 1 );
 		if ( isset( $change['move'] ) ) {
@@ -764,7 +802,8 @@ final class Block_Edit {
 	/**
 	 * Parent block with one child removed or repeated, inner blocks and their placeholders in innerContent in step. A
 	 * template lock, a lock against removing, the support multiple and the last child of a parent refuse, as in the
-	 * editor; so does a copy that would double an HTML ID.
+	 * editor; so does a copy that would double an HTML ID. wrap moves the child and the siblings after it into a new
+	 * core/group, unwrap puts the blocks of a core/group child in its place; both keep the moved blocks as they are.
 	 *
 	 * @param array<string, mixed> $parent_block Parsed parent block.
 	 * @param int                  $index        Index of the child.
@@ -801,7 +840,7 @@ final class Block_Edit {
 			}
 			// A text block right in a section stands in the middle at reading width, beside a heading on the wide
 			// edge: it gets a group like the intro of the section (align and layout) around it, so both share an edge.
-			if ( 'full' === ( $parent_block['attrs']['align'] ?? '' ) && in_array( $new['blockName'], array( 'core/paragraph', 'core/heading', 'core/list', 'core/buttons' ), true ) ) {
+			if ( 'full' === ( $parent_block['attrs']['align'] ?? '' ) && in_array( $new['blockName'], array( 'core/paragraph', 'core/heading', 'core/list', 'core/buttons', 'core/table', 'core/code', 'core/group' ), true ) ) {
 				foreach ( $parent_block['innerBlocks'] as $intro ) {
 					$layout = (array) ( $intro['attrs']['layout'] ?? array() );
 					if ( 'core/group' === $intro['blockName'] && 'wide' === ( $intro['attrs']['align'] ?? '' ) && 'constrained' === ( $layout['type'] ?? '' ) && isset( $layout['contentSize'] ) ) {
@@ -829,6 +868,10 @@ final class Block_Edit {
 				array_splice( $content, $at + 1, 0, '' !== $space ? array( $space, null ) : array( null ) );
 				array_splice( $parent_block['innerBlocks'], $index + 1, 0, array( $new ) );
 			}
+		} elseif ( isset( $change['wrap'] ) ) {
+			return self::wrap_blocks( $parent_block, $index, (array) $change['wrap'], $target, $parent_path );
+		} elseif ( ! empty( $change['unwrap'] ) ) {
+			return self::unwrap_group( $parent_block, $index, $target );
 		} elseif ( empty( $change['remove'] ) ) {
 			$type = \WP_Block_Type_Registry::get_instance()->get_registered( (string) $child['blockName'] );
 			if ( false === ( $type->supports['multiple'] ?? true ) ) {
@@ -859,6 +902,100 @@ final class Block_Edit {
 				array_splice( $content, $at, 1 );
 			}
 		}
+		$parent_block['innerContent'] = $content;
+		return $parent_block;
+	}
+
+	/**
+	 * Parent block with the child and count - 1 siblings after it moved into a new core/group with a block style, such
+	 * as a heading and a list into a notice box. The moved blocks and the white space between them stay byte for byte;
+	 * the group comes from build(), so its style and its place are checked as for an insert. A section of a pattern on
+	 * the top level, a block locked against moving or removing, a block that needs its parent and markup of the parent
+	 * between the blocks refuse.
+	 *
+	 * @param array<string, mixed> $parent_block Parsed parent block, blockName '' for the top level.
+	 * @param int                  $index        Index of the first block.
+	 * @param array<string, mixed> $wrap         count (blocks from the first on, default 1) and className.
+	 * @param array<string, mixed> $target       Target for rejections.
+	 * @param string               $parent_path  Path ID of the parent, '' for the top level, for the notice with the new IDs.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function wrap_blocks( array $parent_block, int $index, array $wrap, array $target, string $parent_path ) {
+		$content = (array) $parent_block['innerContent'];
+		$slots   = array_keys( $content, null, true );
+		$count   = max( 1, (int) ( $wrap['count'] ?? 1 ) );
+		if ( $index + $count > count( $slots ) ) {
+			return self::invalid( 'structure', __( 'wrap counts more blocks than follow in this parent. Read the outline for the blocks after it.', 'leitvia-studio' ), $target, 'leitvia/get-page-outline' );
+		}
+		$range = array_slice( (array) $parent_block['innerBlocks'], $index, $count );
+		foreach ( $range as $block ) {
+			$attrs   = (array) $block['attrs'];
+			$type    = \WP_Block_Type_Registry::get_instance()->get_registered( (string) $block['blockName'] );
+			$section = '' === $parent_block['blockName'] && ( ! empty( $attrs['metadata']['patternName'] ) || in_array( $attrs['align'] ?? '', array( 'full', 'wide' ), true ) );
+			if ( $section || ! empty( $attrs['lock']['move'] ) || ! empty( $attrs['lock']['remove'] ) || ( $type && $type->parent ) ) {
+				return self::invalid( 'structure', __( 'wrap takes blocks of running text only: no section of a pattern, no locked block and no block that needs its parent, such as a list item or a column.', 'leitvia-studio' ), $target );
+			}
+		}
+		$between = array_slice( $content, $slots[ $index ], $slots[ $index + $count - 1 ] - $slots[ $index ] + 1 );
+		if ( '' !== trim( implode( '', array_filter( $between, 'is_string' ) ) ) ) {
+			return self::invalid( 'structure', __( 'The markup of the parent block stands between these blocks, so they cannot share a group.', 'leitvia-studio' ), $target );
+		}
+		$group = self::build(
+			array(
+				'block'      => 'core/group',
+				'attributes' => array( 'className' => (string) ( $wrap['className'] ?? '' ) ),
+				'inner'      => array( array( 'block' => 'core/paragraph' ) ),
+			),
+			$target,
+			(string) $parent_block['blockName']
+		);
+		if ( is_wp_error( $group ) ) {
+			return $group;
+		}
+		// The paragraph of build() only marks the slot: the moved blocks and their white space take its place.
+		$own                   = (array) $group['innerContent'];
+		$own_slots             = array_keys( $own, null, true );
+		$group['innerContent'] = array_merge( array_slice( $own, 0, $own_slots[0] ), $between, array_slice( $own, (int) end( $own_slots ) + 1 ) );
+		$group['innerBlocks']  = $range;
+		$group['innerHTML']    = implode( '', array_filter( $group['innerContent'], 'is_string' ) );
+		array_splice( $content, $slots[ $index ], count( $between ), array( null ) );
+		array_splice( $parent_block['innerBlocks'], $index, $count, array( $group ) );
+		$parent_block['innerContent'] = $content;
+		$id                           = ( '' !== $parent_path ? $parent_path . '.' : 'p:' ) . $index;
+		/* translators: 1: path ID of the new group, such as p:0.3, 2: path ID of its first block, such as p:0.3.0. */
+		self::$notices[] = sprintf( __( 'The blocks stand in the new group %1$s, one level deeper: the first is %2$s.', 'leitvia-studio' ), $id, $id . '.0' );
+		return $parent_block;
+	}
+
+	/**
+	 * Parent block with a core/group child replaced by its inner blocks, the reverse of wrap: the blocks and the white
+	 * space between them stay byte for byte, the group with its style goes. A group with an HTML anchor (links to it
+	 * would break), a lock against removing, inner blocks the parent does not allow and a section of a pattern on the
+	 * top level refuse.
+	 *
+	 * @param array<string, mixed> $parent_block Parsed parent block, blockName '' for the top level.
+	 * @param int                  $index        Index of the group.
+	 * @param array<string, mixed> $target       Target for rejections.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function unwrap_group( array $parent_block, int $index, array $target ) {
+		$group = (array) $parent_block['innerBlocks'][ $index ];
+		$attrs = (array) $group['attrs'];
+		if ( 'core/group' !== $group['blockName'] || ! $group['innerBlocks'] ) {
+			return self::invalid( 'structure', __( 'unwrap takes a core/group with inner blocks, such as a notice box.', 'leitvia-studio' ), $target );
+		}
+		$tags    = new \WP_HTML_Tag_Processor( implode( '', array_filter( (array) $group['innerContent'], 'is_string' ) ) );
+		$has_id  = $tags->next_tag() && null !== $tags->get_attribute( 'id' );
+		$allowed = \WP_Block_Type_Registry::get_instance()->get_registered( (string) $parent_block['blockName'] )->allowed_blocks ?? null;
+		$foreign = is_array( $allowed ) && array_diff( array_column( (array) $group['innerBlocks'], 'blockName' ), $allowed );
+		if ( $has_id || ! empty( $attrs['anchor'] ) || ! empty( $attrs['lock']['remove'] ) || $foreign || ( '' === $parent_block['blockName'] && ! empty( $attrs['metadata']['patternName'] ) ) ) {
+			return self::invalid( 'structure', __( 'This group stays: it has an HTML anchor or a lock, is a section of a pattern, or the parent block does not allow its blocks.', 'leitvia-studio' ), $target );
+		}
+		$inner   = (array) $group['innerContent'];
+		$slots   = array_keys( $inner, null, true );
+		$content = (array) $parent_block['innerContent'];
+		array_splice( $content, (int) array_keys( $content, null, true )[ $index ], 1, array_slice( $inner, $slots[0], (int) end( $slots ) - $slots[0] + 1 ) );
+		array_splice( $parent_block['innerBlocks'], $index, 1, $group['innerBlocks'] );
 		$parent_block['innerContent'] = $content;
 		return $parent_block;
 	}
@@ -1272,12 +1409,16 @@ final class Block_Edit {
 			return self::invalid( 'text', sprintf( __( 'The block %s has no text or link of its own to change. Edits apply in order: after a remove the blocks behind it move up one place, so a path ID such as p:0.0.1 then names the next block. Count from the new order, or edit the later blocks first.', 'leitvia-studio' ), $name ), $target );
 		}
 		$found = self::element( $block, self::TEXT_BLOCKS[ $name ] );
-		if ( ! $found ) {
+		if ( ! $found || ( 'core/code' === $name && isset( $change['url'] ) ) ) {
 			return $rebuild;
 		}
 		[ $key, $start, $length ] = $found;
 		$html                     = (string) $block['innerContent'][ $key ];
-		$inner                    = self::inner( substr( $html, $start, $length ), $change, $target, $rebuild );
+		// Code keeps its line breaks and spaces as typed (no br), and [ is saved as &#91; as core saves it, so no
+		// shortcode runs in a command.
+		$inner = 'core/code' === $name
+			? str_replace( '[', '&#91;', htmlspecialchars( str_replace( array( "\r\n", "\r" ), "\n", (string) ( $change['text'] ?? '' ) ), ENT_NOQUOTES, 'UTF-8' ) )
+			: self::inner( substr( $html, $start, $length ), $change, $target, $rebuild );
 		if ( is_wp_error( $inner ) ) {
 			return $inner;
 		}
@@ -1503,7 +1644,10 @@ final class Block_Edit {
 	 * Block with words of its text replaced (find, with): only text between tags changes, so every link with its target
 	 * and inline formatting such as strong and em stay, inside a link too. find must stand once in the text and in one
 	 * run of text. Words across a tag, such as "from <strong>129 €</strong> per", are refused: which formatting the new
-	 * words would take is open, and the part inside the tag can change on its own.
+	 * words would take is open, and the part inside the tag can change on its own. A block outside TEXT_BLOCKS, such as
+	 * a classic block (core/freeform, tadv/classic-paragraph) or a table, takes the text of its whole own markup: tags,
+	 * attributes and the content of script, style and textarea stay byte for byte, see Pipeline::frame(). Words that
+	 * stand in the attributes of its comment as well are refused, since markup and comment would part.
 	 *
 	 * @param array<string, mixed> $block   Parsed block.
 	 * @param array<string, mixed> $replace find and with.
@@ -1512,57 +1656,82 @@ final class Block_Edit {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	private static function replace_text( array $block, array $replace, array $target, \WP_Error $rebuild ) {
-		$query = self::TEXT_BLOCKS[ (string) $block['blockName'] ] ?? null;
-		if ( null === $query ) {
-			return self::invalid( 'replace_text', __( 'replace_text goes with a paragraph, heading, list item, button, quote citation or details summary only.', 'leitvia-studio' ), $target, 'leitvia/get-block' );
-		}
-		$found = self::element( $block, $query );
+		$name  = (string) $block['blockName'];
 		$find  = (string) ( $replace['find'] ?? '' );
-		if ( ! $found || '' === $find ) {
-			return '' === $find ? self::invalid( 'replace_text', __( 'find names the words to replace; it cannot be empty.', 'leitvia-studio' ), $target ) : $rebuild;
+		$runs  = array();
+		$found = isset( self::TEXT_BLOCKS[ $name ] ) ? self::element( $block, self::TEXT_BLOCKS[ $name ] ) : null;
+		if ( $found ) {
+			$runs[] = $found;
+		} elseif ( ! isset( self::TEXT_BLOCKS[ $name ] ) ) {
+			foreach ( (array) $block['innerContent'] as $key => $html ) {
+				if ( is_string( $html ) && '' !== trim( $html ) ) {
+					$runs[] = array( $key, 0, strlen( $html ) );
+				}
+			}
 		}
-		[ $key, $start, $length ] = $found;
-		$html                     = (string) $block['innerContent'][ $key ];
-		$inner                    = substr( $html, $start, $length );
-		$with                     = (string) ( $replace['with'] ?? '' );
-		$parts                    = (array) preg_split( '/(<[^>]*>)/', $inner, -1, PREG_SPLIT_DELIM_CAPTURE );
-		$decode                   = static fn( string $text ): string => html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		if ( '' === $find ) {
+			return self::invalid( 'replace_text', __( 'find names the words to replace; it cannot be empty.', 'leitvia-studio' ), $target );
+		}
+		if ( ! $runs ) {
+			return isset( self::TEXT_BLOCKS[ $name ] ) ? $rebuild : self::invalid( 'replace_text', __( 'This block keeps no text in its markup. Change its attributes instead.', 'leitvia-studio' ), $target, 'leitvia/get-block' );
+		}
+		$with   = (string) ( $replace['with'] ?? '' );
+		$decode = static fn( string $text ): string => html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		// A space in find also finds a protected one (no-break, narrow no-break, figure space), as sites keep them
 		// before a currency sign or after "from" and get-block shows them as spaces.
 		$words   = preg_split( '/' . self::SPACES . '/u', $find );
 		$pattern = '/' . implode( self::SPACES, array_map( static fn( string $word ): string => preg_quote( $word, '/' ), is_array( $words ) ? $words : array( $find ) ) ) . '/u';
 		$hits    = array();
 		$exact   = $find;
-		foreach ( $parts as $index => $part ) {
-			$text = 1 === $index % 2 ? '' : $decode( (string) $part );
-			if ( preg_match_all( $pattern, $text, $matches ) ) {
-				array_push( $hits, ...array_fill( 0, count( $matches[0] ), $index ) );
-				$exact = $matches[0][0];
+		$split   = array();
+		$plain   = '';
+		foreach ( $runs as $run => [ $key, $start, $length ] ) {
+			$inner         = substr( (string) $block['innerContent'][ $key ], $start, $length );
+			$split[ $run ] = (array) preg_split( '/(<[^>]*>)/', $inner, -1, PREG_SPLIT_DELIM_CAPTURE );
+			$plain        .= ' ' . $decode( wp_strip_all_tags( $inner ) );
+			$raw           = '';
+			foreach ( $split[ $run ] as $index => $part ) {
+				// Tags, and the content of script, style and textarea, are no text.
+				if ( 1 === $index % 2 ) {
+					$raw = preg_match( '#^<(/?)(script|style|textarea)\b#i', (string) $part, $tag ) ? ( '' === $tag[1] ? strtolower( $tag[2] ) : '' ) : $raw;
+					continue;
+				}
+				if ( '' === $raw && preg_match_all( $pattern, $decode( (string) $part ), $matches ) ) {
+					array_push( $hits, ...array_fill( 0, count( $matches[0] ), array( $run, $index ) ) );
+					$exact = $matches[0][0];
+				}
 			}
 		}
+		if ( 1 === count( $hits ) && ! isset( self::TEXT_BLOCKS[ $name ] ) && preg_match( $pattern, $decode( (string) wp_json_encode( $block['attrs'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) ) ) {
+			return self::invalid( 'replace_text', __( 'find stands in the attributes of the block as well. Change it there with attributes, so that markup and attributes stay alike.', 'leitvia-studio' ), $target, 'leitvia/get-block' );
+		}
 		if ( 1 === count( $hits ) ) {
-			$find = $exact;
-			$part = (string) $parts[ $hits[0] ];
-			$new  = str_replace( $find, $with, $decode( $part ) );
+			$find                     = $exact;
+			[ $run, $index ]          = $hits[0];
+			[ $key, $start, $length ] = $runs[ $run ];
+			$parts                    = $split[ $run ];
+			$part                     = (string) $parts[ $index ];
+			$new                      = str_replace( $find, $with, $decode( $part ) );
 			// Saved text keeps quotes as they are, text this class wrote has them as entities (as in add_link()); the
 			// rest of the run stays byte for byte. Words written with other entities rebuild their run of text.
-			$parts[ $hits[0] ] = esc_html( $new );
+			$parts[ $index ] = esc_html( $new );
 			foreach ( array_unique( array( htmlspecialchars( $find, ENT_NOQUOTES, 'UTF-8' ), esc_html( $find ) ) ) as $form ) {
 				$at = strpos( $part, $form );
 				$in = false === $at ? '' : substr_replace( $part, esc_html( $with ), $at, strlen( $form ) );
 				if ( '' !== $in && $decode( $in ) === $new ) {
-					$parts[ $hits[0] ] = $in;
+					$parts[ $index ] = $in;
 					break;
 				}
 			}
-			$block['innerContent'][ $key ] = substr_replace( $html, implode( '', $parts ), $start, $length );
+			$block['innerContent'][ $key ] = substr_replace( (string) $block['innerContent'][ $key ], implode( '', $parts ), $start, $length );
+			// The parser keeps innerHTML beside innerContent; a block without inner blocks has it whole in one piece.
+			$block['innerHTML'] = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
 			return $block;
 		}
 		if ( $hits ) {
 			/* translators: %d: how often the words stand in the text. */
 			return self::invalid( 'replace_text', sprintf( __( 'find stands %d times in the text. Send more of the words around it, so that it stands there once.', 'leitvia-studio' ), count( $hits ) ), $target, 'leitvia/get-block' );
 		}
-		$plain = html_entity_decode( wp_strip_all_tags( $inner ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		return preg_match( $pattern, $plain )
 			? self::invalid( 'replace_text', __( 'find runs across a link or inline formatting such as strong or em. Replace the words before, inside and after it in edits of their own, each within one run of text; links and formatting stay.', 'leitvia-studio' ), $target, 'leitvia/get-block' )
 			: self::invalid( 'replace_text', __( 'The text does not contain find. Send the words exactly as leitvia/get-block shows them, without markup.', 'leitvia-studio' ), $target, 'leitvia/get-block' );
@@ -1945,7 +2114,7 @@ final class Block_Edit {
 
 	/**
 	 * Block with new attributes. Allowed are attributes of the block catalog that live in the block comment, on blocks
-	 * that render on the server or save no markup of their own, the CORE_ATTRIBUTES whose markup is rebuilt here, text
+	 * that render on the server or save no markup of their own or marked comment in the catalog, the CORE_ATTRIBUTES whose markup is rebuilt here, text
 	 * attributes whose element the block has (sourced()), and leitviaAnimation and leitviaMotion on every block that has them, static markup included: the server adds their
 	 * classes on render, the saved markup stays (animation()). className takes a registered block style on every block
 	 * that has one, core blocks and blocks of Studio and add-ons with styles in their block.json (style()), a heading, paragraph or light group a preset of presets(). Anything else would leave the saved markup behind.
@@ -2098,6 +2267,7 @@ final class Block_Edit {
 		if ( $core ) {
 			return match ( true ) {
 				isset( $attrs['level'] )  => self::level( $block, (int) $attrs['level'], $rebuild ),
+				array_key_exists( 'ordered', $attrs ) => self::ordered( $block, (bool) $attrs['ordered'], $rebuild ),
 				isset( $attrs['tracks'] ) => self::tracks( $block, array_values( (array) $attrs['tracks'] ), $target, $rebuild ),
 				'core/query' === $name    => self::query( $block, $attrs ),
 				'core/site-logo' === $name => null === $attrs['width'] ? array( 'attrs' => self::merged( (array) $block['attrs'], $attrs ) ) + $block : self::logo_width( $block, (int) $attrs['width'] ),
@@ -2124,7 +2294,9 @@ final class Block_Edit {
 		}
 		$type = \WP_Block_Type_Registry::get_instance()->get_registered( $name );
 		$own  = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
-		if ( ! $type || ( ! $type->is_dynamic() && '' !== trim( $own ) ) ) {
+		// An attribute the catalog marks with comment (catalog.json of an add-on) leaves the saved markup alone.
+		$comment = array_filter( (array) $entry['attributes']['properties'], static fn( $schema ): bool => is_array( $schema ) && ! empty( $schema['comment'] ) );
+		if ( ! $type || ( ! $type->is_dynamic() && '' !== trim( $own ) && array_diff_key( $attrs, $comment ) ) ) {
 			return $rebuild;
 		}
 		$block['attrs'] = self::merged( (array) $block['attrs'], $attrs );
@@ -3831,6 +4003,36 @@ final class Block_Edit {
 		$block['innerContent'][0] = $new;
 		unset( $block['attrs']['level'] );
 		$block['attrs'] += 2 === $level ? array() : array( 'level' => $level );
+		return $block;
+	}
+
+	/**
+	 * List with numbers (ol, ordered true) or bullets (ul): the tag of its element swaps at the start of its first and
+	 * the end of its last piece of markup, the items stay; ordered false leaves the comment as the editor saves it.
+	 *
+	 * @param array<string, mixed> $block   Parsed list block.
+	 * @param bool                 $ordered Whether the list is numbered.
+	 * @param \WP_Error            $rebuild Rejection for static markup.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function ordered( array $block, bool $ordered, \WP_Error $rebuild ) {
+		$content = (array) $block['innerContent'];
+		$last    = count( $content ) - 1;
+		$tag     = $ordered ? 'ol' : 'ul';
+		$opened  = 0;
+		$closed  = 0;
+		if ( is_string( $content[0] ?? null ) ) {
+			$content[0] = (string) preg_replace( '#^(\s*<)[ou]l\b#', '${1}' . $tag, $content[0], 1, $opened );
+		}
+		if ( $last >= 0 && is_string( $content[ $last ] ) ) {
+			$content[ $last ] = (string) preg_replace( '#</[ou]l>(\s*)$#', '</' . $tag . '>${1}', $content[ $last ], 1, $closed );
+		}
+		if ( 1 !== $opened || 1 !== $closed ) {
+			return $rebuild;
+		}
+		$block['innerContent'] = $content;
+		unset( $block['attrs']['ordered'] );
+		$block['attrs'] = ( $ordered ? array( 'ordered' => true ) : array() ) + (array) $block['attrs'];
 		return $block;
 	}
 

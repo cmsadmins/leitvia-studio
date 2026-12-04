@@ -31,6 +31,65 @@ function leitvia_studio_setting( string $key ): mixed {
 }
 
 /**
+ * Adds a section (a tab of the Settings screen) to the settings register. Call it on the action
+ * leitvia_studio_register_settings (init 5), at the latest before init 20.
+ *
+ * Section arguments: title, intro, description (notes above the fields; paragraphs, links and strong only), option (name of the option that stores the fields as one array; sections may share
+ * one when their field names differ), order (int), cap (default manage_options), doc (path in the documentation),
+ * fields, component (name of a JS component for a special screen), on_save (callable that gets the new and the old
+ * values of the section's fields after a change), validate (callable that gets the values a save would leave and the
+ * values before, and returns true or a WP_Error, optionally with data field; an error stops the save, over REST with
+ * status 400) and actions (by ID of a-z, 0-9, _ and -: label, callback returning array{message?: string} or WP_Error,
+ * cap, default manage_options, and confirm, a question the screen asks first).
+ *
+ * Field arguments: type (string, boolean, integer, number, array, object, enum, secret, media or color), default, label, help,
+ * doc, level (basic or expert), auto (value in simple mode while nobody set the field), wizard (false, true or a step: look, identity, company, pages; true is company), keywords (list
+ * of search terms), enum (values of an enum), labels (label by enum value for the screen), items (JSON schema of one entry of an array), sanitize (callable for the
+ * value), display (callable that turns the stored value into the one the Settings screen edits), control (name of a JS control) and schema (limits for the JSON schema: pattern, minLength, maxLength,
+ * minimum, maximum and format).
+ *
+ * @param string               $id   Section ID, such as privacy.
+ * @param array<string, mixed> $args Section arguments.
+ */
+function leitvia_studio_register_settings_section( string $id, array $args ): void {
+	\LeitviaStudio\Settings\Registry::register_section( $id, $args );
+}
+
+/**
+ * Value of a registered setting: the stored one, else its auto value, else its default; null for an unknown field.
+ *
+ * @param string $path Section and field, such as privacy.consent_providers.
+ */
+function leitvia_setting( string $path ): mixed { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Short public name of the register.
+	[ $section, $field ] = array_pad( explode( '.', $path, 2 ), 2, '' );
+	return \LeitviaStudio\Settings\Registry::get( $section, $field );
+}
+
+/**
+ * Saves one registered setting through its sanitizing; null removes it, so it falls back to auto or default. It checks
+ * no capability; the caller checks its own permissions.
+ *
+ * @param string $path  Section and field, such as privacy.consent_providers.
+ * @param mixed  $value New value, or null.
+ * @return bool False for an unknown section or one not registered yet.
+ */
+function leitvia_set_setting( string $path, mixed $value ): bool { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Short public name of the register.
+	[ $section, $field ] = array_pad( explode( '.', $path, 2 ), 2, '' );
+	return \LeitviaStudio\Settings\Registry::set( $section, array( $field => $value ) );
+}
+
+/**
+ * Saves several settings of one section through their sanitizing; null removes a key.
+ *
+ * @param string               $section Section ID.
+ * @param array<string, mixed> $values  Field values by name.
+ * @return bool False for an unknown section or one not registered yet.
+ */
+function leitvia_set_settings( string $section, array $values ): bool { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Short public name of the register.
+	return \LeitviaStudio\Settings\Registry::set( $section, $values );
+}
+
+/**
  * Whether an SEO plugin that prints its own structured data is active: Yoast SEO, Rank Math, SEOPress, All in One SEO,
  * The SEO Framework or Slim SEO. Leitvia Studio prints no JSON-LD then, so a page never carries two article nodes.
  */
@@ -128,4 +187,30 @@ function leitvia_studio_brand(): array {
 function leitvia_studio_brand_short(): string {
 	$name = leitvia_studio_brand()['name'];
 	return __( 'Leitvia Studio', 'leitvia-studio' ) === $name ? __( 'Leitvia', 'leitvia-studio' ) : $name;
+}
+/**
+ * Address of the setup assistant, optionally opened at a step such as look.
+ *
+ * @param string $step Step name, '' for the step the assistant chooses.
+ */
+function leitvia_studio_setup_url( string $step = '' ): string {
+
+	$url = admin_url( 'admin.php?page=' . \LeitviaStudio\Setup\Setup::PAGE );
+	return '' === $step ? $url : add_query_arg( 'step', sanitize_key( $step ), $url );
+}
+
+/**
+ * State of the setup assistant: '' (never opened), started, skipped or done.
+ */
+function leitvia_studio_setup_state(): string {
+
+	return \LeitviaStudio\Setup\Setup::state();
+}
+
+/**
+ * Address of the page Start, which opens the setup assistant again.
+ */
+function leitvia_studio_start_url(): string {
+
+	return admin_url( 'admin.php?page=' . \LeitviaStudio\Setup\Setup::START );
 }

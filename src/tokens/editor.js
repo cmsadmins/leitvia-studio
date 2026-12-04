@@ -3,7 +3,7 @@
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
-import { DataForm } from '@wordpress/dataviews/wp';
+import { DataForm } from '../form-controls';
 import {
 	Button,
 	Flex,

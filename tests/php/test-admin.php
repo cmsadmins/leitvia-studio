@@ -8,7 +8,8 @@
 use LeitviaStudio\Admin\Admin;
 
 /**
- * Menu, frame, scripts only on Studio screens, inline data and Lab panels per capability.
+ * Menu with group pages, forwarding of earlier addresses, frame, scripts only on Studio screens, inline data and Lab
+ * panels per capability.
  */
 class Test_Admin extends WP_UnitTestCase {
 
@@ -54,31 +55,96 @@ class Test_Admin extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The top-level menu sits after Appearance, the Inbox is its first page and opens on a click on the menu.
+	 * The top-level menu sits after Appearance; its pages in order: Start (opens on a click on the menu), AI and agents,
+	 * Design, Content and Settings, each group with its tabs.
 	 */
 	public function test_menu(): void {
 		global $menu, $submenu;
 		$this->assertSame( 'leitvia-studio', $menu[61][2] );
 		$this->assertSame( 'edit_theme_options', $menu[61][1] );
 		$this->assertSame( Admin::menu_icon(), $menu[61][6] );
-		$this->assertSame( array( 'Inbox', 'edit_theme_options', Admin::INBOX_SLUG ), array_slice( $submenu['leitvia-studio'][0], 0, 3 ) );
-		$this->assertSame( array( 'Pattern Lab', 'edit_theme_options', 'leitvia-studio' ), array_slice( $submenu['leitvia-studio'][1], 0, 3 ) );
-		$this->assertSame( array( 'Tokens', 'edit_theme_options', 'leitvia-studio-tokens' ), array_slice( $submenu['leitvia-studio'][2], 0, 3 ) );
-		$this->assertSame( array( 'Recipes', 'edit_theme_options', 'leitvia-studio-recipes' ), array_slice( $submenu['leitvia-studio'][4], 0, 3 ) );
-		$this->assertSame( array( 'Agents', 'edit_theme_options', 'leitvia-studio-agents' ), array_slice( $submenu['leitvia-studio'][5], 0, 3 ) );
-		$this->assertSame( array( 'Settings', 'manage_options', 'leitvia-studio-settings' ), array_slice( $submenu['leitvia-studio'][6], 0, 3 ) );
-		$this->assertCount( 7, $submenu['leitvia-studio'] );
+		$this->assertSame(
+			array(
+				array( 'Start', 'manage_options', 'leitvia-studio-start', 'Start' ),
+				array( 'AI and agents', 'edit_theme_options', 'leitvia-studio-ai', 'AI and agents' ),
+				array( 'Design', 'edit_theme_options', 'leitvia-studio', 'Design' ),
+				array( 'Content', 'manage_options', 'leitvia-studio-content', 'Content' ),
+				array( 'Settings', 'manage_options', 'leitvia-studio-settings', 'Settings' ),
+			),
+			array_map( static fn( array $item ): array => array_slice( $item, 0, 4 ), $submenu['leitvia-studio'] )
+		);
+		$this->assertSame( array( 'inbox', 'agents', 'recipes' ), array_column( Admin::tabs( 'leitvia-studio-ai' ), 'name' ) );
+		$this->assertSame( array( 'tokens', 'lab' ), array_column( Admin::tabs( 'leitvia-studio' ), 'name' ) );
+		$this->assertSame( array( 'leitvia-studio-tokens', 'leitvia-studio' ), array_column( Admin::tabs( 'leitvia-studio' ), 'screen' ) );
+		$this->assertSame( array( 'model' ), array_column( Admin::tabs( 'leitvia-studio-content' ), 'name' ) );
+		$this->assertSame( array(), Admin::tabs( 'leitvia-studio-settings' ) );
+		$this->assertSame( array(), Admin::tabs( 'leitvia-studio-start' ) );
+		$this->assertFalse( has_action( 'load-' . get_plugin_page_hookname( 'leitvia-studio-start', 'leitvia-studio' ), array( Admin::class, 'load_group' ) ) );
+		$this->assertSame( 10, has_action( 'load-' . get_plugin_page_hookname( 'leitvia-studio-ai', 'leitvia-studio' ), array( Admin::class, 'load_group' ) ) );
 	}
 
 	/**
-	 * The Inbox has its own entry with the count of open changes; Agents with ?tab=inbox forwards to it, and Agents is
-	 * hidden from people without manage_options, for whom it only forwards.
+	 * Per role: an administrator sees every page and tab; an editor with edit_theme_options sees AI and agents without
+	 * the tab Agents, and Design; editor and author without it see no menu at all.
 	 */
-	public function test_inbox_has_its_own_entry(): void {
+	public function test_menu_per_role(): void {
+		$this->assertSame( array( 'leitvia-studio-start', 'leitvia-studio-ai', 'leitvia-studio', 'leitvia-studio-content', 'leitvia-studio-settings' ), $this->pages_for( self::$admin ) );
+
+		$designer = self::factory()->user->create( array( 'role' => 'editor' ) );
+		get_user_by( 'id', $designer )->add_cap( 'edit_theme_options' );
+		$this->assertSame( array( 'leitvia-studio-ai', 'leitvia-studio' ), $this->pages_for( $designer ) );
+		$this->assertSame( array( 'inbox', 'recipes' ), array_column( Admin::tabs( 'leitvia-studio-ai' ), 'name' ) );
+		$this->assertSame( array( 'tokens', 'lab' ), array_column( Admin::tabs( 'leitvia-studio' ), 'name' ) );
+		$this->assertSame( array(), Admin::tabs( 'leitvia-studio-content' ) );
+		// A tab the user may not see opens the first one instead.
+		$_GET['tab'] = 'agents';
+		$this->assertSame( 'inbox', Admin::current_tab( 'leitvia-studio-ai' )['name'] );
+		unset( $_GET['tab'] );
+
+		foreach ( array( 'editor', 'author' ) as $role ) {
+			$this->assertSame( array(), $this->pages_for( self::factory()->user->create( array( 'role' => $role ) ) ), $role );
+			$this->assertSame( array(), Admin::tabs( 'leitvia-studio-ai' ), $role );
+		}
+	}
+
+	/**
+	 * Start comes first for who may manage options, so a click on the menu opens it; its screen gets the data of
+	 * Setup::start_data(), and the open panel is Start.
+	 */
+	public function test_menu_start_first_for_admins(): void {
 		global $submenu;
-		$this->assertSame( 10, has_action( 'load-' . get_plugin_page_hookname( 'leitvia-studio-agents', 'leitvia-studio' ), array( Admin::class, 'redirect_inbox' ) ) );
-		$this->assertSame( admin_url( 'admin.php?page=leitvia-studio-inbox' ), Admin::inbox_url() );
-		$this->assertSame( admin_url( 'admin.php?page=leitvia-studio-inbox&package=7' ), Admin::inbox_url( 7 ) );
+		$this->assertSame( 'leitvia-studio-start', $submenu['leitvia-studio'][0][2] );
+		\LeitviaStudio\Plugin::register_api_script();
+		set_current_screen( get_plugin_page_hookname( 'leitvia-studio-start', 'leitvia-studio' ) );
+		Admin::enqueue();
+		$data = $this->inline_data();
+		$this->assertSame( 'leitvia-studio-start', $data['screen'] );
+		$this->assertSame( leitvia_studio_setup_url(), $data['start']['setupUrl'] );
+		$this->assertSame( array( 'Home page', 'Imprint', 'Privacy policy', 'Accessibility statement' ), array_column( $data['start']['status'], 'label' ) );
+		$GLOBALS['plugin_page'] = 'leitvia-studio-start';
+		$this->assertSame( 'leitvia-studio-start', Admin::current_panel() );
+		unset( $GLOBALS['plugin_page'] );
+	}
+
+	/**
+	 * Without manage_options there is no Start: AI and agents stays the first entry of an editor who may edit the
+	 * design.
+	 */
+	public function test_menu_without_start_for_editors(): void {
+		global $submenu;
+		$designer = self::factory()->user->create( array( 'role' => 'editor' ) );
+		get_user_by( 'id', $designer )->add_cap( 'edit_theme_options' );
+		$this->assertNotContains( 'leitvia-studio-start', $this->pages_for( $designer ) );
+		$this->assertSame( 'leitvia-studio-ai', $submenu['leitvia-studio'][0][2] );
+	}
+
+	/**
+	 * The count of open changes stands next to AI and agents; the Inbox URL opens its tab.
+	 */
+	public function test_inbox_bubble_and_url(): void {
+		global $submenu;
+		$this->assertSame( admin_url( 'admin.php?page=leitvia-studio-ai&tab=inbox' ), Admin::inbox_url() );
+		$this->assertSame( admin_url( 'admin.php?page=leitvia-studio-ai&tab=inbox&package=7' ), Admin::inbox_url( 7 ) );
 
 		$id = self::factory()->post->create(
 			array(
@@ -87,19 +153,160 @@ class Test_Admin extends WP_UnitTestCase {
 			)
 		);
 		update_post_meta( $id, \LeitviaStudio\Gateway\Packages::STATE_META, 'open' );
-		$submenu = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Fresh admin menu.
-		Admin::register_menu();
-		$this->assertStringStartsWith( 'Inbox <span class="awaiting-mod count-1">', $submenu['leitvia-studio'][0][0] );
-		$this->assertStringContainsString( '1 open change in the Inbox', $submenu['leitvia-studio'][0][0] );
-		$this->assertSame( 'Inbox', $submenu['leitvia-studio'][0][3] );
-		$this->assertSame( 'Agents', $submenu['leitvia-studio'][5][0] );
+		$this->pages_for( self::$admin );
+		$this->assertStringStartsWith( 'AI and agents <span class="awaiting-mod count-1">', $submenu['leitvia-studio'][1][0] );
+		$this->assertStringContainsString( '1 open change in the Inbox', $submenu['leitvia-studio'][1][0] );
+		$this->assertSame( 'AI and agents', $submenu['leitvia-studio'][1][3] );
+	}
 
-		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
-		get_user_by( 'id', $editor )->add_cap( 'edit_theme_options' );
-		wp_set_current_user( $editor );
+	/**
+	 * Every earlier page slug forwards to its group page and tab with its other query arguments; an earlier ?tab= is
+	 * the tab of the group when it has one of that name, else the tab inside the screen (?view=).
+	 */
+	public function test_forward_url(): void {
+		$cases = array(
+			array( array( 'page' => 'leitvia-studio-inbox' ), 'admin.php?page=leitvia-studio-ai&tab=inbox' ),
+			array(
+				array(
+					'page'    => 'leitvia-studio-inbox',
+					'package' => '12',
+				),
+				'admin.php?page=leitvia-studio-ai&tab=inbox&package=12',
+			),
+			array( array( 'page' => 'leitvia-studio-agents' ), 'admin.php?page=leitvia-studio-ai&tab=agents' ),
+			array(
+				array(
+					'page'    => 'leitvia-studio-agents',
+					'tab'     => 'inbox',
+					'package' => '3',
+				),
+				'admin.php?page=leitvia-studio-ai&tab=inbox&package=3',
+			),
+			array(
+				array(
+					'page' => 'leitvia-studio-agents',
+					'tab'  => 'autonomy',
+				),
+				'admin.php?page=leitvia-studio-ai&tab=agents&view=autonomy',
+			),
+			array(
+				array(
+					'page'   => 'leitvia-studio-recipes',
+					'recipe' => 'leitvia/company',
+				),
+				'admin.php?page=leitvia-studio-ai&tab=recipes&recipe=leitvia%2Fcompany',
+			),
+			array(
+				array(
+					'page' => 'leitvia-studio-tokens',
+					'set'  => '5',
+				),
+				'admin.php?page=leitvia-studio&tab=tokens&set=5',
+			),
+			array(
+				array(
+					'page' => 'leitvia-studio-model',
+					'tab'  => 'details',
+				),
+				'admin.php?page=leitvia-studio-content&tab=model&view=details',
+			),
+			array( array( 'page' => 'leitvia-studio-settings' ), '' ),
+			array( array( 'page' => 'leitvia-studio' ), '' ),
+		);
+		foreach ( $cases as list( $get, $url ) ) {
+			$_GET = $get;
+			$this->assertSame( '' === $url ? '' : admin_url( $url ), Admin::forward_url(), (string) wp_json_encode( $get ) );
+		}
+		$_GET = array();
+		$this->assertSame( 10, has_action( 'admin_page_access_denied', array( Admin::class, 'forward' ) ) );
+		$this->assertSame( 10, has_action( 'admin_init', array( Admin::class, 'forward' ) ) );
+	}
+
+	/**
+	 * A Lab address of the time before the group pages, ?pattern= without ?tab=, opens the tab Pattern Lab.
+	 */
+	public function test_lab_address_opens_the_lab_tab(): void {
+		$GLOBALS['plugin_page'] = 'leitvia-studio';
+		$_GET['pattern']        = 'pattern:leitvia/hero-split-image';
+		$_SERVER['REQUEST_URI'] = '/wp-admin/admin.php?page=leitvia-studio&pattern=pattern%3Aleitvia%2Fhero-split-image';
+		$redirect               = static function ( string $location ): string {
+			throw new RuntimeException( $location ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test only.
+		};
+		add_filter( 'wp_redirect', $redirect );
+		try {
+			Admin::load_group();
+			$this->fail( 'no redirect' );
+		} catch ( RuntimeException $e ) {
+			$this->assertSame( '/wp-admin/admin.php?page=leitvia-studio&pattern=pattern%3Aleitvia%2Fhero-split-image&tab=lab', $e->getMessage() );
+		} finally {
+			remove_filter( 'wp_redirect', $redirect );
+			unset( $GLOBALS['plugin_page'], $_GET['pattern'] );
+		}
+	}
+
+	/**
+	 * The filter leitvia_studio_content_tabs adds tabs of add-ons to Content, shown by their capability, with their
+	 * script in the inline data; the browser title names the open tab.
+	 */
+	public function test_content_tabs_of_addons(): void {
+		$filter = static fn( array $tabs ): array => $tabs + array(
+			'places' => array(
+				'title'      => 'Places',
+				'capability' => 'edit_posts',
+				'script'     => 'test-addon-places',
+			),
+			'hidden' => array(
+				'title'      => 'Hidden',
+				'capability' => 'do_not_allow',
+			),
+		);
+		add_filter( 'leitvia_studio_content_tabs', $filter );
+		wp_register_script( 'test-addon-places', 'https://example.org/places.js', array(), '1', true );
+		\LeitviaStudio\Plugin::register_api_script();
+		$GLOBALS['plugin_page'] = 'leitvia-studio-content';
+		$_GET['tab']            = 'places';
+		set_current_screen( get_plugin_page_hookname( 'leitvia-studio-content', 'leitvia-studio' ) );
+		Admin::enqueue();
+		Admin::load_group();
+		$title = apply_filters( 'admin_title', 'Content &lsaquo; Site', 'Content' );
+		$panel = Admin::current_panel();
+		unset( $GLOBALS['plugin_page'], $_GET['tab'] );
+		remove_all_filters( 'admin_title' );
+		remove_filter( 'leitvia_studio_content_tabs', $filter );
+
+		$this->assertSame(
+			array(
+				array(
+					'name'   => 'model',
+					'title'  => 'Content Model',
+					'screen' => 'leitvia-studio-model',
+				),
+				array(
+					'name'   => 'places',
+					'title'  => 'Places',
+					'screen' => '',
+				),
+			),
+			$this->inline_data()['tabs']
+		);
+		$this->assertTrue( wp_script_is( 'test-addon-places' ) );
+		$this->assertSame( 'Places &lsaquo; Content &lsaquo; Site', $title );
+		$this->assertSame( '', $panel );
+	}
+
+	/**
+	 * Page slugs of the menu "Leitvia" for a user.
+	 *
+	 * @param int $user User ID.
+	 * @return list<string>
+	 */
+	private function pages_for( int $user ): array {
+		global $menu, $submenu;
+		wp_set_current_user( $user );
+		$menu    = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Fresh admin menu.
 		$submenu = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Fresh admin menu.
 		Admin::register_menu();
-		$this->assertSame( array( Admin::INBOX_SLUG, 'leitvia-studio', 'leitvia-studio-tokens', 'leitvia-studio-recipes' ), array_column( $submenu['leitvia-studio'], 2 ) );
+		return array_column( $submenu['leitvia-studio'] ?? array(), 2 );
 	}
 
 	/**
@@ -119,7 +326,7 @@ class Test_Admin extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 
 		$this->assertSame( 'leitvia-studio', $slot );
-		$this->assertStringContainsString( '<div id="leitvia-studio-root" data-screen="leitvia-studio"></div>', $html );
+		$this->assertStringContainsString( '<div id="leitvia-studio-root" data-screen="leitvia-studio-design"></div>', $html );
 		$this->assertStringContainsString( '<span class="leitvia-studio-brand__name">Leitvia Studio</span> <a class="leitvia-studio-brand__by" href="https://www.cms-admins.de/">by CMS ADMINS</a>', $html );
 		$this->assertStringStartsWith( 'data:image/svg+xml;base64,', Admin::menu_icon() );
 		$this->assertMatchesRegularExpression( '#<svg [^>]*aria-hidden="true"#', $html );

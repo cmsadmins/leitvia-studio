@@ -14,7 +14,7 @@ The audit counts a host per block; run it again after the fixes until no `leitvi
 
 ## Blocks on the top level
 
-Older content has no sections: paragraphs, images and classic blocks stand right on the top level. `leitvia/update-block` and the `blocks` of `leitvia/update-content` take `insert`, `move`, `repeat`, `remove` and `replace` there as inside a section, so a paragraph goes in after a classic block or a `leitvia/consent-embed` takes the place of an old video ([block edits](../../leitvia-page/references/block-edits.md)). The edits of one call apply in order and as one write; a rejection names the failing one with `edit`.
+Older content has no sections: paragraphs, images and classic blocks stand right on the top level. `leitvia/update-block` and the `blocks` of `leitvia/update-content` take `insert`, `move`, `repeat`, `remove` and `replace` there as inside a section, so a paragraph goes in after a classic block or a `leitvia/consent-embed` takes the place of an old video ([block edits](../../leitvia-page/references/block-edits.md)). The edits of one call apply in order and as one write; a rejection names the failing one with `edit`. A correction of words inside a classic block (an address, a postcode, a name) needs no translation into blocks: `replace_text` with `find` and `with` changes only the text and keeps the old markup byte for byte ([block edits](../../leitvia-page/references/block-edits.md)).
 
 ## Alt texts of images without ID
 

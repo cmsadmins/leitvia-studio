@@ -11,6 +11,7 @@ use LeitviaStudio\Gateway\Abilities\Commerce;
 use LeitviaStudio\Gateway\Abilities\Content;
 use LeitviaStudio\Model\Model;
 use LeitviaStudio\Model\Registrar;
+use LeitviaStudio\Settings\Registry;
 use LeitviaStudio\Tokens\Compiler;
 use LeitviaStudio\Tokens\Token_Sets;
 
@@ -797,8 +798,10 @@ final class Pipeline {
 	 * Content the write leaves as it is (a change of meta, title or status) is not checked at all, classic content
 	 * included, whose stored markup has no blocks to compare: an old inline style must not stop a write of meta.
 	 * A stored block also counts as known when only the number of its inner blocks changed (remove, repeat, insert and
-	 * move of update-block): its pieces of markup around them are the same, see own_part(). Content that held classic
-	 * blocks before may change them while their number does not grow.
+	 * move of update-block): its pieces of markup around them are the same, see own_part(). So does a stored block whose
+	 * text alone changed (replace_text of update-block in an old classic block with inline styles): its tags, attributes
+	 * and comment are the same, see frame(), and only the new text counts, which holds no markup. Content that held
+	 * classic blocks before may change them while their number does not grow.
 	 *
 	 * @param string $content Block markup.
 	 * @param bool   $classic Whether the current content is classic.
@@ -811,7 +814,10 @@ final class Pipeline {
 		}
 		$known  = array();
 		$stored = '' !== $before && has_blocks( $before ) ? parse_blocks( $before ) : array();
-		foreach ( array_merge( self::own_parts( $stored ), self::own_parts( $stored, true ) ) as $part ) {
+		// Classic content has no blocks to compare, only the frame of its classic block, and only where it may stay
+		// classic: content that replaces it whole (target replace) keeps no classic block.
+		$frames = $stored ? self::frames( $stored ) : ( $classic && '' !== $before ? self::frames( parse_blocks( $before ) ) : array() );
+		foreach ( array_merge( self::own_parts( $stored ), self::own_parts( $stored, true ), $frames ) as $part ) {
 			$known[ $part ] = true;
 		}
 		$blocks = parse_blocks( $content );
@@ -859,6 +865,49 @@ final class Pipeline {
 	}
 
 	/**
+	 * Keys of frame() of every block, inner blocks included.
+	 *
+	 * @param array<int|string, array<string, mixed>> $blocks Parsed blocks.
+	 * @return list<string>
+	 */
+	private static function frames( array $blocks ): array {
+		$keys = array();
+		foreach ( $blocks as $block ) {
+			$keys[] = self::frame( $block );
+			array_push( $keys, ...self::frames( (array) $block['innerBlocks'] ) );
+		}
+		return $keys;
+	}
+
+	/**
+	 * Key of the frame of a block: name, attributes and own markup with the text between tags left out. Tags with their
+	 * attributes stay, and so does the content of script, style and textarea, which is code or a value, not text. Two
+	 * blocks with the same frame differ in text alone, which can hold no tag: a run of text ends at the first <.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 */
+	public static function frame( array $block ): string {
+		$pieces = array();
+		foreach ( (array) $block['innerContent'] as $piece ) {
+			if ( ! is_string( $piece ) ) {
+				$pieces[] = null;
+				continue;
+			}
+			$raw   = '';
+			$parts = (array) preg_split( '/(<[^>]*>)/', $piece, -1, PREG_SPLIT_DELIM_CAPTURE );
+			foreach ( $parts as $index => $part ) {
+				if ( 1 === $index % 2 ) {
+					$raw = preg_match( '#^<(/?)(script|style|textarea)\b#i', (string) $part, $tag ) ? ( '' === $tag[1] ? strtolower( $tag[2] ) : '' ) : $raw;
+				} elseif ( '' === $raw ) {
+					$parts[ $index ] = '';
+				}
+			}
+			$pieces[] = implode( '', $parts );
+		}
+		return 'frame:' . md5( (string) wp_json_encode( array( (string) $block['blockName'], $pieces, $block['attrs'] ) ) );
+	}
+
+	/**
 	 * Whether the content after the write keeps stored markup that KSES would change (see unsafe()): then the write
 	 * passes by the KSES filter of post content, so it stays byte for byte. That is content the write leaves as it is
 	 * (classic content with an old inline style under a change of meta), and stored blocks KSES would change. unsafe()
@@ -873,7 +922,7 @@ final class Pipeline {
 			return false;
 		}
 		$content = $after['post_content'];
-		return ( ! $op->creates() && ( $before['post_content'] ?? null ) === $content ) || ( has_blocks( $content ) && null !== self::unsafe_blocks( parse_blocks( $content ), 'p:', false ) );
+		return ( ! $op->creates() && ( $before['post_content'] ?? null ) === $content ) || ( '' !== trim( $content ) && null !== self::unsafe_blocks( parse_blocks( $content ), 'p:', false ) );
 	}
 
 	/**
@@ -892,7 +941,7 @@ final class Pipeline {
 			$id     = Block_Ids::id( $block );
 			$id     = '' !== $id ? $id : $path . $index;
 			$reason = match ( true ) {
-				isset( $known[ self::own_part( $block ) ] ) || isset( $known[ self::own_part( $block, true ) ] ) => '',
+				isset( $known[ self::own_part( $block ) ] ) || isset( $known[ self::own_part( $block, true ) ] ) || isset( $known[ self::frame( $block ) ] ) => '',
 				self::broken_comment( $block ) => 'block_comment',
 				'core/html' === $name => 'html_block',
 				( '' === $name || 'core/freeform' === $name ) && ! $classic && '' !== trim( $html ) => 'classic_block',
@@ -1617,12 +1666,16 @@ final class Pipeline {
 
 	/**
 	 * Writes an option. A site setting of the content model without a value before (false, as a rollback puts it back)
-	 * is deleted: its sanitize callback would refuse false and keep the value of the write.
+	 * is deleted: its sanitize callback would refuse false and keep the value of the write. An option of the settings
+	 * register is replaced whole, as its sanitizing merges and would keep keys set after the snapshot.
 	 *
 	 * @param string $option Option name.
 	 * @param mixed  $value  Value.
 	 */
 	private static function write_option( string $option, $value ): void {
+		if ( Registry::replace( $option, $value ) ) {
+			return;
+		}
 		if ( false === $value && self::model_setting( $option ) ) {
 			delete_option( $option );
 			return;

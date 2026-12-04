@@ -264,7 +264,7 @@ function ContentTypes( { data } ) {
 						) }{ ' ' }
 						<a
 							href={ screenUrl( 'leitvia-studio-model', {
-								tab: 'declaration',
+								view: 'declaration',
 							} ) }
 						>
 							{ __(
@@ -349,6 +349,7 @@ export default function ModelScreen() {
 				</Notice>
 			) }
 			<Tabs
+				param="view"
 				className="leitvia-studio-model__tabs"
 				tabs={ [
 					{

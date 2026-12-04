@@ -1,5 +1,5 @@
-// Inbox screen: the changes agents propose, or one of them with ?package=<id>. First entry of the Studio menu for
-// everyone who may decide on changes; Agents with ?tab=inbox forwards here (Admin::redirect_inbox()).
+// Inbox screen: the changes agents propose, or one of them with ?package=<id>. First tab of the page AI and agents; the
+// earlier addresses of the Inbox forward here (Admin::forward_url()).
 import { __ } from '@wordpress/i18n';
 import { getQueryArg } from '@wordpress/url';
 import InboxDetail from '../inbox/detail';

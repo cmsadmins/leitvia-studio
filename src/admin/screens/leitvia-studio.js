@@ -1,4 +1,4 @@
-// Lab screen: the gallery, or the detail view of one pattern with ?pattern=<ref>.
+// Lab screen, the tab Pattern Lab of the page Design: the gallery, or the detail view of one pattern with ?pattern=<ref>.
 import { __ } from '@wordpress/i18n';
 import { getQueryArg } from '@wordpress/url';
 import Gallery from '../../lab/gallery';

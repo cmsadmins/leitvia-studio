@@ -159,8 +159,18 @@ class Test_Recipe_Shop extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => Gateway::ROLE ) ) );
 		$list = array_column( wp_get_ability( 'leitvia/list-recipes' )->execute(), null, 'name' );
 		$this->assertFalse( $list['leitvia/shop']['available'] );
-		$this->assertStringContainsString( 'woocommerce', $list['leitvia/shop']['reason'] );
+		$this->assertMatchesRegularExpression( '/woocommerce/i', $list['leitvia/shop']['reason'] );
 		$this->assertSame( 'leitvia_recipe_unavailable', wp_get_ability( 'leitvia/apply-recipe' )->execute( array( 'recipe' => 'leitvia/shop' ) )->get_error_code() );
+	}
+
+	/**
+	 * The reason names an installed plugin by its name and one the site does not have by its slug.
+	 */
+	public function test_reason_names_installed_plugins(): void {
+		wp_cache_set( 'plugins', array( '' => array( 'lv-e2e-plugin/lv-e2e-plugin.php' => array( 'Name' => 'LV E2E Plugin' ) ) ), 'plugins' );
+		$this->assertSame( 'Requires the plugins: LV E2E Plugin, lv-not-here.', Recipes::missing( array( 'requires' => array( 'lv-e2e-plugin', 'lv-not-here' ) ) ) );
+		wp_cache_delete( 'plugins', 'plugins' );
+		$this->assertSame( '', Recipes::missing( array() ) );
 	}
 
 	/**
@@ -181,7 +191,7 @@ class Test_Recipe_Shop extends WP_UnitTestCase {
 		);
 		$result = $this->apply();
 		$this->assertGreaterThan( 0, $result['package'] );
-		$this->assertSame( array_fill( 0, 8, 'package' ), self::statuses( $result, 'pages' ) );
+		$this->assertSame( array_fill( 0, 9, 'package' ), self::statuses( $result, 'pages' ) );
 		$operations = Packages::operations( $result['package'] );
 		$header     = array_values( array_filter( $operations, static fn( $op ) => 'leitvia/update-template-part' === $op['ability'] && str_contains( (string) ( $op['state']['post_content'] ?? '' ), 'woocommerce/mini-cart' ) ) );
 		$this->assertCount( 1, $header, 'header-shop as the header part' );
@@ -227,7 +237,7 @@ class Test_Recipe_Shop extends WP_UnitTestCase {
 			)
 		);
 		$result = $this->apply();
-		$this->assertSame( array_fill( 0, 8, 'live' ), self::statuses( $result, 'pages' ) );
+		$this->assertSame( array_fill( 0, 9, 'live' ), self::statuses( $result, 'pages' ) );
 		$this->assertSame( 0, $result['package'] );
 
 		$part = get_block_template( get_stylesheet() . '//header', 'wp_template_part' );
@@ -243,7 +253,9 @@ class Test_Recipe_Shop extends WP_UnitTestCase {
 		foreach ( self::LEGAL as $slug => $kind ) {
 			$page = get_page_by_path( $slug );
 			$this->assertSame( $kind, get_post_meta( $page->ID, '_leitvia_page_kind', true ), $slug );
-			$this->assertStringContainsString( 'This page is a placeholder', $page->post_content, $slug );
+			if ( in_array( $kind, array( 'terms', 'withdrawal' ), true ) ) {
+				$this->assertStringContainsString( 'This page is a placeholder', $page->post_content, $slug );
+			}
 		}
 		$this->assertNotNull( get_page_by_path( 'shipping-and-payment' ) );
 		$this->assertSame( get_page_by_path( 'privacy' )->ID, (int) get_option( 'wp_page_for_privacy_policy' ) );
@@ -256,7 +268,7 @@ class Test_Recipe_Shop extends WP_UnitTestCase {
 
 		$before = self::footprint();
 		$again  = $this->apply();
-		$this->assertSame( array_fill( 0, 8, 'exists' ), self::statuses( $again, 'pages' ) );
+		$this->assertSame( array_fill( 0, 9, 'exists' ), self::statuses( $again, 'pages' ) );
 		$this->assertSame( array( 'exists', 'exists' ), self::statuses( $again, 'connect' ) );
 		$this->assertSame( array_fill( 0, 7, 'exists' ), self::statuses( $again, 'options' ) );
 		foreach ( array( 'variation', 'templateParts', 'navigation' ) as $step ) {
@@ -274,7 +286,7 @@ class Test_Recipe_Shop extends WP_UnitTestCase {
 		$this->sign_in( Gateway::ROLE );
 		$result = $this->apply();
 		$pages  = array_column( array_filter( $result['steps'], static fn( $s ) => 'pages' === $s['step'] ), 'status', null );
-		$slugs  = array( 'home', 'about', 'contact', 'imprint', 'privacy', 'terms', 'withdrawal', 'shipping-and-payment' );
+		$slugs  = array( 'home', 'about', 'contact', 'imprint', 'privacy', 'terms', 'withdrawal', 'shipping-and-payment', 'accessibility' );
 		$status = array_combine( $slugs, $pages );
 		foreach ( array_keys( self::LEGAL ) as $slug ) {
 			$this->assertSame( 'package', $status[ $slug ], $slug );

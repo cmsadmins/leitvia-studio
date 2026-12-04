@@ -2,13 +2,13 @@
 // application passwords, shown once) and Autonomy and checks (the checks before and after every write and the autonomy
 // of the gateway). The changes agents propose have their own Inbox screen. Access comes from
 // /leitvia-studio/v1/gateway/access, settings are saved through /leitvia-studio/v1/gateway/settings; each form sends
-// only its own keys, so one form never discards what the other is editing. The screen needs manage_options; anyone
-// else is forwarded to the Inbox (Admin::redirect_inbox()).
+// only its own keys, so one form never discards what the other is editing. The screen is the tab Agents of the page
+// AI and agents and needs manage_options; its own tabs live in ?view=.
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { useCopyToClipboard } from '@wordpress/compose';
-import { DataForm } from '@wordpress/dataviews/wp';
+import { DataForm } from '../../form-controls';
 import {
 	Button,
 	CheckboxControl,
@@ -1383,7 +1383,7 @@ export default function AgentsScreen() {
 	};
 
 	return (
-		<Tabs tabs={ TABS }>
+		<Tabs tabs={ TABS } param="view">
 			{ ( tab ) => (
 				<Flex
 					direction="column"

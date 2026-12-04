@@ -21,7 +21,15 @@ final class Recipes {
 	 * Registers both abilities. Runs on leitvia_studio_init.
 	 */
 	public static function register(): void {
-		$string = array( 'type' => 'string' );
+		$string  = array( 'type' => 'string' );
+		$slug    = array(
+			'type'    => 'string',
+			'pattern' => '^[a-z0-9-]+$',
+		);
+		$pattern = array(
+			'type'    => 'string',
+			'pattern' => '^[a-z0-9-]+/[a-z0-9-]+$',
+		);
 		Gateway\Abilities::read(
 			'leitvia/list-recipes',
 			__( 'List recipes', 'leitvia-studio' ),
@@ -110,6 +118,44 @@ final class Recipes {
 								'default'     => false,
 								'description' => __( 'Report what each step would do (new, replace, exists, package, waiting) and the parts it replaces, without writing anything.', 'leitvia-studio' ),
 							),
+							'overrides'      => array(
+								'type'                 => 'object',
+								'properties'           => array(
+									'look'          => array(
+										'type'       => 'object',
+										'properties' => array(
+											'variation'  => $slug,
+											'colors'     => $slug,
+											'typography' => $slug,
+											'heading'    => $slug,
+											'body'       => $slug,
+											'accent'     => array(
+												'type'    => 'string',
+												'pattern' => '^#[0-9a-fA-F]{6}$',
+											),
+										),
+										'additionalProperties' => false,
+									),
+									'templateParts' => array(
+										'type'       => 'object',
+										'properties' => array(
+											'header' => $pattern,
+											'footer' => $pattern,
+										),
+										'additionalProperties' => false,
+									),
+									'sections'      => array(
+										'type' => 'object',
+										'additionalProperties' => array(
+											'type' => 'object',
+											'patternProperties' => array( '^[0-9]+$' => $pattern ),
+											'additionalProperties' => false,
+										),
+									),
+								),
+								'additionalProperties' => false,
+								'description'          => __( 'Changes to the recipe for this run. look replaces its style variation: variation, colors and typography as slugs from leitvia/get-contract, heading and body as fonts from leitvia/list-fonts and accent as #rrggbb, all sent to leitvia/set-variation. templateParts names another pattern for header or footer, sections another pattern per page slug of the recipe (as list-recipes names it, before slugs) and section index (from 0), such as {"home": {"0": "leitvia/hero-editorial"}}; the edits of a replaced section are dropped. A pattern must be registered and have the same first category as the one it replaces, else leitvia_override_pattern.', 'leitvia-studio' ),
+							),
 							'settle'         => Gateway\Building_Blocks::settle_schema(),
 						),
 						'required'             => array( 'recipe' ),
@@ -139,7 +185,7 @@ final class Recipes {
 					'permission_callback' => array( Gateway\Abilities::class, 'can_use' ),
 					'execute_callback'    => static fn( $input = null ) => Gateway\Abilities::run(
 						$name,
-						static fn( $input ) => Gateway\Recipes::apply( (string) ( $input['recipe'] ?? '' ), (string) ( $input['package'] ?? '' ), array_intersect_key( $input, array_flip( array( 'parts', 'pages', 'slugs', 'buildingBlocks', 'dryRun' ) ) ), ! empty( $input['settle'] ) ),
+						static fn( $input ) => Gateway\Recipes::apply( (string) ( $input['recipe'] ?? '' ), (string) ( $input['package'] ?? '' ), array_intersect_key( $input, array_flip( array( 'parts', 'pages', 'slugs', 'buildingBlocks', 'dryRun', 'overrides' ) ) ), ! empty( $input['settle'] ) ),
 						is_array( $input ) ? $input : array()
 					),
 					'meta'                => array(

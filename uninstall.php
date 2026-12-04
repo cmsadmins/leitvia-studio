@@ -7,10 +7,13 @@
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
-// WordPress loads this file without the plugin; the file system helper comes from the class of change packages.
+// WordPress loads this file without the plugin; the file system helper comes from the class of change packages, the
+// setting delete_data_on_uninstall from Settings::get(), which reads the saved option while no section is registered.
 if ( ! class_exists( \LeitviaStudio\Gateway\Packages::class ) ) {
 	require __DIR__ . '/includes/gateway/class-packages.php';
 }
+require_once __DIR__ . '/includes/settings/class-registry.php';
+require_once __DIR__ . '/includes/admin/class-settings.php';
 
 /**
  * Cleans one site: Studio options always; token sets, Lab metadata, the usage index, the content model declaration,
@@ -37,8 +40,7 @@ $leitvia_studio_uninstall_site = static function (): void {
 			}
 		} while ( $deleted );
 	};
-	$settings     = get_option( 'leitvia_studio_settings', array() );
-	if ( is_array( $settings ) && ! empty( $settings['delete_data_on_uninstall'] ) ) {
+	if ( \LeitviaStudio\Admin\Settings::get( 'delete_data_on_uninstall' ) ) {
 		$delete_posts( 'leitvia_tokens' );
 		// Lab metadata of patterns; the wp_block posts themselves stay. The meta cache of exactly these posts goes too.
 		global $wpdb;
@@ -165,6 +167,7 @@ $leitvia_studio_uninstall_site = static function (): void {
 
 // User meta is shared by all sites of a network.
 delete_metadata( 'user', 0, 'leitvia_studio_notes_dismissed', '', true );
+delete_metadata( 'user', 0, 'leitvia_studio_mode', '', true );
 
 if ( is_multisite() ) {
 	$leitvia_studio_offset = 0;

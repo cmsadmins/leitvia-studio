@@ -85,7 +85,7 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/update-content',
 			__( 'Update content', 'leitvia-studio' ),
-			__( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, and caption the caption of a figure, as in leitvia/update-block; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: the first edit that fails rejects the call, and target.block with edit (its index) name it. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks as in leitvia/update-block; for the image of a block use leitvia/update-block.', 'leitvia-studio' ),
+			__( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, in classic blocks too, and caption the caption of a figure, as in leitvia/update-block; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, wrap puts a block and the blocks after it unchanged into a group with a block style such as a notice box (unwrap takes them out again), and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: the first edit that fails rejects the call, and target.block with edit (its index) name it. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks as in leitvia/update-block; for the image of a block use leitvia/update-block.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -1483,7 +1483,8 @@ final class Maintain {
 	/**
 	 * Replacement markup with the content of the old section. Sections of entries on both sides (two or more groups
 	 * side by side that hold no group, such as services, steps or tiles) move over entry by entry and by role, see
-	 * carry_entries(); other sections take the texts and button links of the old one in order per block type.
+	 * carry_entries(); other sections take the texts and button links of the old one in order per block type, an eyebrow
+	 * (paragraph in is-style-eyebrow) only from an eyebrow, so a lead never lands in the eyebrow of the new pattern.
 	 *
 	 * @param array<string, mixed> $old    Old section.
 	 * @param string               $markup Replacement markup.
@@ -1503,7 +1504,7 @@ final class Maintain {
 			$texts[ $item['name'] ][] = $item;
 		}
 		foreach ( self::texts( parse_blocks( $markup ), 'p:' ) as $item ) {
-			$from = array_shift( $texts[ $item['name'] ] );
+			$from = isset( $texts[ $item['name'] ] ) ? array_shift( $texts[ $item['name'] ] ) : null;
 			if ( ! $from || '' === $from['text'] || in_array( $item['path'], $keep, true ) ) {
 				continue;
 			}
@@ -1517,7 +1518,8 @@ final class Maintain {
 	}
 
 	/**
-	 * Text blocks in document order with name, path ID (counted as Block_Edit counts), plain text and link.
+	 * Text blocks in document order with name, path ID (counted as Block_Edit counts), plain text and link. The name of
+	 * an eyebrow ends in #eyebrow, so carry() pairs eyebrows with eyebrows.
 	 *
 	 * @param array<mixed> $blocks Parsed blocks.
 	 * @param string       $path   Path prefix.
@@ -1537,7 +1539,7 @@ final class Maintain {
 				$tags    = new \WP_HTML_Tag_Processor( $html );
 				$url     = $tags->next_tag( array( 'tag_name' => 'a' ) ) ? $tags->get_attribute( 'href' ) : '';
 				$found[] = array(
-					'name' => $name,
+					'name' => $name . ( preg_match( '/(^|\s)is-style-eyebrow(\s|$)/', (string) ( $block['attrs']['className'] ?? '' ) ) ? '#eyebrow' : '' ),
 					'path' => $here,
 					'text' => Outline::decoded( $html ),
 					'url'  => is_string( $url ) ? $url : '',
@@ -1664,7 +1666,7 @@ final class Maintain {
 	private static function edited( array $edits ): array {
 		$paths = array();
 		foreach ( $edits as $edit ) {
-			if ( ! array_intersect_key( (array) $edit, array_flip( array( 'remove', 'repeat', 'insert', 'move', 'replace' ) ) ) ) {
+			if ( ! array_intersect_key( (array) $edit, array_flip( array( 'remove', 'repeat', 'insert', 'move', 'replace', 'wrap', 'unwrap' ) ) ) ) {
 				$paths[] = (string) ( $edit['block'] ?? '' );
 			}
 		}

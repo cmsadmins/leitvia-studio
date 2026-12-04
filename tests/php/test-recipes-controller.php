@@ -250,7 +250,8 @@ class Test_Recipes_Controller extends WP_UnitTestCase {
 		$dry = $items[0]['dryRun'];
 		$this->assertTrue( $dry['dryRun'] );
 		$this->assertSame( array( 'templateParts', 'pages' ), array_values( array_unique( array_column( $dry['steps'], 'step' ) ) ) );
-		$this->assertSame( array( 'header' ), $dry['replaces'] );
+		// The header of the theme file is no own content of the site, so it is new.
+		$this->assertSame( array(), $dry['replaces'] );
 		$this->assertSame( $pages, (int) array_sum( (array) wp_count_posts( 'page' ) ) );
 
 		$all = new WP_REST_Request( 'GET', '/leitvia-studio/v1/recipes' );

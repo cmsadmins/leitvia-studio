@@ -53,24 +53,64 @@
 			"kind": "imprint",
 			"sections": [
 				{
+					"pattern": "leitvia/content-notice",
+					"edits": [
+						{ "block": "p:0.0.0", "text": "Please note: this page is a placeholder and not a valid imprint yet. Check the details and complete them before the site goes live." }
+					]
+				},
+				{
 					"pattern": "leitvia/content-two-columns",
 					"edits": [
 						{ "block": "p:0.0", "text": "Who is responsible for this site" },
-						{ "block": "p:0.2.0.0", "text": "Placeholder: company name, legal form, street, postcode and city." },
-						{ "block": "p:0.2.0.1", "text": "Register court and register number, VAT ID where it applies." },
-						{ "block": "p:0.2.1.0", "text": "Managing directors or other people authorised to represent the company." },
-						{ "block": "p:0.2.1.1", "text": "How to reach us follows below." }
+						{ "block": "p:0.2.0.0", "text": "{organization_name}, {organization_legal_form}, {organization_street}, {organization_postal_code} {organization_city}" },
+						{ "block": "p:0.2.0.1", "text": "Commercial register: {organization_register}" },
+						{ "block": "p:0.2.1.0", "text": "Phone: {organization_phone}" },
+						{ "block": "p:0.2.1.1", "text": "E-mail: {organization_email}" }
 					]
 				},
 				"leitvia/cta-contact"
 			]
+		},
+		{
+			"slug": "privacy",
+			"title": "Privacy policy",
+			"frame": "contact",
+			"kind": "privacy",
+			"sections": [
+				{
+					"pattern": "leitvia/content-notice",
+					"edits": [
+						{ "block": "p:0.0.0", "text": "Please note: this page is a placeholder and not a valid privacy policy. Replace it before the site goes live." }
+					]
+				},
+				{
+					"pattern": "leitvia/content-two-columns",
+					"edits": [
+						{ "block": "p:0.0", "text": "Who is responsible for your data" },
+						{ "block": "p:0.2.0.0", "text": "Responsible for the data processed on this site is {organization_name}, {organization_street}, {organization_postal_code} {organization_city}." },
+						{ "block": "p:0.2.0.1", "text": "Placeholder: which personal data the site processes, on which legal basis and for how long." },
+						{ "block": "p:0.2.1.0", "text": "Placeholder: which service providers receive data, and the rights of the people concerned." },
+						{ "block": "p:0.2.1.1", "text": "For questions about your data write to {organization_email}." }
+					]
+				}
+			]
+		},
+		{
+			"slug": "accessibility",
+			"title": "Accessibility statement",
+			"frame": "contact",
+			"kind": "accessibility",
+			"sections": [ "leitvia/page-accessibility-statement" ]
 		}
 	],
 	"navigation": [ "services", "about", "contact" ],
-	"footerNavigation": [ "services", "about", "contact", "imprint" ],
+	"footerNavigation": [ "services", "about", "contact", "imprint", "privacy", "accessibility" ],
 	"reading": {
 		"show_on_front": "page",
 		"page_on_front": "home"
+	},
+	"connect": {
+		"wp_page_for_privacy_policy": "privacy"
 	},
 	"options": {
 		"default_pingback_flag": "0",

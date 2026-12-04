@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.67
+Stable tag: 1.3.68
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,23 +12,23 @@ AI agents such as Claude Code or claude.ai build and maintain block theme sites 
 
 == Description ==
 
-Leitvia Studio lets AI agents such as Claude Code, Codex or Cursor build and maintain WordPress sites with block themes through 82 abilities, and every change passes checks for design, accessibility and content before it goes live. It is free and made for developers, agencies and site owners who want an AI agent to do the work without administrator rights.
+Leitvia Studio lets AI agents such as Claude Code, Codex or Cursor build and maintain WordPress sites with block themes through 84 abilities, and every change passes checks for design, accessibility and content before it goes live. It is free and made for developers, agencies and site owners whose AI agent should work without administrator rights.
 
 The abilities belong to the WordPress [Abilities API](https://developer.wordpress.org/apis/abilities-api/) and run over MCP or the REST API. Everything Studio creates is stored in WordPress core structures (patterns, global styles, post types, block bindings), so the site keeps working when you deactivate the plugin. It works with any block theme and fits best with the free theme [Leitvia](https://github.com/cmsadmins/leitvia).
 
 = What it does =
 
-* **AI agent gateway with review and rollback.** Agents read the design contract, tokens, patterns and page outlines, then build pages from patterns, change single blocks, fix links and alt text or set up navigation. Every write runs through one pipeline: identity, scope, a hash check against stale reads, content checks (headings, alt text, link text, contrast, landmarks), a snapshot and an audit entry. An autonomy level per area decides whether a change goes live, lands as a draft or waits in the inbox as a change package with a block diff, which a person applies, rejects or rolls back.
-* **MCP server for WordPress.** Studio brings its own MCP server "leitvia" (revisions 2026-07-28 and 2025-11-25) with one tool per ability, the agent skills as prompts, resources, questions before steps that delete or roll back, and long tasks in the background. Clients sign in with OAuth (claude.ai, Claude Desktop, ChatGPT, VS Code) or with an application password (Claude Code, Codex, Cursor, Gemini CLI). The plugin [MCP Adapter](https://wordpress.org/plugins/mcp-adapter/) is optional; its default server offers the same abilities. Every ability also runs over the REST API, and `wp leitvia` runs them from WP-CLI.
-* **Limited rights for agents.** An agent signs in as a "Leitvia Agent" user with an application password or an OAuth connection that an administrator creates and revokes on the Agents screen. It never installs or changes plugins, themes, users or code. Site settings, the content model and global styles always wait for a person.
-* **Design tokens.** Token sets in the [W3C Design Tokens format (DTCG)](https://www.designtokens.org/) are imported, exported, kept with revisions and compiled into the global styles. A set whose text or control colors miss WCAG 2.2 AA contrast cannot be saved, and overlays change tokens for a scheduled period.
-* **Pattern Lab.** All patterns with live previews in every style variation at 390, 782 and 1440 px, state variants, an axe accessibility check per preview, status, version and a usage index.
-* **Content model and block bindings.** Post types, taxonomies, fields, relations and site settings declared as JSON, registered through core APIs and shown in paragraphs, headings, buttons and images through block bindings.
-* **Site recipes.** One command or one agent call sets up a site from style variation, header, footer, pages from patterns, navigation and settings that send less data: Blog, Company, Publication, Documentation and, with WooCommerce, Shop. A second run adds nothing.
-* **Privacy by default.** Embeds from YouTube, Vimeo, X and other sites wait behind a consent placeholder, so does any iframe of another provider in the Embed behind consent block, the Map block loads OpenStreetMap tiles only after consent, Gravatar and the emoji script of WordPress stay off, and fonts are served from your own site.
-* **Accessibility blocks.** An accessibility bar, an easy language switch for pages in easy language (Leichte Sprache), a form error summary, a table of contents and tabs that stay readable without JavaScript.
-* **Structured data.** NewsArticle or BlogPosting, CollectionPage and ProfilePage as JSON-LD, the organization behind the site as Organization or local business with opening hours on the front page, and a news sitemap, switched off while an SEO plugin such as Yoast SEO or Rank Math is active.
-* **WooCommerce.** A product comparison block, 10 abilities for products and categories and the recipe Shop, all registered only while WooCommerce is active.
+* **AI agent gateway with review and rollback.** Agents read the design contract, tokens and patterns, then build pages, change single blocks, fix links and alt text or set up navigation. Every write runs through one pipeline: identity, scope, a hash check against stale reads, content checks (headings, alt text, link text, contrast, landmarks), a snapshot and an audit entry. An autonomy level per area decides whether a change goes live, lands as a draft or waits in the inbox as a package with a block diff for a person to apply, reject or roll back.
+* **MCP server for WordPress.** Studio brings its own MCP server "leitvia" (revisions 2026-07-28 and 2025-11-25) with one tool per ability, the agent skills as prompts, resources, a question before deleting and long tasks in the background. Clients sign in with OAuth (claude.ai, Claude Desktop, ChatGPT, VS Code) or with an application password (Claude Code, Codex, Cursor, Gemini CLI). The plugin [MCP Adapter](https://wordpress.org/plugins/mcp-adapter/) is optional; its default server offers the same abilities, and `wp leitvia` runs them from WP-CLI.
+* **Limited rights for agents.** An agent signs in as a "Leitvia Agent" user through an application password or OAuth connection that an administrator manages on the Agents screen. It never installs or changes plugins, themes, users or code. Site settings, the content model and global styles always wait for a person.
+* **Design tokens.** Token sets in the [W3C Design Tokens format (DTCG)](https://www.designtokens.org/) are imported, exported, kept with revisions and compiled into the global styles. A set that misses WCAG 2.2 AA contrast cannot be saved, and overlays change tokens for a scheduled period.
+* **Pattern Lab.** Live previews of all patterns in every style variation at 390, 782 and 1440 px, with state variants, an axe check per preview, status, version and a usage index.
+* **Content model and block bindings.** Post types, taxonomies, fields, relations and site settings declared as JSON, registered through core APIs and shown in blocks through block bindings.
+* **Site recipes and setup assistant.** One command, one agent call or five steps with a live preview of your own site set up style variation, header, footer, pages, navigation and settings that send less data: Blog, Company, Publication, Documentation and, with WooCommerce, Shop. A second run adds nothing.
+* **Privacy by default.** Embeds from YouTube, Vimeo, X and other providers wait behind a consent placeholder, also in the Embed behind consent block, the Map block loads OpenStreetMap tiles only after consent, Gravatar and the emoji script stay off, and fonts are served from your own site.
+* **Accessibility blocks.** An accessibility bar, a switch to pages in easy language (Leichte Sprache), a form error summary, a table of contents and tabs that stay readable without JavaScript.
+* **Structured data.** NewsArticle or BlogPosting, CollectionPage and ProfilePage as JSON-LD, the organization behind the site as Organization or local business with opening hours on the front page, and a news sitemap, switched off while Yoast SEO or Rank Math is active.
+* **WooCommerce.** A product comparison block, 10 abilities for products and categories and the recipe Shop, registered only while WooCommerce is active.
 
 = Leitvia Pro =
 
@@ -36,13 +36,13 @@ Everything above is free and stays free, and no feature is locked. The separate 
 
 == Works with the official WordPress agent skills ==
 
-Leitvia Studio follows the standards WordPress sets for AI agents and will keep following them:
+Leitvia Studio follows the WordPress standards for AI agents:
 
 * [WordPress agent skills](https://github.com/WordPress/agent-skills): an AI agent with only the official skills finds the Leitvia abilities with `GET /wp-json/wp-abilities/v1/abilities?category=leitvia`.
 * [Abilities API](https://developer.wordpress.org/apis/abilities-api/): every ability has described input fields, an output schema and annotations (readonly, destructive, idempotent), and runs under `/wp-json/wp-abilities/v1`.
 * [MCP Adapter](https://wordpress.org/plugins/mcp-adapter/) 0.7: optional; its default server lists the Leitvia abilities through discover-abilities and execute-ability, with the same checks.
 
-The [Leitvia agent skills on GitHub](https://github.com/cmsadmins/leitvia-skills) add twelve skills for setup, design, pages, patterns, maintenance, accessibility, migration, shop catalog, news, SEO, reports and audits, and three workflows. They work side by side with the WordPress skills. The [Leitvia developer guide](https://leitvia.com/docs/developers/) shows the calls with real answers.
+The [Leitvia agent skills on GitHub](https://github.com/cmsadmins/leitvia-skills) add twelve skills and three workflows that work side by side with the WordPress skills. The [Leitvia developer guide](https://leitvia.com/docs/developers/) shows the calls with real answers.
 
 Core preset slugs such as base, contrast or spacing 50 map to the roles of the design contract, so content written by AI agents trained on default themes still fits. Theme files of your own go into the child theme [Leitvia Child](https://github.com/cmsadmins/leitvia-child), blocks of your own into a plugin built from [Leitvia Block Starter](https://github.com/cmsadmins/leitvia-block-starter). No agent writes files into the theme.
 
@@ -52,7 +52,7 @@ Leitvia Studio sends no visitor data anywhere and sets no cookies. Embeds from o
 
 The list carries the path of the site in its key (`leitvia-consent:/` for a site at the root, `leitvia-consent:/club/` for a site below `/club/`), because sites of a subdirectory network or installations in folders of one domain share the local storage of the browser. Consent given on one of them never applies to another. A list stored by an older version under `leitvia-consent` carries over on a site at the root path only.
 
-The Embed behind consent block puts any iframe of another provider, such as a booking tool, behind the same placeholder. You list such providers under Leitvia Studio, Settings, Privacy with host names, purpose and privacy policy, which the placeholder names; its preview image comes from your media library, never from the provider.
+The Embed behind consent block puts any iframe of another provider, such as a booking tool, behind the same placeholder. You list such providers under Leitvia › Settings › Privacy with host names, purpose and privacy policy, which the placeholder names; its preview image comes from your media library, never from the provider.
 
 The Accessibility bar stores text size and high contrast in the visitor's browser (localStorage, key `leitvia-a11y`), only after the visitor changes one of them. Read aloud uses the speech synthesis of the browser with a voice installed on the device; the button only appears when such a voice exists for the language of the page, and voices from online services are never used.
 
@@ -77,7 +77,7 @@ Embedded content: when a visitor clicks "Load content from" with the name of the
 * SoundCloud: [privacy policy](https://soundcloud.com/pages/privacy), [terms](https://soundcloud.com/terms-of-use)
 * TikTok: [privacy policy](https://www.tiktok.com/legal/privacy-policy), [terms](https://www.tiktok.com/legal/terms-of-service)
 
-Map tiles: the Map block shows a list of places with links to openstreetmap.org and a placeholder for the interactive map. Only when a visitor clicks "Load content from OpenStreetMap", or has chosen to always allow it, does the visitor's browser load map images (tiles) from the tile server. The tile server receives the visitor's IP address, browser details and the page address. Nothing is loaded before that action, and the block editor shows no map. The default tile server is the one of the OpenStreetMap Foundation; administrators can enter another one under Leitvia Studio, Settings, "Map tile server" (https only), in which case the placeholder names that server. Check the terms of use and the privacy policy of the server you use.
+Map tiles: the Map block shows a list of places with links to openstreetmap.org and a placeholder for the interactive map. Only when a visitor clicks "Load content from OpenStreetMap", or has chosen to always allow it, does the visitor's browser load map images (tiles) from the tile server. The tile server receives the visitor's IP address, browser details and the page address. Nothing is loaded before that action, and the block editor shows no map. The default tile server is the one of the OpenStreetMap Foundation; administrators can enter another one under Leitvia › Settings, "Map tile server" (https only), in which case the placeholder names that server. Check the terms of use and the privacy policy of the server you use.
 
 * [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
 * [OpenStreetMap Foundation privacy policy](https://osmfoundation.org/wiki/Privacy_Policy)
@@ -90,6 +90,8 @@ The other exception is Gravatar, a service of Automattic Inc., and only if an ad
 
 * [Gravatar terms of service](https://automattic.com/tos/)
 * [Automattic privacy policy](https://automattic.com/privacy/)
+
+Google Fonts: only when someone adds a font under More fonts or calls leitvia/install-font, the site copies its files once from fonts.gstatic.com into its font library and serves them itself. [Privacy policy](https://policies.google.com/privacy)
 
 == Third-party libraries ==
 
@@ -112,15 +114,15 @@ The `src/` folder contains the source code of the files in `build/`, and `webpac
 == Installation ==
 
 1. Install the plugin on the Plugins screen (search for Leitvia Studio), or upload the `leitvia-studio` folder to `/wp-content/plugins/`. With WP-CLI: `wp plugin install leitvia-studio --activate`.
-2. Activate the plugin. The menu Leitvia Studio appears with Pattern Lab, Tokens, Content Model, Recipes, Agents and Settings.
-3. Under Leitvia Studio, Agents, create an agent user, copy its application password (it is shown once) and set the autonomy level per area.
+2. Activate the plugin. The menu Leitvia appears with AI and agents (Inbox, Agents, Recipes), Design (Tokens, Pattern Lab), Content (Content Model) and Settings.
+3. Under Leitvia › AI and agents › Agents, create an agent user, copy its application password (it is shown once) and set the autonomy level per area.
 4. Connect the agent: as an OAuth connector with the address `https://your-site.example/wp-json/leitvia-studio/v1/mcp`, or with that address and the password as a header. The [getting started guide](https://leitvia.com/docs/getting-started/) has the configuration for claude.ai, ChatGPT, VS Code, Claude Code, Codex CLI, Gemini CLI and Cursor.
 
 == Frequently Asked Questions ==
 
 = What is Leitvia Studio? =
 
-Leitvia Studio is a free WordPress plugin that lets AI agents build and maintain sites with block themes through 82 abilities of the WordPress Abilities API, with checks, an autonomy level per area, a review inbox and rollback. It also adds a Pattern Lab, design tokens in the DTCG format, a content model with block bindings, site recipes and blocks for privacy, accessibility and offers. It needs WordPress 7.1 and PHP 8.2 or later.
+Leitvia Studio is a free WordPress plugin that lets AI agents build and maintain sites with block themes through 84 abilities of the WordPress Abilities API, with checks, an autonomy level per area, a review inbox and rollback. It also adds a Pattern Lab, design tokens in the DTCG format, a content model with block bindings, site recipes and blocks for privacy, accessibility and offers. It needs WordPress 7.1 and PHP 8.2 or later.
 
 = Does Leitvia Studio work with Claude, ChatGPT or Cursor? =
 
@@ -128,7 +130,7 @@ Yes. Leitvia Studio works with any MCP client that connects over streamable HTTP
 
 = How do AI agents use Leitvia? =
 
-An AI agent such as Claude Code, Codex or Cursor connects to your site over MCP or the REST API with the application password of an agent user from Leitvia Studio, Agents, and a chat app such as claude.ai over an OAuth connection to such a user. It reads the design contract and the outline of a page first, then calls the Leitvia abilities (a pattern comes as slots, one line per block, a fraction of the tokens of its markup), and every change runs through the gateway checks and your autonomy levels. No service of ours sits in between: the agent signs in as a user of your site that an administrator created, with the role Leitvia Agent and without administrator rights. It works on content, media, navigation, template parts and token set drafts. It cannot install, activate, update or remove plugins or themes, manage users, log in to wp-admin or edit code. The role itself stores no capability: Studio gives an agent the rights for content, media and theme options only while it runs. Deactivate Studio or remove its folder and the agent has the rights of a user without a role: it can sign in and change its own profile, as any WordPress user can, and nothing on the site. Its application password stays and works again when you activate Studio. Deleting Studio in the admin removes the application passwords of agents and the role; the users and their content stay. Application passwords come into being only when an administrator creates an agent or a new password on the Agents screen, and the password is shown there once. Changes to site settings (such as the front page or the comment defaults), the content model, the active token set or the global styles only ever reach the inbox as a suggestion that a person applies or rejects, whatever the autonomy profile. Ready-made agent skills for setup, design, pages, patterns, maintenance, accessibility and migration, with the full reference of all abilities, are described in the [Leitvia documentation](https://leitvia.com/docs/).
+An AI agent such as Claude Code, Codex or Cursor connects to your site over MCP or the REST API with the application password of an agent user from Leitvia › AI and agents › Agents, and a chat app such as claude.ai over an OAuth connection to such a user. It reads the design contract and the outline of a page first, then calls the Leitvia abilities (a pattern comes as slots, one line per block, a fraction of the tokens of its markup), and every change runs through the gateway checks and your autonomy levels. No service of ours sits in between: the agent signs in as a user of your site that an administrator created, with the role Leitvia Agent and without administrator rights. It works on content, media, navigation, template parts and token set drafts. It cannot install, activate, update or remove plugins or themes, manage users, log in to wp-admin or edit code. The role itself stores no capability: Studio gives an agent the rights for content, media and theme options only while it runs. Deactivate Studio or remove its folder and the agent has the rights of a user without a role: it can sign in and change its own profile, as any WordPress user can, and nothing on the site. Its application password stays and works again when you activate Studio. Deleting Studio in the admin removes the application passwords of agents and the role; the users and their content stay. Application passwords come into being only when an administrator creates an agent or a new password on the Agents screen, and the password is shown there once. Changes to site settings (such as the front page or the comment defaults), the content model, the active token set or the global styles only ever reach the inbox as a suggestion that a person applies or rejects, whatever the autonomy profile. Ready-made agent skills for setup, design, pages, patterns, maintenance, accessibility and migration, with the full reference of all abilities, are described in the [Leitvia documentation](https://leitvia.com/docs/).
 
 = Does Leitvia Studio need an API key or an account? =
 
@@ -195,7 +197,7 @@ With every form inside it: forms of core such as the Search block and the commen
 
 = Why does the emoji script of WordPress no longer load? =
 
-WordPress prints a small script into every page that checks whether the browser can show emoji. Browsers without emoji fonts then load every emoji as an image from s.w.org, a server of WordPress.org, and feeds and emails link emoji images from there as well. That is a request to another host without the visitor's consent. Leitvia Studio leaves the script, its styles and the emoji images in feeds and emails out. Current browsers show emoji with their own fonts, so nothing changes for most visitors. Under Leitvia Studio, Settings, "Load the emoji script of WordPress" brings it back.
+WordPress prints a small script into every page that checks whether the browser can show emoji. Browsers without emoji fonts then load every emoji as an image from s.w.org, a server of WordPress.org, and feeds and emails link emoji images from there as well. That is a request to another host without the visitor's consent. Leitvia Studio leaves the script, its styles and the emoji images in feeds and emails out. Current browsers show emoji with their own fonts, so nothing changes for most visitors. Under Leitvia › Settings, "Load the emoji script of WordPress" brings it back.
 
 = What does Leitvia Studio add for WooCommerce? =
 
@@ -209,7 +211,7 @@ The shop templates, patterns and styles themselves come with the Leitvia theme.
 
 = Does Leitvia Studio use Gravatar? =
 
-No, not unless an administrator switches it on. Users pick their profile picture from the media library on their profile screen. Everyone without a local picture, including people who leave comments, gets a neutral placeholder that ships with the plugin. Under Leitvia Studio, Settings, "Allow Gravatar for users and commenters without a local picture" turns Gravatar on for them; local pictures are always used first.
+No, not unless an administrator switches it on. Users pick their profile picture from the media library on their profile screen. Everyone without a local picture, including people who leave comments, gets a neutral placeholder that ships with the plugin. Under Leitvia › Settings, "Allow Gravatar for users and commenters without a local picture" turns Gravatar on for them; local pictures are always used first.
 
 When you deactivate Leitvia Studio while Gravatar is off and "Show Avatars" under Settings, Discussion is on, it switches "Show Avatars" off, so saved avatar blocks and comment avatars do not start loading Gravatar. Activating Leitvia Studio again switches it back on, but only if Leitvia Studio was the one that switched it off; a setting you changed yourself stays as it is. If the plugin folder is deleted without deactivating the plugin first (for example over FTP), this step cannot run; switch off "Show Avatars" yourself in that case.
 
@@ -258,7 +260,7 @@ Yes. Every site keeps its own settings, token sets, content model, audit log, sn
 
 = What stays after deleting Studio? =
 
-Deleting the plugin always removes its settings, change packages, audit log, snapshots, the agent role and the application passwords of agents. Your posts, pages, patterns, global styles, images and agent users stay. Token sets, the content model declaration, Lab metadata, profile picture assignments and the marks that agents leave on posts (AI generated, sources, recipe hash) go only when "Delete all Studio data when the plugin is deleted" is on under Leitvia Studio, Settings.
+Deleting the plugin always removes its settings, change packages, audit log, snapshots, the agent role and the application passwords of agents. Your posts, pages, patterns, global styles, images and agent users stay. Token sets, the content model declaration, Lab metadata, profile picture assignments and the marks that agents leave on posts (AI generated, sources, recipe hash) go only when "Delete all Studio data when the plugin is deleted" is on under Leitvia › Settings.
 
 "Show Avatars" under Settings, Discussion stays off if Studio switched it off: without Studio, WordPress loads avatars from Gravatar, which sends the IP address of every visitor to Automattic. Switch it on only if you want that or use another avatar plugin.
 
@@ -285,6 +287,21 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 6. Checks before and after every write: the list of checks, the results of the last 30 days and verify after writing.
 
 == Changelog ==
+
+= 1.3.68 =
+* New: Setup assistant. Right after activation Studio opens a full-screen assistant with a live preview of the real theme on the right: pick a starting point (blog, company, documentation, publication, shop), the look (style, colors, fonts, accent color with a 4.5:1 contrast check), name and logo, company details and the pages. Nothing is saved before the last step; a simple and an expert mode, keyboard only works throughout. "Set up later" leaves it, the page Start under Leitvia brings it back.
+* New: The assistant creates imprint, privacy policy and accessibility statement pages with placeholders from the company details in the language of the site, links the WordPress privacy page and replaces only content the site does not own yet.
+* New: Font choice from the WordPress Font Library in the assistant and in Settings › Fonts: font pairs with a sample in the real font, heading and body chosen separately in expert mode, and More fonts installs a family of the Google Fonts collection on the site, so visitors load it locally. New abilities leitvia/list-fonts and leitvia/install-font; set-variation takes heading and body.
+* New: Menu Leitvia with the group pages AI and agents, Design, Content and Settings instead of separate entries.
+* New: Settings register for add-ons: sections with description, validate (errors at the field), actions with confirmation, field types object, choices and textarea, display values, secrets stored encoded and unsaved changes that the save bar names. The field argument wizard puts a field into a step of the assistant.
+* New: Add-ons add steps and starting points to the assistant with window.leitviaStudio.registerSetupStep() and registerSetupStarter(); each card names its edition (Free or Pro), a starting point that needs a plugin links to installing or activating it.
+* Change: leitvia/apply-recipe takes overrides for look, template parts and sections; its dry run reports replace only for content the site made itself.
+* New: replace_text of leitvia/update-block and leitvia/update-content changes words in classic blocks of older posts too (core/freeform, a post without blocks, classic blocks of plugins such as tadv/classic-paragraph) and in any other block with markup of its own, such as a table. Only the text changes; tags, old inline styles and scripts stay byte for byte, and only the new words are checked, so a correction such as a postcode no longer fails on the old markup.
+* New: leitvia/get-seo returns effective for posts and terms: the title and meta description the page prints, each with its source (stored, excerpt, term_description, content, template or none), for Yoast SEO, Rank Math and Studio without an SEO plugin. A category without its own description shows the description of the term that Rank Math prints.
+* Change: leitvia/update-seo, the seo field of leitvia/create-content and the SEO of terms and archives write a meta description under 50 or over 160 characters with a notice instead of refusing it, so a wording a person chose can be kept.
+* Change: leitvia/update-block changes attributes that the block catalog of an add-on marks with comment on blocks with saved markup as well, since only the block comment changes.
+* Fix: leitvia/replace-pattern with carry moves an eyebrow only into an eyebrow; a lead no longer lands in the eyebrow of a pattern whose old section had none, and a pattern with a kind of text the old section lacks, such as buttons, no longer fails.
+* Fix: Points of a spotlight that would cover each other on the image at the current width, such as on a map at 768 px, show as the numbered list below the image until it is wide enough, so every marker stays a target of 24 px.
 
 = 1.3.67 =
 * New: A recipe sets attributes in the edits of a page section too, such as a block style or the height of a cover, checked as in leitvia/update-block.
@@ -314,37 +331,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * New: One after another reaches the twelfth child, one step apart from the motion tokens of the theme (100 ms, bold 140 ms); way and duration of the effects come from the same tokens.
 * Removed: Patterns content-faq-schema (content-faq of the theme gets the FAQ data from Studio), content-spotlight-scene (use content-spotlight) and mega-menu-columns (use mega-menu-columns-card and remove its card column). Pages built from them keep their blocks.
 * Change: Every pattern checked against the skills; descriptions and the advice for agents on when to use a pattern are sharper, sample links without a target are gone.
-
-= 1.3.63 =
-* New: Block style Loop for core/video: the video plays muted in a loop with a pause button (WCAG 2.2.2). With reduced motion it waits until the visitor presses Play video, without JavaScript it keeps its controls and does not start by itself. The script loads only on pages with such a video.
-* New: Site settings reading_progress and page_transition, both off by default and CSS only. The reading progress is a line in the accent color at the foot of the sticky header of posts and article pages; the page transition fades the old content out in 100 ms and the new one in 150 ms while header and footer stay. Both are off with reduced motion and motion off, and set-motion switches them one by one.
-* New: The panel of the mega menu fades in and out in 180 ms over 0.5 rem, at once with reduced motion, motion off and in the overlay; focus handling and Escape stay.
-* New: The logo marquee takes logo images (core/image with alt text and link) in the shared height of the logo row, white on dark bands; without JavaScript and with reduced motion it is a fixed row that wraps. A small icon button beside the band pauses it, and the band fades in and out at both edges.
-* New: Logo row and marquee balance logos by their aspect ratio: wide word marks lower, square signs higher, at most 12em wide, a word mark over 6:1 at about 1.5 times the mean width of the others. The logo row takes fontSize as a step in leitvia/update-block.
-* New: Structured data as one graph per page: WebSite with @id on every page, page nodes with isPartOf, FAQPage and Review in the same graph, every @id once. A page without its own kind gets a WebPage node, schema_type none keeps it out; date archives carry a CollectionPage of their posts.
-* New: Next to Rank Math and Yoast SEO the nodes of the blocks (FAQPage, Review, Service and more) go into the graph of the plugin, and leitvia/update-seo takes schema_type for both and for Studio alone. Slim SEO counts as an SEO plugin. llms.txt from Rank Math or a file in the root folder is detected (served_by, take_over), and leitvia/get-seo returns llms.hash as base_hash for leitvia/set-llms.
-* New: leitvia/update-seo and leitvia/get-seo with term set the SEO title and description of categories and tags, for Rank Math, SEOPress, Yoast SEO and Studio without a plugin.
-* New: Without an SEO plugin a post without a stored description gets one from its excerpt or the start of its text, at most 155 characters and ending at the last whole sentence.
-* New: leitvia/set-page-structure takes books, one Book per book with authors, ISBN, publisher, date, cover and address. leitvia/set-organization knows ProfessionalService, LegalService, AccountingService, FinancialService and RealEstateAgent, and the author box shows the description of the person of the same name in people.
-* New: leitvia/audit-site checks older content: images, videos, audio and iframes of other hosts per block (leitvia/foreign-media), own JSON-LD in the content with a self-awarded rating as an error (leitvia/foreign-schema), lost characters after a move without utf8mb4 (leitvia/lost-characters), fixed cover colors (leitvia/cover-color), media library images without alt text (leitvia/media-alt) and author slugs that equal the login name (leitvia/author-login).
-* New: leitvia/add-media fetches an image from another host once through the server (https, up to 5 MB). The new ability leitvia/localize-media points every place in a post to the file of the media library and keeps alt texts. The consent placeholder also holds back video and audio of other hosts; filter leitvia_studio_own_hosts for own CDNs.
-* New: The new ability leitvia/fix-presets removes presets of an earlier theme from whole posts and maps a missing size to the nearest step of the theme. The new ability leitvia/fix-cover-colors turns fixed overlay colors into the nearest base role on which text reaches 4.5:1, and core/cover takes overlayColor. 82 abilities in all.
-* New: leitvia/set-alt-text takes post and src and sets the alt text of every image with that address in the post, also in paragraphs, lists and classic content, up to 25 items per call.
-* New: Edits reach older content: insert, repeat, move and the new replace work on the top level without a pattern wrapper, and replace puts a block in place of another, such as consent-embed for a foreign video. unlink removes links without words, remove takes a top level block out of running text.
-* New: leitvia/update-block gives one of several links in a text a new target or removes it by link_text, keeps a passage on one line with nowrap and takes fontWeight on paragraphs and headings; a text style by className removes fixed typography. leitvia/update-content takes attributes and table per block, insert takes up to 100 inner blocks.
-* New: leitvia/update-template-part takes edits alone and changes the stored part at block or path IDs. ref on core/navigation picks the menu per block, core/social-link takes service and url, and the announcement bar takes text, link_text and url.
-* New: PNG uploads get their subsizes as WebP when the image editor of the server writes WebP, and an original over 150 KB gets the size full-webp. leitvia/list-media lists every size of an image, the lightest first.
-* New: leitvia/check-composition knows numbered sequences: two in a row are the finding numbered, a second one elsewhere on the page is a hint.
-* New: Filter leitvia_studio_formal_address for add-ons that speak to visitors formally or informally.
-* Change: The parallax of a cover moves its background 8 % of its height (bold 14 %) instead of 2 % (4 %), enough to see on a photo band or an image break.
-* Change: A write of meta no longer runs unchanged content through the content check, so older classic content no longer blocks it. Checks match findings before and after a write by the content of the block.
-* Change: The author link never contains the login name, and an editorial account links to the page of the organization. Meta that was there before and is now empty is deleted instead of written empty.
-* Change: Studio measures the announcement bar as --leitvia-service-bar-height, also inside a group with padding.
-* Change: Pages style faster: the sticky header measures first and writes only changed values, and the reveal effect animates clip-path only for wipe and mask.
-* Change: Raw px and hex values in older content outside a pattern are a warning in leitvia/audit-site; every write still stops at a new raw value. A package preview link without sign-in leads to the sign-in and back to the preview.
-* Fix: Keyboard focus shows hidden blocks above the focused element at once, so a card still fading in no longer covers a title or link (WCAG 2.4.11).
-* Fix: A section with fade and drawn icons counts as one motion, and leitvia/motion counts grouped effects of add-ons as one block.
-* Fix: The pause button of the logo marquee stays hidden with reduced motion, without JavaScript and with motion off.
-* Fix: sizeSlug on an image no longer fails as static markup in insert or as an edit, and remove, repeat, insert and move no longer fail on older markup of the container.
-* Fix: robots.txt and llms.txt are read only as a loopback on paths of the own site.
-* Fix: sample-text counts sample words with a real link target as done.

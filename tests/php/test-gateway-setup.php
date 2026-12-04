@@ -380,6 +380,77 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An accent color on top of a variation lands in the palette with its text color; an unreadable one is refused.
+	 */
+	public function test_set_variation_with_accent_writes_palette(): void {
+		$this->sign_in( 'full', 'administrator' );
+		$this->assert_mode(
+			'live',
+			self::call(
+				'leitvia/set-variation',
+				array(
+					'variation' => 'corporate-light',
+					'colors'    => 'clay',
+					'accent'    => '#2f6b55',
+				)
+			)
+		);
+		$this->assertSame( '#2f6b55', self::user_color( 'accent' ) );
+		$this->assertSame( '#ffffff', self::user_color( 'on-accent' ) );
+		$this->assert_rejected(
+			'leitvia_invalid_input',
+			self::call(
+				'leitvia/set-variation',
+				array(
+					'variation' => 'corporate-light',
+					'accent'    => '#777777',
+					'base_hash' => Hashes::document( self::styles_id() ),
+				)
+			)
+		);
+		$this->assertSame( '#2f6b55', self::user_color( 'accent' ) );
+	}
+
+	/**
+	 * Fonts of leitvia/list-fonts for headings and text lie over the variation as the presets heading and body; an
+	 * unknown font is refused with its field.
+	 */
+	public function test_set_variation_with_fonts(): void {
+		$this->sign_in( 'full', 'administrator' );
+		$this->assert_mode(
+			'live',
+			self::call(
+				'leitvia/set-variation',
+				array(
+					'variation' => 'corporate-light',
+					'heading'   => 'newsreader',
+					'body'      => 'inter-tight',
+				)
+			)
+		);
+		WP_Theme_JSON_Resolver::clean_cached_data();
+		$this->assertSame(
+			array(
+				'heading' => 'newsreader',
+				'body'    => 'inter-tight',
+			),
+			\LeitviaStudio\Tokens\Fonts::current()
+		);
+		$data = $this->assert_rejected(
+			'leitvia_invalid_input',
+			self::call(
+				'leitvia/set-variation',
+				array(
+					'variation' => 'corporate-light',
+					'heading'   => 'comic-sans',
+					'base_hash' => Hashes::document( self::styles_id() ),
+				)
+			)
+		);
+		$this->assertSame( 'heading', $data['reason'] ?? '' );
+	}
+
+	/**
 	 * A full variation replaces the global styles, a colors variation only its colors; the snapshot keeps the state
 	 * before; unknown variations are refused. An agent proposes a variation in the profile full as well.
 	 */

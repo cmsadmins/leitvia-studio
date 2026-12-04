@@ -62,8 +62,8 @@ export const labUrl = ( ref ) =>
 	addQueryArgs(
 		'admin.php',
 		ref
-			? { page: 'leitvia-studio', pattern: ref }
-			: { page: 'leitvia-studio' }
+			? { page: 'leitvia-studio', tab: 'lab', pattern: ref }
+			: { page: 'leitvia-studio', tab: 'lab' }
 	);
 
 /**

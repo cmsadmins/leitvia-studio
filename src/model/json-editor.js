@@ -98,7 +98,7 @@ export default function JsonEditor( { model, onSaved, draft } ) {
 				(
 					codeBlock.current ??
 					document.querySelector(
-						'#leitvia-studio-root [role="tab"][aria-selected="true"]'
+						'.leitvia-studio-model__tabs [role="tab"][aria-selected="true"]'
 					)
 				)?.focus(),
 		} );

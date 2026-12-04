@@ -16,7 +16,7 @@ Bring a brand onto a Leitvia site as a token set: one DTCG document with every r
 ## Inputs required
 
 - The brand source the person names (style guide, design file, existing site), or the request to design the brand.
-- Read before the first call: the [agent handbook](../../handbook/README.md). Read the page of each ability before you first call it (the handbook index links them): `get-contract`, `get-tokens`, `create-token-set`, `preview-token-set`, `activate-token-set`, `set-variation`, `audit-site`. Roles, token format, the contrast formula, fonts and what a token set cannot carry: [token details](references/tokens.md).
+- Read before the first call: the [agent handbook](../../handbook/README.md). Read the page of each ability before you first call it (the handbook index links them): `get-contract`, `get-tokens`, `create-token-set`, `preview-token-set`, `activate-token-set`, `set-variation`, `list-fonts`, `install-font`, `audit-site`. Roles, token format, the contrast formula, fonts and what a token set cannot carry: [token details](references/tokens.md).
 
 ## Ground rules
 
@@ -72,7 +72,7 @@ When the person chose a set:
 
 ### Style variation instead of a brand
 
-When the person wants one of the looks of the theme and no brand of its own, take the slug from `contract.variations` of `leitvia/get-contract` and call `leitvia/set-variation` with `variation`, the `hash` of `leitvia/get-tokens` as `base_hash` and the `package` key. A full variation replaces the global styles, a colors or typography variation only its part. While a token set is active (`source` of `leitvia/get-tokens` is `set`), its colors and fonts win over any variation, so do not set one; tell the person. Then checkpoint "Package applied" and the verification.
+When the person wants one of the looks of the theme and no brand of its own, take the slug from `contract.variations` of `leitvia/get-contract` and call `leitvia/set-variation` with `variation`, the `hash` of `leitvia/get-tokens` as `base_hash` and the `package` key. A full variation replaces the global styles, a colors or typography variation only its part; `heading` and `body` add fonts of `leitvia/list-fonts` over it ([fonts](references/tokens.md#fonts)). While a token set is active (`source` of `leitvia/get-tokens` is `set`), its colors and fonts win over any variation, so do not set one; tell the person. Then checkpoint "Package applied" and the verification.
 
 Brand fonts that are not bundled wait for an upload by the person or the operator, before the set is activated. Those, heading weights, the logo and composition rules of the brand: [token details](references/tokens.md#fonts). A brand with many photos may widen the text to the image bands: [widths](references/widths.md). Tell the person what the set cannot carry; a look beyond the roles (a line, a hover, a size between two steps) is a site style finding for the child theme: [deviations](../leitvia-page/references/deviations.md).
 

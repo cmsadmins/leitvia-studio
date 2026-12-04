@@ -27,8 +27,8 @@ You check a site for barriers, remove the ones the abilities can remove and say 
 
 - **Never call a site accessible, barrier free or compliant.** Automated checks find a part of the barriers. Without the tests of a person (see step 6) the report says "no automatically detectable barriers on the checked pages", nothing more.
 - **Several text fixes of one post** fit into one `leitvia/update-content` call; writes to one post in one package build on each other ([mode package](../../handbook/README.md#mode-package)).
-- **Only what a write brings counts:** findings the post already had do not block a write; one that adds a finding or makes one worse is rejected with `leitvia_check_failed`, which names it. Unchanged blocks keep their old findings even when a section above them shifts their path IDs (`p:17` becomes `p:18`), when writing and when a package is applied; raw values in an old page are no reason to rebuild it.
-- The theme comes with its own test report; it covers the theme, not the content of this site. Judge the site by what you find on the site.
+- **Only what a write brings counts:** findings the post already had do not block a write; one that adds a finding or makes one worse is rejected with `leitvia_check_failed`, which names it. Unchanged blocks keep their old findings, also when their path IDs shift; raw values in an old page are no reason to rebuild it.
+- The test report of the theme covers the theme, not the content of this site.
 
 ## Procedure
 
@@ -48,30 +48,30 @@ Ask which pages to check when the person did not say it; default is every publis
 | `link-text` | 2.4.4 | empty links, links to `#`, link texts such as "click here", "read more", "hier" |
 | `content-contrast` | 1.4.3 | text role of a block on its ground (own, nearest around it, inverse for `is-style-inverse`) that is no pair of the contract and misses 4.5:1 |
 
-- `leitvia/get-tokens`: `contrast` lists the pairs of the active palette that miss their minimum. Fixing the palette is a design change: hand it to the skill `leitvia-design`, do not change colors in content.
-- Public pages: run the [page check](references/page-check.md) over the scope, then check what the audit does not see, because it comes from the template or a plugin: `<html lang>` matches the language of the page, `<title>` names the page, exactly one `h1`, every `img` has `alt`, every link and button has a name, the skip link is the first focusable element. Findings in header, footer or navigation belong to the template parts; a person decides on them.
+- `leitvia/get-tokens`: `contrast` lists the pairs of the active palette that miss their minimum. Hand the palette to the skill `leitvia-design`; do not change colors in content.
+- Public pages: run the [page check](references/page-check.md) over the scope, then check what the audit does not see, because it comes from the template or a plugin: `<html lang>` matches the language of the page, `<title>` names the page, exactly one `h1`, every `img` has `alt`, every link and button has a name, the skip link is the first focusable element.
 
 Keep this list: it is the "before" of your report.
 
 ### 3. Fix through the pipeline
 
-Alt text, decorative images, link texts, empty headings and heading levels, each with its ability: [fixes](references/checks.md#fixes). In mode `package`, send every write with the `package` key of the check.
+Each fix with its ability: [fixes](references/checks.md#fixes). In mode `package`, send every write with the `package` key of the check.
 
 ### 4. What the abilities cannot fix
 
-Landmarks and the h1 of a template, classic content and blocks of other plugins, and the palette: report them ([check details](references/checks.md#what-the-abilities-cannot-fix)).
+Report them: [check details](references/checks.md#what-the-abilities-cannot-fix).
 
 ### 5. After the person applied the package
 
-The person applies your package (its ID comes with every write) at `/wp-admin/admin.php?page=leitvia-studio-inbox&package=<id>` (checkpoint **Package applied**). Then `leitvia/get-package` for conflicts, `leitvia/audit-site` and the public pages again: the "after" of your report.
+The person applies your package (its ID comes with every write) at `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=<id>` (checkpoint **Package applied**). Then `leitvia/get-package` for conflicts, `leitvia/audit-site` and the public pages again: the "after" of your report.
 
 ### 6. What only a person can test
 
-Screen readers, keyboard and focus, the meaning of your texts, plain and easy-to-read language, language changes, media, forms of other plugins, documents, zoom and reflow. List each that applies, with the page: [manual tests](references/checks.md#manual-tests).
+List each manual test that applies, with the page: [manual tests](references/checks.md#manual-tests).
 
 ### 7. Accessibility statement
 
-The page kind `accessibility` is a legal text; its content and legal statements come from the person ([accessibility statement](references/checks.md#accessibility-statement)).
+A legal text: content and legal statements come from the person ([accessibility statement](references/checks.md#accessibility-statement)).
 
 ## Verification
 

@@ -82,7 +82,7 @@ Every write of the run carries the same `package` key. After the last write:
 - Do not call `leitvia/apply-package` for operations of areas that are not `autonomous` for you; it answers `leitvia_needs_human`, whose `data.inbox` is the link for the person.
 - A package that took a wrong turn: `leitvia/reject-package` with `id`, for your own package. Open operations stay unwritten, waiting files go, applied ones stay; the package and the audit log remain. Start again with a new `package` key.
 
-The person reviews the package in the inbox of Leitvia Studio: `/wp-admin/admin.php?page=leitvia-studio-inbox&package=<id>`. Checkpoint **Package applied**.
+The person reviews the package in the inbox of Leitvia Studio: `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=<id>`. Checkpoint **Package applied**.
 
 ## Speed
 

@@ -617,6 +617,195 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A guide goes in block by block: a table from head and rows with caption, numbered steps, a command in a code
+	 * block, a notice box with a block style of the theme and an FAQ with its own questions; each refused without
+	 * its content. An ordered list changes back to bullets.
+	 */
+	public function test_inserts_for_a_guide(): void {
+		$group  = static fn( string $inner ): string => '<!-- wp:group --><div class="wp-block-group">' . $inner . '</div><!-- /wp:group -->';
+		$para   = '<!-- wp:paragraph --><p>a</p><!-- /wp:paragraph -->';
+		$insert = static fn( array $block ) => Block_Edit::structure( $group( $para ), 'p:0.0', array( 'insert' => $block ) );
+		$para_b = static fn( string $text ): array => array(
+			'block' => 'core/paragraph',
+			'text'  => $text,
+		);
+		// The block styles of the theme, which its functions.php registers on a site.
+		$styles = \WP_Block_Styles_Registry::get_instance();
+		$added  = array_filter(
+			array(
+				'core/code'  => 'terminal',
+				'core/group' => 'warning',
+			),
+			static fn( string $style, string $block ): bool => ! $styles->is_registered( $block, $style ) && register_block_style(
+				$block,
+				array(
+					'name'  => $style,
+					'label' => $style,
+				)
+			),
+			ARRAY_FILTER_USE_BOTH
+		);
+
+		$table = $insert(
+			array(
+				'block'   => 'core/table',
+				'table'   => array(
+					'head' => array( 'Step', 'Time' ),
+					'rows' => array( array( 'Backup', '5 min' ), array( 'Update', '10 min' ) ),
+				),
+				'caption' => 'Time per step',
+			)
+		);
+		$this->assertIsString( $table, is_wp_error( $table ) ? $table->get_error_message() : '' );
+		$this->assertStringContainsString( '<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th scope="col">Step</th><th scope="col">Time</th></tr></thead><tbody><tr><th scope="row">Backup</th><td>5 min</td></tr>', $table );
+		$this->assertStringContainsString( '<figcaption class="wp-element-caption">Time per step</figcaption></figure><!-- /wp:table -->', $table );
+		$this->assertWPError( $insert( array( 'block' => 'core/table' ) ) );
+
+		$steps = $insert(
+			array(
+				'block'      => 'core/list',
+				'attributes' => array( 'ordered' => true ),
+				'inner'      => array(
+					array(
+						'block' => 'core/list-item',
+						'text'  => 'Open the dashboard',
+					),
+					array(
+						'block' => 'core/list-item',
+						'text'  => 'Run the update',
+					),
+				),
+			)
+		);
+		$this->assertIsString( $steps, is_wp_error( $steps ) ? $steps->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:list {"ordered":true} --><ol class="wp-block-list"><!-- wp:list-item --><li>Open the dashboard</li>', $steps );
+		$this->assertStringContainsString( '<li>Run the update</li><!-- /wp:list-item --></ol><!-- /wp:list -->', $steps );
+		$bullets = Block_Edit::apply( $steps, 'p:0.1', array( 'attributes' => array( 'ordered' => false ) ) );
+		$this->assertIsString( $bullets, is_wp_error( $bullets ) ? $bullets->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:list --><ul class="wp-block-list">', $bullets );
+		$this->assertStringContainsString( '</ul><!-- /wp:list -->', $bullets );
+
+		$code = $insert(
+			array(
+				'block'      => 'core/code',
+				'text'       => "wp plugin update --all\nwp core update [--minor] && echo <done>",
+				'attributes' => array( 'className' => 'is-style-terminal' ),
+			)
+		);
+		$this->assertIsString( $code, is_wp_error( $code ) ? $code->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:code {"className":"is-style-terminal"} --><pre class="wp-block-code is-style-terminal"><code>wp plugin update --all' . "\n" . 'wp core update &#91;--minor] &amp;&amp; echo &lt;done&gt;</code></pre><!-- /wp:code -->', $code );
+		$this->assertWPError( $insert( array( 'block' => 'core/code' ) ) );
+
+		$notice = $insert(
+			array(
+				'block'      => 'core/group',
+				'attributes' => array( 'className' => 'is-style-warning' ),
+				'inner'      => array( $para_b( 'Make a backup first.' ) ),
+			)
+		);
+		$this->assertIsString( $notice, is_wp_error( $notice ) ? $notice->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:group {"className":"is-style-warning","layout":{"type":"default"}} --><div class="wp-block-group is-style-warning"><!-- wp:paragraph --><p>Make a backup first.</p><!-- /wp:paragraph --></div><!-- /wp:group -->', $notice );
+		$this->assertWPError( $insert( array( 'block' => 'core/group' ) ) );
+		$this->assertWPError( $insert( array( 'block' => 'core/group', 'attributes' => array( 'className' => 'is-style-nowhere' ), 'inner' => array( $para_b( 'x' ) ) ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One block.
+
+		$faq = $insert(
+			array(
+				'block' => 'leitvia/faq',
+				'inner' => array(
+					array(
+						'block' => 'core/details',
+						'text'  => 'Does the update stop the site?',
+						'inner' => array( $para_b( 'No, it stays online.' ) ),
+					),
+					array(
+						'block' => 'core/details',
+						'text'  => 'How long does it take?',
+						'inner' => array( $para_b( 'About fifteen minutes.' ) ),
+					),
+				),
+			)
+		);
+		$this->assertIsString( $faq, is_wp_error( $faq ) ? $faq->get_error_message() : '' );
+		$this->assertSame( 2, substr_count( $faq, '<!-- wp:details -->' ) );
+		$this->assertStringContainsString( '<details class="wp-block-details"><summary>Does the update stop the site?</summary><!-- wp:paragraph --><p>No, it stays online.</p><!-- /wp:paragraph --></details>', $faq );
+		$this->assertStringNotContainsString( 'How long does a project take?', $faq );
+		$this->assertWPError( $insert( array( 'block' => 'leitvia/faq', 'inner' => array( array( 'block' => 'core/details', 'text' => 'No answer?' ) ) ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One block.
+
+		foreach ( $added as $block => $style ) {
+			unregister_block_style( $block, $style );
+		}
+	}
+
+	/**
+	 * The edit wrap puts a heading and a list with bold, code and links unchanged into a notice box, in a section and on the top
+	 * level of running text; unwrap takes them out again and gives back the content as it was. Too many blocks, a list
+	 * item, an unknown style and a group with an anchor are refused.
+	 */
+	public function test_wrap_and_unwrap_keep_the_blocks(): void {
+		$styles = \WP_Block_Styles_Registry::get_instance();
+		$added  = ! $styles->is_registered( 'core/group', 'note' ) && register_block_style(
+			'core/group',
+			array(
+				'name'  => 'note',
+				'label' => 'Note',
+			)
+		);
+		$head   = '<!-- wp:heading {"level":3} --><h3 class="wp-block-heading">Voraussetzungen</h3><!-- /wp:heading -->';
+		$list   = '<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item --><li><strong>PHP 8.1</strong> und <code>wp-cli</code>, siehe <a href="/docs/">Doku</a></li><!-- /wp:list-item --></ul><!-- /wp:list -->';
+		$after  = '<!-- wp:paragraph --><p>Weiter.</p><!-- /wp:paragraph -->';
+		$page   = '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group">' . "\n" . $head . "\n\n" . $list . "\n\n" . $after . "\n" . '</div><!-- /wp:group -->';
+
+		$wrapped = Block_Edit::structure(
+			$page,
+			'p:0.0',
+			array(
+				'wrap' => array(
+					'count'     => 2,
+					'className' => 'is-style-note',
+				),
+			)
+		);
+		$this->assertIsString( $wrapped, is_wp_error( $wrapped ) ? $wrapped->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:group {"className":"is-style-note","layout":{"type":"default"}} --><div class="wp-block-group is-style-note">' . $head . "\n\n" . $list . '</div><!-- /wp:group -->', $wrapped );
+		$this->assertStringContainsString( '<!-- /wp:group -->' . "\n\n" . $after, $wrapped );
+		$this->assertStringContainsString( 'p:0.0.0', implode( ' ', Block_Edit::notices() ) );
+		$this->assertSame( $page, Block_Edit::structure( $wrapped, 'p:0.0', array( 'unwrap' => true ) ) );
+
+		// Top level of running text, as in an older post.
+		$post = $head . "\n\n" . $list . "\n\n" . $after;
+		$top  = Block_Edit::structure( $post, 'p:1', array( 'wrap' => array( 'className' => 'is-style-note' ) ), array( 'post' => 1 ) );
+		$this->assertIsString( $top, is_wp_error( $top ) ? $top->get_error_message() : '' );
+		$this->assertStringContainsString( $head . "\n\n" . '<!-- wp:group {"className":"is-style-note","layout":{"type":"default"}} --><div class="wp-block-group is-style-note">' . $list . '</div><!-- /wp:group -->' . "\n\n" . $after, $top );
+		$this->assertSame( $post, Block_Edit::structure( $top, 'p:1', array( 'unwrap' => true ), array( 'post' => 1 ) ) );
+
+		$wrap = static fn( string $content, string $id, array $spec ) => Block_Edit::structure( $content, $id, array( 'wrap' => $spec + array( 'className' => 'is-style-note' ) ) );
+		$this->assertWPError( $wrap( $page, 'p:0.1', array( 'count' => 3 ) ) );
+		$this->assertWPError( $wrap( $page, 'p:0.1.0', array() ) );
+		$this->assertWPError( $wrap( $page, 'p:0.0', array( 'className' => 'is-style-nowhere' ) ) );
+		$this->assertWPError( Block_Edit::structure( $page, 'p:0.0', array( 'unwrap' => true ) ) );
+		$anchored = str_replace( '<div class="wp-block-group is-style-note">', '<div id="pre" class="wp-block-group is-style-note">', (string) $wrapped );
+		$this->assertWPError( Block_Edit::structure( $anchored, 'p:0.0', array( 'unwrap' => true ) ) );
+
+		// update-block and update-content take it as a structure edit of its own.
+		$edits = array(
+			array(
+				'block' => 'p:0.0',
+				'wrap'  => array(
+					'count'     => 2,
+					'className' => 'is-style-note',
+				),
+			),
+		);
+		$this->assertSame( $wrapped, \LeitviaStudio\Gateway\Abilities\Build::edit( $page, $edits, array( 'post' => 1 ) ) );
+		$edits[0]['text'] = 'x';
+		$this->assertWPError( \LeitviaStudio\Gateway\Abilities\Build::edit( $page, $edits, array( 'post' => 1 ) ) );
+
+		if ( $added ) {
+			unregister_block_style( 'core/group', 'note' );
+		}
+	}
+
+	/**
 	 * Edits of compose-page set an anchor, the column count of a grid and insert a block built from the catalog (form
 	 * errors around a block that renders on the server); the empty hidden title of the error summary passes the heading
 	 * check. An anchor that a second section repeats is refused, as is an insert outside the catalog.

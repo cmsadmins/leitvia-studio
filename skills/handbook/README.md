@@ -1,8 +1,8 @@
 # Leitvia agent handbook
 
-Generated from Leitvia Studio 1.3.67. Do not edit.
+Generated from Leitvia Studio 1.3.68. Do not edit.
 
-What an agent needs on a WordPress site with Leitvia Studio through its 82 abilities. Read this file before the first call, with Leitvia Pro also [pro.md](https://leitvia.com/docs/pro/).
+What an agent needs on a WordPress site with Leitvia Studio through its 84 abilities. Read this file before the first call, with Leitvia Pro also [pro.md](https://leitvia.com/docs/pro/).
 
 ## Rules for every task
 
@@ -140,6 +140,7 @@ Read abilities change nothing.
 | [`leitvia/list-blocks`](abilities/leitvia-list-blocks.md) | Returns the block catalog of Leitvia Studio and its add-ons with attribute schema and usage rules, and the registered block styles of every block, core blocks included, by block name; a style is set as the class is-style-\<name>. |
 | [`leitvia/list-building-blocks`](abilities/leitvia-list-building-blocks.md) | Lists the building blocks of add-ons. |
 | [`leitvia/list-content`](abilities/leitvia-list-content.md) | Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. |
+| [`leitvia/list-fonts`](abilities/leitvia-list-fonts.md) | Returns the fonts this site can use. |
 | [`leitvia/list-media`](abilities/leitvia-list-media.md) | Lists the media library, newest first. |
 | [`leitvia/list-packages`](abilities/leitvia-list-packages.md) | Lists your change packages, newest first, a page at a time. |
 | [`leitvia/list-patterns`](abilities/leitvia-list-patterns.md) | Lists the patterns of the theme, of Leitvia Studio and of its add-ons with composition metadata, image slots, when to use and avoid them, lab status, the replacement of deprecated ones and the successor of older ones that stay approved. |
@@ -161,6 +162,7 @@ Content model, design tokens, style variation, template parts, navigation and re
 | [`leitvia/apply-recipe`](abilities/leitvia-apply-recipe.md) | Sets up the site from a recipe of leitvia/list-recipes. |
 | [`leitvia/create-token-set`](abilities/leitvia-create-token-set.md) | Creates a token set from a DTCG document. |
 | [`leitvia/define-content-type`](abilities/leitvia-define-content-type.md) | Adds entries to the content model and keeps the others. |
+| [`leitvia/install-font`](abilities/leitvia-install-font.md) | Adds a family of the collection google-fonts to the font library of the site: regular, semibold, bold and italic where the family has them. |
 | [`leitvia/set-consent-providers`](abilities/leitvia-set-consent-providers.md) | Replaces the providers of embedded content in the privacy settings. |
 | [`leitvia/set-front-page`](abilities/leitvia-set-front-page.md) | Makes an existing page the static front page; 0 shows the latest posts there again. |
 | [`leitvia/set-llms`](abilities/leitvia-set-llms.md) | Sets llms.txt, the file at the root of the site that tells AI assistants what the site is about, and whether robots.txt lets AI crawlers in. |

@@ -716,9 +716,11 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 
 	/**
 	 * Every legal page a base recipe writes holds a placeholder the audit reports: the texts of its edits as the
-	 * recipe puts them on the page, one block each.
+	 * recipe puts them on the page, one block each, and the sections without edits as their patterns are (the
+	 * accessibility statement holds its own placeholders in square brackets).
 	 */
 	public function test_audit_finds_the_placeholders_of_the_recipes(): void {
+		_register_theme_block_patterns();
 		$legal = array_unique( array_values( LeitviaStudio\Gateway\Abilities\Read_Audit::LEGAL_SLUGS ) );
 		$pages = 0;
 		foreach ( LeitviaStudio\Gateway\Recipes::BASE as $name ) {
@@ -729,7 +731,10 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 				}
 				$texts   = array_column( array_merge( ...array_map( static fn( $section ): array => (array) ( $section['edits'] ?? array() ), (array) $page['sections'] ) ), 'text' );
 				$content = implode( "\n\n", array_map( static fn( string $text ): string => '<!-- wp:paragraph --><p>' . esc_html( $text ) . '</p><!-- /wp:paragraph -->', $texts ) );
-				$id      = self::factory()->post->create(
+				foreach ( array_filter( (array) $page['sections'], 'is_string' ) as $pattern ) {
+					$content .= "\n\n" . (string) ( WP_Block_Patterns_Registry::get_instance()->get_registered( $pattern )['content'] ?? '' );
+				}
+				$id   = self::factory()->post->create(
 					array(
 						'post_type'    => 'page',
 						'post_name'    => $name . '-' . $page['slug'],
@@ -737,7 +742,7 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 						'meta_input'   => array( '_leitvia_page_kind' => $page['kind'] ),
 					)
 				);
-				$item    = array_column( wp_get_ability( 'leitvia/audit-site' )->execute( array( 'after' => $id - 1 ) )['items'], null, 'post' )[ $id ];
+				$item = array_column( wp_get_ability( 'leitvia/audit-site' )->execute( array( 'after' => $id - 1 ) )['items'], null, 'post' )[ $id ];
 				$this->assertNotEmpty( wp_list_filter( $item['findings'], array( 'check' => 'leitvia/legal-placeholder' ) ), $name . ' ' . $page['slug'] );
 				++$pages;
 			}

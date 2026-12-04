@@ -3,7 +3,7 @@
 import { __ } from '@wordpress/i18n';
 import { useEffect, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
-import { DataForm } from '@wordpress/dataviews/wp';
+import { DataForm } from '../form-controls';
 import { Button, Flex } from '@wordpress/components';
 import { errorText, screenUrl } from '../admin/common';
 import { notify } from '../admin/notify';
@@ -20,7 +20,7 @@ const TYPES = {
 	integer: [ 'integer' ],
 	number: [ 'number' ],
 	boolean: [ 'boolean', 'toggle' ],
-	select: [ 'text' ],
+	select: [ 'text', 'select' ],
 	date: [ 'date' ],
 	datetime: [ 'datetime' ],
 	time: [ 'text', 'time' ],

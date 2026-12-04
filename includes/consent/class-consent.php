@@ -112,7 +112,7 @@ final class Consent {
 	 * each. The key is the saved one or one made from the label; saved keys are claimed before new ones are made, it
 	 * never takes a key of a built-in service or of a category of scripts, and two providers never share one, so "Always
 	 * allow" stays with its provider when the label changes or a new provider comes first. Runs from
-	 * Settings::sanitize().
+	 * Settings::sanitize_value().
 	 *
 	 * @param mixed $providers Submitted list.
 	 * @return list<array{key: string, label: string, hosts: list<string>, purpose: string, privacy: string}>

@@ -16,7 +16,7 @@ Turn a briefing into a working site: recipe, style variation, header, footer, na
 ## Inputs required
 
 - The answers of step 1. For a shop, WooCommerce is active.
-- Read before the first call: the [agent handbook](../../handbook/README.md). Read the page of each ability before you first call it (the handbook index links them): `get-contract`, `list-recipes`, `get-content-model`, `define-content-type`, `apply-recipe`, `compose-page`, `get-package`, `get-page-outline`, `update-content`, `audit-site`, `list-packages`, `get-seo`, for a shop `create-product`. Statuses of a recipe run, shop sites and what a recipe does not cover: [recipe details](references/recipe.md). Format of own content types: [content model](references/content-model.md). Header and footer in grid cells and the menu overlay: [grid header](references/grid-header.md).
+- Read before the first call: the [agent handbook](../../handbook/README.md). Read the page of each ability before you first call it (the handbook index links them): `get-contract`, `list-recipes`, `get-content-model`, `define-content-type`, `apply-recipe`, `compose-page`, `get-package`, `get-page-outline`, `update-content`, `audit-site`, `list-packages`, `get-seo`, for a shop `create-product`. Statuses of a recipe run, shop sites and what a recipe does not cover: [recipe details](references/recipe.md). Format of own content types: [content model](references/content-model.md). Header and footer in grid cells and the menu overlay: [grid header](references/grid-header.md). Settings that code of a plugin adds: [settings in code](references/settings.md).
 
 ## Ground rules
 
@@ -87,6 +87,8 @@ Recipe legal pages (imprint, privacy policy, terms, withdrawal) contain placehol
 1. Find the page ID in the `steps` of the recipe run (`target.post`) and read it with `leitvia/get-page-outline`; its `hash` is the `base_hash`.
 2. Write the supplied text with `leitvia/update-content` (block IDs from the outline) and the same `package` key. Legal pages always land in a package (content kind `legal`), whatever the area allows. Copy each sentence character for character, punctuation included: no reformatting into labels, no merged or split sentences. A fact that is still missing (VAT ID, e-mail, phone) stays out of the page; never write "still open" or similar onto a legal page, list it in your report.
 3. Until the person supplies the texts, keep the placeholders and list the open pages in your report. Never publish a shop or site as finished while a legal placeholder is visible.
+
+Set the company details first so fewer placeholders stay open ([placeholders](references/recipe.md#legal-pages-placeholders-and-overrides)).
 
 Checkpoint "Legal texts supplied by the human".
 

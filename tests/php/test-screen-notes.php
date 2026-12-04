@@ -67,7 +67,7 @@ class Test_Screen_Notes extends WP_UnitTestCase {
 		ob_start();
 		Admin::pro_note( 'leitvia-studio-settings' );
 		$printed = (string) ob_get_clean();
-		$this->assertSame( defined( 'LEITVIA_PRO_VERSION' ) ? '' : $note, $printed );
+		$this->assertSame( apply_filters( 'leitvia_studio_pro_active', false ) ? '' : $note, $printed );
 		ob_start();
 		Admin::pro_note( 'leitvia-studio' );
 		$this->assertSame( '', (string) ob_get_clean(), 'not on the other screens' );

@@ -10,15 +10,20 @@ namespace LeitviaStudio\Admin;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Adds the "Leitvia Studio" menu. Every screen is one React root; src/admin/screens/ holds one file per screen.
+ * Adds the menu "Leitvia": group pages whose tabs are the screens (groups()) and Settings. Every page is one React
+ * root; src/admin/screens/ holds one file per screen and per group page.
  */
 final class Admin {
 
 	/**
-	 * Screens by page slug; each one has its file in src/admin/screens/.
+	 * Screens by their name, the file in src/admin/screens/ and the page slug they had before the group pages
+	 * (leitvia-studio is the Lab). Settings is a page of its own.
 	 */
 	public const SCREENS = array(
 		'leitvia-studio'          => array(
+			'capability' => 'edit_theme_options',
+		),
+		'leitvia-studio-inbox'    => array(
 			'capability' => 'edit_theme_options',
 		),
 		'leitvia-studio-tokens'   => array(
@@ -30,21 +35,43 @@ final class Admin {
 		'leitvia-studio-recipes'  => array(
 			'capability' => 'edit_theme_options',
 		),
-		// Its tabs need manage_options (canManage in enqueue()); the page stays at edit_theme_options so the earlier
-		// Inbox address ?tab=inbox still forwards for editors (redirect_inbox()). The menu shows it to managers only.
 		'leitvia-studio-agents'   => array(
-			'capability' => 'edit_theme_options',
+			'capability' => 'manage_options',
 		),
 		'leitvia-studio-settings' => array(
+			'capability' => 'manage_options',
+		),
+		'leitvia-studio-start'    => array(
 			'capability' => 'manage_options',
 		),
 	);
 
 	/**
-	 * Page slug of the Inbox, the first entry of the menu for everyone who may decide on changes (edit_theme_options).
-	 * The earlier address, the tab "inbox" of the Agents screen, forwards here (redirect_inbox()).
+	 * Pages of the menu without tabs: each is one screen of its own name, shown with the capability of SCREENS.
 	 */
-	public const INBOX_SLUG = 'leitvia-studio-inbox';
+	public const PAGES = array( 'leitvia-studio-start', 'leitvia-studio-settings' );
+
+	/**
+	 * Page slug of Start, the first entry of the menu for who may manage options; it opens the setup assistant.
+	 */
+	public const START_SLUG = 'leitvia-studio-start';
+
+	/**
+	 * Earlier page slugs of screens that are tabs now: page slug and tab they forward to (forward_url()). The forwards
+	 * stay for good: links in mails, bookmarks and the Leitvia account on sites of any Studio version rely on them.
+	 */
+	public const MOVED = array(
+		'leitvia-studio-inbox'   => array( 'leitvia-studio-ai', 'inbox' ),
+		'leitvia-studio-agents'  => array( 'leitvia-studio-ai', 'agents' ),
+		'leitvia-studio-recipes' => array( 'leitvia-studio-ai', 'recipes' ),
+		'leitvia-studio-tokens'  => array( 'leitvia-studio', 'tokens' ),
+		'leitvia-studio-model'   => array( 'leitvia-studio-content', 'model' ),
+	);
+
+	/**
+	 * Page slug of the group with the Inbox, the first entry of the menu for everyone else who may decide on changes.
+	 */
+	public const INBOX_SLUG = 'leitvia-studio-ai';
 
 	/**
 	 * User meta that marks the product notes as dismissed.
@@ -59,28 +86,129 @@ final class Admin {
 	private static array $hooks = array();
 
 	/**
-	 * Menu titles by page slug.
+	 * Pages of the menu in their order, each with its title and its tabs: title, the screen it shows, and for tabs of
+	 * add-ons their capability and script. The PAGES have no tabs.
 	 *
-	 * @return array<string, string>
+	 * @return array<string, array{title: string, tabs: array<array-key, array<string, string>>}>
 	 */
-	private static function titles(): array {
+	private static function groups(): array {
 		return array(
-			self::INBOX_SLUG          => __( 'Inbox', 'leitvia-studio' ),
-			'leitvia-studio'          => __( 'Pattern Lab', 'leitvia-studio' ),
-			'leitvia-studio-tokens'   => __( 'Tokens', 'leitvia-studio' ),
-			'leitvia-studio-model'    => __( 'Content Model', 'leitvia-studio' ),
-			'leitvia-studio-recipes'  => __( 'Recipes', 'leitvia-studio' ),
-			'leitvia-studio-agents'   => __( 'Agents', 'leitvia-studio' ),
-			'leitvia-studio-settings' => __( 'Settings', 'leitvia-studio' ),
+			'leitvia-studio-start'    => array(
+				'title' => __( 'Start', 'leitvia-studio' ),
+				'tabs'  => array(),
+			),
+			'leitvia-studio-ai'       => array(
+				'title' => __( 'AI and agents', 'leitvia-studio' ),
+				'tabs'  => array(
+					'inbox'   => array(
+						'title'  => __( 'Inbox', 'leitvia-studio' ),
+						'screen' => 'leitvia-studio-inbox',
+					),
+					'agents'  => array(
+						'title'  => __( 'Agents', 'leitvia-studio' ),
+						'screen' => 'leitvia-studio-agents',
+					),
+					'recipes' => array(
+						'title'  => __( 'Recipes', 'leitvia-studio' ),
+						'screen' => 'leitvia-studio-recipes',
+					),
+				),
+			),
+			'leitvia-studio'          => array(
+				'title' => __( 'Design', 'leitvia-studio' ),
+				'tabs'  => array(
+					'tokens' => array(
+						'title'  => __( 'Tokens', 'leitvia-studio' ),
+						'screen' => 'leitvia-studio-tokens',
+					),
+					'lab'    => array(
+						'title'  => __( 'Pattern Lab', 'leitvia-studio' ),
+						'screen' => 'leitvia-studio',
+					),
+				),
+			),
+			'leitvia-studio-content'  => array(
+				'title' => __( 'Content', 'leitvia-studio' ),
+				/**
+				 * Filters the tabs of the page Content. A tab of an add-on gives its title, the capability that shows it
+				 * (default manage_options) and the handle of its script, which registers the component with
+				 * window.leitviaStudio.registerContentTab( name, Component ).
+				 *
+				 * @param array<string, array<string, string>> $tabs Tabs by name, for example
+				 *                                                   'my-addon-places' => array( 'title' => 'Places', 'capability' => 'edit_posts', 'script' => 'my-addon-places' ).
+				 */
+				'tabs'  => (array) apply_filters(
+					'leitvia_studio_content_tabs',
+					array(
+						'model' => array(
+							'title'  => __( 'Content Model', 'leitvia-studio' ),
+							'screen' => 'leitvia-studio-model',
+						),
+					)
+				),
+			),
+			'leitvia-studio-settings' => array(
+				'title' => __( 'Settings', 'leitvia-studio' ),
+				'tabs'  => array(),
+			),
 		);
+	}
+
+	/**
+	 * The tabs of a group page the current user may see, in their order; a tab the user may not see is missing.
+	 *
+	 * @param string $page Page slug.
+	 * @return list<array{name: string, title: string, screen: string, capability: string, script: string}>
+	 */
+	public static function tabs( string $page ): array {
+		$tabs = array();
+		foreach ( self::groups()[ $page ]['tabs'] ?? array() as $name => $tab ) {
+			$screen     = (string) ( $tab['screen'] ?? '' );
+			$capability = (string) ( self::SCREENS[ $screen ]['capability'] ?? $tab['capability'] ?? 'manage_options' );
+			if ( ! is_string( $name ) || '' === (string) ( $tab['title'] ?? '' ) || ! current_user_can( $capability ) ) {
+				continue;
+			}
+			$tabs[] = array(
+				'name'       => sanitize_key( $name ),
+				'title'      => (string) $tab['title'],
+				'screen'     => $screen,
+				'capability' => $capability,
+				'script'     => (string) ( $tab['script'] ?? '' ),
+			);
+		}
+		return $tabs;
+	}
+
+	/**
+	 * The open tab of a group page: the one in ?tab= when the user may see it, else the first; null without any.
+	 *
+	 * @param string $page Page slug.
+	 * @return array{name: string, title: string, screen: string, capability: string, script: string}|null
+	 */
+	public static function current_tab( string $page ): ?array {
+		$tabs = self::tabs( $page );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which tab is open.
+		$name = sanitize_key( wp_unslash( (string) ( $_GET['tab'] ?? '' ) ) );
+		return array_column( $tabs, null, 'name' )[ $name ] ?? $tabs[0] ?? null;
+	}
+
+	/**
+	 * Name of the screen open in the current request, such as leitvia-studio-inbox for the tab Inbox, also for add-ons
+	 * that show notes on one screen; '' outside Studio screens.
+	 */
+	public static function current_panel(): string {
+		$page = (string) ( $GLOBALS['plugin_page'] ?? '' );
+		if ( in_array( $page, self::PAGES, true ) ) {
+			return $page;
+		}
+		return (string) ( self::current_tab( $page )['screen'] ?? '' );
 	}
 
 	/**
 	 * Adds the menu after Appearance. Runs on admin_menu.
 	 */
 	public static function register_menu(): void {
-		$titles = self::titles();
-		$brand  = leitvia_studio_brand();
+		$brand = leitvia_studio_brand();
 		/**
 		 * Filters the icon of the admin menu: a dashicons class, a base64 SVG data URI or the URL of an image, which
 		 * the menu shows 20 pixels wide.
@@ -104,27 +232,32 @@ final class Admin {
 			61
 		);
 		self::$hooks[ $hook ] = 'leitvia-studio';
-		foreach ( self::SCREENS as $slug => $screen ) {
-			// Without manage_options Agents has nothing to show; the page stays reachable, hidden, for redirect_inbox().
-			$parent = 'leitvia-studio-agents' !== $slug || current_user_can( 'manage_options' ) ? 'leitvia-studio' : '';
-			$hook   = add_submenu_page( $parent, $titles[ $slug ], $titles[ $slug ], $screen['capability'], $slug, array( self::class, 'render' ) );
+		$groups               = self::groups();
+		// AI and agents and then Start come last at position 0, so a click on the top-level menu opens Start, or AI and
+		// agents for who may not see Start. Added first, WordPress would put the page of the top-level menu (Design) in
+		// front of them.
+		$first = array( self::INBOX_SLUG, self::START_SLUG );
+		foreach ( array_merge( array_diff( array_keys( $groups ), $first ), $first ) as $slug ) {
+			$tabs       = self::tabs( $slug );
+			$capability = in_array( $slug, self::PAGES, true ) ? self::SCREENS[ $slug ]['capability'] : ( $tabs[0]['capability'] ?? '' );
+			// A group without a tab the user may see is left out.
+			if ( '' === $capability ) {
+				continue;
+			}
+			$title = $groups[ $slug ]['title'];
+			$label = self::INBOX_SLUG === $slug && in_array( 'inbox', array_column( $tabs, 'name' ), true ) ? $title . self::inbox_bubble() : $title;
+			$hook  = add_submenu_page( 'leitvia-studio', $title, $label, $capability, $slug, array( self::class, 'render' ), in_array( $slug, $first, true ) ? 0 : null );
 			if ( $hook ) {
 				self::$hooks[ $hook ] = $slug;
-				if ( 'leitvia-studio-agents' === $slug ) {
-					add_action( 'load-' . $hook, array( self::class, 'redirect_inbox' ) );
+				if ( ! in_array( $slug, self::PAGES, true ) ) {
+					add_action( 'load-' . $hook, array( self::class, 'load_group' ) );
 				}
 			}
-		}
-		// First entry, so a click on the top-level menu opens the Inbox. Added last at position 0: added first, WordPress
-		// would put the Pattern Lab in front of it as the page of the top-level menu.
-		$hook = add_submenu_page( 'leitvia-studio', $titles[ self::INBOX_SLUG ], $titles[ self::INBOX_SLUG ] . self::inbox_bubble(), 'edit_theme_options', self::INBOX_SLUG, array( self::class, 'render' ), 0 );
-		if ( $hook ) {
-			self::$hooks[ $hook ] = self::INBOX_SLUG;
 		}
 	}
 
 	/**
-	 * The count bubble of open changes next to "Inbox", like the one of Comments; '' without any.
+	 * The count bubble of open changes next to "AI and agents", like the one of Comments; '' without any.
 	 */
 	private static function inbox_bubble(): string {
 		$count = current_user_can( 'edit_theme_options' ) ? \LeitviaStudio\Gateway\Packages::count_open() : 0;
@@ -155,6 +288,7 @@ final class Admin {
 			array_filter(
 				array(
 					'page'    => self::INBOX_SLUG,
+					'tab'     => 'inbox',
 					'package' => $package,
 				)
 			),
@@ -163,17 +297,68 @@ final class Admin {
 	}
 
 	/**
-	 * Forwards the earlier Inbox address, Agents with ?tab=inbox, to the Inbox with its ?package=, and so does Agents
-	 * for a person without manage_options, for whom the Inbox was its only tab. Runs on load-{hook} of Agents.
+	 * On a group page before it renders: a Lab address of the time before the group pages (?pattern= without ?tab=)
+	 * opens the tab Pattern Lab, and the browser title names the open tab before the group. Runs on load-{hook}.
 	 */
-	public static function redirect_inbox(): void {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only forwards to another screen.
-		if ( 'inbox' !== sanitize_key( wp_unslash( $_GET['tab'] ?? '' ) ) && current_user_can( 'manage_options' ) ) {
-			return;
+	public static function load_group(): void {
+		$page = (string) ( $GLOBALS['plugin_page'] ?? '' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only forwards to another tab.
+		if ( 'leitvia-studio' === $page && ! isset( $_GET['tab'] ) && isset( $_GET['pattern'] ) && wp_safe_redirect( add_query_arg( 'tab', 'lab' ) ) ) {
+			exit;
 		}
-		wp_safe_redirect( self::inbox_url( absint( wp_unslash( $_GET['package'] ?? 0 ) ) ) );
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		exit;
+		$tab = self::current_tab( $page );
+		if ( $tab ) {
+			add_filter(
+				'admin_title',
+				// The separator of the admin title of WordPress.
+				static fn( string $title ): string => $tab['title'] . ' &lsaquo; ' . $title
+			);
+		}
+	}
+
+	/**
+	 * Forwards an earlier address of a screen that is a tab now (MOVED) to its group page. Runs on
+	 * admin_page_access_denied, when menu.php refuses the page it no longer knows, and on admin_init (after menu.php)
+	 * when it lets the request through, before admin.php stops at the unknown page.
+	 */
+	public static function forward(): void {
+		$url = self::forward_url();
+		if ( '' !== $url && wp_safe_redirect( $url ) ) {
+			exit;
+		}
+	}
+
+	/**
+	 * New address for a request of an earlier page slug with all its query arguments, '' for any other request. Its
+	 * ?tab= picks the tab when the group has one of that name (Agents with ?tab=inbox), else it stays the tab inside
+	 * the screen as ?view=.
+	 */
+	public static function forward_url(): string {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only reads where to go.
+		$page = sanitize_key( wp_unslash( (string) ( $_GET['page'] ?? '' ) ) );
+		if ( ! isset( self::MOVED[ $page ] ) ) {
+			return '';
+		}
+		$args = wp_unslash( array_filter( $_GET, 'is_string' ) );
+		// phpcs:enable
+		list( $target, $tab ) = self::MOVED[ $page ];
+		$old                  = sanitize_key( $args['tab'] ?? '' );
+		unset( $args['page'], $args['tab'] );
+		if ( isset( self::groups()[ $target ]['tabs'][ $old ] ) ) {
+			$tab = $old;
+		} elseif ( '' !== $old ) {
+			$args['view'] = $old;
+		}
+		return add_query_arg(
+			array_map(
+				'rawurlencode',
+				array(
+					'page' => $target,
+					'tab'  => $tab,
+				) + $args
+			),
+			admin_url( 'admin.php' )
+		);
 	}
 
 	/**
@@ -185,15 +370,17 @@ final class Admin {
 	}
 
 	/**
-	 * Prints the frame of a screen; the app renders into the root element.
+	 * Prints the frame of a screen; the app renders into the root element, with the module of the page from
+	 * src/admin/screens/ (the Design page has its own, leitvia-studio.js is the Lab).
 	 */
 	public static function render(): void {
 		$screen = get_current_screen();
+		$slug   = self::current_screen();
 		?>
 		<div class="wrap leitvia-studio">
 			<?php self::render_brand(); ?>
 			<?php echo wp_kses_post( self::render_slot( $screen ? $screen->id : '' ) ); ?>
-			<div id="leitvia-studio-root" data-screen="<?php echo esc_attr( self::current_screen() ); ?>"></div>
+			<div id="leitvia-studio-root" data-screen="<?php echo esc_attr( 'leitvia-studio' === $slug ? 'leitvia-studio-design' : $slug ); ?>"></div>
 		</div>
 		<?php
 	}
@@ -273,10 +460,19 @@ final class Admin {
 	 * @param string $slug Page slug of the screen.
 	 */
 	public static function pro_note( string $slug = '' ): void {
-		if ( 'leitvia-studio-settings' !== $slug || defined( 'LEITVIA_PRO_VERSION' ) || __( 'Leitvia Studio', 'leitvia-studio' ) !== leitvia_studio_brand()['name'] ) {
+		if ( 'leitvia-studio-settings' !== $slug || \LeitviaStudio\Settings\Registry::pro_active() || __( 'Leitvia Studio', 'leitvia-studio' ) !== leitvia_studio_brand()['name'] ) {
 			return;
 		}
 		echo wp_kses_post( self::pro_note_markup() );
+	}
+
+	/**
+	 * Address of the plans of Leitvia Pro in the language of a locale, for the note and the Pro tab of Settings.
+	 *
+	 * @param string $locale Locale, such as de_DE.
+	 */
+	public static function pro_url( string $locale ): string {
+		return 'https://leitvia.com/' . ( str_starts_with( $locale, 'de' ) ? 'de/preise/' : 'pricing/' );
 	}
 
 	/**
@@ -287,7 +483,7 @@ final class Admin {
 			'<p><strong>%1$s</strong> %2$s <a href="%3$s">%4$s</a></p>',
 			esc_html__( 'Leitvia Pro', 'leitvia-studio' ),
 			esc_html__( 'adds the blocks Slider, Scroll story, Before and after and Entry list, and eight industry kits with their own brand, pages and patterns. Everything in Leitvia Studio stays free.', 'leitvia-studio' ),
-			esc_url( 'https://leitvia.com/pricing/' ),
+			esc_url( self::pro_url( get_user_locale() ) ),
 			esc_html__( 'Plans of Leitvia Pro', 'leitvia-studio' )
 		);
 	}
@@ -472,6 +668,22 @@ final class Admin {
 			// Names of the steps and codes add-ons add to recipe runs, shown on the Recipes screen.
 			'recipeLabels'   => array_map( static fn( array $labels ): object => (object) $labels, \LeitviaStudio\Gateway\Recipes::labels() ),
 		);
+		// The tabs of a group page; add-on tabs bring their script.
+		$tabs = self::tabs( $screen_id );
+		foreach ( $tabs as $tab ) {
+			if ( '' !== $tab['script'] ) {
+				wp_enqueue_script( $tab['script'] );
+			}
+		}
+		$data['tabs'] = array_map( static fn( array $tab ): array => array_intersect_key( $tab, array_flip( array( 'name', 'title', 'screen' ) ) ), $tabs );
+		if ( 'leitvia-studio-settings' === $screen_id ) {
+			$data['settings'] = \LeitviaStudio\Settings\Registry::client_data( get_current_user_id() );
+			// The media modal for fields of the type media (src/admin/settings/controls/media.js).
+			wp_enqueue_media();
+		}
+		if ( self::START_SLUG === $screen_id ) {
+			$data['start'] = \LeitviaStudio\Setup\Setup::start_data();
+		}
 		wp_add_inline_script( 'leitvia-studio-admin', 'window.leitviaStudioAdmin = ' . wp_json_encode( $data ) . ';', 'before' );
 	}
 

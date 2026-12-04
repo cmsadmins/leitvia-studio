@@ -7,6 +7,7 @@
 
 namespace LeitviaStudio\Lab;
 
+use LeitviaStudio\Setup\Draft_Preview;
 use LeitviaStudio\Tokens\Compiler;
 use LeitviaStudio\Tokens\Dtcg;
 use LeitviaStudio\Tokens\Token_Sets;
@@ -17,7 +18,8 @@ defined( 'ABSPATH' ) || exit;
  * Renders /?leitvia_studio_preview=1&ref=<block:ID|pattern:slug>&style=<variation>&set=<token set ID>&axe=1&annotations=1&_wpnonce=…
  * as a full page, with a style variation or token set applied to this request only. With axe=1 the page runs axe-core
  * and reports the violations to the Lab. With annotations=1 the blocks named in the annotations of a wp_block carry
- * data-leitvia-annotation="<number>" and get numbered marks.
+ * data-leitvia-annotation="<number>" and get numbered marks. With draft=<key> it renders a page of the draft of the
+ * setup assistant instead, see Setup\Draft_Preview; nonce, headers and the canvas are shared.
  */
 final class Preview {
 
@@ -75,7 +77,7 @@ JS;
 		}
 		$query = array_map(
 			static fn( $value ): string => is_string( $value ) ? sanitize_text_field( wp_unslash( $value ) ) : '',
-			array_intersect_key( $_GET, array_flip( array( 'ref', 'style', 'set', 'axe', 'annotations', '_wpnonce' ) ) )
+			array_intersect_key( $_GET, array_flip( array( 'ref', 'style', 'set', 'axe', 'annotations', 'draft', 'recipe', 'setup_page', '_wpnonce' ) ) )
 		);
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		show_admin_bar( false );
@@ -109,7 +111,8 @@ JS;
 	 * set for this request only, axe, the annotation marks, the scripts for the Lab, the title and the page markup for
 	 * canvas(). Returns the status, the headers and, for a refused request, the reason.
 	 *
-	 * @param array<string, string> $query Query parameters ref, style, set, axe, annotations and _wpnonce.
+	 * @param array<string, string> $query Query parameters ref, style, set, axe, annotations and _wpnonce; draft, recipe
+	 *                                     and setup_page for a draft preview.
 	 * @return array{status: int, headers: array<string, string>, message: string}
 	 */
 	public static function prepare( array $query ): array {
@@ -127,6 +130,15 @@ JS;
 
 		if ( ! current_user_can( 'edit_posts' ) || ! wp_verify_nonce( $query['_wpnonce'] ?? '', 'leitvia_studio_preview' ) ) {
 			return $error( 403, __( 'You are not allowed to preview patterns.', 'leitvia-studio' ) );
+		}
+		if ( isset( $query['draft'] ) ) {
+			$draft = Draft_Preview::prepare( $query );
+			if ( is_wp_error( $draft ) ) {
+				return $error( (int) ( $draft->get_error_data()['status'] ?? 403 ), $draft->get_error_message() );
+			}
+			self::$filters = $draft['filters'];
+			self::$page    = $draft['page'];
+			return self::ready( $headers );
 		}
 		$content = self::content( $query['ref'] ?? '' );
 		if ( is_int( $content ) ) {
@@ -176,26 +188,8 @@ JS;
 				return $tags->get_updated_html();
 			};
 		}
-		// The page has its own title (WCAG 2.4.2) and the body class the Lab styles rely on.
+		// The page has its own title (WCAG 2.4.2).
 		self::$filters['pre_get_document_title'] = static fn(): string => __( 'Pattern preview', 'leitvia-studio' );
-		self::$filters['body_class']             = static fn( array $classes ): array => array_merge( $classes, array( 'leitvia-studio-preview' ) );
-		foreach ( self::$filters as $hook => $callback ) {
-			add_filter( $hook, $callback, 10, 2 );
-		}
-		// Themes without title-tag support get the title from here.
-		if ( ! current_theme_supports( 'title-tag' ) ) {
-			add_action(
-				'wp_head',
-				static function (): void {
-					printf( "<title>%s</title>\n", esc_html( wp_get_document_title() ) );
-				},
-				1
-			);
-		}
-		// Core adds the viewport meta tag only for templates it located itself.
-		add_action( 'wp_head', '_block_template_viewport_meta_tag', 0 );
-		\WP_Theme_JSON_Resolver::clean_cached_data();
-		wp_clean_theme_json_cache();
 
 		// Inline scripts of a handle without a file, printed by wp_footer(). Reports the page height to the Lab so the
 		// frame can grow with the pattern; links and forms stay inert.
@@ -216,6 +210,35 @@ JS;
 		// The pattern is the main content of the page, in a group that renders as <main id="main">.
 		self::$page = '<!-- wp:group {"tagName":"main","anchor":"main"} --><main id="main" class="wp-block-group">' . $content . '</main><!-- /wp:group -->';
 
+		return self::ready( $headers );
+	}
+
+	/**
+	 * What every allowed preview shares: the filters of self::$filters with the body class the Lab styles rely on, the
+	 * title for themes without title-tag support, the viewport meta tag and fresh theme.json caches.
+	 *
+	 * @param array<string, string> $headers Response headers.
+	 * @return array{status: int, headers: array<string, string>, message: string}
+	 */
+	private static function ready( array $headers ): array {
+		self::$filters['body_class'] = static fn( array $classes ): array => array_merge( $classes, array( 'leitvia-studio-preview' ) );
+		foreach ( self::$filters as $hook => $callback ) {
+			add_filter( $hook, $callback, 10, 2 );
+		}
+		// Themes without title-tag support get the title from here.
+		if ( ! current_theme_supports( 'title-tag' ) ) {
+			add_action(
+				'wp_head',
+				static function (): void {
+					printf( "<title>%s</title>\n", esc_html( wp_get_document_title() ) );
+				},
+				1
+			);
+		}
+		// Core adds the viewport meta tag only for templates it located itself.
+		add_action( 'wp_head', '_block_template_viewport_meta_tag', 0 );
+		\WP_Theme_JSON_Resolver::clean_cached_data();
+		wp_clean_theme_json_cache();
 		return array(
 			'status'  => 200,
 			'headers' => $headers,

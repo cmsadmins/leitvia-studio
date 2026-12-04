@@ -8,7 +8,8 @@ import {
 	store as editorStore,
 } from '@wordpress/editor';
 import { Notice, Spinner } from '@wordpress/components';
-import { DataForm, useFormValidity } from '@wordpress/dataviews/wp';
+import { useFormValidity } from '@wordpress/dataviews/wp';
+import { DataForm } from '../form-controls';
 import { toFields, toForm } from './fields.mjs';
 import ImageField from './image-field';
 import { DateEdit, DecimalEdit, DecimalView } from './inputs';

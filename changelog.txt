@@ -1,6 +1,40 @@
-== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.62 ==
+== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.63 ==
 
 Newer versions are listed in readme.txt.
+
+= 1.3.63 =
+* New: Block style Loop for core/video: the video plays muted in a loop with a pause button (WCAG 2.2.2). With reduced motion it waits until the visitor presses Play video, without JavaScript it keeps its controls and does not start by itself. The script loads only on pages with such a video.
+* New: Site settings reading_progress and page_transition, both off by default and CSS only. The reading progress is a line in the accent color at the foot of the sticky header of posts and article pages; the page transition fades the old content out in 100 ms and the new one in 150 ms while header and footer stay. Both are off with reduced motion and motion off, and set-motion switches them one by one.
+* New: The panel of the mega menu fades in and out in 180 ms over 0.5 rem, at once with reduced motion, motion off and in the overlay; focus handling and Escape stay.
+* New: The logo marquee takes logo images (core/image with alt text and link) in the shared height of the logo row, white on dark bands; without JavaScript and with reduced motion it is a fixed row that wraps. A small icon button beside the band pauses it, and the band fades in and out at both edges.
+* New: Logo row and marquee balance logos by their aspect ratio: wide word marks lower, square signs higher, at most 12em wide, a word mark over 6:1 at about 1.5 times the mean width of the others. The logo row takes fontSize as a step in leitvia/update-block.
+* New: Structured data as one graph per page: WebSite with @id on every page, page nodes with isPartOf, FAQPage and Review in the same graph, every @id once. A page without its own kind gets a WebPage node, schema_type none keeps it out; date archives carry a CollectionPage of their posts.
+* New: Next to Rank Math and Yoast SEO the nodes of the blocks (FAQPage, Review, Service and more) go into the graph of the plugin, and leitvia/update-seo takes schema_type for both and for Studio alone. Slim SEO counts as an SEO plugin. llms.txt from Rank Math or a file in the root folder is detected (served_by, take_over), and leitvia/get-seo returns llms.hash as base_hash for leitvia/set-llms.
+* New: leitvia/update-seo and leitvia/get-seo with term set the SEO title and description of categories and tags, for Rank Math, SEOPress, Yoast SEO and Studio without a plugin.
+* New: Without an SEO plugin a post without a stored description gets one from its excerpt or the start of its text, at most 155 characters and ending at the last whole sentence.
+* New: leitvia/set-page-structure takes books, one Book per book with authors, ISBN, publisher, date, cover and address. leitvia/set-organization knows ProfessionalService, LegalService, AccountingService, FinancialService and RealEstateAgent, and the author box shows the description of the person of the same name in people.
+* New: leitvia/audit-site checks older content: images, videos, audio and iframes of other hosts per block (leitvia/foreign-media), own JSON-LD in the content with a self-awarded rating as an error (leitvia/foreign-schema), lost characters after a move without utf8mb4 (leitvia/lost-characters), fixed cover colors (leitvia/cover-color), media library images without alt text (leitvia/media-alt) and author slugs that equal the login name (leitvia/author-login).
+* New: leitvia/add-media fetches an image from another host once through the server (https, up to 5 MB). The new ability leitvia/localize-media points every place in a post to the file of the media library and keeps alt texts. The consent placeholder also holds back video and audio of other hosts; filter leitvia_studio_own_hosts for own CDNs.
+* New: The new ability leitvia/fix-presets removes presets of an earlier theme from whole posts and maps a missing size to the nearest step of the theme. The new ability leitvia/fix-cover-colors turns fixed overlay colors into the nearest base role on which text reaches 4.5:1, and core/cover takes overlayColor. 82 abilities in all.
+* New: leitvia/set-alt-text takes post and src and sets the alt text of every image with that address in the post, also in paragraphs, lists and classic content, up to 25 items per call.
+* New: Edits reach older content: insert, repeat, move and the new replace work on the top level without a pattern wrapper, and replace puts a block in place of another, such as consent-embed for a foreign video. unlink removes links without words, remove takes a top level block out of running text.
+* New: leitvia/update-block gives one of several links in a text a new target or removes it by link_text, keeps a passage on one line with nowrap and takes fontWeight on paragraphs and headings; a text style by className removes fixed typography. leitvia/update-content takes attributes and table per block, insert takes up to 100 inner blocks.
+* New: leitvia/update-template-part takes edits alone and changes the stored part at block or path IDs. ref on core/navigation picks the menu per block, core/social-link takes service and url, and the announcement bar takes text, link_text and url.
+* New: PNG uploads get their subsizes as WebP when the image editor of the server writes WebP, and an original over 150 KB gets the size full-webp. leitvia/list-media lists every size of an image, the lightest first.
+* New: leitvia/check-composition knows numbered sequences: two in a row are the finding numbered, a second one elsewhere on the page is a hint.
+* New: Filter leitvia_studio_formal_address for add-ons that speak to visitors formally or informally.
+* Change: The parallax of a cover moves its background 8 % of its height (bold 14 %) instead of 2 % (4 %), enough to see on a photo band or an image break.
+* Change: A write of meta no longer runs unchanged content through the content check, so older classic content no longer blocks it. Checks match findings before and after a write by the content of the block.
+* Change: The author link never contains the login name, and an editorial account links to the page of the organization. Meta that was there before and is now empty is deleted instead of written empty.
+* Change: Studio measures the announcement bar as --leitvia-service-bar-height, also inside a group with padding.
+* Change: Pages style faster: the sticky header measures first and writes only changed values, and the reveal effect animates clip-path only for wipe and mask.
+* Change: Raw px and hex values in older content outside a pattern are a warning in leitvia/audit-site; every write still stops at a new raw value. A package preview link without sign-in leads to the sign-in and back to the preview.
+* Fix: Keyboard focus shows hidden blocks above the focused element at once, so a card still fading in no longer covers a title or link (WCAG 2.4.11).
+* Fix: A section with fade and drawn icons counts as one motion, and leitvia/motion counts grouped effects of add-ons as one block.
+* Fix: The pause button of the logo marquee stays hidden with reduced motion, without JavaScript and with motion off.
+* Fix: sizeSlug on an image no longer fails as static markup in insert or as an edit, and remove, repeat, insert and move no longer fail on older markup of the container.
+* Fix: robots.txt and llms.txt are read only as a loopback on paths of the own site.
+* Fix: sample-text counts sample words with a real link target as done.
 
 = 1.3.62 =
 * New: leitvia/get-template reads a template or template part, stored or from the theme, with hash, outline and patterns; for single also the post details in effect. leitvia/set-post-details sets the date labels (such as "Updated %s"), heading and source of related posts and the aspect ratio of the featured image.

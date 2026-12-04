@@ -1053,11 +1053,11 @@ final class Dtcg {
 
 	/**
 	 * Font faces bundled with the theme, its style variations or Leitvia Studio, or uploaded to the Font Library of
-	 * this site, by lowercased first family name.
+	 * this site, by lowercased first family name. Public for Fonts::all(), the font picker lists them too.
 	 *
 	 * @return array<string, array<mixed>>
 	 */
-	private static function bundled_fonts(): array {
+	public static function bundled_fonts(): array {
 		$sources = array( \WP_Theme_JSON_Resolver::get_theme_data()->get_settings() );
 		foreach ( \WP_Theme_JSON_Resolver::get_style_variations() as $variation ) {
 			$sources[] = $variation['settings'] ?? array();

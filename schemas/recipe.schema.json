@@ -90,7 +90,8 @@
 												"type": "string"
 											},
 											"text": {
-												"type": "string"
+												"type": "string",
+												"description": "The new text. {organization_name} and the fields {organization_*} of the business settings in it are filled with the company data when the page is written; an empty field shows its label in square brackets."
 											},
 											"link_text": {
 												"type": "string",

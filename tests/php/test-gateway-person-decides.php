@@ -285,6 +285,30 @@ class Test_Gateway_Person_Decides extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A person's settled run on the standard profile (content and structure at draft) publishes the pages of the recipe,
+	 * so the front page it sets shows them.
+	 */
+	public function test_person_settled_run_publishes_pages_on_standard_profile(): void {
+		update_option( Gateway::OPTION, Gateway::DEFAULTS );
+		remove_filter( 'leitvia_studio_gateway_areas', array( self::class, 'open_everything' ) );
+		wp_set_current_user( $this->admin );
+		$result = self::call(
+			'leitvia/apply-recipe',
+			array(
+				'recipe' => 'leitvia/company',
+				'settle' => true,
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		foreach ( array( 'home', 'services', 'about', 'contact' ) as $slug ) {
+			$page = get_page_by_path( $slug );
+			$this->assertNotNull( $page, $slug );
+			$this->assertSame( 'publish', $page->post_status, $slug );
+		}
+		$this->assertSame( 'draft', Autonomy::area_level( 'content' ), 'the filter ends with the run' );
+	}
+
+	/**
 	 * Set-organization waits for a person; get-seo shows the saved details; without a field it is rejected.
 	 */
 	public function test_organization(): void {

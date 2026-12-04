@@ -3,7 +3,7 @@
  * Plugin Name:       Leitvia Studio: AI Agents, MCP and Design Tokens for Block Themes
  * Plugin URI:        https://leitvia.com/features/
  * Description:       AI agents such as Claude Code build and maintain block theme sites over MCP or REST. Every change is checked, reviewable and can be rolled back.
- * Version:           1.3.67
+ * Version:           1.3.68
  * Requires at least: 7.1
  * Requires PHP:      8.2
  * Author:            CMS ADMINS
@@ -18,7 +18,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const LEITVIA_STUDIO_VERSION = '1.3.67';
+const LEITVIA_STUDIO_VERSION = '1.3.68';
 const LEITVIA_STUDIO_API     = 2;
 // Oldest Extension API version add-ons may still declare; raised two major Studio versions after a breaking change.
 const LEITVIA_STUDIO_API_MIN = 1;
@@ -70,6 +70,8 @@ register_deactivation_hook( __FILE__, array( \LeitviaStudio\Model\Registrar::cla
 // Gateway: tables, agent role and the daily prune event per site; data stays after a deactivation.
 register_activation_hook( __FILE__, array( \LeitviaStudio\Gateway\Gateway::class, 'activate' ) );
 register_deactivation_hook( __FILE__, array( \LeitviaStudio\Gateway\Gateway::class, 'deactivate' ) );
+// Setup assistant: opens once on the next admin request after a single activation (see LeitviaStudio\Setup\Setup).
+register_activation_hook( __FILE__, array( \LeitviaStudio\Setup\Setup::class, 'activate' ) );
 // WP-CLI: wp leitvia tokens|patterns|model|audit|package|recipe, writes through the gateway abilities.
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	\LeitviaStudio\Cli\Command::register();

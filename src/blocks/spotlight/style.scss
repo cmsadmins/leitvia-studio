@@ -5,7 +5,8 @@
 // the image, so the percentages of marker and text count from the image edges; the text is centred on the marker and
 // clamped between the edges, it never leaves the image. The image does not mirror in right-to-left languages: there
 // the inline start is the right edge, so --x counts from the other side (100% - --x) and the marker translate turns
-// round. Logical properties, so the generated -rtl stylesheet leaves them alone.
+// round. Logical properties, so the generated -rtl stylesheet leaves them alone. Points closer to each other than a
+// marker keep the list at that width: view.js sets is-list, so no marker covers another (WCAG 2.5.8).
 .wp-block-leitvia-spotlight {
 	position: relative;
 	container-type: inline-size;
@@ -25,7 +26,7 @@
 }
 
 @container (min-width: 30em) {
-	.wp-block-leitvia-spotlight > .wp-block-leitvia-spotlight-hotspot {
+	.wp-block-leitvia-spotlight:not(.is-list) > .wp-block-leitvia-spotlight-hotspot {
 		--leitvia-x: var(--x, 50%);
 		position: absolute;
 		inset-block-start: var(--y, 50%);
@@ -71,11 +72,11 @@
 	}
 
 	// The open point lies above the others, so its text is not covered by a later marker.
-	.wp-block-leitvia-spotlight > :is([open], .is-open) {
+	.wp-block-leitvia-spotlight:not(.is-list) > :is([open], .is-open) {
 		z-index: 2;
 	}
 
-	:dir(rtl) .wp-block-leitvia-spotlight > .wp-block-leitvia-spotlight-hotspot {
+	:dir(rtl) .wp-block-leitvia-spotlight:not(.is-list) > .wp-block-leitvia-spotlight-hotspot {
 		--leitvia-x: calc(100% - var(--x, 50%));
 
 		> .wp-block-leitvia-spotlight-hotspot__summary {

@@ -1515,6 +1515,47 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Carry pairs an eyebrow only with an eyebrow: the lead of a section without one goes to the lead of a pattern that
+	 * opens with an eyebrow, not into its eyebrow.
+	 */
+	public function test_replace_pattern_carries_eyebrow_by_role(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$page = $this->page( '<!-- wp:group --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">Our offer</h2><!-- /wp:heading -->' . self::paragraph( 'Our lead' ) . '</div><!-- /wp:group -->' );
+		$this->assert_ok(
+			self::call(
+				'leitvia/replace-pattern',
+				$page,
+				array(
+					'post'    => $page,
+					'block'   => 'p:0',
+					'pattern' => 'leitvia/cta-banner',
+					'edits'   => array(
+						array(
+							'block' => 'p:0.0.1.1.0',
+							'url'   => '/contact/',
+						),
+					),
+				)
+			)
+		);
+		$eyebrow = array();
+		$lead    = array();
+		foreach ( new \RecursiveIteratorIterator( new \RecursiveArrayIterator( parse_blocks( get_post_field( 'post_content', $page ) ) ), \RecursiveIteratorIterator::SELF_FIRST ) as $block ) {
+			if ( is_array( $block ) && 'core/paragraph' === ( $block['blockName'] ?? '' ) ) {
+				$text = trim( wp_strip_all_tags( $block['innerHTML'] ) );
+				if ( str_contains( (string) ( $block['attrs']['className'] ?? '' ), 'is-style-eyebrow' ) ) {
+					$eyebrow[] = $text;
+				} else {
+					$lead[] = $text;
+				}
+			}
+		}
+		$this->assertContains( 'Our lead', $lead );
+		$this->assertNotContains( 'Our lead', $eyebrow );
+		$this->assertStringContainsString( 'Our offer</h2>', get_post_field( 'post_content', $page ) );
+	}
+
+	/**
 	 * A section back into its own pattern with carry: a group of the pattern the old section has no counterpart for
 	 * (the key figure of the timeline) goes as a whole instead of a rejection, and stays with the texts of edits that
 	 * name its blocks by the path IDs of the pattern outline (leitvia/get-pattern).
@@ -2641,6 +2682,22 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 				'text'  => 'After the section',
 			),
 		);
-		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-block', $section, $insert ) );
+		// A block goes in next to a section as well; the section stays, and removing it is the job of remove-section.
+		$this->assert_ok( self::call( 'leitvia/update-block', $section, $insert ) );
+		$content = get_post_field( 'post_content', $section );
+		$this->assertMatchesRegularExpression( '#"patternName":"leitvia/content-text".*<!-- /wp:group -->\s*<!-- wp:paragraph[^>]*--><p>After the section</p>#s', $content );
+		$removed = $this->assert_rejected(
+			'leitvia_invalid_input',
+			self::call(
+				'leitvia/update-block',
+				$section,
+				array(
+					'post'   => $section,
+					'block'  => 'p:0',
+					'remove' => true,
+				)
+			)
+		);
+		$this->assertSame( 'leitvia/remove-section', $removed['next_ability'] ?? null );
 	}
 }

@@ -110,7 +110,7 @@ final class Token_Sets {
 			return $link;
 		}
 		$separator = 'display' === $context ? '&amp;' : '&';
-		return admin_url( 'admin.php?page=leitvia-studio-tokens' . $separator . 'set=' . (int) $post_id );
+		return admin_url( 'admin.php?page=leitvia-studio' . $separator . 'tab=tokens' . $separator . 'set=' . (int) $post_id );
 	}
 
 	/**

@@ -1,16 +1,16 @@
 # Texts, links and images
 
-Details for `leitvia-page`. Read it before you write the edits of step 4.
+Read it before you write the edits of step 4.
 
 ## Texts
 
 - Replace every sample text of every pattern you use. Sample copy left on a page publishes fiction: invented names, figures, addresses, phone numbers and quotes.
 - A pattern with more slots than you have facts (a strip of five items for four points, a step the briefing does not describe) gets a pattern with fewer slots, or the slot repeats a fact the person gave you. Never fill it with an assumption about the business, even one you flag in the report.
 - Some blocks hold text you cannot change with a `text` edit: a text with more than one link. Use those patterns only when their sample text fits, otherwise choose another pattern of the same role. The attribution of a quote (`cite`) and the question of a details block (`summary`) take a `text` edit at the quote or details block itself, the caption of an image, video, audio, gallery, table or embed a `caption` edit at that block.
-- Keep to the text lengths of the plan; a hero heading of 120 characters breaks the layout the pattern was made for.
+- Keep to the text lengths of the plan; longer texts break the layout of the pattern.
 - Write in the language of the page. Headings hyphenate on their own (words from 12 letters, at least 5 on each side): never put soft hyphens (`&shy;`) into a heading or a title. Paragraphs and lists hyphenate words of ten letters or more, table cells every word, wherever the language has a dictionary; pages in easy language keep words whole.
-- A page in another language than the site needs its own document language. Core has no setting per page; tell the person, who decides on a language plugin.
-- Never put review notes or HTML comments into block markup. Open questions go into your report.
+- A page in another language than the site needs its own document language, which core cannot set per page; tell the person, who decides on a language plugin.
+- No review notes or HTML comments in block markup; open questions go into your report.
 - A motto below the h1 of the stage takes the paragraph style Claim (`is-style-claim`), never a heading or a font set by hand; one per page at most.
 - A long quote takes the style Compact (`is-style-compact`). A dark stage: `is-style-inverse` on its outer group.
 - Forms, embeds and job postings go in with `insert` ([edits](composition.md#edits)), never as new whole content.
@@ -21,7 +21,7 @@ Details for `leitvia-page`. Read it before you write the edits of step 4.
 - Button texts name the action and the target ("Book a repair by e-mail", not "Click here").
 - A text with one link, such as a contact line "Write to hello@example.com", keeps its link: send `text`, `link_text` (the part that stays linked) and `url` in one edit. The same in compose-page, update-block and `blocks` of update-content. A text that would drop a link with a real target is rejected with `leitvia_invalid_input`; a sample link to `#` may be replaced by plain text.
 - A text without a link gets one with `add_link` (`text`, the exact words, and `url`) on `leitvia/update-block` or per block in `leitvia/update-content`, for example an e-mail address in a contact paragraph with `url` `mailto:hello@example.org`: [block edits](block-edits.md).
-- Only link to pages that exist. When a target page is missing, build it first or ask.
+- Link only to pages that exist; build a missing one first or ask.
 - **Every teaser card ends in a call to action** (theme standard; cards that point to a post, page or archive). Post teasers of a query end in `core/read-more`: core adds the post title for screen readers, so each link names its post. Its text is a `text` edit on that block (`{ "block": "p:0.1.0.5", "text": "Visit the exhibition" }`, plain text up to 60 characters, `attributes: { "content": null }` for Read more of core). Static cards end in a paragraph with the class `leitvia-card-cta`: give it `text`, `link_text` and `url` like any link and keep it when you fill the card. A short call of up to three words is fine ("Visit the exhibition", "Read more"): the theme adds the heading of the card before it as hidden text for screen readers, as core does for read-more, so every link of a row names its target; a link that already names the heading stays as it is. A card that is one link as a whole (`teaser-icon-tiles`, post cards of the templates) shows the call as text or as its one link, never as a second link. In a grid the calls of a row line up at the foot of the cards.
 
 ## Images
@@ -31,7 +31,7 @@ Details for `leitvia-page`. Read it before you write the edits of step 4.
 - A file the person handed you goes through a short script that reads and encodes it, so the Base64 never passes through your own output: over REST it posts `{"input": {"data": ..., "filename": ..., "alt": ...}}` with the application password, over MCP (also with an OAuth token) it sends `tools/call` of `leitvia-add-media` with these `arguments`.
 - Look at the image before you write its alt text; when it does not show what the briefing says, ask instead of describing the briefing.
 - Use the attachment ID in the `image` edit with the same alt text or `decorative: true` (stored as `metadata.leitviaDecorative`). An image without alt and without that flag is rejected.
-- Sample images of a pattern come with a sample alt text that describes the sample picture. Replace the image, or choose a pattern without an image slot.
+- Sample images of a pattern come with an alt text of the sample. Replace the image, or choose a pattern without an image slot.
 - `images` in `leitvia/list-patterns` gives aspect ratio and recommended size per slot.
 - A landscape photo in a portrait slot (`hero-split-image`, 4:5): set `aspectRatio` `"3/2"` or `"16/9"` with `scale` `cover` on the image (`leitvia/update-block` or the edit of compose-page) instead of cropping the photo.
 - A file no page needs any more goes with `leitvia/delete-media`: refused with `leitvia_media_in_use` while published content or the site uses it, the places in `data.usage`. Replace the image there first; `force` only on the word of the person. A person applies it; the file goes for good.

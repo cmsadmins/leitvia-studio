@@ -91,6 +91,8 @@ final class Recipes_Controller {
 			$path   = (string) ( $entry['path'] ?? '' );
 			$recipe = Recipes::document( $item['name'], $path );
 			$core   = 'leitvia-studio' === $item['owner'];
+			// The plan names the pages in the language of the person, as the list does.
+			$recipe = $core && ! is_wp_error( $recipe ) ? Recipes::listed( $recipe ) : $recipe;
 			$row    = $item + array(
 				'source'      => $core ? 'core' : 'addon',
 				'sourceLabel' => $core ? '' : (string) ( $addons[ $item['owner'] ]['label'] ?? $item['owner'] ),

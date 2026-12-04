@@ -251,10 +251,29 @@ final class Seo {
 		add_action( 'update_option_' . self::YOAST_TERMS, array( self::class, 'yoast_terms_changed' ), 10, 2 );
 		$string = array( 'type' => 'string' );
 		$bool   = array( 'type' => 'boolean' );
+		$source = array(
+			'type' => 'string',
+			'enum' => array( 'stored', 'excerpt', 'term_description', 'content', 'template', 'none' ),
+		);
+		// What the plugin prints, see effective().
+		$effective = array(
+			'type'       => array( 'object', 'null' ),
+			'properties' => array(
+				'title'       => $string,
+				'description' => $string,
+				'source'      => array(
+					'type'       => 'object',
+					'properties' => array(
+						'title'       => $source,
+						'description' => $source,
+					),
+				),
+			),
+		);
 		Abilities::read(
 			'leitvia/get-seo',
 			__( 'Get SEO data', 'leitvia-studio' ),
-			__( 'Returns the SEO data of posts, pages and entries from the active SEO plugin. Supported are Yoast SEO, Rank Math, SEOPress and The SEO Framework. Per item: title, meta description, canonical, noindex, nofollow, Open Graph title, description and image, focus keyword and schema type. schema_type is the type set with leitvia/update-seo (a page type such as AboutPage, an article type such as NewsArticle, or none for no article), else what the SEO plugin keeps for the post, else the article type Leitvia Studio prints for a post without an SEO plugin (NewsArticle or BlogPosting); null where the plugin uses its default; structure holds the page frame, hub, service and offerings of a page (leitvia/set-page-structure). indexable says whether the site is open to search engines, news_sitemap is the address of the news sitemap of Leitvia Studio or null and news_sitemap_held_back why it is not served (site closed to search engines, setting off, another news sitemap plugin), an empty string while it is served; organization_hash is the base_hash of leitvia/set-organization, organization holds its details: type, name, url, description, logo (media ID, 0 for the logo of the header), address, phone, email, founding date, founder, people (profiles of persons), start year and holder of the copyright line, area served, opening hours, profiles and aggregate_rating. redirects lists the rows of leitvia/set-redirects, llms whether llms.txt was asked for (requested) and is served (enabled), held_back why a requested file is not served (site closed to search engines, SEO plugin), its address, which software answers it (served_by: studio, rank_math, yoast, file for a file in the root folder, none), whether Leitvia Studio serves it while an SEO plugin is active (take_over), summary, extra pages, the number of latest posts (news), the Disallow paths of robots.txt (disallow), whether AI crawlers may crawl and hash, the base_hash of leitvia/set-llms. robots says who answers robots.txt (served_by: WordPress or file), its address and, per AI crawler, whether the rules allow it (ai_crawlers, read from the robots.txt as WordPress builds it with every plugin, or from the file). With probe true both addresses are fetched from the site itself and status gives the HTTP status (0 when the request failed), so a server that answers 404 before WordPress shows; without it status is null. An empty value means the plugin falls back to its template. defaults holds what WordPress itself would print and a description suggested from the excerpt; without an SEO plugin plugin names Leitvia Studio, with an unsupported one seo is null, and notice says why. hash is the base_hash of leitvia/update-seo. terms reads categories, tags and other terms by ID (terms_of of leitvia/list-content): name, taxonomy, address, hash and seo with the title and description the plugin keeps for the term (null where Leitvia Studio cannot read them). IDs that are no readable content or term come back under skipped.', 'leitvia-studio' ),
+			__( 'Returns the SEO data of posts, pages and entries from the active SEO plugin. Supported are Yoast SEO, Rank Math, SEOPress and The SEO Framework. Per item: title, meta description, canonical, noindex, nofollow, Open Graph title, description and image, focus keyword and schema type. schema_type is the type set with leitvia/update-seo (a page type such as AboutPage, an article type such as NewsArticle, or none for no article), else what the SEO plugin keeps for the post, else the article type Leitvia Studio prints for a post without an SEO plugin (NewsArticle or BlogPosting); null where the plugin uses its default; structure holds the page frame, hub, service and offerings of a page (leitvia/set-page-structure). indexable says whether the site is open to search engines, news_sitemap is the address of the news sitemap of Leitvia Studio or null and news_sitemap_held_back why it is not served (site closed to search engines, setting off, another news sitemap plugin), an empty string while it is served; organization_hash is the base_hash of leitvia/set-organization, organization holds its details: type, name, url, description, logo (media ID, 0 for the logo of the header), address, phone, email, founding date, founder, people (profiles of persons), start year and holder of the copyright line, area served, opening hours, profiles and aggregate_rating. redirects lists the rows of leitvia/set-redirects, llms whether llms.txt was asked for (requested) and is served (enabled), held_back why a requested file is not served (site closed to search engines, SEO plugin), its address, which software answers it (served_by: studio, rank_math, yoast, file for a file in the root folder, none), whether Leitvia Studio serves it while an SEO plugin is active (take_over), summary, extra pages, the number of latest posts (news), the Disallow paths of robots.txt (disallow), whether AI crawlers may crawl and hash, the base_hash of leitvia/set-llms. robots says who answers robots.txt (served_by: WordPress or file), its address and, per AI crawler, whether the rules allow it (ai_crawlers, read from the robots.txt as WordPress builds it with every plugin, or from the file). With probe true both addresses are fetched from the site itself and status gives the HTTP status (0 when the request failed), so a server that answers 404 before WordPress shows; without it status is null. An empty value means the plugin falls back to its template. effective is what the page prints: title, description and source per field (stored, excerpt, term_description, content, template, none); null with SEOPress and The SEO Framework. defaults holds what WordPress itself would print and a description suggested from the excerpt; without an SEO plugin plugin names Leitvia Studio, with an unsupported one seo is null, and notice says why. hash is the base_hash of leitvia/update-seo. terms reads categories, tags and other terms by ID (terms_of of leitvia/list-content): name, taxonomy, address, hash, seo with the title and description the plugin keeps for the term (null where Leitvia Studio cannot read them) and effective. IDs that are no readable content or term come back under skipped.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -309,6 +328,7 @@ final class Seo {
 								'url'         => $string,
 								'hash'        => $string,
 								'seo'         => array( 'type' => array( 'object', 'null' ) ),
+								'effective'   => $effective,
 								'defaults'    => array( 'type' => 'object' ),
 								'schema_type' => array(
 									'type' => array( 'string', 'null' ),
@@ -327,12 +347,13 @@ final class Seo {
 						'items' => array(
 							'type'       => 'object',
 							'properties' => array(
-								'term'     => array( 'type' => 'integer' ),
-								'taxonomy' => $string,
-								'name'     => $string,
-								'url'      => $string,
-								'hash'     => $string,
-								'seo'      => array( 'type' => array( 'object', 'null' ) ),
+								'term'      => array( 'type' => 'integer' ),
+								'taxonomy'  => $string,
+								'name'      => $string,
+								'url'       => $string,
+								'hash'      => $string,
+								'seo'       => array( 'type' => array( 'object', 'null' ) ),
+								'effective' => $effective,
 							),
 						),
 					),
@@ -408,7 +429,7 @@ final class Seo {
 			'leitvia/update-seo',
 			__( 'Update SEO data', 'leitvia-studio' ),
 			/* translators: 1: most characters of a title, 2: fewest characters of a description, 3: most characters of a description, 4: most characters of the title of the front page, 5: most characters of an Open Graph title, 6: most characters of an Open Graph description */
-			sprintf( __( 'Writes SEO title, meta description, robots and Open Graph of one post through the active SEO plugin. The heading of the page stays. og_title (at most %5$d characters) and og_description (at most %6$d) are the title and text of the preview when the page is shared, og_image its image as the ID of an image from leitvia/list-media (0 hands it back); without them the preview takes the SEO title and description and the featured image, else the logo or site icon. Without an SEO plugin Leitvia Studio prints them as Open Graph and Twitter Card tags. It covers posts, pages and entries in Yoast SEO, Rank Math, SEOPress or The SEO Framework; without an SEO plugin Leitvia Studio stores them and prints them in the head, the title as written, followed by " | " and the site name where it fits (leitvia/set-seo-titles); with another SEO plugin it is rejected with leitvia_no_seo_plugin. Read the post with leitvia/get-seo first and send its hash as base_hash. A title has at most %1$d characters (the front page %4$d, for the name of the site and its claim), a description %2$d to %3$d; an empty string hands the field back to the template of the plugin, without a plugin to what WordPress prints. Say only what the page says: every number in title or description must appear in the title, excerpt or content of the post. A star rating (a number beside a star sign or written as 4.8/5) needs the confirmed aggregate_rating of leitvia/set-organization and must equal its value; its count of reviews counts as said, and so does a number a waiting change of the same package key brings to the page. schema_type sets the type of the page in structured data (AboutPage for an about page, none for no article), in Yoast SEO, Rank Math or Leitvia Studio. Autonomy and change packages work as for leitvia/update-content; a live write gets a change package for leitvia/rollback. term in place of post sets title and description of a category, tag or other term (the meta of its archive) in Rank Math, SEOPress or Yoast SEO, without an SEO plugin in Leitvia Studio; send the hash of the term from get-seo as base_hash. The facts count against the name and description of the term. Yoast SEO keeps them in a setting of its own, so there the change waits in a change package for a person; The SEO Framework is not supported for terms.', 'leitvia-studio' ), self::TITLE_MAX, self::DESCRIPTION_MIN, self::DESCRIPTION_MAX, self::FRONT_TITLE_MAX, self::OG_TITLE_MAX, self::OG_DESCRIPTION_MAX ),
+			sprintf( __( 'Writes SEO title, meta description, robots and Open Graph of one post through the active SEO plugin. The heading of the page stays. og_title (at most %5$d characters) and og_description (at most %6$d) are the title and text of the preview when the page is shared, og_image its image as the ID of an image from leitvia/list-media (0 hands it back); without them the preview takes the SEO title and description and the featured image, else the logo or site icon. Without an SEO plugin Leitvia Studio prints them as Open Graph and Twitter Card tags. It covers posts, pages and entries in Yoast SEO, Rank Math, SEOPress or The SEO Framework; without an SEO plugin Leitvia Studio stores them and prints them in the head, the title as written, followed by " | " and the site name where it fits (leitvia/set-seo-titles); with another SEO plugin it is rejected with leitvia_no_seo_plugin. Read the post with leitvia/get-seo first and send its hash as base_hash. A title has at most %1$d characters (the front page %4$d, for the name of the site and its claim), a description %2$d to %3$d (else written with a notice); an empty string hands the field back to the template of the plugin, without a plugin to what WordPress prints. Say only what the page says: every number in title or description must appear in the title, excerpt or content of the post. A star rating (a number beside a star sign or written as 4.8/5) needs the confirmed aggregate_rating of leitvia/set-organization and must equal its value; its count of reviews counts as said, and so does a number a waiting change of the same package key brings to the page. schema_type sets the type of the page in structured data (AboutPage for an about page, none for no article), in Yoast SEO, Rank Math or Leitvia Studio. Autonomy and change packages work as for leitvia/update-content; a live write gets a change package for leitvia/rollback. term in place of post sets title and description of a category, tag or other term (the meta of its archive) in Rank Math, SEOPress or Yoast SEO, without an SEO plugin in Leitvia Studio; send the hash of the term from get-seo as base_hash. The facts count against the name and description of the term. Yoast SEO keeps them in a setting of its own, so there the change waits in a change package for a person; The SEO Framework is not supported for terms.', 'leitvia-studio' ), self::TITLE_MAX, self::DESCRIPTION_MIN, self::DESCRIPTION_MAX, self::FRONT_TITLE_MAX, self::OG_TITLE_MAX, self::OG_DESCRIPTION_MAX ),
 			'maintain',
 			array(
 				'destructive' => true,
@@ -434,6 +455,10 @@ final class Seo {
 					'title'          => array(
 						'type'      => 'string',
 						'maxLength' => 200,
+					),
+					'keep_length'    => array(
+						'type'        => 'boolean',
+						'description' => __( 'true takes a longer title as it is, for a title that ranks on the old site and moves along unchanged; the length is no reason to refuse then. Never for a new title.', 'leitvia-studio' ),
 					),
 					'description'    => array(
 						'type'      => 'string',
@@ -1061,12 +1086,13 @@ final class Seo {
 			}
 			$link    = get_term_link( $term );
 			$terms[] = array(
-				'term'     => $id,
-				'taxonomy' => $term->taxonomy,
-				'name'     => html_entity_decode( $term->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
-				'url'      => is_string( $link ) ? $link : '',
-				'hash'     => Hashes::term( $id ),
-				'seo'      => self::term_values( $term ),
+				'term'      => $id,
+				'taxonomy'  => $term->taxonomy,
+				'name'      => html_entity_decode( $term->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'url'       => is_string( $link ) ? $link : '',
+				'hash'      => Hashes::term( $id ),
+				'seo'       => self::term_values( $term ),
+				'effective' => self::effective( $term, (array) self::term_values( $term ) ),
 			);
 		}
 		$key      = self::plugin();
@@ -1079,7 +1105,7 @@ final class Seo {
 				$skipped[] = $id;
 				continue;
 			}
-			$items[] = array(
+			$item = array(
 				'post'        => $id,
 				'type'        => $post->post_type,
 				'status'      => $post->post_status,
@@ -1087,6 +1113,7 @@ final class Seo {
 				'url'         => (string) get_permalink( $post ),
 				'hash'        => Hashes::document( $id ),
 				'seo'         => $writable ? self::values( $id, $key ) : null,
+				'effective'   => $writable ? self::effective( $post, self::values( $id, $key ) ) : null,
 				'defaults'    => self::defaults( $post ),
 				'schema_type' => self::schema_type( $post ),
 			) + ( 'page' === $post->post_type ? array(
@@ -1105,6 +1132,17 @@ final class Seo {
 					'hub' => (int) get_post_meta( $id, Cluster::HUB_META, true ),
 				),
 			) : array() );
+			if ( isset( $item['structure'] ) ) {
+				/**
+				 * Filters structure of a page or entry in leitvia/get-seo, so an add-on shows what it adds to the
+				 * structured data of the post.
+				 *
+				 * @param array<string, mixed> $structure Structure of the item.
+				 * @param \WP_Post             $post      Post of the item.
+				 */
+				$item['structure'] = (array) apply_filters( 'leitvia_studio_seo_structure', $item['structure'], $post );
+			}
+			$items[] = $item;
 		}
 		$notice = match ( true ) {
 			'' === $key => __( 'The active SEO plugin is not supported. defaults shows what WordPress prints; the description is only a suggestion from the excerpt. leitvia/update-seo needs Yoast SEO, Rank Math, SEOPress or The SEO Framework.', 'leitvia-studio' ),
@@ -1180,6 +1218,116 @@ final class Seo {
 	 */
 	private static function default_schema_type( \WP_Post $post ): ?string {
 		return 'post' === $post->post_type && leitvia_studio_setting( 'news_schema' ) && ! leitvia_studio_seo_plugin_active() ? ( \LeitviaStudio\News\Schema::is_news( $post ) ? 'NewsArticle' : 'BlogPosting' ) : null;
+	}
+
+	/**
+	 * Title and meta description the active SEO plugin prints for a post or term archive, each with its source: stored
+	 * (the own value of seo), excerpt, term_description (the description of the term, such as Rank Math takes by its
+	 * template %term_description%), content (Leitvia Studio without an SEO plugin, from the text), template (the
+	 * template of the plugin or the title WordPress builds) or none, when nothing is printed. null where Leitvia Studio
+	 * cannot work it out: SEOPress and The SEO Framework, or a plugin whose code is not loaded.
+	 *
+	 * @param \WP_Post|\WP_Term    $subject Post or term.
+	 * @param array<string, mixed> $stored Stored title and description, see values() and term_values().
+	 * @return array{title: string, description: string, source: array{title: string, description: string}}|null
+	 */
+	private static function effective( \WP_Post|\WP_Term $subject, array $stored ): ?array {
+		$term  = $subject instanceof \WP_Term;
+		$own   = array_map(
+			static fn( string $field ): string => trim( (string) ( $stored[ $field ] ?? '' ) ),
+			array(
+				'title'       => 'title',
+				'description' => 'description',
+			)
+		);
+		$texts = null;
+		try {
+			// Rank Math sets up its variables on wp or admin_enqueue_scripts, which a REST or MCP request never runs.
+			if ( 'rank-math' === self::plugin() && function_exists( 'rank_math' ) ) {
+				$vars = rank_math()->variables ?? null;
+				if ( is_object( $vars ) && method_exists( $vars, 'setup' ) ) {
+					$vars->setup();
+				}
+			}
+			// It keeps the values of variables for the whole request; each post or term needs its own.
+			if ( class_exists( '\\RankMath\\Replace_Variables\\Replacer' ) ) {
+				\RankMath\Replace_Variables\Replacer::$replacements_cache = array();
+			}
+			$texts = match ( self::plugin() ) {
+				'yoast'     => function_exists( 'YoastSEO' ) ? self::yoast_texts( $term ? YoastSEO()->meta->for_term( $subject->term_id ) : YoastSEO()->meta->for_post( $subject->ID ) ) : null,
+				// The order of Rank Math (Paper\Taxonomy, Paper\Singular): own value, for a post the excerpt, then the template.
+				'rank-math' => class_exists( '\RankMath\Paper\Paper' ) ? array(
+					'title'       => '' !== $own['title'] ? $own['title'] : (string) \RankMath\Paper\Paper::get_from_options( $term ? "tax_{$subject->taxonomy}_title" : "pt_{$subject->post_type}_title", $subject, $term ? '' : '%title% %sep% %sitename%' ),
+					'description' => '' !== $own['description'] ? $own['description'] : ( ! $term && '' !== trim( $subject->post_excerpt ) && '' === $subject->post_password ? $subject->post_excerpt : (string) \RankMath\Paper\Paper::get_from_options( $term ? "tax_{$subject->taxonomy}_description" : "pt_{$subject->post_type}_description", $subject ) ),
+				) : null,
+				'leitvia'   => self::effective_leitvia( $subject, $own ),
+				default     => null,
+			};
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+		if ( null === $texts ) {
+			return null;
+		}
+		$plain   = static fn( string $text ): string => trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		$texts   = array_map( $plain, $texts );
+		$excerpt = $term ? '' : $plain( $subject->post_excerpt );
+		$about   = $term ? $plain( $subject->description ) : '';
+		// A plugin may cut a long text, so the source is the text that starts with what is printed.
+		$from   = static fn( string $whole, string $text ): bool => '' !== $whole && str_starts_with( $whole, rtrim( $text, '. …' ) );
+		$source = static fn( string $field, string $text ): string => match ( true ) {
+			'' === $text => 'none',
+			// A stored title may get the site name after it, a long description may be cut.
+			'' !== $own[ $field ] && ( str_starts_with( $text, $plain( $own[ $field ] ) ) || $from( $plain( $own[ $field ] ), $text ) ) => 'stored',
+			'description' === $field && $from( $about, $text ) => 'term_description',
+			'description' === $field && $from( $excerpt, $text ) => 'excerpt',
+			'description' === $field && 'leitvia' === self::plugin() => 'content',
+			default => 'template',
+		};
+		return $texts + array(
+			'source' => array(
+				'title'       => $source( 'title', $texts['title'] ),
+				'description' => $source( 'description', $texts['description'] ),
+			),
+		);
+	}
+
+	/**
+	 * Title and description of a meta object of Yoast SEO (YoastSEO()->meta->for_post() or for_term()).
+	 *
+	 * @param object $meta Meta of Yoast SEO, whose fields are magic properties.
+	 * @return array{title: string, description: string}
+	 */
+	private static function yoast_texts( object $meta ): array {
+		$field = static fn( string $name ): string => (string) $meta->$name;
+		return array(
+			'title'       => $field( 'title' ),
+			'description' => $field( 'description' ),
+		);
+	}
+
+	/**
+	 * Title and description News\Head prints without an SEO plugin: the stored title as written, with the site name
+	 * where the setting title_site_name adds it, else the title WordPress builds (defaults()); the stored description,
+	 * else for a post one from its excerpt or text. A term archive without a stored description gets none.
+	 *
+	 * @param \WP_Post|\WP_Term     $subject Post or term.
+	 * @param array<string, string> $own    Stored title and description.
+	 * @return array{title: string, description: string}
+	 */
+	private static function effective_leitvia( \WP_Post|\WP_Term $subject, array $own ): array {
+		$front = $subject instanceof \WP_Post && 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) === $subject->ID;
+		$name  = html_entity_decode( $subject instanceof \WP_Term ? $subject->name : $subject->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$built = $subject instanceof \WP_Post ? (string) self::defaults( $subject )['title'] : $name . ' - ' . get_bloginfo( 'name' );
+		$title = match ( true ) {
+			$front                                             => '' !== $own['title'] ? $own['title'] : $built,
+			(bool) leitvia_studio_setting( 'title_site_name' ) => \LeitviaStudio\News\Head::with_site_name( '' !== $own['title'] ? $own['title'] : $name ),
+			default                                            => '' !== $own['title'] ? $own['title'] : $built,
+		};
+		return array(
+			'title'       => $title,
+			'description' => '' !== $own['description'] || $subject instanceof \WP_Term ? $own['description'] : self::suggested_description( $subject ),
+		);
 	}
 
 	/**
@@ -1292,7 +1440,9 @@ final class Seo {
 		if ( '' === $key || array() === self::PLUGINS[ $key ]['meta'] ) {
 			return Rejection::make( 'leitvia_no_seo_plugin', __( 'No SEO plugin Leitvia Studio can write to is active (Yoast SEO, Rank Math, SEOPress or The SEO Framework). Change the excerpt with leitvia/update-content instead, or ask a person to install one.', 'leitvia-studio' ), 422, 'seo_plugin', $target, 'leitvia/update-content', 'never' );
 		}
-		$texts = self::texts( $input, $target );
+		$none  = null;
+		$notes = array();
+		$texts = self::texts( $input, $target, $none, $notes );
 		if ( is_wp_error( $texts ) ) {
 			return $texts;
 		}
@@ -1319,6 +1469,7 @@ final class Seo {
 			'area'   => 'content',
 			'target' => $target,
 			'record' => true,
+			'notice' => implode( ' ', (array) $notes ),
 			'change' => static function ( array $state ) use ( $plugin, $texts, $flags, $image, $schema, $key, $target, $pending ) {
 				$meta = (array) ( $state['meta_input'] ?? array() );
 				if ( ! array_key_exists( $plugin['meta']['title'], $meta ) ) {
@@ -1397,7 +1548,9 @@ final class Seo {
 		if ( array_intersect_key( $input, array_flip( array( 'post', 'noindex', 'nofollow', 'og_title', 'og_description', 'og_image', 'schema_type' ) ) ) ) {
 			return Block_Edit::invalid( 'term', __( 'A term takes title and description only.', 'leitvia-studio' ), $target );
 		}
-		$texts = self::texts( $input, $target );
+		$none  = null;
+		$notes = array();
+		$texts = self::texts( $input, $target, $none, $notes );
 		if ( is_wp_error( $texts ) ) {
 			return $texts;
 		}
@@ -1421,6 +1574,7 @@ final class Seo {
 				'area'      => 'content',
 				'target'    => array( 'option' => self::YOAST_TERMS ) + $target,
 				'base_hash' => Hashes::of( (string) wp_json_encode( get_option( self::YOAST_TERMS ) ) ),
+				'notice'    => implode( ' ', (array) $notes ),
 				'change'    => static function ( array $state ) use ( $term, $texts ): array {
 					$all  = is_array( $state['value'] ?? null ) ? $state['value'] : array();
 					$data = (array) ( $all[ $term->taxonomy ][ $term->term_id ] ?? array() );
@@ -1437,6 +1591,7 @@ final class Seo {
 			'area'   => 'content',
 			'target' => $target,
 			'record' => true,
+			'notice' => implode( ' ', (array) $notes ),
 			'change' => static function ( array $state ) use ( $meta, $texts ): array {
 				foreach ( $texts as $field => $text ) {
 					$state['term'][ $meta[ $field ] ] = $text;
@@ -1467,7 +1622,9 @@ final class Seo {
 		if ( array_intersect_key( $input, array_flip( array( 'post', 'noindex', 'nofollow', 'og_title', 'og_description', 'og_image', 'schema_type' ) ) ) ) {
 			return Block_Edit::invalid( 'archive', __( 'An archive takes title and description only.', 'leitvia-studio' ), $target );
 		}
-		$texts = self::texts( $input, $target );
+		$none  = null;
+		$notes = array();
+		$texts = self::texts( $input, $target, $none, $notes );
 		if ( is_wp_error( $texts ) ) {
 			return $texts;
 		}
@@ -1478,6 +1635,7 @@ final class Seo {
 			'area'      => 'content',
 			'target'    => array( 'option' => self::ARCHIVE_OPTION ) + $target,
 			'base_hash' => Hashes::of( (string) wp_json_encode( get_option( self::ARCHIVE_OPTION ) ) ),
+			'notice'    => implode( ' ', (array) $notes ),
 			'change'    => static function ( array $state ) use ( $type, $texts ): array {
 				$all          = is_array( $state['value'] ?? null ) ? $state['value'] : array();
 				$all[ $type ] = array_filter( $texts + (array) ( $all[ $type ] ?? array() ), static fn( $text ): bool => '' !== $text );
@@ -1493,21 +1651,30 @@ final class Seo {
 	 * @param array<string, mixed> $input    Input with title and description.
 	 * @param array<string, mixed> $target   Target for rejections.
 	 * @param list<string>|null    $warnings With an array, lengths that are off are added there instead of refusing.
+	 * @param list<string>|null    $notices  Notes on a description outside DESCRIPTION_MIN to DESCRIPTION_MAX, which is
+	 *                                       written all the same: the wording may be the one a person set.
 	 * @return array<string, string>|\WP_Error
 	 */
-	public static function texts( array $input, array $target, ?array &$warnings = null ) {
+	public static function texts( array $input, array $target, ?array &$warnings = null, ?array &$notices = null ) {
 		$texts = array_filter( array_intersect_key( $input, array_flip( self::TEXTS ) ), 'is_string' );
 		$texts = array_map( static fn( string $text ): string => trim( (string) preg_replace( '/\s+/u', ' ', $text ) ), $texts );
 		$found = array();
 		$max   = (int) ( $target['post'] ?? 0 ) && (int) get_option( 'page_on_front' ) === (int) $target['post'] && 'page' === get_option( 'show_on_front' ) ? self::FRONT_TITLE_MAX : self::TITLE_MAX;
-		if ( isset( $texts['title'] ) && mb_strlen( $texts['title'] ) > $max ) {
+		// keep_length: a title that ranks on the old site moves along as it is.
+		if ( isset( $texts['title'] ) && mb_strlen( $texts['title'] ) > $max && empty( $input['keep_length'] ) ) {
 			/* translators: %d: most characters */
 			$found[] = sprintf( __( 'The title is too long; search results cut it after about %d characters. Shorten it.', 'leitvia-studio' ), $max );
 		}
 		$length = isset( $texts['description'] ) ? mb_strlen( $texts['description'] ) : 0;
 		if ( $length && ( $length < self::DESCRIPTION_MIN || $length > self::DESCRIPTION_MAX ) ) {
-			/* translators: 1: fewest characters, 2: most characters */
-			$found[] = sprintf( __( 'A description has %1$d to %2$d characters. Summarize what the page offers in one or two sentences.', 'leitvia-studio' ), self::DESCRIPTION_MIN, self::DESCRIPTION_MAX );
+			/* translators: 1: characters of the description, 2: fewest characters, 3: most characters */
+			$note = sprintf( __( 'The description has %1$d characters; search results show %2$d to %3$d best. It is written as sent; unless a person chose the wording, summarize what the page offers in one or two sentences.', 'leitvia-studio' ), $length, self::DESCRIPTION_MIN, self::DESCRIPTION_MAX );
+			if ( null !== $warnings ) {
+				$warnings[] = $note;
+			} else {
+				$notices   = (array) $notices;
+				$notices[] = $note;
+			}
 		}
 		if ( isset( $texts['og_title'] ) && mb_strlen( $texts['og_title'] ) > self::OG_TITLE_MAX ) {
 			/* translators: %d: most characters */

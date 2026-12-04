@@ -567,8 +567,8 @@ class Test_Compiler extends WP_UnitTestCase {
 	 */
 	public function test_edit_link(): void {
 		$id = self::set_with_accent( '#123456' );
-		$this->assertSame( admin_url( "admin.php?page=leitvia-studio-tokens&amp;set=$id" ), get_edit_post_link( $id ) );
-		$this->assertSame( admin_url( "admin.php?page=leitvia-studio-tokens&set=$id" ), get_edit_post_link( $id, 'raw' ) );
+		$this->assertSame( admin_url( "admin.php?page=leitvia-studio&amp;tab=tokens&amp;set=$id" ), get_edit_post_link( $id ) );
+		$this->assertSame( admin_url( "admin.php?page=leitvia-studio&tab=tokens&set=$id" ), get_edit_post_link( $id, 'raw' ) );
 		$post = self::factory()->post->create();
 		$this->assertStringContainsString( 'post.php?post=' . $post, (string) get_edit_post_link( $post, 'raw' ) );
 	}
