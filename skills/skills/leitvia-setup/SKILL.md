@@ -24,7 +24,6 @@ Turn a briefing into a working site: recipe, style variation, header, footer, na
 - Mode `package` is the default for a live site: send the same `package` key on every write of the task, for example `setup-2026-10`. Use mode `direct` only when a person is present and says the site is not live yet; the drafts it leaves are theirs to publish.
 - Facts here include company name, address, register entries, VAT ID, managing directors, data protection officer, server location and retention periods.
 - Take numbers about the site (patterns, page frames, variations, template parts) from `leitvia/get-contract` and `leitvia/list-patterns` (`total`), never from prose, marketing pages or memory.
-- The round of an empty `base_hash` with `leitvia_stale_hash` is protocol, not a rejection.
 
 ## Procedure
 
@@ -68,7 +67,7 @@ Checkpoint "Recipe chosen".
 
 ### 4. Apply the recipe
 
-Call `leitvia/apply-recipe` with `recipe` and your `package` key. With a key nothing goes live: every part lands in that one change package, whatever the autonomy of the site allows. In mode `direct` send no key; then the autonomy levels decide and what they hold back still lands in one package. With the default levels new pages become drafts the person publishes. The person rejects a package left by a switch to `package`. Read the `steps` of the result (statuses: [recipe details](references/recipe.md#status-of-a-step)). For a shop, create the products of the briefing with `leitvia/create-product` and the same key; they need nothing from the package ([shop sites](references/recipe.md#shop-sites)).
+Call `leitvia/apply-recipe` with `recipe` and your `package` key. In mode `direct` send no key; then the autonomy levels decide and what they hold back still lands in one package. With the default levels new pages become drafts the person publishes. The person rejects a package left by a switch to `package`. Read the `steps` of the result (statuses: [recipe details](references/recipe.md#status-of-a-step)). For a shop, create the products of the briefing with `leitvia/create-product` and the same key; they need nothing from the package ([shop sites](references/recipe.md#shop-sites)).
 
 A site that already has design and pages gets a dry run first (`dryRun: true`) and then only the parts it needs; a single content feature is a building block, not a recipe ([parts and dry run](references/recipe.md#parts-and-dry-run)).
 
@@ -78,7 +77,7 @@ Checkpoint "Package applied".
 
 ### 5. Confirm the setup after the package was applied
 
-After the person applied the package, call `leitvia/apply-recipe` once more with the same key. It must report `package: 0` and only `exists` or `unchanged` (or `unavailable` for parts the site lacks); that is your proof the setup is complete, and its `steps` hold the IDs of the pages (`target.post`). Anything else means an operation of the package stayed open: read it with `leitvia/get-package` and report it.
+After the person applied the package, call `leitvia/apply-recipe` once more with the same key. It must report `package: 0`, `complete: true` and only `exists` or `unchanged` (or `unavailable` for parts the site lacks); that is your proof the setup is complete, and its `steps` hold the IDs of the pages (`target.post`). `complete: false`: report each `waiting` or `rejected` step with its `code`; another run changes nothing. An open package: read it with `leitvia/get-package` and report it.
 
 ### 6. Legal pages
 
@@ -94,7 +93,7 @@ Checkpoint "Legal texts supplied by the human".
 
 ## Verification
 
-- Step 5 reports `package: 0`.
+- Step 5 reports `package: 0` and `complete: true`.
 - Design of its own (question 7): `leitvia/get-site-health` reports `theme.slug` `leitvia-child` and `theme.parent` `Leitvia`. `leitvia` instead: list the child theme as a step of the person.
 - `leitvia/audit-site` (pass `next` as `after` until `next` is null): every item without findings, except `legal-placeholder` on legal pages whose texts the person has not supplied yet (list them as open).
 - Fetch the public URL of every page the recipe created and the front page: status 200 and exactly one `h1`. A 404 often means the page waits in a package or stayed a draft.
@@ -116,7 +115,7 @@ Stop and wait for the person at each of these checkpoints. Report what you did, 
 1. **Briefing confirmed:** operator, kind of site, mode, fixed slugs and who supplies legal texts are answered.
 2. **Recipe chosen:** the person agreed to the recipe and the list of pages and slugs it creates.
 3. **Legal texts supplied by the human:** imprint, privacy policy and, for shops, terms and withdrawal text come from the person, verbatim. Without them the placeholders stay and the site is not finished.
-4. **Package applied:** the person reviewed and applied the change package in the inbox. Confirm the setup afterwards (step 5); the package of the legal texts is the same checkpoint.
+4. **Package applied:** the person reviewed and applied the change package in the inbox (button "Apply selected"). Confirm the setup afterwards (step 5); the package of the legal texts is the same checkpoint.
 5. **Shop settings** (recipe `leitvia/shop`): the person set up WooCommerce as [shop sites](references/recipe.md#shop-sites) lists it. No ability does it; until then the checkout cannot take an order.
 
 Also stop whenever two sources of the operator contradict each other.

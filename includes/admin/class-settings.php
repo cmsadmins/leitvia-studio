@@ -59,6 +59,7 @@ final class Settings {
 		'organization_copyright_holder' => '',
 		'organization_area_served'      => array(),
 		'organization_opening_hours'    => array(),
+		'organization_special_hours'    => array(),
 		'organization_same_as'          => array(),
 		'organization_people'           => array(),
 		'organization_rating_value'     => '',
@@ -72,6 +73,7 @@ final class Settings {
 		'redirects'                     => array(),
 		'organization_description'      => '',
 		'organization_logo'             => 0,
+		'logo_dark'                     => 0,
 		'robots_disallow'               => array(),
 		'llms_news'                     => 0,
 		'llms_take_over'                => false,
@@ -133,6 +135,33 @@ final class Settings {
 				'closes' => array(
 					'type'    => 'string',
 					'pattern' => Organization::TIME,
+				),
+			),
+			'additionalProperties' => false,
+		),
+		'organization_special_hours' => array(
+			'type'                 => 'object',
+			'properties'           => array(
+				'from'   => array(
+					'type'    => 'string',
+					'pattern' => '^(\d{4}-\d{2}-\d{2})?$',
+				),
+				'to'     => array(
+					'type'    => 'string',
+					'pattern' => '^(\d{4}-\d{2}-\d{2})?$',
+				),
+				'closed' => array( 'type' => 'boolean' ),
+				'opens'  => array(
+					'type'    => 'string',
+					'pattern' => '^(([01]\d|2[0-3]):[0-5]\d)?$',
+				),
+				'closes' => array(
+					'type'    => 'string',
+					'pattern' => '^(([01]\d|2[0-3]):[0-5]\d)?$',
+				),
+				'label'  => array(
+					'type'      => 'string',
+					'maxLength' => 100,
 				),
 			),
 			'additionalProperties' => false,
@@ -217,6 +246,7 @@ final class Settings {
 			is_int( $fallback )   => absint( $given ),
 			'consent_providers' === $key => Consent::sanitize_providers( $given ),
 			'organization_opening_hours' === $key => Organization::hours( $given ),
+			'organization_special_hours' === $key => Organization::special_hours( $given ),
 			'organization_area_served' === $key => self::texts( $given ),
 			'organization_same_as' === $key => self::https_urls( $given ),
 			'organization_people' === $key => Organization::clean_people( $given ),

@@ -518,6 +518,55 @@ class Test_Gateway_Package_Flow extends WP_UnitTestCase {
 		$this->assertSame( 1, $list['total'] );
 		$detail = wp_get_ability( 'leitvia/get-package' )->execute( array( 'id' => $package ) );
 		$this->assertSame( 'Agent text', $detail['items'][0]['diff'][0]['after_text'] );
+		// A large package reads in two steps: the summary counts the changes, operations picks the diffs.
+		$summary = wp_get_ability( 'leitvia/get-package' )->execute(
+			array(
+				'id'      => $package,
+				'summary' => true,
+			)
+		);
+		$this->assertArrayNotHasKey( 'diff', $summary['items'][0] );
+		$this->assertSame( count( $detail['items'][0]['diff'] ), $summary['items'][0]['changes'] );
+		$this->assertSame( 'open', $summary['items'][0]['status'] );
+		// A new page has no ID yet: the summary names it by title and slug.
+		$created = Pipeline::run(
+			new Operation(
+				'leitvia/test-write',
+				'content',
+				array(
+					'post'      => 0,
+					'post_type' => 'page',
+				),
+				'',
+				static fn(): array => array(
+					'post_type'    => 'page',
+					'post_title'   => 'Pricing',
+					'post_name'    => 'pricing',
+					'post_status'  => 'publish',
+					'post_content' => self::paragraph( 'Prices' ),
+				),
+				array(),
+				'new-page'
+			)
+		);
+		$this->assertSame( 'package', $created['mode'] );
+		$target = wp_get_ability( 'leitvia/get-package' )->execute(
+			array(
+				'id'      => $created['package'],
+				'summary' => true,
+			)
+		)['items'][0]['target'];
+		$this->assertSame( array( 0, 'Pricing', 'pricing' ), array( $target['post'], $target['title'], $target['slug'] ) );
+		Packages::reject( $created['package'] );
+		$this->assertSame(
+			array(),
+			wp_get_ability( 'leitvia/get-package' )->execute(
+				array(
+					'id'         => $package,
+					'operations' => array( 99 ),
+				)
+			)['items']
+		);
 
 		self::settings( 'autonomous' );
 		$report = $apply->execute( array( 'id' => $package ) );
@@ -614,7 +663,7 @@ class Test_Gateway_Package_Flow extends WP_UnitTestCase {
 		$this->assertIsArray( $first, is_wp_error( $first ) ? $first->get_error_message() : '' );
 		$waiting = array_values( array_filter( $first['steps'], static fn( array $step ): bool => 'waiting' === $step['status'] ) );
 		// The front page setting goes into the package with its page; only the child pages wait for their parent.
-		$this->assertSame( array( 'parent_missing', 'parent_missing' ), array_column( $waiting, 'code' ) );
+		$this->assertSame( array( 'parent_missing', 'parent_missing', 'parent_missing' ), array_column( $waiting, 'code' ) );
 
 		wp_set_current_user( $this->admin );
 		$report = Packages::apply( $first['package'] );

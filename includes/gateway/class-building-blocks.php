@@ -21,9 +21,10 @@ defined( 'ABSPATH' ) || exit;
  *
  * Adding a block (add(), ability leitvia/add-building-block) writes through the pipeline only, in this order: the model
  * through leitvia/define-content-type (merged at field level, entries from code are left out), the default settings
- * that are empty, the terms of the samples and the sample entries as drafts. Sample terms are added only in a run that
- * settles and by a user who may manage them; elsewhere an entry whose terms are missing waits (terms_pending), so
- * nothing reaches the site past the package. Without a key from the caller the writes
+ * that are empty, the terms of the samples and the sample entries as drafts. A run that settles adds the sample terms
+ * first when the user may manage them; elsewhere a missing term goes by name and slug with its entry and is added when the
+ * entry is written (live, or when a person applies the package), as with create-content. A user without edit_terms
+ * of the taxonomy gets the entry waiting (terms_pending). Without a key from the caller the writes
  * collect in the package building-block-<owner>-<name> as a recipe run does. A person who asks to settle (input settle,
  * see Recipes::may_settle()) decides on packages anyway, so that package is applied for them right away, after the
  * model, before an entry whose relation points to an entry in the package, and at the end: a person adds a block in
@@ -156,7 +157,9 @@ final class Building_Blocks {
 	/**
 	 * What a pattern needs to show its content: the field needs of its entry in the registry patterns and, unless they
 	 * name one, the building block that lists the pattern in its patterns or declares a post type the needs name.
-	 * Empty for a pattern without needs.
+	 * Several blocks may list one pattern (blocks of different add-ons or kits share it): an installed one wins, so the
+	 * pattern counts as met when any of them is on the site; without one the first is reported. Empty for a pattern
+	 * without needs.
 	 *
 	 * @param string $name Pattern name.
 	 * @return array<string, mixed> buildingBlock, postTypes, taxonomies and settings, each optional.
@@ -165,11 +168,18 @@ final class Building_Blocks {
 		$entry = leitvia_studio()->registry( 'patterns' )->get( $name );
 		$needs = is_array( $entry['needs'] ?? null ) ? $entry['needs'] : array();
 		if ( empty( $needs['buildingBlock'] ) ) {
+			$first = '';
 			foreach ( leitvia_studio()->registry( 'building_blocks' )->all() as $block_name => $block ) {
 				if ( in_array( $name, (array) ( $block['patterns'] ?? array() ), true ) || array_intersect( (array) ( $needs['postTypes'] ?? array() ), array_keys( (array) ( $block['model']['postTypes'] ?? array() ) ) ) ) {
-					$needs['buildingBlock'] = (string) $block_name;
-					break;
+					$first = '' === $first ? (string) $block_name : $first;
+					if ( self::installed( $block ) ) {
+						$first = (string) $block_name;
+						break;
+					}
 				}
+			}
+			if ( '' !== $first ) {
+				$needs['buildingBlock'] = $first;
 			}
 		}
 		return $needs;
@@ -264,18 +274,54 @@ final class Building_Blocks {
 	/**
 	 * Adds the fields a building block declares now to the post types and taxonomies of it the site stored before: an
 	 * update of the add-on with a new field reaches a site that added the block earlier, without a second
-	 * add-building-block. Only missing fields come in; stored fields, their values and entries from code stay as they
-	 * are, and a declaration the model check refuses stays out. Runs on init, priority 8, before the model registers.
+	 * add-building-block. The same for its taxonomies and settings once the site stored a part of the block; a setting renamed with
+	 * renamedFrom replaces the stored declaration of its old key (the option stays, see Setting_Aliases). Only missing
+	 * entries come in; stored fields and settings, their values and entries from code stay as they are, and a
+	 * declaration the model check refuses stays out. Runs on init, priority 8, before the model registers.
 	 */
 	public static function refresh(): void {
 		$stored = Model::stored();
 		$next   = $stored;
+		$code   = (array) ( Model::code()['settings'] ?? array() );
 		foreach ( leitvia_studio()->registry( 'building_blocks' )->all() as $block ) {
 			foreach ( array( 'postTypes', 'taxonomies' ) as $section ) {
 				foreach ( (array) ( $block['model'][ $section ] ?? array() ) as $key => $entry ) {
 					if ( is_array( $next[ $section ][ $key ] ?? null ) && is_array( $entry['fields'] ?? null ) ) {
-						$next[ $section ][ $key ]['fields'] = (array) ( $next[ $section ][ $key ]['fields'] ?? array() ) + $entry['fields'];
+						$next[ $section ][ $key ]['fields'] = self::display_keys( (array) ( $next[ $section ][ $key ]['fields'] ?? array() ), $entry['fields'] ) + $entry['fields'];
 					}
+					foreach ( (array) ( $entry['repeaters'] ?? array() ) as $repeater => $rows ) {
+						if ( is_array( $next[ $section ][ $key ]['repeaters'][ $repeater ]['fields'] ?? null ) ) {
+							$next[ $section ][ $key ]['repeaters'][ $repeater ]['fields'] = self::display_keys( $next[ $section ][ $key ]['repeaters'][ $repeater ]['fields'], (array) ( $rows['fields'] ?? array() ) );
+						}
+					}
+				}
+			}
+			$taxonomies = array_diff_key( (array) ( $block['model']['taxonomies'] ?? array() ), (array) ( $next['taxonomies'] ?? array() ), (array) ( Model::code()['taxonomies'] ?? array() ) );
+			if ( $taxonomies && self::stored_part( $block, $stored ) ) {
+				// A taxonomy the block declares now: without it the block counts as not installed.
+				$next['taxonomies'] = (array) ( $next['taxonomies'] ?? array() ) + $taxonomies;
+			}
+			$settings = (array) ( $block['model']['settings'] ?? array() );
+			if ( ! $settings || ! self::stored_part( $block, $stored ) ) {
+				continue;
+			}
+			foreach ( $settings as $key => $setting ) {
+				if ( isset( $code[ $key ] ) ) {
+					continue;
+				}
+				if ( isset( $next['settings'][ $key ] ) ) {
+					// Declared by another block already: only its old keys join, so they keep resolving.
+					$known = (array) ( $next['settings'][ $key ]['renamedFrom'] ?? array() );
+					$all   = array_values( array_unique( array_merge( $known, (array) ( $setting['renamedFrom'] ?? array() ) ) ) );
+					if ( $all === $known ) {
+						continue;
+					}
+					$setting                = (array) $next['settings'][ $key ];
+					$setting['renamedFrom'] = $all;
+				}
+				$next['settings'][ $key ] = $setting;
+				foreach ( (array) ( $setting['renamedFrom'] ?? array() ) as $old ) {
+					unset( $next['settings'][ $old ] );
 				}
 			}
 		}
@@ -283,6 +329,47 @@ final class Building_Blocks {
 			update_option( Model::OPTION, $next, true );
 			Model::forget();
 		}
+	}
+
+	/**
+	 * Stored fields with the keys of the display on the page of an entry (facts, format, unit) the block declares for
+	 * them and the site lacks, such as a site that stored a kit before these keys existed. A key the site holds stays,
+	 * so do the label and every other value; format and unit only join a field of the same type.
+	 *
+	 * @param array<string, mixed> $stored   Stored fields.
+	 * @param array<string, mixed> $declared Fields of the block.
+	 * @return array<string, mixed>
+	 */
+	private static function display_keys( array $stored, array $declared ): array {
+		foreach ( $declared as $key => $field ) {
+			if ( ! is_array( $field ) || ! is_array( $stored[ $key ] ?? null ) ) {
+				continue;
+			}
+			$keys            = ( $stored[ $key ]['type'] ?? '' ) === ( $field['type'] ?? '' ) ? array( 'facts', 'format', 'unit' ) : array( 'facts' );
+			$stored[ $key ] += array_intersect_key( $field, array_flip( $keys ) );
+		}
+		return $stored;
+	}
+
+	/**
+	 * Whether the stored declaration holds a part of the block: one of its entries, or the old key of a setting it
+	 * renamed.
+	 *
+	 * @param array<string, mixed> $block  Registry entry.
+	 * @param array<string, mixed> $stored Stored declaration.
+	 */
+	private static function stored_part( array $block, array $stored ): bool {
+		foreach ( Model::SECTIONS as $section ) {
+			if ( array_intersect_key( (array) ( $block['model'][ $section ] ?? array() ), (array) ( $stored[ $section ] ?? array() ) ) ) {
+				return true;
+			}
+		}
+		foreach ( (array) ( $block['model']['settings'] ?? array() ) as $setting ) {
+			if ( array_intersect_key( array_flip( (array) ( $setting['renamedFrom'] ?? array() ) ), (array) ( $stored['settings'] ?? array() ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -441,6 +528,7 @@ final class Building_Blocks {
 				continue;
 			}
 			$declared = array_map( static fn( $listed ): array => array_column( (array) $listed, 'slug' ), (array) ( $doc['terms'] ?? array() ) );
+			$names    = array_map( static fn( $listed ): array => array_column( (array) $listed, 'name', 'slug' ), (array) ( $doc['terms'] ?? array() ) );
 			$terms    = $dry ? array() : self::terms( (array) ( $doc['terms'] ?? array() ), Recipes::settles( $key ) );
 			foreach ( array_values( (array) ( $doc['entries'] ?? array() ) ) as $order => $entry ) {
 				$entry  = (array) $entry;
@@ -462,11 +550,24 @@ final class Building_Blocks {
 					$steps[] = Recipes::step( 'blockEntries', self::ABILITY, 'package', $target );
 					continue;
 				}
-				// A sample term that is not on the site yet: the entry waits for it rather than losing it.
+				// A sample term that is not on the site yet goes with the entry by its name, so writing the entry (live or
+				// when its package is applied) adds it, as create-content does; without edit_terms the entry waits for it.
+				$tax = array();
 				foreach ( (array) ( $entry['terms'] ?? array() ) as $taxonomy => $slugs ) {
-					if ( array_diff( array_intersect( (array) $slugs, $declared[ $taxonomy ] ?? array() ), array_keys( $terms[ $taxonomy ] ?? array() ) ) ) {
-						$steps[] = Recipes::step( 'blockEntries', self::ABILITY, 'waiting', $target, 'terms_pending' );
-						continue 2;
+					$object = get_taxonomy( (string) $taxonomy );
+					foreach ( (array) $slugs as $term ) {
+						if ( isset( $terms[ $taxonomy ][ $term ] ) ) {
+							$tax[ $taxonomy ][] = $terms[ $taxonomy ][ $term ];
+						} elseif ( in_array( $term, $declared[ $taxonomy ] ?? array(), true ) ) {
+							if ( ! $object || ! current_user_can( $object->cap->edit_terms ) ) {
+								$steps[] = Recipes::step( 'blockEntries', self::ABILITY, 'waiting', $target, 'terms_pending' );
+								continue 3;
+							}
+							$tax[ $taxonomy ][] = array(
+								'name' => (string) ( $names[ $taxonomy ][ $term ] ?? $term ),
+								'slug' => (string) $term,
+							);
+						}
 					}
 				}
 				$meta = (array) ( $entry['fields'] ?? array() );
@@ -484,10 +585,6 @@ final class Building_Blocks {
 						continue 2;
 					}
 				}
-				$tax = array();
-				foreach ( (array) ( $entry['terms'] ?? array() ) as $taxonomy => $slugs ) {
-					$tax[ $taxonomy ] = array_values( array_filter( array_map( static fn( $term ): int => $terms[ $taxonomy ][ $term ] ?? 0, (array) $slugs ) ) );
-				}
 				// Samples are drafts: a person checks and publishes them, whatever the autonomy would allow.
 				$state = array(
 					'post_title'   => (string) ( $entry['title'] ?? $slug ),
@@ -497,7 +594,7 @@ final class Building_Blocks {
 					'post_status'  => 'draft',
 					'menu_order'   => $order,
 					'meta_input'   => $meta,
-					'terms'        => array_filter( $tax ),
+					'terms'        => $tax,
 				) + ( isset( $entry['date'] ) ? array( 'post_date' => (string) $entry['date'] ) : array() )
 					// Rows of repeaters as create-content takes them: title and field keys per row, by repeater key.
 					+ ( is_array( $entry['rows'] ?? null ) ? array( 'rows' => $entry['rows'] ) : array() );
@@ -564,8 +661,10 @@ final class Building_Blocks {
 			}
 			$may = $create && current_user_can( $object->cap->manage_terms );
 			foreach ( (array) $terms as $term ) {
-				$slug  = (string) ( $term['slug'] ?? '' );
+				$slug = (string) ( $term['slug'] ?? '' );
+				// A term an earlier run added by its name (another slug, as a person or an older version made it) counts too.
 				$found = get_term_by( 'slug', $slug, (string) $taxonomy );
+				$found = $found ? $found : get_term_by( 'name', (string) ( $term['name'] ?? $slug ), (string) $taxonomy );
 				if ( ! $found && ! $may ) {
 					continue;
 				}

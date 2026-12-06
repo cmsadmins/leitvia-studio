@@ -48,6 +48,7 @@ return array(
 	__( 'Documentation', 'leitvia-studio' ),
 	__( 'Getting started', 'leitvia-studio' ),
 	__( 'Configuration', 'leitvia-studio' ),
+	__( 'Changelog', 'leitvia-studio' ),
 	// Recipe Publication.
 	_x( 'Publication', 'recipe title', 'leitvia-studio' ),
 	__( 'A news site or magazine with the transparency pages that Google News looks for: editorial standards, authors, contact and imprint. The latest articles live on a news page.', 'leitvia-studio' ),

@@ -11,6 +11,7 @@ use LeitviaStudio\Blocks\Table_Of_Contents;
 use LeitviaStudio\Lab\Token_Lint;
 use LeitviaStudio\Model\Bindings;
 use LeitviaStudio\Model\Model;
+use LeitviaStudio\Model\Setting_Aliases;
 use LeitviaStudio\Tokens\Contrast;
 
 defined( 'ABSPATH' ) || exit;
@@ -669,7 +670,9 @@ final class Content_Checks {
 	 * binding fills do not count, nor a text with a link whose target is not the one of the pattern. A warning per block: the
 	 * page may keep a sample text on purpose. Patterns that show
 	 * posts of the site (a query, such as the related news of the theme) are left out: their heading is the standard
-	 * label of what they list, not a sample to replace.
+	 * label of what they list, not a sample to replace. So are patterns whose texts are the content of the site rather
+	 * than samples of the pattern author: registered with sampleText false (register_block_pattern()), or left out by the
+	 * filter leitvia_studio_pattern_sample_text.
 	 *
 	 * @param string               $content Block markup.
 	 * @param array<string, mixed> $context Context.
@@ -689,7 +692,15 @@ final class Content_Checks {
 		$findings = array();
 		foreach ( Block_Ids::blocks( parse_blocks( $content ) ) as $index => $section ) {
 			$pattern = $registry->get_registered( (string) ( $section['attrs']['metadata']['patternName'] ?? '' ) );
-			if ( ! $pattern || preg_match( '/<!-- wp:(query|latest-posts)\b/', (string) $pattern['content'] ) ) {
+			/**
+			 * Filters whether the texts of a pattern are samples a page should replace (leitvia/sample-text). False for a
+			 * pattern whose texts an add-on writes as the content of the site, such as the sections of an imported kit.
+			 *
+			 * @param bool                 $sample  Whether the pattern holds sample texts; false when registered with sampleText false.
+			 * @param string               $name    Pattern name.
+			 * @param array<string, mixed> $pattern Registered pattern.
+			 */
+			if ( ! $pattern || preg_match( '/<!-- wp:(query|latest-posts)\b/', (string) $pattern['content'] ) || ! apply_filters( 'leitvia_studio_pattern_sample_text', false !== ( $pattern['sampleText'] ?? true ), (string) $pattern['name'], $pattern ) ) {
 				continue;
 			}
 			$samples = array();
@@ -1001,6 +1012,15 @@ final class Content_Checks {
 					: sprintf( __( 'Use a block WordPress binds: %s.', 'leitvia-studio' ), implode( ', ', array_keys( Bindings::attribute_map() ) ) ),
 			);
 		}
+		$format = $args['format'] ?? null;
+		if ( in_array( $source, array( 'leitvia/meta', 'leitvia/setting' ), true ) && ( ( null !== $format && ! in_array( $format, Bindings::FORMATS, true ) ) || ! is_string( $args['unit'] ?? '' ) ) ) {
+			return array(
+				/* translators: %s: format argument of the binding, for example price */
+				sprintf( __( 'The binding format "%s" or its unit is not known, so the block shows the value without a format.', 'leitvia-studio' ), is_scalar( $format ) ? (string) $format : wp_json_encode( $format ) ),
+				/* translators: %s: list of formats */
+				sprintf( __( 'Use one of these formats: %s. Give a currency or unit as text in unit.', 'leitvia-studio' ), implode( ', ', Bindings::FORMATS ) ),
+			);
+		}
 		$key      = (string) ( $args['key'] ?? '' );
 		$in_model = self::model_types( $model );
 		// Post types that have fields at all: those of the model among the ones the block shows.
@@ -1069,6 +1089,7 @@ final class Content_Checks {
 				);
 			case 'leitvia/setting':
 				$settings = (array) ( $model['settings'] ?? array() );
+				$key      = Setting_Aliases::resolve( $key, $model );
 				if ( '' !== $key && ! empty( $settings[ $key ]['bindable'] ) ) {
 					return null;
 				}

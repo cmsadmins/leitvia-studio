@@ -1,0 +1,33 @@
+/*
+ * Search shortcut (class-search-shortcut.php): a quiet line below the search field. With scripting its place is kept
+ * from the first paint, so the line does not push the tree down when the module shows it (CLS).
+ */
+.leitvia-search-shortcut {
+	margin-block: var(--wp--preset--spacing--xxs, 0.25rem) 0;
+	color: var(--wp--preset--color--ink-muted, inherit);
+	font-size: var(--wp--preset--font-size--meta, 0.875rem);
+}
+@media (scripting: enabled) {
+	.leitvia-search-shortcut[hidden] {
+		display: block;
+		visibility: hidden;
+	}
+}
+.leitvia-search-shortcut kbd {
+	font-family: var(--wp--preset--font-family--mono, monospace);
+	font-size: inherit;
+}
+.leitvia-search-shortcut__toggle {
+	min-block-size: 1.5rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+.leitvia-search-shortcut__toggle:focus-visible {
+	outline: 0.125rem solid var(--wp--preset--color--focus, currentcolor);
+	outline-offset: 0.125rem;
+}

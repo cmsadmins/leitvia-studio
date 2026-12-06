@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.68
+Stable tag: 1.3.69
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,7 +32,7 @@ The abilities belong to the WordPress [Abilities API](https://developer.wordpres
 
 = Leitvia Pro =
 
-Everything above is free and stays free, and no feature is locked. The separate paid add-on Leitvia Pro adds the blocks Slider, Scroll story, Before and after and Entry list, and eight industry kits with their own brand, pages and patterns. See [Leitvia plans and prices](https://leitvia.com/pricing/).
+Everything above is free and stays free, and no feature is locked. The separate paid add-on Leitvia Pro adds the blocks Slider, Scroll story, Before and after and Entry list, and twelve industry kits with their own brand, pages and patterns. See [Leitvia plans and prices](https://leitvia.com/pricing/).
 
 == Works with the official WordPress agent skills ==
 
@@ -167,7 +167,7 @@ Pages in easy language (Leichte Sprache), which public bodies in Germany offer u
 
 = Does the plugin work without the Leitvia theme? =
 
-Yes. It works with any block theme. The theme Leitvia adds a design contract with fixed roles for colors, spacing and font sizes, 90 patterns and shop templates, which AI agents and the Pattern Lab read.
+Yes. It works with any block theme. The theme Leitvia adds a design contract with fixed roles for colors, spacing and font sizes, 99 patterns and shop templates, which AI agents and the Pattern Lab read.
 
 = What happens when I deactivate Leitvia Studio? =
 
@@ -288,6 +288,38 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.69 =
+* Change: The note on Leitvia Pro names twelve industry kits.
+* Change: leitvia/set-variation says in notice when it replaces the presets of the active token set, with the set and how to activate it again; before, only drift of leitvia/get-tokens showed it.
+* New: Settings of a content model can list old keys in renamedFrom; stored values move to the new key and bindings, checks and update-site-values accept the old one. Phone, email and address read the business details first, and a write that they overrule says so.
+* New: Field type gallery, shown by core/gallery with leitviaField and after the content of the single template, with alt text, caption and lightbox.
+* New: Binding arguments format (number, money, area, date) and unit for leitvia/meta and leitvia/setting, with the separators of the site language.
+* New: Special hours under Settings, Business and SEO, printed as specialOpeningHoursSpecification for a local business.
+* New: Contact form with a choice of topics (subjects) and an HTML anchor.
+* New: Query filter with a range for number fields and chips as links.
+* New: Lightbox shows the caption and the counter n / total in galleries.
+* New: Recipe documentation with a changelog page in the docs tree; code blocks with file name and language; shortcut / and Ctrl+K for the search field.
+* New: Patterns teaser-type-cards-filter, content-location-map, proof-rating-reviews and content-entry-facts-property.
+* Fix: Root-relative links of template patterns and parts from recipes get the path of the site.
+* New: Logo on dark ground (setting logo_dark, leitvia/set-site-identity logo_dark); the site logo shows it while the active token set is dark.
+* New: leitvia/list-recipes names a reasonCode for each recipe that is not available, leitvia/get-site-health carries reports of add-ons (filters leitvia_studio_recipe_unavailable_code and leitvia_studio_site_health_addons).
+* New: leitvia/get-package reads large packages in two steps (summary, operations); the diff shows changed attributes with their values and whole parts of the content model. leitvia/apply-recipe reports complete.
+* New: The sample text check skips patterns with sampleText false, filter leitvia_studio_pattern_sample_text for add-ons.
+* Change: A recipe run creates missing terms with their entries, keeps the untouched privacy draft of WordPress out, links a rejected page nowhere and does not check media after a write. A date with time but without seconds is stored.
+* Fix: The Inbox counts change packages, the result of Apply selected stays visible, and the warning font_no_italic says when it matters.
+* Fix: The select field of the contact form is as wide as the text fields, its options use system colors.
+* Fix: What opens in the menu overlay moves up only so far that its button stays at the top.
+* Change: A dry run never writes: every write in it, also of an add-on, is refused with leitvia_dry_run. A recipe run counts once against the write limit, its steps no longer do.
+* New: Recipe step defaults proposes to move the untouched sample post, sample page and privacy draft of WordPress to the trash, always in a package of its own for a person to decide.
+* New: The single page of an entry leaves out an excerpt made from its content. Image blocks on a dark token set show the light version of the site logo or of the filter leitvia_studio_dark_image.
+* Fix: leitvia/get-package with summary names title and slug of a new post. The Inbox shows the new state of a package right after a decision.
+* New: The single page of an entry shows the facts of its type before the content: fields in the order of the model, terms and the entries a relation links in both directions. Start and end of the same kind show as one span. A facts list in the content turns them off.
+* New: Fields of a content model take facts (false keeps a field off the automatic facts), format (number, money, area, date) and unit. Refreshing a building block adds these keys to stored fields and keeps labels and own values.
+* Change: Phone and email from the settings in paragraphs and headings are links (tel: and mailto:), also on existing sites.
+* Change: A small or upright featured image on the page of an entry keeps its format instead of a wide crop. A made excerpt leaves the facts list out.
+* Change: The setup wizard offers the kits Salon and barber, Events and conference, Real estate agency and Agency and portfolio. Twelve kits in all.
+* Fix: leitvia/get-package names the block type of each entry and lists the attributes of new or removed blocks without text. The Inbox shows them and the status of each step right after Apply. author-login reports only authors with posts.
+
 = 1.3.68 =
 * New: Setup assistant. Right after activation Studio opens a full-screen assistant with a live preview of the real theme on the right: pick a starting point (blog, company, documentation, publication, shop), the look (style, colors, fonts, accent color with a 4.5:1 contrast check), name and logo, company details and the pages. Nothing is saved before the last step; a simple and an expert mode, keyboard only works throughout. "Set up later" leaves it, the page Start under Leitvia brings it back.
 * New: The assistant creates imprint, privacy policy and accessibility statement pages with placeholders from the company details in the language of the site, links the WordPress privacy page and replaces only content the site does not own yet.
@@ -324,10 +356,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * Change: Reject asks before it rejects a change package, and Reject is the one word for it in the Inbox, the abilities and the handbook.
 * Fix: The form Approval for agents in the Pattern Lab no longer overlaps, and the recipe list wraps long descriptions cleanly.
 * Change: Recipe names are translatable, the block is called Consent settings, the note on a blocked sign-in names no single hosting panel, and every filter and action has a docblock with its parameters.
-
-= 1.3.64 =
-* New: leitvia/get-pattern returns slots by default, one line per block with path ID, block, text, links and image, a fraction of the tokens of markup and outline. detail full returns markup and outline as before.
-* New: Hover effect per block: leitviaHover lift or zoom on groups, columns, covers, media and text and images that hold a link, in the panel Animation and through leitvia/update-block. Keyboard focus shows the same; reduced motion and motion off show none.
-* New: One after another reaches the twelfth child, one step apart from the motion tokens of the theme (100 ms, bold 140 ms); way and duration of the effects come from the same tokens.
-* Removed: Patterns content-faq-schema (content-faq of the theme gets the FAQ data from Studio), content-spotlight-scene (use content-spotlight) and mega-menu-columns (use mega-menu-columns-card and remove its card column). Pages built from them keep their blocks.
-* Change: Every pattern checked against the skills; descriptions and the advice for agents on when to use a pattern are sharper, sample links without a target are gone.

@@ -54,3 +54,27 @@
 	/* Inner ring, so the indicator also shows on dark code blocks such as the terminal style. */
 	box-shadow: 0 0 0 0.125rem var(--wp--preset--color--surface, Canvas);
 }
+/*
+ * Head with file name and language above the code: one line that wraps on the phone, the bar of the button at its end
+ * in the flow, so it never covers the code.
+ */
+.leitvia-code-copy__head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wp--preset--spacing--xs, 0.5rem) var(--wp--preset--spacing--s, 1rem);
+	align-items: center;
+	margin-block-end: var(--wp--preset--spacing--xs, 0.5rem);
+	font-size: var(--wp--preset--font-size--meta, 0.875rem);
+}
+.leitvia-code-copy__file {
+	font-family: var(--wp--preset--font-family--mono, monospace);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.leitvia-code-copy__language {
+	color: var(--wp--preset--color--ink-muted, inherit);
+}
+.leitvia-code-copy__head > .leitvia-code-copy__bar {
+	position: static;
+	margin-inline-start: auto;
+}

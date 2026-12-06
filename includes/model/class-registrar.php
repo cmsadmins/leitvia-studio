@@ -233,6 +233,8 @@ final class Registrar {
 					'description'       => $setting['description'] ?? '',
 					'show_in_rest'      => array( 'schema' => $schema ),
 					'sanitize_callback' => static function ( $value ) use ( $schema, $name, $setting ) {
+						// Minutes only (as kit files give it) fails the date-time check, which would keep the old value.
+						$value = 'datetime' === $setting['type'] && is_string( $value ) ? self::datetime( $value ) : $value;
 						return is_wp_error( rest_validate_value_from_schema( $value, $schema, $name ) )
 							? get_option( $name )
 							: self::sanitize( $setting, rest_sanitize_value_from_schema( $value, $schema, $name ) );
@@ -796,6 +798,17 @@ final class Registrar {
 						'minimum' => 0,
 					),
 				);
+			case 'gallery':
+				return array(
+					'array',
+					array(
+						'type'  => 'array',
+						'items' => array(
+							'type'    => 'integer',
+							'minimum' => 1,
+						),
+					),
+				);
 			default:
 				return array(
 					'string',
@@ -825,6 +838,16 @@ final class Registrar {
 	}
 
 	/**
+	 * A date and time with minutes only (YYYY-MM-DDTHH:MM, as an input of type datetime-local and the kit files give it)
+	 * with :00 seconds added, so the RFC 3339 check takes it; any other text as it is.
+	 *
+	 * @param string $text Date and time.
+	 */
+	public static function datetime( string $text ): string {
+		return preg_match( '/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/', $text ) ? $text . ':00' : $text;
+	}
+
+	/**
 	 * A value cleaned for the type of a field, on every write (REST, abilities, update_post_meta, options): the REST
 	 * schema checks the shape but leaves the text of strings as sent, so tags and line breaks go here. A value that
 	 * does not fit the type becomes the empty value of the type.
@@ -834,6 +857,10 @@ final class Registrar {
 	 * @return mixed
 	 */
 	public static function sanitize( array $field, $value ) {
+		if ( 'gallery' === $field['type'] ) {
+			// Attachment IDs of images in their order; anything else drops out.
+			return array_values( array_filter( array_map( 'absint', is_array( $value ) ? $value : array() ), 'wp_attachment_is_image' ) );
+		}
 		$text = is_scalar( $value ) ? (string) $value : '';
 		if ( '' === $text && 'boolean' !== $field['type'] ) {
 			// An emptied field stays empty, also for numbers and images.
@@ -859,6 +886,7 @@ final class Registrar {
 			case 'time':
 				return preg_match( '/^\d{2}:\d{2}$/', $text ) ? $text : '';
 			case 'datetime':
+				$text = self::datetime( $text );
 				return false !== rest_parse_date( $text ) ? sanitize_text_field( $text ) : '';
 			case 'image':
 				return wp_attachment_is_image( (int) $value ) ? (int) $value : 0;

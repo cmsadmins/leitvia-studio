@@ -1,6 +1,13 @@
-== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.63 ==
+== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.64 ==
 
 Newer versions are listed in readme.txt.
+
+= 1.3.64 =
+* New: leitvia/get-pattern returns slots by default, one line per block with path ID, block, text, links and image, a fraction of the tokens of markup and outline. detail full returns markup and outline as before.
+* New: Hover effect per block: leitviaHover lift or zoom on groups, columns, covers, media and text and images that hold a link, in the panel Animation and through leitvia/update-block. Keyboard focus shows the same; reduced motion and motion off show none.
+* New: One after another reaches the twelfth child, one step apart from the motion tokens of the theme (100 ms, bold 140 ms); way and duration of the effects come from the same tokens.
+* Removed: Patterns content-faq-schema (content-faq of the theme gets the FAQ data from Studio), content-spotlight-scene (use content-spotlight) and mega-menu-columns (use mega-menu-columns-card and remove its card column). Pages built from them keep their blocks.
+* Change: Every pattern checked against the skills; descriptions and the advice for agents on when to use a pattern are sharper, sample links without a target are gone.
 
 = 1.3.63 =
 * New: Block style Loop for core/video: the video plays muted in a loop with a pause button (WCAG 2.2.2). With reduced motion it waits until the visitor presses Play video, without JavaScript it keeps its controls and does not start by itself. The script loads only on pages with such a video.

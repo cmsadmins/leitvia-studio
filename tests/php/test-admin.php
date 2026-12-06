@@ -155,7 +155,7 @@ class Test_Admin extends WP_UnitTestCase {
 		update_post_meta( $id, \LeitviaStudio\Gateway\Packages::STATE_META, 'open' );
 		$this->pages_for( self::$admin );
 		$this->assertStringStartsWith( 'AI and agents <span class="awaiting-mod count-1">', $submenu['leitvia-studio'][1][0] );
-		$this->assertStringContainsString( '1 open change in the Inbox', $submenu['leitvia-studio'][1][0] );
+		$this->assertStringContainsString( '1 open change package in the Inbox', $submenu['leitvia-studio'][1][0] );
 		$this->assertSame( 'AI and agents', $submenu['leitvia-studio'][1][3] );
 	}
 

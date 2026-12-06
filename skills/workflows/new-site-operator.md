@@ -14,6 +14,12 @@ wp plugin install https://downloads.wordpress.org/plugin/mcp-adapter.0.7.2.zip -
 
 Leave the experiment MCP Access of the AI plugin off on such a site: it installs the newest MCP Adapter from WordPress.org.
 
+## Test license of Pro
+
+A test or demo site on your own machine (WordPress Playground or wp-env, both with `WP_ENVIRONMENT_TYPE` `local`) has no license key. How the operator unlocks Pro there before the agent starts is in the skills of Pro (references of the skill for industry recipes, section "Test and demo sites"); it works only on such a local site. Check it before the first run: `leitvia/list-recipes` reports the recipe of the briefing as `available: true`.
+
+If the agent of a test run may take the checkpoint "Package applied" itself, say so in the briefing ("the agent may apply packages as admin in the Inbox"), with the admin access. Without that sentence each run stops at its package.
+
 ## JSON error answers of the REST API
 
 Every rejection of an ability is an answer with a 4xx status and a JSON body (`code`, `message`, `data`). A web server that replaces it with an error page of its own hides every rejection from the agent, which then sees only HTML. nginx does this with `fastcgi_intercept_errors on`, which ISPConfig sets when "Own error pages" is on for the website (`errordocs=1`): turn that option off for the site, or set `fastcgi_intercept_errors off;` for `/wp-json/`. Check it before the first run:

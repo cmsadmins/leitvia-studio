@@ -18,7 +18,7 @@ Details for `leitvia-setup`.
 
 The recipe runs content model, token set, style variation, header and footer, pages, navigation, reading settings and the options that save data, each through its own ability. The footer links the pages the recipe names for it (the legal pages included), not the sample links of its pattern.
 
-Settings that point to recipe pages (front page, privacy policy page, terms page of the shop) wait in the same package and get the ID of their page when the person applies it, so one package covers the whole setup. You cannot apply operations of areas that are not autonomous; `leitvia/apply-package` answers `leitvia_needs_human` and that is expected.
+Settings that point to recipe pages (also the terms page of the shop) wait in the same package, so one package covers the whole setup.
 
 ## Parts and dry run
 
@@ -54,7 +54,7 @@ Tell the person about these points; there is no ability for them:
 - Plugin scripts from other hosts need consent: the operator [lists them](../../../workflows/new-site-operator.md#scripts-of-plugins-from-other-providers).
 - A page in another language than the site needs its own document language; core has no per-page setting. With Polylang the operator sets languages and links translations ([second language](../../../workflows/new-site-operator.md#a-second-language-polylang)); header and footer of a language are the parts `header-<language>` and `footer-<language>`, which `leitvia/update-template-part` writes like `header`.
 - Plugins, users and the permalink structure are admin settings for the person. Date and time format follow the site language by themselves.
-- Site title, tagline, logo and site icon: `leitvia/set-site-identity`, logo and icon as image IDs (upload with `leitvia/add-media`). An SVG logo is refused (it can carry scripts): add it as PNG or WebP at twice its shown width. The icon is square and at least 512 px: from a logo mark that is not, make a copy with `leitvia/crop-media`, the whole image (`x` 0, `y` 0, `width` 100, `height` 100), `square: true` and `min_size: 512` (transparent margin, PNG, never scaled up), then set that copy; in a package it gets its ID once applied.
+- Site title, tagline, logo and site icon: `leitvia/set-site-identity`, logo and icon as image IDs (upload with `leitvia/add-media`). An SVG logo is refused (it can carry scripts): add it as PNG or WebP at twice its shown width. The icon is square and at least 512 px: from a logo mark that is not, make a copy with `leitvia/crop-media`, the whole image (`x` 0, `y` 0, `width` 100, `height` 100), `square: true` and `min_size: 512` (transparent margin, PNG, never scaled up), then set that copy; in a package it gets its ID once applied. `logo_dark`: a light version of the logo, shown while the active token set is dark.
 - Copyright line of the footer: `copyright_since` (YYYY) and `copyright_holder` of `leitvia/set-organization`; the owner goes in `founder`.
 - People: `people` of `leitvia/set-organization`, a profile of founder and authors (`name` as in `founder`), from what the site says.
 - Header or footer with other texts: `leitvia/update-template-part` with `pattern` and `edits`, as a section of `leitvia/compose-page`. A change in the header or footer as it stands (one link, one text, a block more or less): `edits` alone, without `pattern` and `content`, at the block IDs or path IDs (`p:0.1`) of the part; everything else of the part stays.

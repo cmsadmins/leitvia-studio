@@ -60,7 +60,7 @@ Checkpoint "Contrast correction accepted" whenever you changed a brand value.
 
 The new set exists only after the person applied the package of step 5 (checkpoint "Package applied"). Show it before anything is activated: `leitvia/preview-token-set` with `set` and the `path` of a page (front page when empty) returns a signed `url`, valid for an hour, that opens without signing in and changes nothing for visitors. Take screenshots there or give the addresses to the person. To compare style variants, create one set per variant and preview each; never activate a set just to look at it, visitors would see it. With Leitvia Pro the person can compare sets in the token studio view of `leitvia/get-tokens`.
 
-The warning `font_no_italic` names a role whose family has no italic cut: italic text in it gets slanted upright letters. Keep italics out of that role or choose another family, and tell the person.
+The warning `font_no_italic` names a role whose family has no italic cut: italic text in it gets slanted upright letters. It matters only where that role is set in italic: keep italics out of it or choose another family, and tell the person; a site without italics there needs no change.
 
 ### 7. Activate
 
@@ -72,7 +72,7 @@ When the person chose a set:
 
 ### Style variation instead of a brand
 
-When the person wants one of the looks of the theme and no brand of its own, take the slug from `contract.variations` of `leitvia/get-contract` and call `leitvia/set-variation` with `variation`, the `hash` of `leitvia/get-tokens` as `base_hash` and the `package` key. A full variation replaces the global styles, a colors or typography variation only its part; `heading` and `body` add fonts of `leitvia/list-fonts` over it ([fonts](references/tokens.md#fonts)). While a token set is active (`source` of `leitvia/get-tokens` is `set`), its colors and fonts win over any variation, so do not set one; tell the person. Then checkpoint "Package applied" and the verification.
+When the person wants one of the looks of the theme and no brand of its own, take the slug from `contract.variations` of `leitvia/get-contract` and call `leitvia/set-variation` with `variation`, the `hash` of `leitvia/get-tokens` as `base_hash` and the `package` key. A full variation replaces the global styles, a colors or typography variation only its part; `heading` and `body` add fonts of `leitvia/list-fonts` over it ([fonts](references/tokens.md#fonts)). Order: variation first, token set after it. While a token set is active (`source` of `leitvia/get-tokens` is `set`), `set-variation` replaces its presets: a full variation all of them, so colors and fonts then come from the variation, a colors or typography variation only its own lists; `drift` turns true, and the `notice` of the result names the set with its ID. To keep the set, do not set a variation, or set it and then activate the set of the notice again with `leitvia/activate-token-set` once the variation is applied; tell the person either way. Then checkpoint "Package applied" and the verification.
 
 Brand fonts that are not bundled wait for an upload by the person or the operator, before the set is activated. Those, heading weights, the logo and composition rules of the brand: [token details](references/tokens.md#fonts). A brand with many photos may widen the text to the image bands: [widths](references/widths.md). Tell the person what the set cannot carry; a look beyond the roles (a line, a hover, a size between two steps) is a site style finding for the child theme: [deviations](../leitvia-page/references/deviations.md).
 
@@ -90,6 +90,7 @@ After the person applied the activation:
 - `leitvia_stale_hash` on activation or variation: the global styles changed since your read; read `leitvia/get-tokens` again and send its `hash` once.
 - `leitvia_forbidden` on a preview: the agent user may not edit theme options; a person grants it or previews.
 - The front end still shows the old colors: `drift` is true or the package waits; read `leitvia/get-tokens` and the open packages.
+- `drift` is true right after `leitvia/set-variation`: the variation replaced the presets of the active token set (its `notice` named it); activate that set again with `leitvia/activate-token-set`.
 
 ## Escalation
 

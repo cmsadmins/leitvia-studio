@@ -23,6 +23,7 @@
 	}
 
 	input,
+	select,
 	textarea {
 		box-sizing: border-box;
 		inline-size: 100%;
@@ -37,6 +38,13 @@
 	textarea {
 		display: block;
 		resize: vertical;
+	}
+
+	// The open list of a choice is drawn by the browser on its own ground, so its options keep the system colors
+	// instead of the text color of a dark section.
+	option {
+		color: CanvasText;
+		background-color: Canvas;
 	}
 }
 

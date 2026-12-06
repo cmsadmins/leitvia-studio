@@ -270,8 +270,8 @@ final class Admin {
 			esc_html( number_format_i18n( $count ) ),
 			esc_html(
 				sprintf(
-					/* translators: %s: number of changes. */
-					_n( '%s open change in the Inbox', '%s open changes in the Inbox', $count, 'leitvia-studio' ),
+					/* translators: %s: number of change packages. */
+					_n( '%s open change package in the Inbox', '%s open change packages in the Inbox', $count, 'leitvia-studio' ),
 					number_format_i18n( $count )
 				)
 			)
@@ -482,7 +482,7 @@ final class Admin {
 		return sprintf(
 			'<p><strong>%1$s</strong> %2$s <a href="%3$s">%4$s</a></p>',
 			esc_html__( 'Leitvia Pro', 'leitvia-studio' ),
-			esc_html__( 'adds the blocks Slider, Scroll story, Before and after and Entry list, and eight industry kits with their own brand, pages and patterns. Everything in Leitvia Studio stays free.', 'leitvia-studio' ),
+			esc_html__( 'adds the blocks Slider, Scroll story, Before and after and Entry list, and twelve industry kits with their own brand, pages and patterns. Everything in Leitvia Studio stays free.', 'leitvia-studio' ),
 			esc_url( self::pro_url( get_user_locale() ) ),
 			esc_html__( 'Plans of Leitvia Pro', 'leitvia-studio' )
 		);

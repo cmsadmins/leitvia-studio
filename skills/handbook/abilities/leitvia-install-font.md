@@ -1,6 +1,6 @@
 # leitvia/install-font
 
-Generated from Leitvia Studio 1.3.68. Do not edit. Group: Set up. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.69. Do not edit. Group: Set up. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Install font.** Adds a family of the collection google-fonts (slug from leitvia/list-fonts with search) to the font library of the site: regular, semibold, bold and italic where the family has them. The site downloads the files and serves them itself, so visitors never contact Google. A family the site has already comes back as it is. Then set it with heading or body of leitvia/set-variation. Needs a user who may change the design of the site.
 

@@ -362,7 +362,7 @@ class Test_Setup extends WP_UnitTestCase {
 		$this->assertSame( array( 'Leitvia', 97 ), array( $data['brand']['alt'], $data['brand']['width'] ) );
 		$this->assertFileExists( dirname( LEITVIA_STUDIO_FILE ) . '/assets/leitvia-logo-dark.svg' );
 		// The advertising list of the Pro kits and the logo of the draft with its address for the live preview.
-		$this->assertCount( 8, $data['proKits'] );
+		$this->assertCount( 12, $data['proKits'] );
 		$this->assertSame( array( 'id', 'url', 'alt' ), array_keys( $data['logo'] ) );
 	}
 

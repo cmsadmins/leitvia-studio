@@ -75,6 +75,18 @@ function Hashes( { before, now } ) {
 	);
 }
 
+/**
+ * An attribute of a diff entry with its value: before → after, or the one side there is.
+ *
+ * @param {string} name   Attribute name.
+ * @param {Object} values Before and after as text, may be missing.
+ * @return {string} Text.
+ */
+const attributeText = ( name, values ) => {
+	const sides = [ values?.before, values?.after ].filter( Boolean );
+	return sides.length ? `${ name }: ${ sides.join( ' → ' ) }` : name;
+};
+
 function Diff( { item } ) {
 	if ( item.diff_error ) {
 		return (
@@ -127,13 +139,26 @@ function Diff( { item } ) {
 												'Attributes: %s',
 												'leitvia-studio'
 											),
-											change.attrs_changed.join( ', ' )
+											change.attrs_changed
+												.map( ( name ) =>
+													attributeText(
+														name,
+														change.attrs?.[ name ]
+													)
+												)
+												.join( ', ' )
 										) }
 									</>
 								) }
 							</td>
 							<td>
 								<code>{ change.id }</code>
+								{ change.block && (
+									<>
+										<br />
+										<code>{ change.block }</code>
+									</>
+								) }
 							</td>
 							<td>{ change.before_text }</td>
 							<td>{ change.after_text }</td>
@@ -373,6 +398,8 @@ export default function InboxDetail( { id } ) {
 	const [ busy, setBusy ] = useState( '' );
 	const [ rollbackConflicts, setRollbackConflicts ] = useState( [] );
 	const [ rejecting, setRejecting ] = useState( false );
+	// The last result stays next to the buttons; the snackbar below the fold is gone after a few seconds.
+	const [ outcome, setOutcome ] = useState( null );
 
 	const load = useCallback(
 		() =>
@@ -421,19 +448,47 @@ export default function InboxDetail( { id } ) {
 	const run = async ( action, data, done ) => {
 		setBusy( action );
 		setRollbackConflicts( [] );
+		setOutcome( null );
 		try {
 			const result = await apiFetch( {
 				path: path( id, action ),
 				method: 'POST',
 				data,
 			} );
-			await load();
-			notify(
+			// The answer has the new state: show it and hide the buttons at once, the full reload can take a while.
+			// So do the steps: applied, in conflict or rolled back, without their checkbox.
+			if ( result?.state ) {
+				const stepStatus = {};
+				( result.applied ?? [] ).forEach(
+					( op ) => ( stepStatus[ op ] = 'applied' )
+				);
+				( result.conflicts ?? [] ).forEach(
+					( conflict ) => ( stepStatus[ conflict.op ] = 'conflict' )
+				);
+				( result.rolled_back ?? [] ).forEach(
+					( op ) => ( stepStatus[ op ] = 'rolled_back' )
+				);
+				setPackage( ( current ) => ( {
+					...current,
+					state: result.state,
+					items: current.items.map( ( item ) =>
+						stepStatus[ item.id ]
+							? { ...item, status: stepStatus[ item.id ] }
+							: item
+					),
+				} ) );
+				setSelected( ( current ) =>
+					current.filter( ( op ) => 'applied' !== stepStatus[ op ] )
+				);
+			}
+			const status =
 				result.conflicts?.length || result.errors?.length
 					? 'error'
-					: 'success',
-				done( result )
-			);
+					: 'success';
+			const text = done( result );
+			notify( status, text );
+			setOutcome( { status, text } );
+			await load();
 		} catch ( error ) {
 			setRollbackConflicts( error.data?.conflicts ?? [] );
 			notify(
@@ -646,6 +701,11 @@ export default function InboxDetail( { id } ) {
 					) }
 				</Flex>
 			</form>
+			{ outcome && (
+				<Notice status={ outcome.status } isDismissible={ false }>
+					{ outcome.text }
+				</Notice>
+			) }
 			{ rejecting && (
 				<ConfirmDialog
 					title={ __( 'Reject this change?', 'leitvia-studio' ) }

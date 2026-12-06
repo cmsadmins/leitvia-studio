@@ -70,6 +70,8 @@ class Test_Sanitize extends WP_UnitTestCase {
 			'date'                                    => array( array( 'type' => 'date' ), '2026-11-14<script>', '' ),
 			'time'                                    => array( array( 'type' => 'time' ), '18:30', '18:30' ),
 			'datetime drops text that is no date'     => array( array( 'type' => 'datetime' ), '<b>soon</b>', '' ),
+			'datetime with minutes gets seconds'      => array( array( 'type' => 'datetime' ), '2028-10-12T09:00', '2028-10-12T09:00:00' ),
+			'datetime with seconds stays'             => array( array( 'type' => 'datetime' ), '2028-10-12 09:00:00', '2028-10-12 09:00:00' ),
 			'empty stays empty'                       => array( array( 'type' => 'number' ), '', '' ),
 		);
 	}

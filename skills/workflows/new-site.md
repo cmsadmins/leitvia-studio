@@ -79,9 +79,9 @@ A briefing that says the site is invented (a demo, a test, a fictional brand) is
 
 ### 4. Review of the package
 
-- `leitvia/list-packages` with `state: open` shows exactly one package with your key; `leitvia/get-package` with its `id` lists every operation with its diff and the `preview` link. `preview` stays empty while the package only creates pages and nothing it changes has an address yet; the inbox shows the block diff all the same.
+- `leitvia/list-packages` with `state: open` shows exactly one package with your key; `leitvia/get-package` with its `id` lists every operation with its diff and the `preview` link. For a large package send `summary: true` first (operations with the number of changes) and then `operations` with the IDs whose diff you read. `preview` stays empty while the package only creates pages and nothing it changes has an address yet; the inbox shows the block diff all the same.
 - **Checkpoint "Package applied":** "Package <id> holds <n> changes: <short list>. Please review it in the inbox at `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=<id>` (block diff and preview) and apply it. Shall I wait?" Do not continue before the person applied it.
-- After it is applied: `leitvia/apply-recipe` with the same recipe and key reports `package: 0` and only `exists` (leitvia-setup, step 5).
+- After it is applied: `leitvia/apply-recipe` with the same recipe and key reports `package: 0`, `complete: true` and only `exists` (leitvia-setup, step 5).
 
 ### 5. Legal texts and activation
 

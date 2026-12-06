@@ -17,6 +17,8 @@ const SETTING_PREFIX = 'leitvia_site_';
 // Field types whose value can be typed into a block; the others are edited in the model panel.
 const EDITABLE = [ 'text', 'textarea', 'integer', 'number', 'select' ];
 const HAS_ZONE = /(Z|[+-]\d{2}:?\d{2})$/;
+// Attributes a program reads, which get the stored value, never a display format (Bindings::MACHINE_ATTRIBUTES).
+const MACHINE = [ 'id', 'url', 'datetime', 'linkTarget', 'rel' ];
 
 // Text as HTML: the browser escapes it.
 function escapeHTML( text ) {
@@ -78,6 +80,61 @@ function format( field, value ) {
 }
 
 /**
+ * Value in the display format of the binding arguments format and unit, like Bindings::display() on the server:
+ * number, money (two decimals unless whole), area (m² by default) in the site locale, date in the site format.
+ *
+ * @param {Object}        args  Binding arguments.
+ * @param {string|number} value Stored value.
+ * @return {string|undefined} Text, undefined without a format the value fits.
+ */
+function display( args, value ) {
+	const { format: name, unit = '' } = args ?? {};
+	if ( value === undefined || value === null || value === '' ) {
+		return undefined;
+	}
+	const { formats, l10n } = getSettings();
+	if ( name === 'date' ) {
+		const text = String( value );
+		return /^\d{4}-\d{2}-\d{2}/.test( text )
+			? formatDate(
+					formats.date,
+					text.length === 10 ? `${ text }T00:00:00` : text
+				)
+			: undefined;
+	}
+	const number = Number( value );
+	if (
+		! [ 'number', 'money', 'area' ].includes( name ) ||
+		String( value ).trim() === '' ||
+		! Number.isFinite( number )
+	) {
+		return undefined;
+	}
+	let decimals = Math.min(
+		6,
+		( String( value ).split( '.' )[ 1 ] ?? '' ).length
+	);
+	if ( name === 'money' ) {
+		decimals = Number.isInteger( number ) ? 0 : 2;
+	}
+	const options = {
+		minimumFractionDigits: decimals,
+		maximumFractionDigits: decimals,
+	};
+	let text;
+	try {
+		text = new Intl.NumberFormat(
+			( l10n?.locale ?? 'en' ).replace( '_', '-' ),
+			options
+		).format( number );
+	} catch {
+		text = new Intl.NumberFormat( undefined, options ).format( number );
+	}
+	const shown = String( unit || ( name === 'area' ? 'm²' : '' ) ).trim();
+	return shown ? `${ text }\u00A0${ shown }` : text;
+}
+
+/**
  * Stored value of typed text, undefined when it does not fit the field (the edit is dropped).
  *
  * @param {Object}        field    Field declaration.
@@ -123,6 +180,22 @@ export function sources( data ) {
 	const postTypes = data.postTypes ?? {};
 	const relations = data.relations ?? {};
 	const settings = data.settings ?? {};
+	// Old keys of renamed settings resolve to the new key, like Setting_Aliases::resolve() on the server.
+	const aliases = data.aliases ?? {};
+	const settingKey = ( key ) => aliases[ key ] ?? key;
+	const resolved = ( bindings ) =>
+		Object.fromEntries(
+			Object.entries( bindings ).map( ( [ attribute, binding ] ) => [
+				attribute,
+				{
+					...binding,
+					args: {
+						...binding.args,
+						key: settingKey( binding.args?.key ),
+					},
+				},
+			] )
+		);
 
 	// Fields of the post type in context; without one (a template), the fields of every type. A key that several
 	// types declare is labelled with their names.
@@ -154,9 +227,10 @@ export function sources( data ) {
 		return all;
 	};
 
-	// Value of a field for the attribute: image fields give URL, alt text or ID of the attachment.
+	// Value of a field for the attribute: image fields give URL, alt text or ID of the attachment, gallery fields the
+	// same for one of their images.
 	const fieldValue = ( select, field, value, attribute ) => {
-		if ( field.type !== 'image' ) {
+		if ( field.type !== 'image' && field.type !== 'gallery' ) {
 			return format( field, value );
 		}
 		if ( attribute === 'id' ) {
@@ -174,6 +248,14 @@ export function sources( data ) {
 			undefined
 		);
 	};
+
+	// Value with the display format of the binding for text a visitor reads, else as fieldValue().
+	const shown = ( select, field, value, attribute, args ) =>
+		( ! MACHINE.includes( attribute ) &&
+			field.type !== 'image' &&
+			field.type !== 'gallery' &&
+			display( args, field.type === 'boolean' ? undefined : value ) ) ||
+		fieldValue( select, field, value, attribute );
 
 	// Escapes text for HTML attributes, with <br> for the line breaks of textarea fields; without a value, HTML
 	// attributes show the label instead of nothing.
@@ -245,11 +327,14 @@ export function sources( data ) {
 					? output(
 							name,
 							attribute,
-							fieldValue(
+							shown(
 								select,
 								field,
-								values[ args.key ],
-								attribute
+								field.type === 'gallery'
+									? values[ args.key ]?.[ args.index ?? 0 ]
+									: values[ args.key ],
+								attribute,
+								args
 							),
 							field.label,
 							field.type === 'textarea'
@@ -276,9 +361,11 @@ export function sources( data ) {
 		},
 		canUserEditValue( { select, context, args } ) {
 			const field = postTypes[ context?.postType ]?.fields?.[ args?.key ];
-			// Not in query loops, not next to the custom fields meta box, which would overwrite the value on save.
+			// Not with a display format (typed text would not parse back), not in query loops, not next to the custom
+			// fields meta box, which would overwrite the value on save.
 			if (
 				! field ||
+				args?.format ||
 				! EDITABLE.includes( field.type ) ||
 				! context?.postId ||
 				context?.query ||
@@ -324,17 +411,19 @@ export function sources( data ) {
 			const name = blockName( select, clientId );
 			const result = {};
 			for ( const [ attribute, { args } ] of Object.entries(
-				bindings
+				resolved( bindings )
 			) ) {
 				const field = settings[ args?.key ];
-				const value = site
-					? site[ SETTING_PREFIX + args.key ]
-					: field?.value;
+				// Phone, email and address from the business details of Studio show that value.
+				const value =
+					site && ! field?.organization
+						? site[ SETTING_PREFIX + args.key ]
+						: field?.value;
 				result[ attribute ] = field
 					? output(
 							name,
 							attribute,
-							fieldValue( select, field, value, attribute ),
+							shown( select, field, value, attribute, args ),
 							field.label,
 							field.type === 'textarea'
 						)
@@ -346,7 +435,7 @@ export function sources( data ) {
 			const options = edits(
 				dispatch,
 				settings,
-				bindings,
+				resolved( bindings ),
 				( key ) => SETTING_PREFIX + key
 			);
 			if ( Object.keys( options ).length ) {
@@ -359,12 +448,15 @@ export function sources( data ) {
 			}
 		},
 		canUserEditValue( { select, args } ) {
+			const field = settings[ settingKey( args?.key ) ];
 			return (
-				EDITABLE.includes( settings[ args?.key ]?.type ) &&
+				EDITABLE.includes( field?.type ) &&
+				! field.organization &&
+				! args?.format &&
 				canManage( select )
 			);
 		},
-		fieldLabel: ( args ) => settings[ args.key ]?.label,
+		fieldLabel: ( args ) => settings[ settingKey( args.key ) ]?.label,
 		getFieldsList() {
 			return Object.entries( settings ).map( ( [ key, field ] ) => ( {
 				label: field.label,

@@ -1,6 +1,6 @@
 # Leitvia agent handbook
 
-Generated from Leitvia Studio 1.3.68. Do not edit.
+Generated from Leitvia Studio 1.3.69. Do not edit.
 
 What an agent needs on a WordPress site with Leitvia Studio through its 84 abilities. Read this file before the first call, with Leitvia Pro also [pro.md](https://leitvia.com/docs/pro/).
 
@@ -12,7 +12,7 @@ What an agent needs on a WordPress site with Leitvia Studio through its 84 abili
 - **Retry:** follow the [retry rule](#rejections) of every rejection. A second rejection of the same call, or `retry: never`, stops that part of the task (a page, post, fix or source): report code and message, and ask the person when one is present.
 - **Facts are never guessed.** Organization data, prices, legal texts, figures, quotes and people come only from a source you can name: the person (in an unattended run the briefing), a page of the site or a read ability, with the source in your report. Without one, stop at a checkpoint; never write a placeholder that looks like a fact.
 - **Unattended:** when no person answers (a scheduled or hosted run), do not wait at a checkpoint; the section Unattended of the skill answers each one. Send the `package` key on every write, even when the briefing says nobody visits the site (mode `direct` needs a person who is present); never apply, roll back or publish anything. A fact without a source stays out and becomes an open question. End with the package ID, what it holds and the open questions; a skill that writes nothing ends with its report.
-- **Approval:** what waits for a person is applied or rolled back by a person, in the inbox or, with Leitvia Pro, in a chat view as themselves ([pro.md](https://leitvia.com/docs/pro/)). The agent applies (`leitvia/apply-package`) or rolls back (`leitvia/rollback`) only `autonomous` operations, everything else is `leitvia_needs_human`, and discards only its own package with `leitvia/reject-package`. Over MCP a call that deletes, removes, rejects or rolls back without a `package` key may first ask the person; a no ends with `leitvia_cancelled`: stop and ask.
+- **Approval:** what waits for a person is applied or rolled back by a person, in the inbox (`wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox`; one change: add `&package=<ID>`) or, with Leitvia Pro, in a chat view as themselves ([pro.md](https://leitvia.com/docs/pro/)). The agent applies (`leitvia/apply-package`) or rolls back (`leitvia/rollback`) only `autonomous` operations, everything else is `leitvia_needs_human`, and discards only its own package with `leitvia/reject-package`. Over MCP a call that deletes, removes, rejects or rolls back without a `package` key may first ask the person; a no ends with `leitvia_cancelled`: stop and ask.
 
 ## Access over MCP and REST
 

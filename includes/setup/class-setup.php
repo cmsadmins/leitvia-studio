@@ -270,12 +270,16 @@ final class Setup {
 	public static function pro_kits(): array {
 		$kits = array(
 			'association'      => array( __( 'Association and club', 'leitvia-studio' ), __( 'Events as an agenda, membership fees as cards, the board by position and donations by transfer.', 'leitvia-studio' ) ),
+			'events'           => array( __( 'Events and conference', 'leitvia-studio' ), __( 'A countdown to the doors, the programme by day, speakers with their talks, tickets as cards and the venue.', 'leitvia-studio' ) ),
 			'health-practice'  => array( __( 'Medical practice', 'leitvia-studio' ), __( 'Opens with phone number and opening hours, then services, team, a map behind consent and a page in easy language.', 'leitvia-studio' ) ),
 			'law-firm'         => array( __( 'Law firm', 'leitvia-studio' ), __( 'Laid out like a letterhead, with practice areas as a numbered index, team roles and legal guides.', 'leitvia-studio' ) ),
+			'portfolio'        => array( __( 'Agency and portfolio', 'leitvia-studio' ), __( 'A statement on the home page, case studies with results, work with filters, prints in editions and an enquiry form.', 'leitvia-studio' ) ),
 			'public-authority' => array( __( 'Public authority', 'leitvia-studio' ), __( 'Site search first, then services by life situation, offices, notices and pages in easy and sign language.', 'leitvia-studio' ) ),
 			'publisher'        => array( __( 'Publisher and magazine', 'leitvia-studio' ), __( 'A lead article, sections, authors, editorial standards and letters from readers.', 'leitvia-studio' ) ),
+			'real-estate'      => array( __( 'Real estate agency', 'leitvia-studio' ), __( 'Opens with the newest property, then listings with filters, floor plans, energy certificates and cost calculators.', 'leitvia-studio' ) ),
 			'restaurant'       => array( __( 'Restaurant and cafe', 'leitvia-studio' ), __( 'A menu like a printed card with prices and allergens, seasonal menus, events and reservations.', 'leitvia-studio' ) ),
 			'saas'             => array( __( 'Software and SaaS', 'leitvia-studio' ), __( 'A product page with a live status board, features, integrations, pricing and a changelog.', 'leitvia-studio' ) ),
+			'salon'            => array( __( 'Salon and barber', 'leitvia-studio' ), __( 'A price list with durations, the team with their specialties, guest reviews and booking online.', 'leitvia-studio' ) ),
 			'trades'           => array( __( 'Trades and building', 'leitvia-studio' ), __( 'Services with lead times and warranties, finished projects, customer reviews and an emergency line.', 'leitvia-studio' ) ),
 		);
 		$dir  = dirname( LEITVIA_STUDIO_FILE ) . '/assets/setup/kits/';

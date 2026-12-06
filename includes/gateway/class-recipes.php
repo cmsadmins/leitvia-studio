@@ -81,6 +81,7 @@ final class Recipes {
 		'reading'       => 'frontPage',
 		'connect'       => 'options',
 		'options'       => 'options',
+		'defaults'      => 'pages',
 	);
 
 	/**
@@ -103,6 +104,13 @@ final class Recipes {
 	 * @var array<int, array<string, mixed>>
 	 */
 	private static array $settled = array();
+
+	/**
+	 * Whether a dry run is under way: Pipeline::run() then refuses every operation, so no step and no add-on writes.
+	 *
+	 * @var bool
+	 */
+	private static bool $dry = false;
 
 	/**
 	 * Registers the base recipes in the registry recipes. Runs on leitvia_studio_init.
@@ -131,7 +139,7 @@ final class Recipes {
 
 	/**
 	 * Every registered recipe for listing: name, owner, label, title, description, requires, pages, available and
-	 * the reason when it is not.
+	 * the reason when it is not, in words (reason) and as a code (reasonCode, see reason_code()).
 	 *
 	 * @return list<array<string, mixed>>
 	 */
@@ -152,6 +160,7 @@ final class Recipes {
 				'pages'       => is_wp_error( $recipe ) ? array() : array_column( (array) $recipe['pages'], 'slug' ),
 				'available'   => '' === $error,
 				'reason'      => $error,
+				'reasonCode'  => '' === $error ? '' : ( is_wp_error( $recipe ) ? 'invalid' : self::reason_code( (string) $name, $recipe ) ),
 			);
 		}
 		return $list;
@@ -367,6 +376,27 @@ final class Recipes {
 	}
 
 	/**
+	 * Code of the reason a recipe cannot be applied, for agents that decide by it: plugins_missing while plugins it
+	 * requires are missing, else unavailable, unless an add-on names its own code.
+	 *
+	 * @param string               $name   Registry name of the recipe.
+	 * @param array<string, mixed> $recipe Recipe.
+	 */
+	private static function reason_code( string $name, array $recipe ): string {
+		$code = '' !== self::missing( $recipe ) ? 'plugins_missing' : 'unavailable';
+		/**
+		 * Filters the code of the reason a recipe cannot be applied, which list-recipes shows as reasonCode next to the
+		 * reason in words. Codes are lower case with underscores.
+		 *
+		 * @param string               $code   plugins_missing or unavailable.
+		 * @param string               $name   Registry name of the recipe.
+		 * @param array<string, mixed> $recipe Recipe.
+		 */
+		$code = (string) apply_filters( 'leitvia_studio_recipe_unavailable_code', $code, $name, $recipe );
+		return preg_match( '/^[a-z0-9_]+$/', $code ) ? $code : 'unavailable';
+	}
+
+	/**
 	 * Applies a recipe. Pages that exist (same page kind, else same slug and parent) or wait in the open package are
 	 * skipped, as are the variation, template parts and navigation changed since a recipe wrote them and the variation
 	 * while a token set is active, so a second run adds nothing twice and resets nothing.
@@ -414,7 +444,36 @@ final class Recipes {
 		$key = '' !== $package ? $package : substr( 'recipe-' . str_replace( '/', '-', $name ), 0, 64 );
 		$sel = self::selection( $selection, $recipe );
 		$run = static fn() => self::run( $name, $recipe, $key, dirname( (string) $entry['path'] ), $sel );
-		return '' !== $package || $sel['dryRun'] ? $run() : self::collecting( $key, $run, $settle );
+		if ( $sel['dryRun'] ) {
+			$previous  = self::$dry;
+			self::$dry = true;
+			try {
+				return $run();
+			} finally {
+				self::$dry = $previous;
+			}
+		}
+		// One run counts once against the rate limit, as a batch does: its steps are many writes of one call, which
+		// do not count, and the run leaves one entry that does.
+		$result = Abilities::as_one( '' !== $package ? $run : static fn() => self::collecting( $key, $run, $settle ) );
+		if ( ! is_wp_error( $result ) ) {
+			Store::audit(
+				array(
+					'ability'    => 'leitvia/apply-recipe',
+					'result'     => 'ok',
+					'package_id' => (int) ( $result['package'] ?? 0 ),
+					'details'    => array( 'steps' => count( (array) ( $result['steps'] ?? array() ) ) ),
+				)
+			);
+		}
+		return $result;
+	}
+
+	/**
+	 * Whether a dry run of a recipe is under way, see apply(): nothing may write.
+	 */
+	public static function dry(): bool {
+		return self::$dry;
 	}
 
 	/**
@@ -732,51 +791,8 @@ final class Recipes {
 				self::remember( 'variation', $call( 'variation', 'leitvia/set-variation', $look, self::plan( 'variation', $recipe ) ) );
 			}
 		}
-		// Recipe pages this run creates or that wait in its package. Links of the navigation and the footer to other recipe
-		// pages that are not on the site are left out, so a run with some pages links no page it does not create.
-		$coming = array_merge(
-			$has( 'pages' ) ? array_map( 'strval', (array) $sel['pages'] ) : array(),
-			array_map( static fn( string $item ): string => substr( $item, 5 ), (array) preg_grep( '/^page:/', self::queued( $key ) ) )
-		);
-		foreach ( (array) ( $recipe['templateParts'] ?? array() ) as $part => $pattern ) {
-			if ( ! $has( (string) $part ) ) {
-				continue;
-			}
-			// A part names its pattern, or the pattern with edits at block IDs as a page section does: the button and the
-			// service bar of a header pattern have no address until the recipe gives them targets.
-			$edits   = is_array( $pattern ) ? (array) ( $pattern['edits'] ?? array() ) : array();
-			$pattern = is_array( $pattern ) ? (string) ( $pattern['pattern'] ?? '' ) : (string) $pattern;
-			// A part changed after the recipe wrote it (by hand, by a kit or by an agent) is kept, like a page that exists.
-			// _leitvia_recipe_hash: the record of earlier Studio versions.
-			$saved = get_block_template( get_stylesheet() . '//' . $part, 'wp_template_part' );
-			$wrote = $saved && $saved->wp_id ? (string) get_post_meta( (int) $saved->wp_id, '_leitvia_recipe_hash', true ) : '';
-			if ( self::changed( 'part:' . $part ) || ( '' !== $wrote && md5( $saved->content ) !== $wrote ) ) {
-				$steps[] = self::step( 'templateParts', 'leitvia/update-template-part', 'exists', array( 'part' => (string) $part ) );
-				continue;
-			}
-			// Only a recipe that names footerNavigation rewrites the sample links; without it the pattern stays as it is, so
-			// a kit can still put its own pages in place of those links.
-			$part_content = 'footer' === $part && ! empty( $recipe['footerNavigation'] )
-				? self::linked_part( $pattern, self::links( (array) $recipe['footerNavigation'], $recipe, array(), $coming ) )
-				: '';
-			if ( $edits ) {
-				$registered   = \WP_Block_Patterns_Registry::get_instance()->get_registered( $pattern );
-				$part_content = Abilities\Build::edit( '' !== $part_content ? $part_content : (string) ( $registered['content'] ?? '' ), $edits, array( 'part' => (string) $part ) );
-				if ( is_wp_error( $part_content ) ) {
-					$steps[] = self::result( 'templateParts', 'leitvia/update-template-part', $part_content, array( 'part' => (string) $part ) );
-					continue;
-				}
-			}
-			self::remember(
-				'part:' . $part,
-				$call(
-					'templateParts',
-					'leitvia/update-template-part',
-					array( 'part' => (string) $part ) + ( '' !== $part_content ? array( 'content' => $part_content ) : array( 'pattern' => $pattern ) ),
-					$saved && $saved->wp_id ? self::plan( 'part:' . $part, $recipe ) : 'new'
-				)
-			);
-		}
+		$at      = count( $steps );
+		$failed  = array();
 		$pages   = array();
 		$planned = array();
 		$queued  = self::queued( $key );
@@ -789,7 +805,8 @@ final class Recipes {
 			// A page left out of the selection is looked up all the same, for its child pages, links and settings.
 			if ( '' !== $parent && empty( $pages[ $parent ] ) && ! isset( $planned[ $parent ] ) ) {
 				if ( $wanted ) {
-					$steps[] = self::step( 'pages', 'leitvia/compose-page', 'waiting', array( 'slug' => $slug ), 'parent_missing' );
+					$steps[]  = self::step( 'pages', 'leitvia/compose-page', 'waiting', array( 'slug' => $slug ), 'parent_missing' );
+					$failed[] = $slug;
 				}
 				continue;
 			}
@@ -822,7 +839,63 @@ final class Recipes {
 			}
 			$result         = $call( 'pages', 'leitvia/compose-page', $input );
 			$pages[ $slug ] = in_array( $result['status'], array( 'live', 'draft' ), true ) ? (int) $result['target']['post'] : 0;
+			if ( ! $pages[ $slug ] && 'package' !== $result['status'] ) {
+				$failed[] = $slug;
+			}
 		}
+		$written = count( $steps );
+
+		// Recipe pages this run creates or that wait in its package, without those it could not create (rejected, or
+		// waiting for their parent). Links of the navigation and the footer to other recipe pages that are not on the site
+		// are left out, so a run links no page it does not create. The parts are written after the pages for that and
+		// stay before them in the report.
+		$coming = array_diff(
+			array_merge(
+				$has( 'pages' ) ? array_map( 'strval', (array) $sel['pages'] ) : array(),
+				array_map( static fn( string $item ): string => substr( $item, 5 ), (array) preg_grep( '/^page:/', self::queued( $key ) ) )
+			),
+			$failed
+		);
+		foreach ( (array) ( $recipe['templateParts'] ?? array() ) as $part => $pattern ) {
+			if ( ! $has( (string) $part ) ) {
+				continue;
+			}
+			// A part names its pattern, or the pattern with edits at block IDs as a page section does: the button and the
+			// service bar of a header pattern have no address until the recipe gives them targets.
+			$edits   = is_array( $pattern ) ? (array) ( $pattern['edits'] ?? array() ) : array();
+			$pattern = is_array( $pattern ) ? (string) ( $pattern['pattern'] ?? '' ) : (string) $pattern;
+			// A part changed after the recipe wrote it (by hand, by a kit or by an agent) is kept, like a page that exists.
+			// _leitvia_recipe_hash: the record of earlier Studio versions.
+			$saved = get_block_template( get_stylesheet() . '//' . $part, 'wp_template_part' );
+			$wrote = $saved && $saved->wp_id ? (string) get_post_meta( (int) $saved->wp_id, '_leitvia_recipe_hash', true ) : '';
+			if ( self::changed( 'part:' . $part ) || ( '' !== $wrote && md5( $saved->content ) !== $wrote ) ) {
+				$steps[] = self::step( 'templateParts', 'leitvia/update-template-part', 'exists', array( 'part' => (string) $part ) );
+				continue;
+			}
+			// Only a recipe that names footerNavigation rewrites the sample links; without it the pattern stays as it is, so
+			// a kit can still put its own pages in place of those links.
+			$part_content = 'footer' === $part && ! empty( $recipe['footerNavigation'] )
+				? self::linked_part( $pattern, self::links( (array) $recipe['footerNavigation'], $recipe, array(), $coming ) )
+				: '';
+			if ( $edits ) {
+				$part_content = Abilities\Build::edit( '' !== $part_content ? $part_content : Block_Edit::pattern_content( $pattern ), $edits, array( 'part' => (string) $part ) );
+				if ( is_wp_error( $part_content ) ) {
+					$steps[] = self::result( 'templateParts', 'leitvia/update-template-part', $part_content, array( 'part' => (string) $part ) );
+					continue;
+				}
+			}
+			self::remember(
+				'part:' . $part,
+				$call(
+					'templateParts',
+					'leitvia/update-template-part',
+					array( 'part' => (string) $part ) + ( '' !== $part_content ? array( 'content' => $part_content ) : array( 'pattern' => $pattern ) ),
+					$saved && $saved->wp_id ? self::plan( 'part:' . $part, $recipe ) : 'new'
+				)
+			);
+		}
+		$parts = array_splice( $steps, $written );
+		array_splice( $steps, $at, 0, $parts );
 		if ( ! empty( $recipe['navigation'] ) && $has( 'navigation' ) ) {
 			if ( self::changed( 'navigation' ) ) {
 				$steps[] = self::step( 'navigation', 'leitvia/update-navigation', 'exists', array() );
@@ -846,6 +919,35 @@ final class Recipes {
 			$steps[] = 'show_on_front' === $option && 'page' === (string) $value && $alone
 				? self::step( 'reading', 'leitvia/apply-recipe', 'waiting', array( 'option' => 'show_on_front' ), 'page_missing' )
 				: self::option( (string) $option, (string) $value, $pages, $key, in_array( 'option:' . $option, $queued, true ), $dry ? $planned : null );
+		}
+		// The sample content of the WordPress install, untouched since, is proposed for the trash with the recipe pages,
+		// in a package of its own: a key the run does not collect always waits, and settling the run leaves it open.
+		$defaults = self::defaults_key( $key );
+		$package  = Packages::find( $defaults );
+		$waiting  = array_map( static fn( array $op ): int => (int) ( $op['target']['post'] ?? 0 ), $package ? Packages::operations( $package ) : array() );
+		foreach ( $has( 'pages' ) ? self::install_defaults( $recipe, $pages, $planned ) : array() as $id ) {
+			if ( in_array( $id, $waiting, true ) ) {
+				$steps[] = self::step( 'defaults', 'leitvia/trash-content', 'package', array( 'post' => $id ) );
+				continue;
+			}
+			$step = $call(
+				'defaults',
+				'leitvia/trash-content',
+				array(
+					'post'    => $id,
+					'package' => $defaults,
+				)
+			);
+			if ( ! empty( $step['package'] ) && get_post_field( 'post_title', (int) $step['package'], 'raw' ) === $defaults ) {
+				wp_update_post(
+					wp_slash(
+						array(
+							'ID'         => (int) $step['package'],
+							'post_title' => __( 'WordPress sample content to the trash', 'leitvia-studio' ),
+						)
+					)
+				);
+			}
 		}
 		if ( $dry ) {
 			/**
@@ -887,7 +989,8 @@ final class Recipes {
 			$settle();
 		}
 		$steps = array_map( static fn( $step ): array => (array) $step + array( 'part' => self::part_of( (array) $step ) ), $steps );
-		$ids   = array_filter( array_column( $steps, 'package' ) );
+		// The package of the run, without the proposal of the defaults, which waits apart.
+		$ids = array_filter( array_column( wp_list_filter( $steps, array( 'step' => 'defaults' ), 'NOT' ), 'package' ) );
 		// The Inbox shows the post title of a package, which is the key: recipe-leitvia-shop says little to a person. A key from the caller stays.
 		$label = (string) ( leitvia_studio()->registry( 'recipes' )->get( $name )['label'] ?? $name );
 		foreach ( $dry || ! str_starts_with( $key, 'recipe-' ) ? array() : array_unique( array_merge( $ids, array( Packages::find( $key ) ) ) ) as $id ) {
@@ -912,6 +1015,10 @@ final class Recipes {
 		if ( $dry ) {
 			$out['dryRun']   = true;
 			$out['replaces'] = array_values( array_unique( array_filter( array_column( wp_list_filter( $steps, array( 'status' => 'replace' ) ), 'part' ) ) ) );
+		} else {
+			// The end state in one field: nothing waits in a package and no step waits or was rejected. With package 0
+			// and complete false another run changes nothing; a person has to act on the steps that wait or were rejected.
+			$out['complete'] = 0 === (int) $out['package'] && ! array_filter( $steps, static fn( array $step ): bool => in_array( $step['status'] ?? '', array( 'waiting', 'rejected' ), true ) );
 		}
 		return $out;
 	}
@@ -1020,8 +1127,7 @@ final class Recipes {
 	 * @param list<array{label: string, url: string}> $links   Links for the first navigation.
 	 */
 	private static function linked_part( string $pattern, array $links ): string {
-		$registered = \WP_Block_Patterns_Registry::get_instance()->get_registered( $pattern );
-		$content    = $registered ? (string) $registered['content'] : '';
+		$content = Block_Edit::pattern_content( $pattern );
 		if ( ! preg_match( '/<!-- wp:navigation-link \{(?:(?!"url":)[^\n])*? \/-->|"url":"#"/', $content ) ) {
 			return '';
 		}
@@ -1177,13 +1283,13 @@ final class Recipes {
 	}
 
 	/**
-	 * Target of a step for the report: slug, part and variation of the input.
+	 * Target of a step for the report: slug, part, variation and post of the input.
 	 *
 	 * @param array<string, mixed> $input Input of the ability.
 	 * @return array<string, mixed>
 	 */
 	private static function target( array $input ): array {
-		return array_intersect_key( $input, array_flip( array( 'slug', 'part', 'variation' ) ) );
+		return array_intersect_key( $input, array_flip( array( 'slug', 'part', 'variation', 'post' ) ) );
 	}
 
 	/**
@@ -1337,11 +1443,12 @@ final class Recipes {
 	 */
 	public static function find( array $page, int $parent_id ): int {
 		$statuses = array_values( array_diff( Scope::STATUSES, array( 'inherit' ) ) );
-		// The privacy page of WordPress counts, a draft too: it is linked, not copied.
+		// The privacy page of WordPress counts, a draft too: it is linked, not copied. Only the draft every install brings,
+		// never edited, does not: the recipe writes its own page in its place and points the setting to it (connect).
 		// get_post( 0 ) would return the global post.
 		$privacy_id = (int) get_option( 'wp_page_for_privacy_policy' );
 		$privacy    = 'privacy' === ( $page['kind'] ?? '' ) && $privacy_id > 0 ? get_post( $privacy_id ) : null;
-		if ( $privacy && 'page' === $privacy->post_type && 'trash' !== $privacy->post_status ) {
+		if ( $privacy && 'page' === $privacy->post_type && 'trash' !== $privacy->post_status && ! self::install_draft( $privacy ) ) {
 			return $privacy->ID;
 		}
 		if ( isset( $page['kind'] ) ) {
@@ -1363,6 +1470,119 @@ final class Recipes {
 		$path = ( $parent_id ? get_page_uri( $parent_id ) . '/' : '' ) . $page['slug'];
 		$post = get_page_by_path( $path );
 		return $post && in_array( $post->post_status, $statuses, true ) ? $post->ID : 0;
+	}
+
+	/**
+	 * Package key of the proposal to put the sample content of the WordPress install in the trash, see run().
+	 *
+	 * @param string $key Package key of the run.
+	 */
+	private static function defaults_key( string $key ): string {
+		return substr( $key, 0, 55 ) . '-defaults';
+	}
+
+	/**
+	 * Whether a post is the sample post or sample page of the WordPress install as core wrote it: its text equals the
+	 * text of wp_install_defaults() in the language of the site (markup aside, which changed between versions), and it
+	 * has no comment but the sample comment of core.
+	 *
+	 * @param \WP_Post $post Post Hello world or page Sample Page.
+	 */
+	private static function install_sample( \WP_Post $post ): bool {
+		$text = static fn( string $html ): string => trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		// phpcs:disable WordPress.WP.I18n -- The texts core installs, in the language of the install (wp_install_defaults()).
+		// shortcut: the texts of WordPress 6.x; a network with its own first_post or first_page keeps its samples.
+		$texts = 'post' === $post->post_type
+			? array( __( 'Welcome to WordPress. This is your first post. Edit or delete it, then start writing!' ) )
+			: array(
+				__( "This is an example page. It's different from a blog post because it will stay in one place and will show up in your site navigation (in most themes). Most people start with an About page that introduces them to potential site visitors. It might say something like this:" ),
+				__( "Hi there! I'm a bike messenger by day, aspiring actor by night, and this is my website. I live in Los Angeles, have a great dog named Jack, and I like pi&#241;a coladas. (And gettin' caught in the rain.)" ),
+				__( '...or something like this:' ),
+				__( 'The XYZ Doohickey Company was founded in 1971, and has been providing quality doohickeys to the public ever since. Located in Gotham City, XYZ employs over 2,000 people and does all kinds of awesome things for the Gotham community.' ),
+				sprintf( __( 'As a new WordPress user, you should go to <a href="%s">your dashboard</a> to delete this page and create new pages for your content. Have fun!' ), admin_url() ),
+			);
+		// phpcs:enable WordPress.WP.I18n
+		if ( $text( $post->post_content ) !== $text( implode( ' ', $texts ) ) ) {
+			return false;
+		}
+		$comments = get_comments(
+			array(
+				'post_id' => $post->ID,
+				'status'  => array( 'approve', 'hold', 'spam', 'trash' ),
+				'number'  => 2,
+			)
+		);
+		return ! $comments || ( 1 === count( $comments ) && 'wapuu@wordpress.example' === $comments[0]->comment_author_email );
+	}
+
+	/**
+	 * IDs of the sample content of the WordPress install that a recipe run proposes for the trash, each only as core
+	 * created it and never saved since (post_modified equals post_date, text and comments see install_sample()): the
+	 * post Hello world, the Sample Page, and the privacy policy draft (install_draft()) once the privacy page of the recipe is on the site, or planned in a dry run, and
+	 * the setting no longer points to the draft. A page a setting uses stays; a site without trash keeps everything.
+	 *
+	 * @param array<string, mixed>     $recipe  Recipe.
+	 * @param array<string, int>       $pages   Page IDs by recipe slug, 0 when not created yet.
+	 * @param array<string, bool>|null $planned Slugs of the pages a dry run would create.
+	 * @return list<int>
+	 */
+	private static function install_defaults( array $recipe, array $pages, ?array $planned ): array {
+		if ( ! EMPTY_TRASH_DAYS ) {
+			return array();
+		}
+		$find  = static fn( string $type, string $status, array $slugs ): array => get_posts(
+			array(
+				'post_type'      => $type,
+				'post_status'    => $status,
+				'post_name__in'  => array_values( array_unique( $slugs ) ),
+				'posts_per_page' => 5,
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+				'no_found_rows'  => true,
+			)
+		);
+		$posts = array_merge(
+			// phpcs:disable WordPress.WP.I18n -- The slugs core gave the samples in the language of the install.
+			$find( 'post', 'publish', array( 'hello-world', sanitize_title( _x( 'hello-world', 'Default post slug' ) ) ) ),
+			$find( 'page', 'publish', array( 'sample-page', __( 'sample-page' ) ) )
+			// phpcs:enable WordPress.WP.I18n
+		);
+		$privacy = (int) get_option( 'wp_page_for_privacy_policy' );
+		foreach ( (array) ( $recipe['pages'] ?? array() ) as $page ) {
+			$slug = (string) ( $page['slug'] ?? '' );
+			if ( 'privacy' !== ( $page['kind'] ?? '' ) || ( empty( $pages[ $slug ] ) && ! isset( $planned[ $slug ] ) ) ) {
+				continue;
+			}
+			// While the setting points to the draft, trash-content refuses it; the run after the setting changed proposes it.
+			foreach ( $find( 'page', 'draft', array( 'privacy-policy', translate( 'privacy-policy' ) ) ) as $draft ) { // phpcs:ignore WordPress.WP.I18n -- The slug core gave the draft.
+				if ( self::install_draft( $draft ) && ( $draft->ID !== $privacy || isset( $planned[ $slug ] ) ) ) {
+					$posts[] = $draft;
+				}
+			}
+		}
+		$used = array_map( 'intval', array( get_option( 'page_on_front' ), get_option( 'page_for_posts' ) ) );
+		$ids  = array();
+		foreach ( $posts as $post ) {
+			// The privacy policy draft is checked by install_draft(), the published samples by their text.
+			$sample = 'draft' === $post->post_status || self::install_sample( $post );
+			if ( $sample && $post->post_modified_gmt === $post->post_date_gmt && ! in_array( $post->ID, $used, true ) ) {
+				$ids[] = $post->ID;
+			}
+		}
+		return array_values( array_unique( $ids ) );
+	}
+
+	/**
+	 * Whether a page is the privacy policy draft of the WordPress install as it came: a draft under the slug core gives
+	 * it, never saved again and without a page kind of Leitvia.
+	 *
+	 * @param \WP_Post $post Page.
+	 */
+	public static function install_draft( \WP_Post $post ): bool {
+		return 'draft' === $post->post_status
+			&& in_array( $post->post_name, array( 'privacy-policy', translate( 'privacy-policy' ) ), true ) // phpcs:ignore WordPress.WP.I18n -- The slug core gave the draft in the language of the install.
+			&& $post->post_modified === $post->post_date
+			&& '' === (string) get_post_meta( $post->ID, '_leitvia_page_kind', true );
 	}
 
 	/**

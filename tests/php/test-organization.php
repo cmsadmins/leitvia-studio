@@ -172,6 +172,74 @@ class Test_Organization extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Special hours are cleaned (real dates, closed or valid times) and a local business prints them as
+	 * specialOpeningHoursSpecification: closed days as 00:00 to 00:00, a single day with validThrough of itself.
+	 */
+	public function test_special_hours_schema(): void {
+		self::save(
+			array(
+				'organization_type'          => 'GeneralContractor',
+				'organization_special_hours' => array(
+					array(
+						'from'   => '2026-12-24',
+						'to'     => '2026-12-26',
+						'closed' => true,
+						'label'  => 'Christmas',
+					),
+					array(
+						'from'   => '2026-12-31',
+						'to'     => '2026-12-01',
+						'opens'  => '09:00',
+						'closes' => '12:30',
+					),
+					array(
+						'from'   => '2026-02-30',
+						'closed' => true,
+					),
+					array(
+						'from'   => '2027-01-02',
+						'opens'  => '25:00',
+						'closes' => '12:00',
+					),
+					'not a row',
+				),
+			)
+		);
+		$this->assertSame(
+			array(
+				array(
+					'@type'        => 'OpeningHoursSpecification',
+					'name'         => 'Christmas',
+					'validFrom'    => '2026-12-24',
+					'validThrough' => '2026-12-26',
+					'opens'        => '00:00',
+					'closes'       => '00:00',
+				),
+				array(
+					'@type'        => 'OpeningHoursSpecification',
+					'validFrom'    => '2026-12-31',
+					'validThrough' => '2026-12-31',
+					'opens'        => '09:00',
+					'closes'       => '12:30',
+				),
+			),
+			Organization::node()['specialOpeningHoursSpecification']
+		);
+		// An Organization without a local type prints none.
+		self::save(
+			array(
+				'organization_special_hours' => array(
+					array(
+						'from'   => '2026-12-24',
+						'closed' => true,
+					),
+				),
+			)
+		);
+		$this->assertArrayNotHasKey( 'specialOpeningHoursSpecification', Organization::node() );
+	}
+
+	/**
 	 * Opening hours belong to a local business; an Organization never carries them.
 	 */
 	public function test_organization_has_no_opening_hours(): void {

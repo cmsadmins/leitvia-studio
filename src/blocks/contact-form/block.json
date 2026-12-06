@@ -42,6 +42,15 @@
 			"type": "string",
 			"default": ""
 		},
+		"subjects": {
+			"type": "array",
+			"default": [],
+			"items": { "type": "string" }
+		},
+		"subjectsLabel": {
+			"type": "string",
+			"default": ""
+		},
 		"privacyNote": {
 			"type": "boolean",
 			"default": true
@@ -52,6 +61,7 @@
 		}
 	},
 	"supports": {
+		"anchor": true,
 		"html": false,
 		"align": [ "wide" ],
 		"spacing": {

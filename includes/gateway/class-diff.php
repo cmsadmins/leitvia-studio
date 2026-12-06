@@ -12,9 +12,11 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Compares two states block by block: blocks are matched by metadata.leitviaId, then by the hash of name, attributes
  * and own markup (so IDs assigned on save do not count as changes), then blocks without ID by type and parent. Each
- * change is added, removed, moved or changed with the text before and after and the names of the changed attributes.
- * No character diff: memory grows with the number of blocks, not with their length. Other fields (title, status,
- * slug, an option value, theme.json content) are one entry each with the id field:<name>.
+ * change is added, removed, moved or changed with the text before and after (for a block without text its label,
+ * address or image) and the changed attributes with their values. No character diff: memory grows with the number of
+ * blocks, not with their length. Other fields (title, status, slug, an option value, theme.json content) are one entry
+ * each with the id field:<name>, a value with keys one per changed key (field:<name>.<key>.<key>). A block entry names
+ * its block type (block); an added or removed block without text lists all its attributes.
  */
 final class Diff {
 
@@ -168,18 +170,50 @@ final class Diff {
 			if ( ! array_key_exists( $field, $after ) || ( array_key_exists( $field, $before ) && $before[ $field ] == $after[ $field ] ) ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- Stored states went through JSON.
 				continue;
 			}
-			// Long values, such as a content model, show from shortly before their first difference: cut at the start
-			// alone, a change further down would look like no change.
-			$old       = self::text( $before[ $field ] ?? '', PHP_INT_MAX );
-			$new       = self::text( $after[ $field ], PHP_INT_MAX );
-			$same      = mb_strlen( mb_strcut( $old, 0, strspn( $old ^ $new, "\0" ) ) );
-			$from      = max( mb_strlen( $old ), mb_strlen( $new ) ) > self::TEXT_LENGTH ? max( 0, $same - 60 ) : 0;
-			$changes[] = self::entry( 'field:' . $field, array_key_exists( $field, $before ) ? 'changed' : 'added', mb_substr( $old, $from, self::TEXT_LENGTH ), mb_substr( $new, $from, self::TEXT_LENGTH ) );
+			$changes = array_merge( $changes, self::field( 'field:' . $field, $before[ $field ] ?? '', $after[ $field ], array_key_exists( $field, $before ), 2 ) );
 		}
 		if ( $blocks ) {
 			$changes = array_merge( $changes, self::blocks( (string) ( $before['post_content'] ?? '' ), (string) $after['post_content'] ) );
 		}
 		return $changes;
+	}
+
+	/**
+	 * Entries of one changed field. A value with keys (an option such as the content model or the Studio settings, the
+	 * fields of a post) gives one entry per changed key, two levels deep (field:value.postTypes.<type>), each with its
+	 * whole value, so a person reads what changes without a cut. A long text shows from shortly before its first
+	 * difference: cut at the start alone, a change further down would look like no change.
+	 *
+	 * @param string $id    Entry ID.
+	 * @param mixed  $old   Value before.
+	 * @param mixed  $next  Value after.
+	 * @param bool   $had   Whether the value existed before.
+	 * @param int    $depth Levels of keys left to split.
+	 * @return list<array<string, mixed>>
+	 */
+	private static function field( string $id, $old, $next, bool $had, int $depth ): array {
+		$keyed = static fn( $value ): bool => is_array( $value ) && $value && ! wp_is_numeric_array( $value );
+		if ( $depth && $keyed( $next ) && ( $keyed( $old ) || ! $old ) ) {
+			$old = is_array( $old ) ? $old : array();
+			$out = array();
+			foreach ( array_keys( $next + $old ) as $key ) {
+				if ( ! array_key_exists( $key, $next ) ) {
+					$out[] = self::entry( $id . '.' . $key, 'removed', self::text( $old[ $key ], PHP_INT_MAX ), '' );
+				} elseif ( ! array_key_exists( $key, $old ) || $old[ $key ] != $next[ $key ] ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- Stored states went through JSON.
+					$out = array_merge( $out, self::field( $id . '.' . $key, $old[ $key ] ?? '', $next[ $key ], $had && array_key_exists( $key, $old ), $depth - 1 ) );
+				}
+			}
+			return $out;
+		}
+		$change = $had ? 'changed' : 'added';
+		$before = self::text( $old, PHP_INT_MAX );
+		$after  = self::text( $next, PHP_INT_MAX );
+		if ( is_array( $old ) || is_array( $next ) ) {
+			return array( self::entry( $id, $change, $before, $after ) );
+		}
+		$same = mb_strlen( mb_strcut( $before, 0, strspn( $before ^ $after, "\0" ) ) );
+		$from = max( mb_strlen( $before ), mb_strlen( $after ) ) > self::TEXT_LENGTH ? max( 0, $same - 60 ) : 0;
+		return array( self::entry( $id, $change, mb_substr( $before, $from, self::TEXT_LENGTH ), mb_substr( $after, $from, self::TEXT_LENGTH ) ) );
 	}
 
 	/**
@@ -229,23 +263,47 @@ final class Diff {
 		$old_rank = self::ranks( $old, array_flip( $pairs ), array() );
 		$new_rank = self::ranks( $new, $pairs, $pairs );
 		$changes  = array();
+		// An added or removed block without text (a list of entries, a group of a template part) shows its attributes,
+		// so it still says what it is and does. Blocks with text keep the answer small: a new page adds hundreds.
+		$whole = static function ( array $node, bool $added ): array {
+			$values = array();
+			foreach ( '' === $node['text'] ? $node['attrs'] : array() as $name => $value ) {
+				$values[ (string) $name ] = $added ? array(
+					'before' => '',
+					'after'  => self::text( $value ),
+				) : array(
+					'before' => self::text( $value ),
+					'after'  => '',
+				);
+			}
+			return $values;
+		};
 		foreach ( $new as $key => $node ) {
 			if ( ! isset( $pairs[ $key ] ) ) {
-				$changes[] = self::entry( self::label( $key, $node ), 'added', '', $node['text'] );
+				$values    = $whole( $node, true );
+				$changes[] = self::entry( self::label( $key, $node ), 'added', '', $node['text'], array_map( 'strval', array_keys( $values ) ), $values, $node['name'] );
 				continue;
 			}
 			$was = $old[ $pairs[ $key ] ];
 			if ( $was['hash'] !== $node['hash'] ) {
-				$attrs     = array_keys( array_diff_key( $node['attrs'], $was['attrs'] ) + array_diff_key( $was['attrs'], $node['attrs'] ) );
-				$common    = array_keys( array_intersect_key( $node['attrs'], $was['attrs'] ) );
-				$attrs     = array_merge( $attrs, array_filter( $common, static fn( $name ): bool => $node['attrs'][ $name ] != $was['attrs'][ $name ] ) ); // phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- Attribute values from JSON.
-				$changes[] = self::entry( self::label( $key, $node ), 'changed', $was['text'], $node['text'], array_map( 'strval', $attrs ) );
+				$attrs  = array_keys( array_diff_key( $node['attrs'], $was['attrs'] ) + array_diff_key( $was['attrs'], $node['attrs'] ) );
+				$common = array_keys( array_intersect_key( $node['attrs'], $was['attrs'] ) );
+				$attrs  = array_merge( $attrs, array_filter( $common, static fn( $name ): bool => $node['attrs'][ $name ] != $was['attrs'][ $name ] ) ); // phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- Attribute values from JSON.
+				$values = array();
+				foreach ( $attrs as $name ) {
+					$values[ (string) $name ] = array(
+						'before' => self::text( $was['attrs'][ $name ] ?? '' ),
+						'after'  => self::text( $node['attrs'][ $name ] ?? '' ),
+					);
+				}
+				$changes[] = self::entry( self::label( $key, $node ), 'changed', $was['text'], $node['text'], array_map( 'strval', $attrs ), $values, $node['name'] );
 			} elseif ( $old_rank[ $pairs[ $key ] ] !== $new_rank[ $key ] ) {
-				$changes[] = self::entry( self::label( $key, $node ), 'moved', $was['text'], $node['text'] );
+				$changes[] = self::entry( self::label( $key, $node ), 'moved', $was['text'], $node['text'], array(), array(), $node['name'] );
 			}
 		}
 		foreach ( array_diff_key( $old, array_flip( $pairs ) ) as $key => $node ) {
-			$changes[] = self::entry( self::label( $key, $node ), 'removed', $node['text'], '' );
+			$values    = $whole( $node, false );
+			$changes[] = self::entry( self::label( $key, $node ), 'removed', $node['text'], '', array_map( 'strval', array_keys( $values ) ), $values, $node['name'] );
 		}
 		return $changes;
 	}
@@ -275,7 +333,7 @@ final class Diff {
 				'name'   => (string) $block['blockName'],
 				'parent' => $owner,
 				'attrs'  => $attrs,
-				'text'   => self::text( $html ),
+				'text'   => self::own_text( $html, $attrs ),
 				'hash'   => Hashes::of( array( $block['blockName'], $attrs, $html ) ),
 			);
 			$nodes        += self::flatten( (array) $block['innerBlocks'], $path . $index . '.', $key );
@@ -312,20 +370,24 @@ final class Diff {
 	/**
 	 * One entry.
 	 *
-	 * @param string   $id     Block or field ID.
-	 * @param string   $change added, removed, moved or changed.
-	 * @param string   $before Text before.
-	 * @param string   $after  Text after.
-	 * @param string[] $attrs  Names of changed attributes.
+	 * @param string                                              $id     Block or field ID.
+	 * @param string                                              $change added, removed, moved or changed.
+	 * @param string                                              $before Text before.
+	 * @param string                                              $after  Text after.
+	 * @param string[]                                            $attrs  Names of changed attributes.
+	 * @param array<string, array{before: string, after: string}> $values Value before and after of each changed attribute.
+	 * @param string                                              $block  Block name of a block entry, '' for a field.
 	 * @return array<string, mixed>
 	 */
-	private static function entry( string $id, string $change, string $before, string $after, array $attrs = array() ): array {
+	private static function entry( string $id, string $change, string $before, string $after, array $attrs = array(), array $values = array(), string $block = '' ): array {
 		return array(
 			'id'            => $id,
 			'change'        => $change,
 			'before_text'   => $before,
 			'after_text'    => $after,
 			'attrs_changed' => $attrs,
+			'attrs'         => $values,
+			'block'         => $block,
 		);
 	}
 
@@ -337,6 +399,27 @@ final class Diff {
 	 */
 	private static function label( string $key, array $node ): string {
 		return '' !== $node['id'] ? (string) $node['id'] : $key;
+	}
+
+	/**
+	 * Text of a block for the diff: its own text, else what a person recognizes it by: label and address of a link such
+	 * as a navigation link, alt text and file of an image.
+	 *
+	 * @param string               $html  Own markup.
+	 * @param array<string, mixed> $attrs Attributes.
+	 */
+	private static function own_text( string $html, array $attrs ): string {
+		$text = self::text( $html );
+		if ( '' !== $text ) {
+			return $text;
+		}
+		$parts = array_filter( array_intersect_key( $attrs, array_flip( array( 'label', 'url', 'alt' ) ) ), 'is_scalar' );
+		$tags  = new \WP_HTML_Tag_Processor( $html );
+		if ( $tags->next_tag( array( 'tag_name' => 'img' ) ) ) {
+			$parts[] = $tags->get_attribute( 'alt' );
+			$parts[] = $tags->get_attribute( 'src' );
+		}
+		return self::text( implode( ' ', array_filter( $parts, 'is_string' ) ) );
 	}
 
 	/**

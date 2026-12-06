@@ -119,7 +119,8 @@
 												"date",
 												"datetime",
 												"time",
-												"image"
+												"image",
+												"gallery"
 											]
 										},
 										"label": {
@@ -135,6 +136,26 @@
 										},
 										"required": {
 											"type": "boolean"
+										},
+										"facts": {
+											"type": "boolean",
+											"description": "False keeps the field out of the facts the page of an entry lists by itself, such as coordinates, quotes or internal notes. Default true."
+										},
+										"format": {
+											"type": "string",
+											"enum": [
+												"number",
+												"money",
+												"area",
+												"date"
+											],
+											"description": "How the facts of an entry show the value, like the binding argument format: number and money in the site locale, area with m2, date in the site format. number, money and area for integer and number fields, date for date and datetime."
+										},
+										"unit": {
+											"type": "string",
+											"maxLength": 20,
+											"pattern": "^[^<>]*$",
+											"description": "Currency or unit after the number of a format, such as EUR or min."
 										},
 										"maxLength": {
 											"type": "integer",
@@ -224,7 +245,8 @@
 																"date",
 																"datetime",
 																"time",
-																"image"
+																"image",
+																"gallery"
 															]
 														},
 														"label": {
@@ -240,6 +262,26 @@
 														},
 														"required": {
 															"type": "boolean"
+														},
+														"facts": {
+															"type": "boolean",
+															"description": "False keeps the field out of the facts the page of an entry lists by itself, such as coordinates, quotes or internal notes. Default true."
+														},
+														"format": {
+															"type": "string",
+															"enum": [
+																"number",
+																"money",
+																"area",
+																"date"
+															],
+															"description": "How the facts of an entry show the value, like the binding argument format: number and money in the site locale, area with m2, date in the site format. number, money and area for integer and number fields, date for date and datetime."
+														},
+														"unit": {
+															"type": "string",
+															"maxLength": 20,
+															"pattern": "^[^<>]*$",
+															"description": "Currency or unit after the number of a format, such as EUR or min."
 														},
 														"unique": {
 															"type": "boolean",
@@ -442,6 +484,14 @@
 						"bindable": {
 							"type": "boolean",
 							"description": "Whether blocks may show the value through the leitvia/setting binding, also to visitors. Off unless set."
+						},
+						"renamedFrom": {
+							"type": "array",
+							"description": "Earlier keys of the setting. Bindings and writes with an old key reach this setting, and the value of the old option is copied once while this one is empty.",
+							"items": {
+								"type": "string",
+								"pattern": "^(?!wp_)[a-z][a-z0-9_]{2,63}$"
+							}
 						}
 					}
 				}

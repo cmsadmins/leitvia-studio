@@ -34,7 +34,12 @@ class Test_Query_Filter extends WP_UnitTestCase {
 			)
 		);
 		foreach ( array( 'alpha', 'beta' ) as $i => $slug ) {
-			$term = self::factory()->category->create( array( 'slug' => $slug ) );
+			$term = self::factory()->category->create(
+				array(
+					'slug' => $slug,
+					'name' => ucfirst( $slug ),
+				)
+			);
 			foreach ( array( 1, 2 ) as $n ) {
 				$id = self::factory()->post->create( array( 'post_category' => array( $term ) ) );
 				update_post_meta( $id, 'leitvia_rating', $i * 2 + $n );
@@ -114,6 +119,102 @@ class Test_Query_Filter extends WP_UnitTestCase {
 	public function test_registered_meta_filters(): void {
 		$_GET['qf-1-leitvia_rating'] = array( '1', '4' );
 		$this->assertSame( array( $this->posts['alpha'][0], $this->posts['beta'][1] ), self::ids( 1 ) );
+	}
+
+	/**
+	 * A range on an integer and on a number key: both ends BETWEEN, one end alone, swapped ends, text ignored.
+	 */
+	public function test_range_filter_between(): void {
+		register_post_meta(
+			'post',
+			'leitvia_area',
+			array(
+				'type'         => 'number',
+				'single'       => true,
+				'show_in_rest' => true,
+			)
+		);
+		update_post_meta( $this->posts['alpha'][0], 'leitvia_area', 1.5 );
+		update_post_meta( $this->posts['alpha'][1], 'leitvia_area', 20.25 );
+		$_GET['qf-1-leitvia_rating'] = array(
+			'min' => '2',
+			'max' => '3',
+		);
+		$this->assertSame( array( $this->posts['alpha'][1], $this->posts['beta'][0] ), self::ids( 1 ) );
+		$_GET['qf-1-leitvia_rating'] = array(
+			'min' => '3',
+			'max' => '2',
+		);
+		$this->assertSame( array( $this->posts['alpha'][1], $this->posts['beta'][0] ), self::ids( 1 ) );
+		$_GET['qf-1-leitvia_rating'] = array( 'min' => '4' );
+		$this->assertSame( array( $this->posts['beta'][1] ), self::ids( 1 ) );
+		$_GET['qf-1-leitvia_rating'] = array(
+			'min' => 'x',
+			'max' => '1',
+		);
+		$this->assertSame( array( $this->posts['alpha'][0] ), self::ids( 1 ) );
+		$_GET = array(
+			'qf-1-leitvia_area' => array(
+				'min' => '1.5',
+				'max' => '2',
+			),
+		);
+		$this->assertSame( array( $this->posts['alpha'][0] ), self::ids( 1 ) );
+		$_GET = array( 'qf-1-leitvia_area' => array( 'max' => '30' ) );
+		$this->assertSame( array( $this->posts['alpha'][0], $this->posts['alpha'][1] ), self::ids( 1 ) );
+		// A range on a text key or a taxonomy does nothing.
+		$_GET = array( 'qf-1-category' => array( 'min' => '1' ) );
+		$this->assertCount( 4, self::ids( 1 ) );
+		unregister_post_meta( 'post', 'leitvia_area' );
+	}
+
+	/**
+	 * Chips are links that carry the toggled facet in the URL; the chosen ones, and All without a choice, carry aria-current.
+	 */
+	public function test_chips_mark_current(): void {
+		$_GET = array(
+			'qf-1-category' => array( 'alpha' ),
+			'query-1-page'  => '2',
+		);
+		$html = self::render(
+			'leitvia/query-filter',
+			array(
+				'facets' => array(
+					array(
+						'key'     => 'category',
+						'control' => 'chips',
+					),
+					array(
+						'key'     => 'leitvia_rating',
+						'control' => 'range',
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( '<fieldset class="wp-block-leitvia-query-filter__chips"><legend>Categories</legend>', $html );
+		// The chosen chip is pressed and toggles itself off: no facet, no page. Another chip adds its value.
+		$this->assertStringContainsString( '<a href="/filtered/" aria-current="true">Alpha</a>', $html );
+		$this->assertMatchesRegularExpression( '#<a href="[^"]*qf-1-category[^"]*alpha[^"]*beta[^"]*">Beta</a>#', $html );
+		$this->assertStringContainsString( '<a href="/filtered/">All</a>', $html );
+		$this->assertStringNotContainsString( 'query-1-page', substr( $html, (int) strpos( $html, '__chips' ), (int) strpos( $html, '</fieldset>' ) ) );
+		// The range shows two number fields; without a chosen value they are empty.
+		$this->assertStringContainsString( 'name="qf-1-leitvia_rating[min]" step="1" value=""', $html );
+		$this->assertStringContainsString( 'name="qf-1-leitvia_rating[max]"', $html );
+		// Without a choice, All is the pressed chip.
+		$_GET = array();
+		$html = self::render(
+			'leitvia/query-filter',
+			array(
+				'facets' => array(
+					array(
+						'key'     => 'category',
+						'control' => 'chips',
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( 'aria-current="true">All</a>', $html );
+		$this->assertStringNotContainsString( 'aria-current="true">Alpha</a>', $html );
 	}
 
 	/**

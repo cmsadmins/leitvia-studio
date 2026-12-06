@@ -98,8 +98,28 @@ final class Packages {
 		Abilities::read(
 			'leitvia/get-package',
 			__( 'Get change package', 'leitvia-studio' ),
-			__( 'Returns a change package with its operations: status, the post each applied operation wrote, conflicts and, for open operations, a block diff against the current state (per block added, removed, moved or changed with text before and after and the changed attributes). applied.post is the ID a new post got, applied.hash its hash after the write. preview is the link to the changed page with the open operations applied: it shows them only to a person logged in who may edit that page, a visitor without login goes to the login first; send the diff to anyone else.', 'leitvia-studio' ),
-			self::input( $id ),
+			__( 'Returns a change package with its operations: status, the post each applied operation wrote, conflicts and, for open operations, a block diff against the current state (per block added, removed, moved or changed with text before and after, for a block without text its label, address or image, and the changed attributes with their values in attrs; a value with keys such as the content model one entry per changed key, whole). applied.post is the ID a new post got, applied.hash its hash after the write. A large package reads in two steps: summary true gives each operation with target, status, level, findings and the number of changes (changes) instead of the diff, operations with IDs gives the full diff of those only. preview is the link to the changed page with the open operations applied: it shows them only to a person logged in who may edit that page, a visitor without login goes to the login first; send the diff to anyone else.', 'leitvia-studio' ),
+			array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'id'         => $id,
+					'summary'    => array(
+						'type'        => 'boolean',
+						'default'     => false,
+						'description' => __( 'true: per operation the number of changes instead of the diff.', 'leitvia-studio' ),
+					),
+					'operations' => array(
+						'type'        => 'array',
+						'items'       => array(
+							'type'    => 'integer',
+							'minimum' => 1,
+						),
+						'description' => __( 'IDs of the operations to return, all by default.', 'leitvia-studio' ),
+					),
+				),
+				'required'             => array( 'id' ),
+				'additionalProperties' => false,
+			),
 			array(
 				'properties' => $object['properties'] + array(
 					'items' => array(
@@ -109,7 +129,7 @@ final class Packages {
 					),
 				),
 			) + $object,
-			static fn( $input ) => self::own( (int) ( $input['id'] ?? 0 ) ) ?? Store::detail( (int) $input['id'] )
+			static fn( $input ) => self::own( (int) ( $input['id'] ?? 0 ) ) ?? self::detail( (int) $input['id'], ! empty( $input['summary'] ), array_map( 'intval', (array) ( $input['operations'] ?? array() ) ) )
 		);
 		self::write(
 			'leitvia/apply-package',
@@ -221,6 +241,44 @@ final class Packages {
 				'rolled_back' => $ids + array( 'description' => __( 'rollback: IDs of the operations rolled back.', 'leitvia-studio' ) ),
 			),
 		);
+	}
+
+	/**
+	 * A package as get-package returns it: Store::detail() with only the chosen operations and, for a summary, the
+	 * number of changes of each in place of its diff and styles, and title and slug of a post an operation creates.
+	 *
+	 * @param int   $id      Package ID.
+	 * @param bool  $summary Whether to leave the diffs out.
+	 * @param int[] $only    Operation IDs, empty for all.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function detail( int $id, bool $summary = false, array $only = array() ) {
+		$detail = Store::detail( $id );
+		if ( is_wp_error( $detail ) || ( ! $summary && ! $only ) ) {
+			return $detail;
+		}
+		$items  = array();
+		$states = array_column( Store::operations( $id ), 'state', 'id' );
+		foreach ( $detail['items'] as $item ) {
+			if ( $only && ! in_array( (int) $item['id'], $only, true ) ) {
+				continue;
+			}
+			if ( $summary && isset( $item['diff'] ) ) {
+				$item['changes'] = count( $item['diff'] );
+				unset( $item['diff'], $item['styles'] );
+			}
+			// A post the operation creates has no ID yet: its title and slug say which one it is.
+			$state = (array) ( $states[ $item['id'] ] ?? array() );
+			if ( $summary && empty( $item['target']['post'] ) && isset( $state['post_name'] ) ) {
+				$item['target'] = (array) ( $item['target'] ?? array() ) + array(
+					'title' => (string) ( $state['post_title'] ?? '' ),
+					'slug'  => (string) $state['post_name'],
+				);
+			}
+			$items[] = $item;
+		}
+		$detail['items'] = $items;
+		return $detail;
 	}
 
 	/**

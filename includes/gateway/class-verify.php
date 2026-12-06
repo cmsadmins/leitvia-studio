@@ -78,8 +78,9 @@ final class Verify {
 	}
 
 	/**
-	 * Plans the check of a live write as a cron event; never requests anything in the write request. Rollbacks and
-	 * the setting verify off plan nothing.
+	 * Plans the check of a live write as a cron event; never requests anything in the write request. Rollbacks, media
+	 * (an attachment page is no page of the site, its address redirects to the file) and the setting verify off plan
+	 * nothing.
 	 *
 	 * @param Operation            $op     Operation.
 	 * @param array<string, mixed> $result Result of Pipeline::run().
@@ -87,7 +88,7 @@ final class Verify {
 	public static function schedule( Operation $op, array $result ): void {
 		$known       = self::$known;
 		self::$known = array();
-		if ( 'live' !== ( $result['mode'] ?? '' ) || 'leitvia/rollback' === $op->ability || empty( Gateway::settings()['verify'] ) ) {
+		if ( 'live' !== ( $result['mode'] ?? '' ) || 'leitvia/rollback' === $op->ability || empty( Gateway::settings()['verify'] ) || ( ! empty( $result['target']['post'] ) && 'attachment' === get_post_type( (int) $result['target']['post'] ) ) ) {
 			return;
 		}
 		wp_schedule_single_event(

@@ -217,6 +217,24 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		);
 		$this->assertSame( array( 'warning:p:0.0.0' ), $found( $button( '' ) ), 'sample words and sample target' );
 		$this->assertSame( array(), $found( $button( ' href="/booking/"' ) ), 'sample words, real target' );
+
+		// The filter leaves a pattern out whose texts are content of the site, such as a section of an imported kit.
+		$skip = static fn( bool $sample, string $name ): bool => 'test/sample-button' === $name ? false : $sample;
+		add_filter( 'leitvia_studio_pattern_sample_text', $skip, 10, 2 );
+		$this->assertSame( array(), $found( $button( '' ) ), 'filter' );
+		remove_filter( 'leitvia_studio_pattern_sample_text', $skip, 10 );
+		unregister_block_pattern( 'test/sample-button' );
+
+		// So does sampleText false at registration.
+		register_block_pattern(
+			'test/sample-button',
+			array(
+				'title'      => 'Sample button',
+				'content'    => $button( '' ),
+				'sampleText' => false,
+			)
+		);
+		$this->assertSame( array(), $found( $button( '' ) ), 'sampleText false' );
 		unregister_block_pattern( 'test/sample-button' );
 	}
 

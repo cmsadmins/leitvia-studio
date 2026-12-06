@@ -58,6 +58,7 @@ final class Contact_Form {
 		'name'    => 200,
 		'email'   => 254,
 		'message' => 10000,
+		'topic'   => 200,
 	);
 
 	/**
@@ -121,6 +122,7 @@ final class Contact_Form {
 				'name'    => mb_substr( sanitize_text_field( self::posted( 'name' ) ), 0, self::MAX['name'] ),
 				'email'   => mb_substr( sanitize_text_field( self::posted( 'email' ) ), 0, self::MAX['email'] ),
 				'message' => mb_substr( sanitize_textarea_field( self::posted( 'message' ) ), 0, self::MAX['message'] ),
+				'topic'   => mb_substr( sanitize_text_field( self::posted( 'topic' ) ), 0, self::MAX['topic'] ),
 			),
 			'errors' => array(),
 			'alert'  => '',
@@ -143,11 +145,15 @@ final class Contact_Form {
 		}
 		$values = $result['values'];
 		$email  = is_email( $values['email'] );
-		$errors = array_filter(
+		// Only a topic the block offers counts; any other text of the request is dropped.
+		$subjects        = self::subjects( $attributes );
+		$values['topic'] = $subjects ? $values['topic'] : '';
+		$errors          = array_filter(
 			array(
 				'name'    => '' === $values['name'] ? __( 'Enter your name.', 'leitvia-studio' ) : '',
 				'email'   => $email ? '' : __( 'Enter a valid email address.', 'leitvia-studio' ),
 				'message' => '' === $values['message'] ? __( 'Enter your message.', 'leitvia-studio' ) : '',
+				'topic'   => $subjects && ! in_array( $values['topic'], $subjects, true ) ? __( 'Choose a topic.', 'leitvia-studio' ) : '',
 			)
 		);
 		if ( $errors || ! $email ) {
@@ -170,6 +176,7 @@ final class Contact_Form {
 			'name'    => $values['name'],
 			'email'   => $email,
 			'message' => $values['message'],
+			'topic'   => $values['topic'],
 			'subject' => sanitize_text_field( (string) ( $attributes['subject'] ?? '' ) ),
 			'form'    => $key,
 			'post'    => (int) get_queried_object_id(),
@@ -181,6 +188,7 @@ final class Contact_Form {
 		 *
 		 * @param true|\WP_Error|null  $result     null by default.
 		 * @param array<string, mixed> $submission name, email (checked), message, subject (of the block, may be empty),
+		 *                                         topic (chosen entry of the block's subjects, empty for none),
 		 *                                         form (key of the form) and post (ID of the page, 0 for none).
 		 */
 		$taken = apply_filters( 'leitvia_studio_contact_form_send', null, $submission );
@@ -210,12 +218,14 @@ final class Contact_Form {
 		$subject = sanitize_text_field( (string) ( $attributes['subject'] ?? '' ) );
 		/* translators: %s: site title. */
 		$subject = '' !== $subject ? $subject : sprintf( __( 'New message from %s', 'leitvia-studio' ), wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ) );
+		$topic   = (string) ( $values['topic'] ?? '' );
 		$body    = sprintf(
-			"%s: %s\n%s: %s\n\n%s\n",
+			"%s: %s\n%s: %s\n%s\n%s\n",
 			__( 'Name', 'leitvia-studio' ),
 			$values['name'],
 			__( 'Email address', 'leitvia-studio' ),
 			$email,
+			'' !== $topic ? sprintf( "%s: %s\n", __( 'Topic', 'leitvia-studio' ), $topic ) : '',
 			$values['message']
 		);
 		return wp_mail( $to ? $to : (string) get_option( 'admin_email' ), $subject, $body, array( 'Content-Type: text/plain; charset=UTF-8', 'Reply-To: ' . $email ) );
@@ -251,17 +261,29 @@ final class Contact_Form {
 			'email'   => array( self::text( $attributes, 'emailLabel', __( 'Email address', 'leitvia-studio' ) ), __( 'Enter a valid email address.', 'leitvia-studio' ) ),
 			'message' => array( self::text( $attributes, 'messageLabel', __( 'Message', 'leitvia-studio' ) ), __( 'Enter your message.', 'leitvia-studio' ) ),
 		);
-		$html   = '';
+		$topics = self::subjects( $attributes );
+		if ( $topics ) {
+			$fields = array_slice( $fields, 0, 2, true ) + array( 'topic' => array( self::text( $attributes, 'subjectsLabel', __( 'Topic', 'leitvia-studio' ) ), __( 'Choose a topic.', 'leitvia-studio' ) ) ) + array_slice( $fields, 2, null, true );
+		}
+		$html = '';
 		foreach ( $fields as $name => list( $label, $hint ) ) {
 			$field   = $id . '-' . $name;
 			$invalid = isset( $errors[ $name ] );
 			$attrs   = sprintf( ' id="%s" name="%s" maxlength="%d" required', esc_attr( $field ), esc_attr( self::PREFIX . $name ), self::MAX[ $name ] );
 			$attrs  .= $invalid ? sprintf( ' aria-invalid="true" aria-describedby="%s-error"', esc_attr( $field ) ) : sprintf( ' data-error="%s"', esc_attr( $hint ) );
 			$value   = $values[ $name ] ?? '';
-			$control = 'message' === $name
-				? sprintf( '<textarea rows="6"%s>%s</textarea>', $attrs, self::no_shortcode( esc_textarea( $value ) ) )
-				: sprintf( '<input type="%s" autocomplete="%s" value="%s"%s>', 'email' === $name ? 'email' : 'text', $name, self::no_shortcode( esc_attr( $value ) ), $attrs );
-			$html   .= sprintf(
+			if ( 'topic' === $name ) {
+				$options = sprintf( '<option value="">%s</option>', esc_html__( 'Please choose', 'leitvia-studio' ) );
+				foreach ( $topics as $topic ) {
+					$options .= sprintf( '<option value="%1$s"%2$s>%1$s</option>', esc_attr( $topic ), selected( $value, $topic, false ) );
+				}
+				$control = sprintf( '<select%s>%s</select>', str_replace( ' maxlength="' . self::MAX['topic'] . '"', '', $attrs ), $options );
+			} else {
+				$control = 'message' === $name
+					? sprintf( '<textarea rows="6"%s>%s</textarea>', $attrs, self::no_shortcode( esc_textarea( $value ) ) )
+					: sprintf( '<input type="%s" autocomplete="%s" value="%s"%s>', 'email' === $name ? 'email' : 'text', $name, self::no_shortcode( esc_attr( $value ) ), $attrs );
+			}
+			$html .= sprintf(
 				'<div class="wp-block-leitvia-contact-form__field"><label for="%1$s">%2$s</label>%3$s%4$s</div>',
 				esc_attr( $field ),
 				esc_html( $label ),
@@ -287,6 +309,17 @@ final class Contact_Form {
 			self::privacy_note( $attributes ),
 			esc_html( self::text( $attributes, 'buttonText', __( 'Send message', 'leitvia-studio' ) ) )
 		);
+	}
+
+	/**
+	 * The topics the visitor may choose from: the attribute subjects without empty entries, at most 20.
+	 *
+	 * @param array<string, mixed> $attributes Block attributes.
+	 * @return list<string>
+	 */
+	private static function subjects( array $attributes ): array {
+		$topics = array_map( static fn( $topic ) => is_scalar( $topic ) ? sanitize_text_field( (string) $topic ) : '', (array) ( $attributes['subjects'] ?? array() ) );
+		return array_slice( array_values( array_unique( array_filter( $topics ) ) ), 0, 20 );
 	}
 
 	/**

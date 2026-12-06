@@ -70,6 +70,37 @@ class Test_Theme_Archive extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Chips of the terms of another taxonomy (pattern content-term-chips): "All" leads to the archive of its post type and
+	 * is current there; many terms are trimmed within that taxonomy, not by the categories.
+	 */
+	public function test_chips_of_a_custom_taxonomy(): void {
+		register_post_type(
+			'course',
+			array(
+				'public'      => true,
+				'has_archive' => true,
+			)
+		);
+		register_taxonomy( 'course_level', 'course', array( 'public' => true ) );
+		for ( $i = 1; $i <= 14; $i++ ) {
+			$term = self::factory()->term->create(
+				array(
+					'taxonomy' => 'course_level',
+					'name'     => sprintf( 'Level %02d', $i ),
+				)
+			);
+			$post = self::factory()->post->create( array( 'post_type' => 'course' ) );
+			wp_set_object_terms( $post, array( $term ), 'course_level' );
+		}
+		$this->go_to( get_post_type_archive_link( 'course' ) );
+		$html = do_blocks( '<!-- wp:categories {"taxonomy":"course_level","className":"is-style-chips"} /-->' );
+		$this->assertStringContainsString( '<a href="' . esc_url( get_post_type_archive_link( 'course' ) ) . '" aria-current="page">All</a>', $html );
+		$this->assertSame( 13, substr_count( $html, '<li' ), 'All and the twelve largest levels' );
+		unregister_taxonomy( 'course_level' );
+		unregister_post_type( 'course' );
+	}
+
+	/**
 	 * An h1 in a term description becomes an h2 with the h1 size: the archive title is the one h1 of the page.
 	 */
 	public function test_h1_in_term_description_becomes_h2(): void {

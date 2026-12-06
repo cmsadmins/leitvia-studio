@@ -106,8 +106,8 @@ final class Mega_Menu {
 						''
 					)
 				),
-				/* translators: %s: Menu item text. */
-				esc_attr( __( '%s submenu', 'leitvia-studio' ) )
+				/* translators: %s: Text of a column head in a mega menu panel. */
+				esc_attr( __( '%s column', 'leitvia-studio' ) )
 			);
 		}
 		return '<li ' . get_block_wrapper_attributes( array( 'class' => 'wp-block-navigation-item' ) ) . '>' . $html . '</li>';

@@ -14,6 +14,7 @@
 const FORM = '.wp-block-leitvia-query-filter form';
 const QUERY = '.wp-block-query';
 const POSTS = '.wp-block-post-template';
+const CHIPS = '.wp-block-leitvia-query-filter__chips a';
 const QUICK = 250;
 const PATIENT = 600;
 
@@ -73,7 +74,7 @@ function replaceResults( form, next ) {
 // The form keeps its elements and takes over their state (Back, reset), the reset link and the text of the status.
 function updateForm( form, next ) {
 	for ( const field of form.querySelectorAll(
-		'select, [type="checkbox"]'
+		'select, [type="checkbox"], [type="number"]'
 	) ) {
 		const twin = [ ...next.elements ].find(
 			( { name, value, type } ) =>
@@ -86,7 +87,21 @@ function updateForm( form, next ) {
 			field.value = twin.value;
 		}
 	}
-	form.querySelector( 'a' ).href = next.querySelector( 'a' ).href;
+	// Chips are links too: each keeps its element (and the focus) and takes the new current state and address.
+	const chips = ( root ) => [ ...root.querySelectorAll( CHIPS ) ];
+	chips( form ).forEach( ( chip, index ) => {
+		const twin = chips( next )[ index ];
+		if ( twin ) {
+			chip.href = twin.href;
+			if ( twin.hasAttribute( 'aria-current' ) ) {
+				chip.setAttribute( 'aria-current', 'true' );
+			} else {
+				chip.removeAttribute( 'aria-current' );
+			}
+		}
+	} );
+	form.querySelector( '.wp-block-leitvia-query-filter__actions a' ).href =
+		next.querySelector( '.wp-block-leitvia-query-filter__actions a' ).href;
 	// The same text twice is no change for a screen reader; the space makes it speak again.
 	const status = form.querySelector( '[role="status"]' );
 	const text = next.querySelector( '[role="status"]' ).textContent;
@@ -192,7 +207,9 @@ document.addEventListener( 'change', ( event ) => {
 		window.clearTimeout( timer );
 		timer = window.setTimeout(
 			() => load( target( form ), [ form ] ),
-			event.target.matches( 'select, [type="radio"]' ) ? PATIENT : QUICK
+			event.target.matches( 'select, [type="radio"], [type="number"]' )
+				? PATIENT
+				: QUICK
 		);
 	}
 } );
@@ -226,7 +243,9 @@ document.addEventListener(
 		}
 		event.preventDefault();
 		event.stopPropagation();
-		if ( reset ) {
+		if ( link.matches( CHIPS ) ) {
+			now( link.href, [ form ] );
+		} else if ( reset ) {
 			now( target( form, true ), [ form ] );
 		} else {
 			now( link.href, [ form ], { paged: true } );

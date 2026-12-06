@@ -31,7 +31,7 @@
 				"type": "object",
 				"properties": {
 					"key": { "type": "string" },
-					"control": { "type": "string", "enum": [ "checkbox", "select" ] }
+					"control": { "type": "string", "enum": [ "checkbox", "select", "range", "chips" ] }
 				}
 			}
 		}

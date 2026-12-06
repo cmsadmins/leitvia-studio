@@ -7,6 +7,10 @@
 		"added": "2026-10-24",
 		"updated": "2026-10-24"
 	},
+	"leitvia-studio/content-entry-facts-property": {
+		"added": "2026-10-24",
+		"updated": "2026-12-05"
+	},
 	"leitvia-studio/content-features-catalog": {
 		"added": "2026-10-18",
 		"updated": "2026-12-01"
@@ -14,6 +18,10 @@
 	"leitvia-studio/content-icon-benefits": {
 		"added": "2026-11-04",
 		"updated": "2026-11-05"
+	},
+	"leitvia-studio/content-location-map": {
+		"added": "2026-12-05",
+		"updated": "2026-12-05"
 	},
 	"leitvia-studio/content-process-icons": {
 		"added": "2026-11-25",
@@ -57,7 +65,7 @@
 	},
 	"leitvia-studio/mega-menu-columns-card": {
 		"added": "2026-11-25",
-		"updated": "2026-12-01"
+		"updated": "2026-12-05"
 	},
 	"leitvia-studio/mega-menu-overview": {
 		"added": "2026-11-25",
@@ -71,6 +79,10 @@
 		"added": "2026-10-18",
 		"updated": "2026-12-01"
 	},
+	"leitvia-studio/proof-rating-reviews": {
+		"added": "2026-12-05",
+		"updated": "2026-12-05"
+	},
 	"leitvia-studio/teaser-icon-areas": {
 		"added": "2026-11-25",
 		"updated": "2026-12-01"
@@ -78,6 +90,10 @@
 	"leitvia-studio/teaser-link-cards": {
 		"added": "2026-11-25",
 		"updated": "2026-11-25"
+	},
+	"leitvia-studio/teaser-type-cards-filter": {
+		"added": "2026-12-05",
+		"updated": "2026-12-05"
 	},
 	"leitvia-studio/teaser-type-entries": {
 		"added": "2026-10-24",

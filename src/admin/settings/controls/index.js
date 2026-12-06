@@ -12,6 +12,7 @@ import Page from './pages';
 import People from './people';
 import Redirects from './redirects';
 import Secret from './secret';
+import SpecialHours from './special-hours';
 import Textarea from './textarea';
 
 Object.entries( {
@@ -25,6 +26,7 @@ Object.entries( {
 	people: People,
 	redirects: Redirects,
 	secret: Secret,
+	'special-hours': SpecialHours,
 	textarea: Textarea,
 } ).forEach( ( [ name, Control ] ) =>
 	window.leitviaStudio.registerSettingsControl( name, Control )

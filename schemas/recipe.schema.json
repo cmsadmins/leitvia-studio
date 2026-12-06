@@ -229,7 +229,7 @@
 										},
 										"edits": {
 											"type": "array",
-											"description": "Edits at block IDs of the pattern outline, as in leitvia/compose-page: text, link_text, url and attributes. Links starting with / point into the site, tel: and mailto: links stay as they are.",
+											"description": "Edits at block IDs of the pattern outline, as in leitvia/compose-page: text, link_text, url, attributes and bind. Links starting with / point into the site, tel: and mailto: links stay as they are.",
 											"items": {
 												"type": "object",
 												"additionalProperties": false,
@@ -253,6 +253,16 @@
 													"attributes": {
 														"type": "object",
 														"description": "Attributes as in leitvia/update-block, checked the same way, such as className with a block style and minHeight on a core/cover."
+													},
+													"columns": {
+														"type": "integer",
+														"minimum": 1,
+														"maximum": 6,
+														"description": "Columns of a grid (a group or post template with the layout grid) or a gallery, as in leitvia/compose-page, such as three for six people in a grid of five."
+													},
+													"bind": {
+														"type": "object",
+														"description": "Block bindings as in leitvia/compose-page, such as a paragraph that shows a site setting: {\"content\": {\"source\": \"leitvia/setting\", \"args\": {\"key\": \"booking_note\"}}}."
 													}
 												}
 											}

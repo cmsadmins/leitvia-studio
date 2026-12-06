@@ -201,15 +201,11 @@ final class Abilities {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	private static function execute_batch( string $name, array $batch, string $key ) {
-		$limited = self::rate_limit( get_current_user_id() );
-		if ( $limited ) {
-			return $limited;
-		}
-		$collect        = '' === $key;
-		$key            = $collect ? substr( str_replace( '/', '-', $name ) . '-' . wp_generate_password( 12, false ), 0, 64 ) : $key;
-		$applied        = 0;
-		$failed         = null;
-		$run            = static function () use ( $name, $batch, $key, &$applied, &$failed ): array {
+		$collect = '' === $key;
+		$key     = $collect ? substr( str_replace( '/', '-', $name ) . '-' . wp_generate_password( 12, false ), 0, 64 ) : $key;
+		$applied = 0;
+		$failed  = null;
+		$run     = static function () use ( $name, $batch, $key, &$applied, &$failed ): array {
 			$items  = array();
 			$hashes = array();
 			foreach ( $batch as $parts ) {
@@ -239,11 +235,9 @@ final class Abilities {
 			}
 			return $items;
 		};
-		self::$batching = true;
-		try {
-			$items = $collect ? Recipes::collecting( $key, $run ) : $run();
-		} finally {
-			self::$batching = false;
+		$items   = self::as_one( static fn() => $collect ? Recipes::collecting( $key, $run ) : $run() );
+		if ( is_wp_error( $items ) ) {
+			return $items;
 		}
 		$done  = array_values( array_filter( $items, static fn( array $item ): bool => ! isset( $item['code'] ) ) );
 		$modes = array_column( $done, 'mode' );
@@ -267,7 +261,8 @@ final class Abilities {
 			return $failed;
 		}
 		$notices = array_filter( array_map( static fn( $parts ): string => is_array( $parts ) ? (string) ( $parts['notice'] ?? '' ) : '', $batch ) );
-		return ( $notices ? array( 'notice' => implode( ' ', $notices ) ) : array() ) + array(
+		$details = array_merge( ...array_map( static fn( $parts ): array => is_array( $parts ) ? array_values( (array) ( $parts['notices'] ?? array() ) ) : array(), $batch ) );
+		return ( $notices ? array( 'notice' => implode( ' ', $notices ) ) : array() ) + ( $details ? array( 'notices' => $details ) : array() ) + array(
 			'mode'     => match ( true ) {
 				$queue > 0 => 'package',
 				in_array( 'live', $modes, true ) => 'live',
@@ -295,6 +290,28 @@ final class Abilities {
 			'reason'  => (string) ( $data['reason'] ?? '' ),
 			'target'  => (array) ( $data['target'] ?? array() ),
 		) + array_intersect_key( $data, array( 'findings' => true ) );
+	}
+
+	/**
+	 * Runs many writes as one call: one check of the rate limit before, none for the writes inside, whose audit
+	 * entries are marked batched and do not count (Store::calls_since()). For batches and recipe runs. Inside another
+	 * such call nothing is checked again.
+	 *
+	 * @param callable $run The writes.
+	 * @return mixed What the writes return, or the rejection leitvia_rate_limited.
+	 */
+	public static function as_one( callable $run ) {
+		$limited = self::rate_limit( get_current_user_id() );
+		if ( $limited ) {
+			return $limited;
+		}
+		$previous       = self::$batching;
+		self::$batching = true;
+		try {
+			return $run();
+		} finally {
+			self::$batching = $previous;
+		}
 	}
 
 	/**
@@ -349,6 +366,11 @@ final class Abilities {
 				),
 				'report'       => array( 'type' => 'object' ),
 				'notice'       => array( 'type' => 'string' ),
+				'notices'      => array(
+					'type'        => 'array',
+					'items'       => array( 'type' => 'object' ),
+					'description' => __( 'The notice as data: code, message and what it concerns, such as setting_shadowed_by_organization with the setting, the fields of the business details and the ability that changes them.', 'leitvia-studio' ),
+				),
 				'slug_changed' => array(
 					'type'        => 'object',
 					'description' => __( 'The slug asked for (requested) is taken or reserved, so the address uses slug instead, on publishing at the latest.', 'leitvia-studio' ),

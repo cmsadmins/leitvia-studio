@@ -12,7 +12,7 @@ import { useSelect } from '@wordpress/data';
 import { store as coreStore } from '@wordpress/core-data';
 
 // The server decides which facets are allowed (includes/blocks/class-query-filter.php): public taxonomies and
-// registered meta keys of the types string, integer and boolean. Other keys stay in the attributes but render nothing.
+// registered meta keys of the types string, integer, number and boolean. Other keys stay in the attributes but render nothing.
 export default function Edit( {
 	attributes: { label, applyLabel, resetLabel, facets },
 	setAttributes,
@@ -130,6 +130,17 @@ export default function Edit( {
 								{
 									label: __( 'Dropdown', 'leitvia-studio' ),
 									value: 'select',
+								},
+								{
+									label: __( 'Chips', 'leitvia-studio' ),
+									value: 'chips',
+								},
+								{
+									label: __(
+										'Range (numbers)',
+										'leitvia-studio'
+									),
+									value: 'range',
 								},
 							] }
 							onChange={ ( control ) =>

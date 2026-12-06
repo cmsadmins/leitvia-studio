@@ -152,6 +152,46 @@ class Test_Model extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A field may leave the facts of an entry (facts false) and name a display format with a unit; money, number and
+	 * area fit number fields, date fits date fields, anything else is an error at the format.
+	 */
+	public function test_field_facts_format_and_unit(): void {
+		$decl                   = self::fixture( 'events' );
+		$fields                 = &$decl['postTypes']['event']['fields'];
+		$fields['event_price'] += array(
+			'format' => 'money',
+			'unit'   => 'EUR',
+		);
+		$fields['event_start'] += array( 'format' => 'date' );
+		$fields['event_venue'] += array( 'facts' => false );
+		$this->assertSame( 200, self::send( $decl, 'POST', '/model/validate' )->get_status() );
+		$fields['event_venue']['format'] = 'area';
+		$errors                          = self::send( $decl, 'POST', '/model/validate' )->get_data()['data']['errors'];
+		$this->assertContains( '/postTypes/event/fields/event_venue/format', array_column( $errors, 'path' ) );
+		unset( $fields['event_venue']['format'] );
+		$fields['event_price']['format'] = 'percent';
+		$this->assertSame( 400, self::send( $decl, 'POST', '/model/validate' )->get_status(), 'unknown format' );
+	}
+
+	/**
+	 * Settings are options with a prefix, never query vars: a setting may be called name, a field may not.
+	 */
+	public function test_setting_may_use_a_reserved_term(): void {
+		$decl                     = self::fixture( 'events' );
+		$decl['settings']['name'] = array(
+			'type'  => 'text',
+			'label' => 'Name',
+		);
+		$this->assertSame( 200, self::send( $decl, 'POST', '/model/validate' )->get_status() );
+		$decl['postTypes']['event']['fields']['name'] = array(
+			'type'  => 'text',
+			'label' => 'Name',
+		);
+		$errors                                       = self::send( $decl, 'POST', '/model/validate' )->get_data()['data']['errors'];
+		$this->assertContains( '/postTypes/event/fields/name', array_column( $errors, 'path' ) );
+	}
+
+	/**
 	 * Relations may point to public post types of WordPress such as pages; they start at declared types only, and media
 	 * or internal types are no targets.
 	 */

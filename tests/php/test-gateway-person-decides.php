@@ -444,7 +444,7 @@ class Test_Gateway_Person_Decides extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Title, tagline, logo and icon wait for a person; once applied core/site-title and core/site-logo show them and
+	 * Title, tagline, logo, icon and logo on a dark surface wait for a person; once applied core/site-title and core/site-logo show them and
 	 * WordPress returns the logo as custom_logo. A small icon gets a notice; a post that is no image, an empty call
 	 * and a title without text are refused.
 	 */
@@ -453,14 +453,15 @@ class Test_Gateway_Person_Decides extends WP_UnitTestCase {
 		$result  = self::call(
 			'leitvia/set-site-identity',
 			array(
-				'title'   => 'Example Studio',
-				'tagline' => 'Furniture made to measure',
-				'logo'    => $image,
-				'icon'    => $image,
+				'title'     => 'Example Studio',
+				'tagline'   => 'Furniture made to measure',
+				'logo'      => $image,
+				'icon'      => $image,
+				'logo_dark' => $image,
 			)
 		);
 		$package = $this->assert_batch_package( $result );
-		$this->assertCount( 4, $result['items'] );
+		$this->assertCount( 5, $result['items'] );
 		$this->assertStringContainsString( '512 pixels', (string) $result['notice'] );
 		$this->assertNotSame( 'Example Studio', get_option( 'blogname' ) );
 		$this->apply_as_person( $package );
@@ -468,9 +469,11 @@ class Test_Gateway_Person_Decides extends WP_UnitTestCase {
 		$this->assertSame( 'Furniture made to measure', get_option( 'blogdescription' ) );
 		$this->assertSame( $image, (int) get_option( 'site_icon' ) );
 		$this->assertSame( $image, (int) get_theme_mod( 'custom_logo' ) );
+		$this->assertSame( $image, (int) leitvia_studio_setting( 'logo_dark' ), 'logo on a dark surface' );
 		$this->assertStringContainsString( 'Example Studio', do_blocks( '<!-- wp:site-title /-->' ) );
 		$this->assertStringContainsString( (string) wp_get_attachment_url( $image ), do_blocks( '<!-- wp:site-logo /-->' ) );
 
+		$this->assertWPError( self::call( 'leitvia/set-site-identity', array( 'logo_dark' => self::factory()->post->create() ) ) );
 		$rejected = self::call( 'leitvia/set-site-identity', array( 'logo' => self::factory()->post->create() ) );
 		$this->assertWPError( $rejected );
 		$this->assertSame( 'logo', $rejected->get_error_data()['reason'] );

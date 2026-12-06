@@ -56,6 +56,7 @@ final class Recipes {
 						),
 						'available'   => array( 'type' => 'boolean' ),
 						'reason'      => $string,
+						'reasonCode'  => $string,
 					),
 				),
 			),
@@ -171,6 +172,10 @@ final class Recipes {
 								'items' => array( 'type' => 'object' ),
 							),
 							'dryRun'   => array( 'type' => 'boolean' ),
+							'complete' => array(
+								'type'        => 'boolean',
+								'description' => __( 'Whether the run is done: package 0 and no step waiting or rejected. With package 0 and complete false another run changes nothing; report the steps that wait or were rejected to a person.', 'leitvia-studio' ),
+							),
 							'applied'  => array(
 								'type'  => 'array',
 								'items' => array( 'type' => 'integer' ),

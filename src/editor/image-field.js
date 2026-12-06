@@ -100,3 +100,113 @@ export default function ImageField( { data, field, onChange } ) {
 		</div>
 	);
 }
+
+// Gallery field: attachment IDs of images in their order, chosen and sorted in the gallery view of the media library.
+export function GalleryField( { data, field, onChange } ) {
+	const stored = field.getValue( { item: data } );
+	const ids = ( Array.isArray( stored ) ? stored : [] )
+		.map( Number )
+		.filter( Boolean );
+	const key = ids.join();
+	const labelId = useInstanceId(
+		GalleryField,
+		'leitvia-studio-gallery-label'
+	);
+	const images = useSelect(
+		( select ) =>
+			key
+				.split( ',' )
+				.filter( Boolean )
+				.map( ( id ) => select( coreStore ).getMedia( Number( id ) ) ),
+		[ key ]
+	);
+	const set = ( value ) =>
+		onChange( field.setValue( { item: data, value } ) );
+
+	return (
+		<div
+			role="group"
+			aria-labelledby={ labelId }
+			className="leitvia-studio-image-field"
+		>
+			<p id={ labelId } className="leitvia-studio-image-field__label">
+				{ field.label }
+			</p>
+			{ ids.length > 0 && (
+				<ul className="leitvia-studio-gallery-field__list">
+					{ images.map(
+						( image, index ) =>
+							image && (
+								<li key={ ids[ index ] }>
+									<img
+										src={
+											image.media_details?.sizes
+												?.thumbnail?.source_url ??
+											image.source_url
+										}
+										alt={ textOf( image ) }
+									/>
+								</li>
+							)
+					) }
+				</ul>
+			) }
+			<MediaUploadCheck
+				fallback={
+					<p>
+						{ __(
+							'You are not allowed to choose images.',
+							'leitvia-studio'
+						) }
+					</p>
+				}
+			>
+				<Flex justify="flex-start" wrap>
+					<MediaUpload
+						allowedTypes={ [ 'image' ] }
+						multiple
+						gallery
+						value={ ids }
+						onSelect={ ( media ) =>
+							set( media.map( ( item ) => item.id ) )
+						}
+						render={ ( { open } ) => (
+							<Button
+								__next40pxDefaultSize
+								variant="secondary"
+								onClick={ open }
+								aria-label={ sprintf(
+									/* translators: %s: field label, for example Photos. */
+									__( 'Edit images of %s', 'leitvia-studio' ),
+									field.label
+								) }
+							>
+								{ ids.length
+									? __( 'Edit images', 'leitvia-studio' )
+									: __( 'Select images', 'leitvia-studio' ) }
+							</Button>
+						) }
+					/>
+					{ ids.length > 0 && (
+						<Button
+							__next40pxDefaultSize
+							variant="tertiary"
+							isDestructive
+							onClick={ () => set( [] ) }
+							aria-label={ sprintf(
+								/* translators: %s: field label, for example Photos. */
+								__(
+									'Remove all images of %s',
+									'leitvia-studio'
+								),
+								field.label
+							) }
+						>
+							{ __( 'Remove all', 'leitvia-studio' ) }
+						</Button>
+					) }
+				</Flex>
+			</MediaUploadCheck>
+		</div>
+	);
+}

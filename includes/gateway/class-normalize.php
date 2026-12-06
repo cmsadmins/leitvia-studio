@@ -9,6 +9,7 @@ namespace LeitviaStudio\Gateway;
 
 use LeitviaStudio\Blocks\Catalog;
 use LeitviaStudio\Blocks\Table_Of_Contents;
+use LeitviaStudio\Model\Setting_Aliases;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -70,6 +71,7 @@ final class Normalize {
 		$known   = '' !== $before && has_blocks( $before ) ? array_fill_keys( Pipeline::own_parts( parse_blocks( $before ) ), true ) : array();
 		$hulls   = self::hulls();
 		$aliases = leitvia_studio_contract()->core_aliases();
+		$renamed = Setting_Aliases::map();
 		$changed = false;
 		$out     = '';
 		$part    = 1;
@@ -78,7 +80,7 @@ final class Normalize {
 			$block   = $is_block ? parse_blocks( $piece )[0] ?? null : null;
 			$anchors = $target ? self::anchors( $target, $part ) : null;
 			// A broken block comment stays as sent, so the pipeline rejects it instead of a repair dropping its attributes.
-			if ( is_array( $block ) && ! Pipeline::broken_markup( array( $block ) ) && self::block( $block, $hulls, $known, $anchors, $aliases ) ) {
+			if ( is_array( $block ) && ! Pipeline::broken_markup( array( $block ) ) && self::block( $block, $hulls, $known, $anchors, $aliases, $renamed ) ) {
 				$piece   = serialize_block( $block );
 				$changed = true;
 			}
@@ -137,11 +139,13 @@ final class Normalize {
 	 * @param array<string, true>                                                                                                                                  $known   Keys of stored blocks, which stay as they are.
 	 * @param (callable(string): string)|null                                                                                                                      $anchors Rewrites the anchor links of a piece of HTML, see anchors().
 	 * @param array<string, array<int|string, string>>                                                                                                             $aliases Core preset aliases, see Contract::core_aliases().
+	 * @param array<string, string>                                                                                                                                $renamed Old keys of renamed site settings, see Setting_Aliases::map().
 	 * @return bool Whether anything changed.
 	 */
-	private static function block( array &$block, array $hulls, array $known = array(), ?callable $anchors = null, array $aliases = array() ): bool {
+	private static function block( array &$block, array $hulls, array $known = array(), ?callable $anchors = null, array $aliases = array(), array $renamed = array() ): bool {
 		$stored  = isset( $known[ Pipeline::own_part( $block ) ] );
 		$changed = ! $stored && $aliases && self::presets( $block, $aliases );
+		$changed = ( ! $stored && $renamed && self::setting_keys( $block, $renamed ) ) || $changed;
 		foreach ( $block['innerContent'] as $i => $chunk ) {
 			$fixed = is_string( $chunk ) && ! $stored && null !== $anchors ? $anchors( $chunk ) : $chunk;
 			if ( is_string( $fixed ) && $fixed !== $chunk ) {
@@ -156,10 +160,29 @@ final class Normalize {
 				$inner['innerContent'][0]            = self::add_class( (string) ( $inner['innerContent'][0] ?? '' ), 'is-vertically-aligned-' . $align );
 				$changed                             = true;
 			}
-			$changed = self::block( $inner, $hulls, $known, $anchors, $aliases ) || $changed;
+			$changed = self::block( $inner, $hulls, $known, $anchors, $aliases, $renamed ) || $changed;
 		}
 		unset( $inner );
 		return ( ! $stored && self::hull( $block, $hulls ) ) || $changed;
+	}
+
+	/**
+	 * Rewrites old keys of renamed site settings in the leitvia/setting bindings of one block to their new keys.
+	 *
+	 * @param array{blockName: string|null, attrs: array<string, mixed>, innerBlocks: array<int, mixed>, innerHTML: string, innerContent: array<int, string|null>} $block   Parsed block.
+	 * @param array<string, string>                                                                                                                                $renamed Old key => new key.
+	 * @return bool Whether anything changed.
+	 */
+	private static function setting_keys( array &$block, array $renamed ): bool {
+		$changed = false;
+		foreach ( (array) ( $block['attrs']['metadata']['bindings'] ?? array() ) as $attribute => $binding ) {
+			$key = is_array( $binding ) && 'leitvia/setting' === ( $binding['source'] ?? '' ) ? ( $binding['args']['key'] ?? null ) : null;
+			if ( is_string( $key ) && isset( $renamed[ $key ] ) ) {
+				$block['attrs']['metadata']['bindings'][ $attribute ]['args']['key'] = $renamed[ $key ];
+				$changed = true;
+			}
+		}
+		return $changed;
 	}
 
 	/**

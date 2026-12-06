@@ -239,6 +239,107 @@ class Test_Building_Blocks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A site that stored a block before facts, format and unit existed gets the keys the block declares now on its
+	 * stored fields, and only those: its label and a facts true it set itself stay, a field of another type gets no
+	 * format, and an unchanged model is not written again.
+	 */
+	public function test_refresh_adds_display_keys_to_stored_fields(): void {
+		$block  = self::block();
+		$fields = &$block['model']['postTypes']['lv_note']['fields'];
+		$fields = array(
+			'note_mood'  => array(
+				'type'  => 'text',
+				'label' => 'Mood',
+				'facts' => false,
+			),
+			'note_price' => array(
+				'type'   => 'number',
+				'label'  => 'Price',
+				'format' => 'money',
+				'unit'   => '€',
+			),
+			'note_area'  => array(
+				'type'   => 'number',
+				'label'  => 'Area',
+				'format' => 'area',
+				'facts'  => false,
+			),
+			'note_size'  => array(
+				'type'   => 'number',
+				'label'  => 'Size',
+				'format' => 'area',
+			),
+		);
+		unset( $fields );
+		$old = $block['model'];
+		$old['postTypes']['lv_note']['fields']['note_mood']  = array(
+			'type'  => 'text',
+			'label' => 'Feeling',
+		);
+		$old['postTypes']['lv_note']['fields']['note_price'] = array(
+			'type'  => 'number',
+			'label' => 'Price in euros',
+		);
+		$old['postTypes']['lv_note']['fields']['note_area']  = array(
+			'type'  => 'number',
+			'label' => 'Area',
+			'facts' => true,
+		);
+		$old['postTypes']['lv_note']['fields']['note_size']  = array(
+			'type'  => 'text',
+			'label' => 'Size',
+		);
+		update_option( Model::OPTION, array( 'version' => 1 ) + $old );
+		self::register_blocks( array( 'leitvia/notes' => $block ) );
+		Building_Blocks::refresh();
+		$stored = Model::stored()['postTypes']['lv_note']['fields'];
+		$this->assertSame(
+			array(
+				'type'  => 'text',
+				'label' => 'Feeling',
+				'facts' => false,
+			),
+			$stored['note_mood'],
+			'facts false joins, the label stays'
+		);
+		$this->assertSame( 'Price in euros', $stored['note_price']['label'] );
+		$this->assertSame( array( 'money', '€' ), array( $stored['note_price']['format'], $stored['note_price']['unit'] ) );
+		$this->assertTrue( $stored['note_area']['facts'], 'facts true of the site stays' );
+		$this->assertSame( 'area', $stored['note_area']['format'] );
+		$this->assertArrayNotHasKey( 'format', $stored['note_size'], 'no format for a field of another type' );
+
+		$writes = 0;
+		$count  = static function () use ( &$writes ): void {
+			++$writes;
+		};
+		add_action( 'update_option_' . Model::OPTION, $count );
+		Building_Blocks::refresh();
+		remove_action( 'update_option_' . Model::OPTION, $count );
+		$this->assertSame( 0, $writes, 'nothing new, nothing written' );
+	}
+
+	/**
+	 * A taxonomy a block declares now comes in for a site that stored the block before, so the block counts as
+	 * installed again; a stored taxonomy keeps what the site holds.
+	 */
+	public function test_refresh_adds_new_taxonomy_to_installed_block(): void {
+		$old = self::block()['model'];
+		unset( $old['taxonomies'] );
+		update_option( Model::OPTION, array( 'version' => 1 ) + $old );
+		self::register_blocks( array( 'leitvia/notes' => self::block() ) );
+		$this->assertFalse( Building_Blocks::installed( self::block() ) );
+		Building_Blocks::refresh();
+		$stored = Model::stored();
+		$this->assertSame( array( 'lv_note_topic' ), array_keys( $stored['taxonomies'] ) );
+		$this->assertTrue( Building_Blocks::installed( self::block() ) );
+
+		$stored['taxonomies']['lv_note_topic']['label'] = 'Themes';
+		update_option( Model::OPTION, $stored );
+		Building_Blocks::refresh();
+		$this->assertSame( 'Themes', Model::stored()['taxonomies']['lv_note_topic']['label'], 'a stored taxonomy stays' );
+	}
+
+	/**
 	 * GET /leitvia-studio/v1/building-blocks: people who may edit the theme get every block with its state.
 	 */
 	public function test_rest_list(): void {
@@ -365,6 +466,35 @@ class Test_Building_Blocks extends WP_UnitTestCase {
 			$this->assertContains( $step['status'], array( 'unchanged', 'exists' ), wp_json_encode( $step ) );
 		}
 		$this->assertCount( 2, self::notes() );
+	}
+
+	/**
+	 * A date and time setting with minutes only, as kit files give it, is stored once the package is applied: the
+	 * date-time check of the setting ran before the seconds were added and kept the empty value.
+	 */
+	public function test_datetime_setting_with_minutes_is_stored(): void {
+		$block                                  = self::block();
+		$block['model']['settings']['notes_at'] = array(
+			'type'  => 'datetime',
+			'label' => 'Notes from',
+		);
+		$block['settings']['notes_at']          = '2028-10-12T09:00';
+		self::register_blocks( array( 'leitvia/notes' => $block ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		self::suggest();
+		$settle = array(
+			'name'   => 'leitvia/notes',
+			'settle' => true,
+		);
+		try {
+			// At suggest the settings wait in the package, which the settling run applies (Packages::apply()).
+			$result = $this->add( $settle );
+			$this->assertSame( 0, $result['package'], wp_json_encode( $result ) );
+			$this->assertSame( '2028-10-12T09:00:00', get_option( Registrar::SETTING_PREFIX . 'notes_at' ) );
+			$this->assertSame( array( 'exists', 'exists' ), self::statuses( $this->add( $settle ), 'blockSettings' ), 'nothing to propose again' );
+		} finally {
+			unregister_setting( Registrar::SETTINGS_GROUP, Registrar::SETTING_PREFIX . 'notes_at' );
+		}
 	}
 
 	/**
@@ -523,10 +653,11 @@ class Test_Building_Blocks extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Sample terms reach the site only in a run that settles, by a user who may manage them: for an agent and for an
-	 * administrator without manage_categories the entries with missing terms wait and no term is added.
+	 * A missing sample term goes by its name with its entry into the package of a run that does not settle, and is
+	 * added when a person applies it; an administrator without manage_categories gets the entries waiting
+	 * (terms_pending) and no term.
 	 */
-	public function test_sample_terms_only_by_people_who_manage_them(): void {
+	public function test_sample_terms_go_with_their_entries(): void {
 		self::register_blocks( array( 'leitvia/notes' => self::block() ) );
 		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $admin );
@@ -538,31 +669,104 @@ class Test_Building_Blocks extends WP_UnitTestCase {
 			)
 		);
 		$this->assertTrue( taxonomy_exists( 'lv_note_topic' ) );
-		$no_terms = function ( array $result ): void {
-			$this->assertSame( array( 'waiting', 'waiting' ), self::statuses( $result, 'blockEntries' ), wp_json_encode( $result['steps'] ) );
-			$this->assertSame( array( 'terms_pending' ), array_values( array_unique( array_column( array_filter( $result['steps'], static fn( array $s ): bool => 'blockEntries' === $s['step'] ), 'code' ) ) ) );
-			$this->assertFalse( get_term_by( 'slug', 'garden', 'lv_note_topic' ) );
-			$this->assertSame( array(), self::notes() );
-		};
-
-		wp_set_current_user( self::factory()->user->create( array( 'role' => Gateway::ROLE ) ) );
-		$no_terms( $this->add() );
 
 		wp_set_current_user( $admin );
 		$deny = static fn( array $caps, string $cap ): array => 'manage_categories' === $cap ? array( 'do_not_allow' ) : $caps;
 		add_filter( 'map_meta_cap', $deny, 10, 2 );
 		try {
-			$no_terms(
-				$this->add(
-					array(
-						'name'   => 'leitvia/notes',
-						'settle' => true,
-					)
+			$result = $this->add(
+				array(
+					'name'   => 'leitvia/notes',
+					'settle' => true,
 				)
 			);
 		} finally {
 			remove_filter( 'map_meta_cap', $deny, 10 );
 		}
+		$this->assertSame( array( 'waiting', 'waiting' ), self::statuses( $result, 'blockEntries' ), wp_json_encode( $result['steps'] ) );
+		$this->assertSame( array( 'terms_pending' ), array_values( array_unique( array_column( array_filter( $result['steps'], static fn( array $s ): bool => 'blockEntries' === $s['step'] ), 'code' ) ) ) );
+		$this->assertFalse( get_term_by( 'slug', 'garden', 'lv_note_topic' ) );
+		$this->assertSame( array(), self::notes() );
+
+		self::suggest();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => Gateway::ROLE ) ) );
+		$result = $this->add();
+		$this->assertSame( array( 'package', 'waiting' ), self::statuses( $result, 'blockEntries' ), 'the second note relates to the first, which waits in the package' );
+		$this->assertFalse( get_term_by( 'slug', 'garden', 'lv_note_topic' ), 'nothing reaches the site past the package' );
+		$this->assertSame( array(), self::notes() );
+
+		wp_set_current_user( $admin );
+		$this->assertIsArray( Packages::apply( (int) $result['package'] ) );
+		$notes = self::notes();
+		$this->assertCount( 1, $notes );
+		$this->assertSame( array( 'Garden' ), wp_get_post_terms( $notes[0]->ID, 'lv_note_topic', array( 'fields' => 'names' ) ) );
+	}
+
+	/**
+	 * A missing term keeps the slug of the block when the package adds it, also where name and slug differ as in a
+	 * translated kit (Gartentage, garden-days); a later run that settles finds it by slug, a term a person added under
+	 * the same name by its name, and adds no second one.
+	 */
+	public function test_sample_terms_keep_their_slug(): void {
+		$samples = static fn(): array => array(
+			'postType' => 'lv_note',
+			'terms'    => array(
+				'lv_note_topic' => array(
+					array(
+						'slug' => 'garden-days',
+						'name' => 'Gartentage',
+					),
+					array(
+						'slug' => 'kitchen',
+						'name' => 'Küche',
+					),
+				),
+			),
+			'entries'  => array(
+				array(
+					'slug'  => 'erste-notiz',
+					'title' => 'Erste Notiz',
+					'terms' => array( 'lv_note_topic' => array( 'garden-days' ) ),
+				),
+				array(
+					'slug'  => 'zweite-notiz',
+					'title' => 'Zweite Notiz',
+					'terms' => array( 'lv_note_topic' => array( 'kitchen' ) ),
+				),
+			),
+		);
+		self::register_blocks( array( 'leitvia/notes' => array( 'samples' => $samples ) + self::block() ) );
+		$admin   = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin );
+		$this->add(
+			array(
+				'name'    => 'leitvia/notes',
+				'samples' => false,
+				'settle'  => true,
+			)
+		);
+		self::suggest();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => Gateway::ROLE ) ) );
+		$result = $this->add();
+		$this->assertSame( array( 'package', 'package' ), self::statuses( $result, 'blockEntries' ), wp_json_encode( $result['steps'] ) );
+
+		wp_set_current_user( $admin );
+		wp_insert_term( 'Küche', 'lv_note_topic', array( 'slug' => 'kueche' ) );
+		$this->assertIsArray( Packages::apply( (int) $result['package'] ) );
+		$this->add(
+			array(
+				'name'   => 'leitvia/notes',
+				'settle' => true,
+			)
+		);
+		$terms = get_terms(
+			array(
+				'taxonomy'   => 'lv_note_topic',
+				'hide_empty' => false,
+			)
+		);
+		$this->assertEqualsCanonicalizing( array( 'garden-days', 'kueche' ), wp_list_pluck( $terms, 'slug' ), 'the slug of the block, and no second Küche' );
+		$this->assertSame( 'Gartentage', get_term_by( 'slug', 'garden-days', 'lv_note_topic' )->name );
 	}
 
 	/**

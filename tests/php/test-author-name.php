@@ -150,4 +150,27 @@ class Test_Author_Name extends WP_UnitTestCase {
 		$this->assertStringEndsWith( '/?author=' . $user, get_author_posts_url( $user ) );
 		$this->assertSame( array(), wp_list_filter( \LeitviaStudio\Gateway\Abilities\Read_Audit::site(), array( 'check' => 'leitvia/author-login' ) ) );
 	}
+
+	/**
+	 * An author with published pages only, as the admin of a fresh kit site, has no author archive to reach: no finding.
+	 */
+	public function test_pages_only_raise_no_author_login(): void {
+		$admin = self::factory()->user->create(
+			array(
+				'role'       => 'administrator',
+				'user_login' => 'kitadmin',
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_author' => $admin,
+			)
+		);
+		wp_set_current_user( $admin );
+		$this->assertTrue( Author_Name::exposes_login( get_userdata( $admin ) ) );
+		$this->assertSame( array(), wp_list_filter( \LeitviaStudio\Gateway\Abilities\Read_Audit::site(), array( 'check' => 'leitvia/author-login' ) ) );
+		self::factory()->post->create( array( 'post_author' => $admin ) );
+		$this->assertCount( 1, wp_list_filter( \LeitviaStudio\Gateway\Abilities\Read_Audit::site(), array( 'check' => 'leitvia/author-login' ) ), 'a post opens the archive' );
+	}
 }

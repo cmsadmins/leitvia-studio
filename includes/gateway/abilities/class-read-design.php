@@ -937,7 +937,7 @@ final class Read_Design {
 		$more    = false;
 		$lab     = 'lab' === $item['source'];
 		$usage   = Usage_Index::used_by( $lab ? $slug : 'pattern:' . $slug, $more );
-		$content = $lab ? (string) get_post_field( 'post_content', (int) substr( $slug, 6 ), 'raw' ) : (string) ( \WP_Block_Patterns_Registry::get_instance()->get_registered( $slug )['content'] ?? '' );
+		$content = $lab ? (string) get_post_field( 'post_content', (int) substr( $slug, 6 ), 'raw' ) : Gateway\Block_Edit::pattern_content( $slug );
 		$outline = Gateway\Outline::markup( $content );
 		// slots: one line per block instead of markup and outline, enough to fill the pattern by path ID.
 		$body = 'full' === $detail ? array(

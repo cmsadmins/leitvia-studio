@@ -149,6 +149,15 @@ return array(
 			'level'    => 'expert',
 			'sanitize' => Settings::sanitizer( 'organization_logo' ),
 		),
+		'logo_dark'                     => array(
+			'type'     => 'media',
+			'default'  => Settings::DEFAULTS['logo_dark'],
+			'label'    => __( 'Logo on a dark background', 'leitvia-studio' ),
+			'help'     => __( 'A light version of your logo. The site shows it instead of the site logo while the active token set has a dark background.', 'leitvia-studio' ),
+			'doc'      => 'settings/business#logo-dark',
+			'level'    => 'basic',
+			'sanitize' => Settings::sanitizer( 'logo_dark' ),
+		),
 		'organization_founding_date'    => array(
 			'type'     => 'string',
 			'schema'   => array( 'pattern' => Organization::DATE ),
@@ -189,6 +198,17 @@ return array(
 			'level'    => 'expert',
 			'control'  => 'opening-hours',
 			'sanitize' => Settings::sanitizer( 'organization_opening_hours' ),
+		),
+		'organization_special_hours'    => array(
+			'type'     => 'array',
+			'items'    => Settings::LISTS['organization_special_hours'],
+			'default'  => Settings::DEFAULTS['organization_special_hours'],
+			'label'    => __( 'Special hours', 'leitvia-studio' ),
+			'help'     => __( 'Holidays, closing days and other dates with their own hours. They replace the opening hours on those dates. Only for a local business.', 'leitvia-studio' ),
+			'doc'      => 'settings/business#organization-special-hours',
+			'level'    => 'expert',
+			'control'  => 'special-hours',
+			'sanitize' => Settings::sanitizer( 'organization_special_hours' ),
 		),
 		'organization_same_as'          => array(
 			'type'     => 'array',

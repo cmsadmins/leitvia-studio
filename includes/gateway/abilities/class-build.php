@@ -1398,7 +1398,7 @@ final class Build {
 			'id'      => $post ? $post->ID : 0,
 			'name'    => $post ? 'core/block/' . $post->ID : $ref,
 			'title'   => $post ? html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : (string) ( $pattern['title'] ?? '' ),
-			'content' => $post ? $post->post_content : (string) ( $pattern['content'] ?? '' ),
+			'content' => $post ? $post->post_content : Block_Edit::pattern_content( $ref ),
 		);
 	}
 

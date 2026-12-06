@@ -4152,11 +4152,44 @@ final class Block_Edit {
 	 */
 	public static function url( string $url ): string {
 		$url  = esc_url_raw( trim( $url ) );
-		$home = untrailingslashit( (string) wp_parse_url( home_url(), PHP_URL_PATH ) );
-		if ( '' === $home || ! str_starts_with( $url, '/' ) || str_starts_with( $url, '//' ) || str_starts_with( $url . '/', $home . '/' ) ) {
+		$home = self::home_path();
+		if ( '' === $home || ! str_starts_with( $url, '/' ) || str_starts_with( $url, '//' ) || 1 === preg_match( '#^' . preg_quote( $home, '#' ) . '(?:[/?\#]|$)#', $url ) ) {
 			return $url;
 		}
 		return $home . $url;
+	}
+
+	/**
+	 * Pattern markup with its root-relative links (href="/services/") fixed the way url() fixes a single link: on a site
+	 * below a path they get that path in front, unless they start with it already (followed by /, ?, # or the end).
+	 * Protocol-relative and absolute links stay. Used wherever a pattern from the registry goes into a page, a
+	 * template part or an answer, so pattern files keep writing links from the root.
+	 *
+	 * @param string $html Markup.
+	 */
+	public static function links( string $html ): string {
+		$home = self::home_path();
+		if ( '' === $home ) {
+			return $html;
+		}
+		return (string) preg_replace( '#\bhref="(?!//)(?!' . preg_quote( $home, '#' ) . '[/?\#"])(?=/)#', 'href="' . esc_attr( $home ), $html );
+	}
+
+	/**
+	 * Markup of a registered pattern with links() applied, '' when there is no such pattern. Every way a pattern from
+	 * the registry goes into a page, a template, a template part or an answer reads it here.
+	 *
+	 * @param string $name Pattern name.
+	 */
+	public static function pattern_content( string $name ): string {
+		return self::links( (string) ( \WP_Block_Patterns_Registry::get_instance()->get_registered( $name )['content'] ?? '' ) );
+	}
+
+	/**
+	 * Path of the site below its domain without trailing slash, empty at the root.
+	 */
+	private static function home_path(): string {
+		return untrailingslashit( (string) wp_parse_url( home_url(), PHP_URL_PATH ) );
 	}
 
 	/**

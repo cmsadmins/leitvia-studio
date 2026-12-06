@@ -91,8 +91,19 @@ Key: 3 to 64 characters, `a-z`, `0-9`, `_`, starting with a letter; prefix it wi
 | `datetime` | `YYYY-MM-DDTHH:MM:SS` | |
 | `time` | `HH:MM` | |
 | `image` | Attachment ID of the media library | |
+| `gallery` | List of attachment IDs of images, in their order; not for settings. The single template shows it after the content ([gallery of an entry](../../leitvia-page/references/entries.md#gallery-of-an-entry)) | |
 
-Every field takes `label` (required), `description` and `required`. A required field must have a value before an entry is published; a draft may leave it empty. There is no type for prices or currencies: use `number`; the page adds the currency with the binding argument `suffix` ([entries](../../leitvia-page/references/entries.md#values-of-fields-on-the-front-end)).
+Every field takes `label` (required), `description` and `required`. A required field must have a value before an entry is published; a draft may leave it empty. There is no type for prices or currencies: use `number`; the page formats it with the binding arguments `format` `money` and `unit` ([entries](../../leitvia-page/references/entries.md#values-of-fields-on-the-front-end)).
+
+The page of an entry lists the facts of its type before the content, unless the content has its own facts list (block style Facts): fields with a value, a start and end of the same kind as one span, terms and related entries. Images, galleries, yes or no fields and keys with `consent` stay out. Three optional keys of a field steer it:
+
+| Key | Value |
+|---|---|
+| `facts` | `false` keeps the field out: coordinates, quotes, result figures, a one-line summary, internal notes. Default `true`. |
+| `format` | `number`, `money` or `area` for `integer` and `number` fields, `date` for `date` and `datetime`, as the binding argument of the same name. |
+| `unit` | Currency or unit after the number, such as `€` for `money`; `area` has m² by default. |
+
+A price field is `{"type": "number", "label": "Price", "format": "money", "unit": "€"}`.
 
 ### taxonomies
 
@@ -105,6 +116,8 @@ A link from entries of one type to entries of another, stored on the `from` type
 ### settings
 
 Values of the whole site, such as a phone number, by key with the field keys above. `bindable: true` lets blocks show the value to visitors through the source `leitvia/setting` ([bindings](../../leitvia-page/references/entries.md#values-of-fields-on-the-front-end)); a setting without it never reaches a page. Set the values with `leitvia/update-site-values`: `values` by key, `base_hash` the `settings_hash` of `leitvia/get-content-model`. It always waits in a change package for a person.
+
+A setting that got a new key lists its old keys in `renamedFrom` (`"renamedFrom": ["phone"]`). Studio copies the stored value to the new key once, keeps the old option, and bindings, checks and `leitvia/update-site-values` accept the old key and use the new one; the filter `leitvia_studio_setting_aliases` adds such pairs from code. The keys `phone`, `email` and `address` read the organization data of the site first (`organization_phone`, `organization_email`, street with postcode and town); the setting itself is the fallback. When you write one of them while organization data are set, the value is stored but the response carries `notices` with `code` `setting_shadowed_by_organization`: tell the person, and change the visible value with `leitvia/set-organization`.
 
 ## showInAbilities
 

@@ -11,7 +11,7 @@ import { Notice, Spinner } from '@wordpress/components';
 import { useFormValidity } from '@wordpress/dataviews/wp';
 import { DataForm } from '../form-controls';
 import { toFields, toForm } from './fields.mjs';
-import ImageField from './image-field';
+import ImageField, { GalleryField } from './image-field';
 import { DateEdit, DecimalEdit, DecimalView } from './inputs';
 import relationField, { relationTitles } from './relation-field';
 
@@ -31,6 +31,9 @@ function fieldsFor( declaration, postType ) {
 	return toFields( declaration, postType ).map( ( field ) => {
 		if ( 'image' === field.Edit ) {
 			return { ...field, Edit: ImageField };
+		}
+		if ( 'gallery' === field.Edit ) {
+			return { ...field, Edit: GalleryField };
 		}
 		if ( 'date' === field.Edit ) {
 			return { ...field, Edit: DateEdit };

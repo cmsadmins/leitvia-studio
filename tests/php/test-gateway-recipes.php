@@ -6,10 +6,14 @@
  */
 
 use LeitviaStudio\Extension\Studio;
+use LeitviaStudio\Gateway\Abilities;
 use LeitviaStudio\Gateway\Autonomy;
 use LeitviaStudio\Gateway\Gateway;
+use LeitviaStudio\Gateway\Operation;
 use LeitviaStudio\Gateway\Packages;
+use LeitviaStudio\Gateway\Pipeline;
 use LeitviaStudio\Gateway\Recipes;
+use LeitviaStudio\Gateway\Store;
 use LeitviaStudio\Tokens\Compiler;
 
 /**
@@ -151,6 +155,7 @@ class Test_Gateway_Recipes extends WP_UnitTestCase {
 			$this->assertSame( 0, $step['package'], wp_json_encode( $step ) );
 		}
 		$this->assertSame( 0, $again['package'] );
+		$this->assertTrue( $again['complete'], 'package 0 and nothing waits: the run says it is done' );
 		$this->assertSame( $before, self::footprint() );
 	}
 
@@ -636,6 +641,67 @@ class Test_Gateway_Recipes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * On a site below a path, template parts a recipe writes as content get the root-relative links of their patterns
+	 * with that path: a header with edits at block IDs and a footer whose sample links the recipe replaces with the
+	 * pages of footerNavigation.
+	 */
+	public function test_recipe_parts_fix_links(): void {
+		$home = (string) get_option( 'home' );
+		$nav  = '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-link {"label":"Sample"} /--><!-- /wp:navigation -->';
+		register_block_pattern(
+			'leitvia-test/header-links',
+			array(
+				'title'      => 'Header links',
+				'content'    => '<!-- wp:paragraph --><p><a href="/contact/">Contact</a></p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->',
+				'blockTypes' => array( 'core/template-part/header' ),
+			)
+		);
+		register_block_pattern(
+			'leitvia-test/footer-links',
+			array(
+				'title'      => 'Footer links',
+				'content'    => $nav . '<!-- wp:paragraph --><p><a href="/imprint/">Imprint</a></p><!-- /wp:paragraph -->',
+				'blockTypes' => array( 'core/template-part/footer' ),
+			)
+		);
+		$document = static function ( array $recipe, string $name ): array {
+			if ( 'leitvia/company' === $name ) {
+				$recipe['templateParts'] = array(
+					'header' => array(
+						'pattern' => 'leitvia-test/header-links',
+						'edits'   => array(
+							array(
+								'block' => 'p:1',
+								'text'  => 'Welcome',
+							),
+						),
+					),
+					'footer' => 'leitvia-test/footer-links',
+				);
+			}
+			return $recipe;
+		};
+		add_filter( 'leitvia_studio_recipe_document', $document, 10, 2 );
+		add_filter( 'option_home', static fn(): string => 'http://example.org/sub', 11 ); // After _config_wp_home(): WP_HOME is set in wp-env.
+		$this->sign_in_live();
+		$this->run_recipe(
+			array(
+				'recipe' => 'leitvia/company',
+				'parts'  => array( 'header', 'footer' ),
+			)
+		);
+		$header = get_block_template( get_stylesheet() . '//header', 'wp_template_part' )->content;
+		$footer = get_block_template( get_stylesheet() . '//footer', 'wp_template_part' )->content;
+		update_option( 'home', $home );
+		remove_filter( 'leitvia_studio_recipe_document', $document, 10 );
+		unregister_block_pattern( 'leitvia-test/header-links' );
+		unregister_block_pattern( 'leitvia-test/footer-links' );
+		$this->assertStringContainsString( 'Welcome', $header, 'the edit is applied' );
+		$this->assertStringContainsString( 'href="/sub/contact/"', $header );
+		$this->assertStringContainsString( 'href="/sub/imprint/"', $footer );
+	}
+
+	/**
 	 * A run with some pages links only pages that are on the site or come in this run: navigation and footer of the
 	 * company recipe with home and imprint lead to the imprint and leave out services, about and contact.
 	 */
@@ -681,6 +747,174 @@ class Test_Gateway_Recipes extends WP_UnitTestCase {
 			array_push( $links, ...self::navigation_links( $block ) );
 		}
 		$this->assertSame( array( 'Contact' => home_url( '/contact/' ) ), array_column( $links, 'url', 'label' ), 'the menu names the page of the run only' );
+	}
+
+	/**
+	 * A page the run could not create is linked nowhere: the services page of the company recipe with a section that is
+	 * no pattern is rejected, so neither the footer nor the navigation names it, and the run is not complete although
+	 * nothing waits in a package. The template parts, written after the pages, stay before them in the report.
+	 */
+	public function test_rejected_page_is_linked_nowhere(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$document = static function ( array $recipe, string $name ): array {
+			foreach ( 'leitvia/company' === $name ? array_keys( $recipe['pages'] ) : array() as $index ) {
+				if ( 'services' === $recipe['pages'][ $index ]['slug'] ) {
+					$recipe['pages'][ $index ]['sections'] = array( 'leitvia-test/no-such-pattern' );
+				}
+			}
+			return $recipe;
+		};
+		add_filter( 'leitvia_studio_recipe_document', $document, 10, 2 );
+		$this->sign_in_live();
+		try {
+			$result = wp_get_ability( 'leitvia/apply-recipe' )->execute( array( 'recipe' => 'leitvia/company' ) );
+		} finally {
+			remove_filter( 'leitvia_studio_recipe_document', $document, 10 );
+		}
+		$this->assertIsArray( $result );
+		$services = array_values( array_filter( $result['steps'], static fn( array $s ): bool => 'pages' === $s['step'] && 'services' === ( $s['target']['slug'] ?? '' ) ) );
+		$this->assertSame( 'rejected', $services[0]['status'] );
+		$this->assertSame( 0, $result['package'] );
+		$this->assertFalse( $result['complete'] );
+		$steps = array_column( $result['steps'], 'step' );
+		$this->assertLessThan( array_search( 'pages', $steps, true ), array_search( 'templateParts', $steps, true ) );
+
+		$footer = array();
+		foreach ( parse_blocks( get_block_template( get_stylesheet() . '//footer', 'wp_template_part' )->content ) as $block ) {
+			array_push( $footer, ...self::navigation_links( $block ) );
+		}
+		$this->assertArrayNotHasKey( 'Services', array_column( $footer, 'url', 'label' ) );
+		$this->assertArrayHasKey( 'About', array_column( $footer, 'url', 'label' ) );
+		$navigation = get_posts(
+			array(
+				'post_type'   => 'wp_navigation',
+				'post_status' => 'publish',
+				'numberposts' => 1,
+			)
+		);
+		$links      = array();
+		foreach ( parse_blocks( $navigation[0]->post_content ) as $block ) {
+			array_push( $links, ...self::navigation_links( $block ) );
+		}
+		$this->assertNotContains( home_url( '/services/' ), array_column( $links, 'url' ) );
+	}
+
+	/**
+	 * The privacy policy draft every WordPress install brings, never edited, is no privacy page of the site: the recipe
+	 * writes its own, points the setting to it and proposes the draft for the trash (step defaults, in a package).
+	 */
+	public function test_install_privacy_draft_is_replaced(): void {
+		$this->sign_in_live();
+		$draft = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+				'post_title'  => 'Privacy Policy',
+				'post_name'   => 'privacy-policy',
+			)
+		);
+		update_option( 'wp_page_for_privacy_policy', $draft );
+		$this->assertTrue( Recipes::install_draft( get_post( $draft ) ) );
+		$result = $this->apply( 'leitvia/company' );
+		$step   = array_values( array_filter( $result['steps'], static fn( array $s ): bool => 'pages' === $s['step'] && 'privacy' === ( $s['target']['slug'] ?? '' ) ) );
+		$this->assertSame( 'live', $step[0]['status'] );
+		$page = (int) $step[0]['target']['post'];
+		$this->assertNotSame( $draft, $page );
+		$this->assertSame( $page, (int) get_option( 'wp_page_for_privacy_policy' ) );
+		$this->assertContains( $draft, array_column( array_column( wp_list_filter( $result['steps'], array( 'step' => 'defaults' ) ), 'target' ), 'post' ) );
+		$this->assertSame( 'draft', get_post_status( $draft ), 'the trash waits for a person' );
+
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_modified' => '2030-01-01 10:00:00' ), array( 'ID' => $draft ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- A later save without waiting a second.
+		clean_post_cache( $draft );
+		$this->assertFalse( Recipes::install_draft( get_post( $draft ) ), 'an edited draft is the page of the site' );
+	}
+
+	/**
+	 * The sample post and page of the WordPress install are proposed for the trash while they are as core made them
+	 * (text of the install, no comment but the sample one, never saved since): a dry run reports them as new, a run
+	 * puts them into a package of their own, also under full autonomy and outside the package of the run; applying
+	 * that package trashes them. An edited sample, a post under the same slug with other text and a sample with a
+	 * comment of a visitor stay. The samples of the test install are deleted first; the test transaction restores them.
+	 */
+	public function test_untouched_install_samples_are_proposed_for_the_trash(): void {
+		$this->sign_in_live();
+		foreach ( array( 1, 2, 3 ) as $id ) {
+			wp_delete_post( $id, true );
+		}
+		$hello = self::factory()->post->create(
+			array(
+				'post_title'   => 'Hello world!',
+				'post_name'    => 'hello-world',
+				'post_content' => '<!-- wp:paragraph -->
+<p>Welcome to WordPress. This is your first post. Edit or delete it, then start writing!</p>
+<!-- /wp:paragraph -->',
+			)
+		);
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => $hello,
+				'comment_author_email' => 'wapuu@wordpress.example',
+			)
+		);
+		$sample = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'Sample Page',
+				'post_name'  => 'sample-page',
+			)
+		);
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_modified_gmt' => '2030-01-01 10:00:00' ), array( 'ID' => $sample ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- A later save without waiting a second.
+		clean_post_cache( $sample );
+		$defaults = static fn( array $result ): array => array_values( wp_list_filter( $result['steps'], array( 'step' => 'defaults' ) ) );
+		$proposed = static fn( array $result ): array => array_column( array_column( $defaults( $result ), 'target' ), 'post' );
+		$dry      = array(
+			'recipe' => 'leitvia/company',
+			'dryRun' => true,
+		);
+
+		$this->assertSame( array( $hello ), $proposed( $this->run_recipe( $dry ) ) );
+
+		// A comment of a visitor makes the post content of the site.
+		$visitor = self::factory()->comment->create( array( 'comment_post_ID' => $hello ) );
+		$this->assertSame( array(), $proposed( $this->run_recipe( $dry ) ) );
+		wp_delete_comment( $visitor, true );
+
+		$result = $this->apply( 'leitvia/company' );
+		$this->assertSame( array( 'package' ), self::statuses( $result, 'defaults' ) );
+		$this->assertSame( array( 'pages' ), array_column( $defaults( $result ), 'part' ) );
+		$package = (int) $defaults( $result )[0]['package'];
+		$this->assertGreaterThan( 0, $package );
+		$this->assertNotSame( $package, $result['package'], 'the proposal waits apart from the run' );
+		$this->assertSame( 'WordPress sample content to the trash', get_post_field( 'post_title', $package ) );
+		$this->assertSame( 'publish', get_post_status( $hello ), 'nothing goes live' );
+		$this->assertSame( array( 'package' ), self::statuses( $this->apply( 'leitvia/company' ), 'defaults' ), 'proposed once' );
+
+		$this->assertSame( 'applied', Packages::apply( $package )['state'] );
+		$this->assertSame( 'trash', get_post_status( $hello ) );
+		$this->assertSame( 'publish', get_post_status( $sample ), 'an edited sample is content of the site' );
+		$this->assertSame( array(), self::statuses( $this->apply( 'leitvia/company' ), 'defaults' ), 'nothing left to propose' );
+	}
+
+	/**
+	 * A post of the site under the slug of the sample with its own text stays, even when it was never edited.
+	 */
+	public function test_own_post_under_the_sample_slug_stays(): void {
+		$this->sign_in_live();
+		foreach ( array( 1, 2, 3 ) as $id ) {
+			wp_delete_post( $id, true );
+		}
+		self::factory()->post->create(
+			array(
+				'post_title'   => 'Hello world!',
+				'post_name'    => 'hello-world',
+				'post_content' => '<!-- wp:paragraph -->
+<p>Our first own post.</p>
+<!-- /wp:paragraph -->',
+			)
+		);
+		$this->assertSame( array(), self::statuses( $this->apply( 'leitvia/company' ), 'defaults' ) );
 	}
 
 	/**
@@ -750,7 +984,14 @@ class Test_Gateway_Recipes extends WP_UnitTestCase {
 		$list = array_column( wp_get_ability( 'leitvia/list-recipes' )->execute(), null, 'name' );
 		$this->assertFalse( $list['leitvia/company']['available'] );
 		$this->assertSame( 'Locked for this test.', $list['leitvia/company']['reason'] );
+		$this->assertSame( 'unavailable', $list['leitvia/company']['reasonCode'] );
 		$this->assertTrue( $list['leitvia/blog']['available'] );
+		$this->assertSame( '', $list['leitvia/blog']['reasonCode'] );
+		// An add-on names its own code; one that is no code falls back to unavailable.
+		$code = static fn( string $code, string $name ): string => 'leitvia/company' === $name ? 'kit_not_selected' : 'Not A Code';
+		add_filter( 'leitvia_studio_recipe_unavailable_code', $code, 10, 2 );
+		$this->assertSame( 'kit_not_selected', array_column( wp_get_ability( 'leitvia/list-recipes' )->execute(), null, 'name' )['leitvia/company']['reasonCode'] );
+		remove_filter( 'leitvia_studio_recipe_unavailable_code', $code );
 		$refused = wp_get_ability( 'leitvia/apply-recipe' )->execute( array( 'recipe' => 'leitvia/company' ) );
 		$this->assertSame( 'leitvia_recipe_unavailable', $refused->get_error_code() );
 		$this->assertSame( 'Locked for this test.', $refused->get_error_message() );
@@ -1079,6 +1320,71 @@ class Test_Gateway_Recipes extends WP_UnitTestCase {
 		foreach ( array( 'variation', 'templateParts', 'navigation' ) as $step ) {
 			$this->assertSame( array( 'unchanged' ), array_values( array_unique( self::statuses( $again, $step ) ) ), $step );
 		}
+	}
+
+	/**
+	 * A dry run with a package key writes nothing, also where an add-on step tries to: the pipeline
+	 * refuses every operation during a dry run, so no package comes into being.
+	 */
+	public function test_dry_run_with_a_key_refuses_add_on_writes(): void {
+		$this->sign_in_live();
+		$tried = null;
+		$plan  = static function ( array $steps, string $name, array $recipe, string $key ) use ( &$tried ): array {
+			$tried = Pipeline::run( new Operation( 'leitvia/apply-recipe', 'structure', array( 'option' => 'blogdescription' ), '', static fn(): array => array( 'value' => 'Written in a dry run' ), array(), $key ) );
+			return $steps;
+		};
+		add_filter( 'leitvia_studio_recipe_plan_steps', $plan, 10, 4 );
+		$before = self::footprint();
+		$stored = get_option( 'blogdescription' );
+		try {
+			$dry = $this->run_recipe(
+				array(
+					'recipe'  => 'leitvia/company',
+					'package' => 'dry-with-key',
+					'dryRun'  => true,
+				)
+			);
+		} finally {
+			remove_filter( 'leitvia_studio_recipe_plan_steps', $plan, 10 );
+		}
+		$this->assertTrue( $dry['dryRun'] );
+		$this->assertWPError( $tried );
+		$this->assertSame( 'leitvia_dry_run', $tried->get_error_code() );
+		$this->assertSame( 0, Packages::find( 'dry-with-key' ) );
+		$this->assertSame( $before, self::footprint() );
+		$this->assertSame( $stored, get_option( 'blogdescription' ) );
+		$this->assertFalse( Recipes::dry(), 'the flag ends with the run' );
+	}
+
+	/**
+	 * A recipe run counts exactly once against the rate limit of writes: its own steps are not refused with
+	 * leitvia_rate_limited, however many there are, and the runs of one minute are limited like other writes.
+	 */
+	public function test_recipe_run_counts_once_against_the_rate_limit(): void {
+		$this->sign_in(
+			'administrator',
+			array(
+				'profile'         => 'full',
+				'overrides'       => array(
+					'areas' => array(),
+					'kinds' => Gateway::KINDS,
+				),
+				'rate_per_minute' => 2,
+			)
+		);
+		$result = $this->apply( 'leitvia/company' );
+		$this->assertNotContains( 'leitvia_rate_limited', array_column( $result['steps'], 'code' ) );
+		$this->assertGreaterThan( 2, count( wp_list_filter( $result['steps'], array( 'status' => 'live' ) ) ), 'more writes than the limit' );
+
+		$user = get_current_user_id();
+		$this->assertSame( 1, Store::calls_since( $user, '2000-01-01 00:00:00' )[0], 'the run counts once' );
+		$this->assertNotWPError( wp_get_ability( 'leitvia/apply-recipe' )->execute( array( 'recipe' => 'leitvia/company' ) ) );
+		$this->assertSame( 2, Store::calls_since( $user, '2000-01-01 00:00:00' )[0] );
+		$this->assertWPError( Abilities::rate_limit( $user ) );
+		// The third run in the minute is refused as a whole, before it writes.
+		$refused = wp_get_ability( 'leitvia/apply-recipe' )->execute( array( 'recipe' => 'leitvia/company' ) );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'leitvia_rate_limited', $refused->get_error_code() );
 	}
 
 	/**

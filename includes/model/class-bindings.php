@@ -23,6 +23,13 @@ final class Bindings {
 	public const MACHINE_ATTRIBUTES = array( 'id', 'url', 'datetime', 'linkTarget', 'rel' );
 
 	/**
+	 * Display formats of the source argument format of leitvia/meta and leitvia/setting: number and money with the
+	 * separators of the site locale (money with two decimals unless whole), area like number with m² as default unit,
+	 * date in the date format of the site. The argument unit follows the number after a no-break space.
+	 */
+	public const FORMATS = array( 'number', 'money', 'area', 'date' );
+
+	/**
 	 * Registers the sources. Runs on init.
 	 */
 	public static function register(): void {
@@ -96,16 +103,22 @@ final class Bindings {
 	}
 
 	/**
+	 * Keys of site settings that read the business details of Studio first, with the setting as fallback.
+	 */
+	public const ORGANIZATION_SETTINGS = array( 'phone', 'email', 'address' );
+
+	/**
 	 * Value of a declared field of the current post. The arguments prefix and suffix put text around a value that is
-	 * not empty, such as a currency ("45 EUR"); a machine-readable attribute (URL, date) gets no affixes.
+	 * not empty, such as a currency ("45 EUR"); a machine-readable attribute (URL, date) gets no affixes. Of a gallery
+	 * field the argument index (default 0) picks the image. The arguments format and unit format the value (FORMATS).
 	 *
-	 * @param array<string, mixed> $args      Source arguments: key, prefix, suffix.
+	 * @param array<string, mixed> $args      Source arguments: key, prefix, suffix, index, format, unit.
 	 * @param \WP_Block            $block     Block instance.
 	 * @param string               $attribute Bound attribute.
 	 */
 	public static function meta_value( array $args, \WP_Block $block, string $attribute ): ?string {
 		$post  = self::readable_post( (int) ( $block->context['postId'] ?? 0 ) );
-		$value = $post ? self::field_value( $post, (string) ( $args['key'] ?? '' ), $block, $attribute ) : null;
+		$value = $post ? self::field_value( $post, (string) ( $args['key'] ?? '' ), $block, $attribute, $args ) : null;
 		if ( null === $value || '' === $value || in_array( $attribute, self::MACHINE_ATTRIBUTES, true ) ) {
 			return $value;
 		}
@@ -113,19 +126,54 @@ final class Bindings {
 	}
 
 	/**
-	 * Value of a declared site setting marked as bindable. Other settings stay private, also to the editor.
+	 * Value of a declared site setting marked as bindable. Other settings stay private, also to the editor. An old key
+	 * of a renamed setting reads the new one (Setting_Aliases); phone, email and address read the business details of
+	 * Studio first (ORGANIZATION_SETTINGS). Phone and email in the content of a paragraph or heading are tel: and
+	 * mailto: links.
 	 *
-	 * @param array<string, mixed> $args      Source arguments: key.
+	 * @param array<string, mixed> $args      Source arguments: key, format, unit.
 	 * @param \WP_Block            $block     Block instance.
 	 * @param string               $attribute Bound attribute.
 	 */
 	public static function setting_value( array $args, \WP_Block $block, string $attribute ): ?string {
-		$key   = (string) ( $args['key'] ?? '' );
+		$key   = Setting_Aliases::resolve( (string) ( $args['key'] ?? '' ) );
 		$field = Model::current()['settings'][ $key ] ?? null;
 		if ( ! is_array( $field ) || empty( $field['bindable'] ) ) {
 			return null;
 		}
-		return self::format( $field, get_option( Registrar::SETTING_PREFIX . $key, null ), $block, $attribute );
+		$value = self::organization( $key ) ?? get_option( Registrar::SETTING_PREFIX . $key, null );
+		$text  = self::format( $field, $value, $block, $attribute, 'address' === $key, $args );
+		// Phone and email a visitor reads in a paragraph or heading are links, so a phone dials them. A button is a link already.
+		if ( '' === $text || 'content' !== $attribute || ! in_array( $block->name, array( 'core/paragraph', 'core/heading' ), true ) ) {
+			return $text;
+		}
+		$value = trim( (string) $value );
+		$href  = '';
+		if ( 'email' === $key && is_email( $value ) ) {
+			$href = 'mailto:' . $value;
+		} elseif ( 'phone' === $key && preg_match( '/^\+?[\d\s()\/.-]+$/', $value ) && preg_match_all( '/\d/', $value ) >= 3 ) {
+			// The trunk zero in brackets of an international number is not dialled: +49 (0)89 becomes +4989.
+			$dial = (string) preg_replace( '/\(0\)/', '', $value );
+			$href = 'tel:' . ( str_starts_with( $dial, '+' ) ? '+' : '' ) . preg_replace( '/\D/', '', $dial );
+		}
+		return '' === $href ? $text : sprintf( '<a href="%1$s">%2$s</a>', esc_url( $href ), $text );
+	}
+
+	/**
+	 * Value of a setting from the business details of Studio, null for other keys and for empty details. The address
+	 * is the street on one line, postal code and city on the next.
+	 *
+	 * @param string $key Setting key.
+	 */
+	public static function organization( string $key ): ?string {
+		if ( ! in_array( $key, self::ORGANIZATION_SETTINGS, true ) ) {
+			return null;
+		}
+		$detail = static fn( string $name ): string => trim( (string) leitvia_studio_setting( 'organization_' . $name ) );
+		$value  = 'address' === $key
+			? implode( "\n", array_filter( array( $detail( 'street' ), trim( $detail( 'postal_code' ) . ' ' . $detail( 'city' ) ) ) ) )
+			: $detail( $key );
+		return '' === $value ? null : $value;
 	}
 
 	/**
@@ -242,7 +290,12 @@ final class Bindings {
 		}
 		$settings = array();
 		foreach ( array_filter( (array) ( $model['settings'] ?? array() ), static fn( $field ): bool => ! empty( $field['bindable'] ) ) as $key => $field ) {
-			$settings[ $key ] = $field + array( 'value' => get_option( Registrar::SETTING_PREFIX . $key, null ) );
+			$organization     = self::organization( (string) $key );
+			$settings[ $key ] = $field + array(
+				'value'        => $organization ?? get_option( Registrar::SETTING_PREFIX . $key, null ),
+				// Shown from the business details, edited on the Settings screen of Studio.
+				'organization' => null !== $organization,
+			);
 		}
 		$relations = (array) ( $model['relations'] ?? array() );
 		if ( ! $post_types && ! $settings && ! $relations ) {
@@ -252,6 +305,7 @@ final class Bindings {
 			'postTypes' => (object) $post_types,
 			'relations' => (object) $relations,
 			'settings'  => (object) $settings,
+			'aliases'   => (object) Setting_Aliases::map(),
 		);
 	}
 
@@ -314,7 +368,7 @@ final class Bindings {
 	 * @param bool $owned Whether the post must belong to a post type of the content model; relation targets may be of
 	 *                    any type.
 	 */
-	private static function readable_post( int $id, bool $owned = true ): ?\WP_Post {
+	public static function readable_post( int $id, bool $owned = true ): ?\WP_Post {
 		$post = $id ? get_post( $id ) : null;
 		if ( ! $post || ( $owned && ! Registrar::owns_post_type( $post->post_type ) ) ) {
 			return null;
@@ -338,17 +392,24 @@ final class Bindings {
 	/**
 	 * Formatted value of a declared field of a readable post; an empty string when nothing is stored.
 	 *
-	 * @param \WP_Post  $post      Post.
-	 * @param string    $key       Field key.
-	 * @param \WP_Block $block     Block instance.
-	 * @param string    $attribute Bound attribute.
+	 * @param \WP_Post             $post      Post.
+	 * @param string               $key       Field key.
+	 * @param \WP_Block            $block     Block instance.
+	 * @param string               $attribute Bound attribute.
+	 * @param array<string, mixed> $args      Source arguments: index (image of a gallery field, from 0), format, unit.
 	 */
-	private static function field_value( \WP_Post $post, string $key, \WP_Block $block, string $attribute ): ?string {
+	private static function field_value( \WP_Post $post, string $key, \WP_Block $block, string $attribute, array $args = array() ): ?string {
 		$field = self::fields( $post->post_type )[ $key ] ?? null;
 		if ( ! is_array( $field ) ) {
 			return null;
 		}
-		return self::format( $field, metadata_exists( 'post', $post->ID, $key ) ? get_post_meta( $post->ID, $key, true ) : null, $block, $attribute );
+		$value = metadata_exists( 'post', $post->ID, $key ) ? get_post_meta( $post->ID, $key, true ) : null;
+		if ( 'gallery' === $field['type'] ) {
+			// One image of the gallery, formatted like an image field.
+			$value = array_values( (array) $value )[ max( 0, (int) ( $args['index'] ?? 0 ) ) ] ?? null;
+			$field = array( 'type' => 'image' ) + $field;
+		}
+		return self::format( $field, $value, $block, $attribute, false, $args );
 	}
 
 	/**
@@ -361,8 +422,10 @@ final class Bindings {
 	 * @param mixed                $value     Stored value.
 	 * @param \WP_Block            $block     Block instance.
 	 * @param string               $attribute Bound attribute.
+	 * @param bool                 $multiline Whether line breaks become <br> also outside textarea fields.
+	 * @param array<string, mixed> $args      Source arguments: format and unit for text a visitor reads (FORMATS).
 	 */
-	private static function format( array $field, $value, \WP_Block $block, string $attribute ): string {
+	private static function format( array $field, $value, \WP_Block $block, string $attribute, bool $multiline = false, array $args = array() ): string {
 		$machine = in_array( $attribute, self::MACHINE_ATTRIBUTES, true );
 		if ( 'boolean' === $field['type'] && null !== $value ) {
 			// Single meta and options store false as an empty string.
@@ -371,6 +434,10 @@ final class Bindings {
 		}
 		if ( null === $value || '' === $value || is_array( $value ) ) {
 			return '';
+		}
+		$shown = $machine || 'image' === $field['type'] ? null : self::display( (string) ( $args['format'] ?? '' ), $value, (string) ( $args['unit'] ?? '' ) );
+		if ( null !== $shown ) {
+			return self::text( $shown, $block, $attribute );
 		}
 		switch ( $field['type'] ) {
 			case 'date':
@@ -422,7 +489,35 @@ final class Bindings {
 				}
 				break;
 		}
-		return is_scalar( $value ) ? self::text( (string) $value, $block, $attribute, false, 'textarea' === $field['type'] ) : '';
+		return is_scalar( $value ) ? self::text( (string) $value, $block, $attribute, false, $multiline || 'textarea' === $field['type'] ) : '';
+	}
+
+	/**
+	 * Plain text of a value in a display format (FORMATS); null for no or an unknown format and for a value the format
+	 * cannot read, which then shows as without a format.
+	 *
+	 * @param string $format Format, see FORMATS.
+	 * @param mixed  $value  Stored value.
+	 * @param string $unit   Currency or unit after the number; area has m² by default.
+	 */
+	private static function display( string $format, $value, string $unit ): ?string {
+		if ( 'date' === $format ) {
+			$date = is_scalar( $value ) ? date_create_immutable( (string) $value, wp_timezone() ) : false;
+			$text = $date ? wp_date( (string) get_option( 'date_format' ), $date->getTimestamp() ) : false;
+			return false === $text ? null : $text;
+		}
+		if ( ! in_array( $format, self::FORMATS, true ) || ! is_numeric( $value ) ) {
+			return null;
+		}
+		$number   = (float) $value;
+		$fraction = strrchr( (string) $value, '.' );
+		$decimals = 'money' === $format
+			? ( floor( $number ) === $number ? 0 : 2 )
+			: min( 6, false === $fraction ? 0 : strlen( $fraction ) - 1 );
+		$unit     = trim( '' === $unit && 'area' === $format ? 'm²' : $unit );
+		// number_format_i18n() may give a separator as entity (&nbsp;); text() escapes the plain text again.
+		$text = html_entity_decode( number_format_i18n( $number, $decimals ), ENT_QUOTES, 'UTF-8' );
+		return '' === $unit ? $text : $text . "\u{00A0}" . $unit;
 	}
 
 	/**

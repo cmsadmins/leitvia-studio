@@ -1,6 +1,6 @@
 # leitvia/list-packages
 
-Generated from Leitvia Studio 1.3.68. Do not edit. Group: Read. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.69. Do not edit. Group: Read. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **List change packages.** Lists your change packages, newest first, a page at a time: items with ID, title, key, state (open, applied, partial, rejected, rolled_back), operations per status and a preview link (shown to a person logged in who may edit the page, see leitvia/get-package), plus total (all packages that match), page, per_page and pages. Fetch the next page while page is below pages; filter with state open to find work that waits.
 

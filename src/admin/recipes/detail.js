@@ -31,6 +31,7 @@ const STEPS = {
 	options: __( 'Setting', 'leitvia-studio' ),
 	blockSettings: __( 'Site setting', 'leitvia-studio' ),
 	blockEntries: __( 'Sample entry', 'leitvia-studio' ),
+	defaults: __( 'WordPress sample content to the trash', 'leitvia-studio' ),
 };
 
 const STEP_STATUSES = {

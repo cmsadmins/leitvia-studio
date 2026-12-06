@@ -380,6 +380,71 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A variation over an active token set replaces its presets; notice names the set with its saved title, its ID and
+	 * the way back; a full variation names colors and fonts, a colors variation colors, a typography variation fonts, and activating the set again ends the drift. Without
+	 * an active set the notice says nothing about one.
+	 */
+	public function test_set_variation_names_replaced_token_set(): void {
+		$this->sign_in( 'full', 'administrator' );
+		$plain = $this->assert_mode( 'live', self::call( 'leitvia/set-variation', array( 'variation' => 'corporate-light' ) ) );
+		$this->assertStringNotContainsString( 'token set', $plain['notice'] ?? '' );
+
+		$set = (int) self::call(
+			'leitvia/create-token-set',
+			array(
+				'title'    => 'Brand',
+				'document' => self::document(),
+			)
+		)['target']['post'];
+		$this->assert_mode(
+			'live',
+			self::call(
+				'leitvia/activate-token-set',
+				array(
+					'set'       => $set,
+					'base_hash' => Hashes::document( self::styles_id() ),
+				)
+			)
+		);
+		$this->assertFalse( Compiler::drift() );
+
+		$kinds = array(
+			'corporate-dark' => 'presets of the active token set Brand (ID ' . $set . '), so colors and fonts no longer',
+			'clay'           => 'colors of the active token set Brand (ID ' . $set . '), so colors no longer',
+			'swiss'          => 'fonts of the active token set Brand (ID ' . $set . '), so fonts no longer',
+		);
+		foreach ( $kinds as $slug => $says ) {
+			$result = $this->assert_mode(
+				'live',
+				self::call(
+					'leitvia/set-variation',
+					array(
+						'variation' => $slug,
+						'base_hash' => Hashes::document( self::styles_id() ),
+					)
+				)
+			);
+			$this->assertStringContainsString( $says, $result['notice'] ?? '', $slug );
+			$this->assertStringContainsString( 'leitvia/activate-token-set (set ' . $set . ')', $result['notice'] ?? '', $slug );
+			WP_Theme_JSON_Resolver::clean_cached_data();
+			$this->assertTrue( Compiler::drift(), $slug );
+
+			$this->assert_mode(
+				'live',
+				self::call(
+					'leitvia/activate-token-set',
+					array(
+						'set'       => $set,
+						'base_hash' => Hashes::document( self::styles_id() ),
+					)
+				)
+			);
+			WP_Theme_JSON_Resolver::clean_cached_data();
+			$this->assertFalse( Compiler::drift(), $slug . ' activated again' );
+		}
+	}
+
+	/**
 	 * An accent color on top of a variation lands in the palette with its text color; an unreadable one is refused.
 	 */
 	public function test_set_variation_with_accent_writes_palette(): void {
@@ -1039,6 +1104,69 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 		wp_delete_post( $panel->wp_id, true );
 		$messages = implode( ' ', array_column( array_filter( Read_Audit::site(), static fn( array $f ): bool => 'leitvia/mega-menu' === $f['check'] ), 'message' ) );
 		$this->assertStringContainsString( 'names the panel "mega-menu-services", which does not exist', $messages );
+	}
+
+	/**
+	 * On a site below a path, a template part from a pattern gets the root-relative links of the pattern with that path.
+	 */
+	public function test_update_template_part_fixes_links(): void {
+		$home = (string) get_option( 'home' );
+		register_block_pattern(
+			'leitvia-test/footer-links',
+			array(
+				'title'      => 'Footer links',
+				'content'    => '<!-- wp:paragraph --><p><a href="/imprint/">Imprint</a></p><!-- /wp:paragraph -->',
+				'blockTypes' => array( 'core/template-part/footer' ),
+			)
+		);
+		add_filter( 'option_home', static fn(): string => 'http://example.org/sub', 11 ); // After _config_wp_home(): WP_HOME is set in wp-env.
+		$this->sign_in( 'full' );
+		$this->assert_mode(
+			'live',
+			self::call(
+				'leitvia/update-template-part',
+				array(
+					'part'    => 'footer',
+					'pattern' => 'leitvia-test/footer-links',
+				)
+			)
+		);
+		$content = get_block_template( get_stylesheet() . '//footer', 'wp_template_part' )->content;
+		update_option( 'home', $home );
+		unregister_block_pattern( 'leitvia-test/footer-links' );
+		$this->assertStringContainsString( 'href="/sub/imprint/"', $content );
+	}
+
+	/**
+	 * On a site below a path, a template from a template pattern gets the root-relative links of the pattern with that
+	 * path.
+	 */
+	public function test_update_template_fixes_links(): void {
+		$home = (string) get_option( 'home' );
+		register_block_pattern(
+			'leitvia-test/page-links',
+			array(
+				'title'         => 'Page links',
+				'content'       => '<!-- wp:template-part {"slug":"header"} /--><!-- wp:group {"tagName":"main"} --><main class="wp-block-group"><!-- wp:post-content /--><!-- wp:paragraph --><p><a href="/contact/">Contact</a></p><!-- /wp:paragraph --></main><!-- /wp:group --><!-- wp:template-part {"slug":"footer"} /-->',
+				'templateTypes' => array( 'page' ),
+			)
+		);
+		add_filter( 'option_home', static fn(): string => 'http://example.org/sub', 11 ); // After _config_wp_home(): WP_HOME is set in wp-env.
+		$this->sign_in( 'full' );
+		$this->assert_mode(
+			'live',
+			self::call(
+				'leitvia/update-template',
+				array(
+					'template' => 'page',
+					'pattern'  => 'leitvia-test/page-links',
+				)
+			)
+		);
+		$content = get_block_template( get_stylesheet() . '//page' )->content;
+		update_option( 'home', $home );
+		unregister_block_pattern( 'leitvia-test/page-links' );
+		$this->assertStringContainsString( 'href="/sub/contact/"', $content );
 	}
 
 	/**

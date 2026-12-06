@@ -90,6 +90,9 @@ final class Plugin {
 		// Token set preview on any front-end address, see Tokens\Set_Preview.
 		Tokens\Set_Preview::boot();
 		add_filter( 'wp_theme_json_data_user', array( Tokens\Overlays::class, 'apply' ), 20 );
+		add_filter( 'render_block_data', array( Tokens\Dark_Logo::class, 'before' ) );
+		add_filter( 'render_block_core/site-logo', array( Tokens\Dark_Logo::class, 'after' ) );
+		add_filter( 'render_block_core/image', array( Tokens\Dark_Logo::class, 'image' ), 10, 2 );
 		add_filter( 'rest_pre_insert_leitvia_tokens', array( Tokens\Overlays::class, 'validate_rest' ), 10, 2 );
 		add_filter( 'wp_headers', array( Tokens\Overlays::class, 'headers' ) );
 		add_action( 'parse_request', array( Tokens\Overlays::class, 'refresh' ), PHP_INT_MAX );
@@ -139,6 +142,7 @@ final class Plugin {
 		add_action( 'rest_api_init', array( Setup\Setup::class, 'register_routes' ) );
 		Avatars\Avatars::boot();
 		add_action( 'init', array( Gateway\Building_Blocks::class, 'refresh' ), 8 );
+		add_action( 'init', array( Model\Setting_Aliases::class, 'maybe_migrate' ), 8 );
 		add_action( 'init', array( Model\Registrar::class, 'register' ), 9 );
 		add_action( 'init', array( Model\Registrar::class, 'maybe_flush' ), 999 );
 		add_filter( 'wp_insert_post_data', array( Model\Registrar::class, 'force_inherit' ) );
@@ -154,6 +158,10 @@ final class Plugin {
 		add_filter( 'block_core_breadcrumbs_items', array( Model\Entry_View::class, 'breadcrumbs' ) );
 		add_filter( 'render_block_core/group', array( Model\Entry_View::class, 'facts' ), 10, 2 );
 		add_filter( 'render_block_core/group', array( Model\Entry_View::class, 'hide_empty_author' ), 10, 2 );
+		add_filter( 'render_block_core/post-excerpt', array( Model\Entry_View::class, 'hide_made_excerpt' ), 10, 3 );
+		add_filter( 'get_the_excerpt', array( Model\Entry_View::class, 'excerpt' ), 9, 2 );
+		add_filter( 'render_block_core/post-featured-image', array( Model\Entry_View::class, 'featured_image' ), 10, 3 );
+		add_filter( 'render_block_core/post-content', array( Model\Entry_View::class, 'entry_facts' ), 10, 3 );
 		add_action( 'transition_post_status', array( Model\Registrar::class, 'follow_entry' ), 10, 3 );
 		add_action( 'before_delete_post', array( Model\Registrar::class, 'trash_children' ), 10, 2 );
 		add_filter( 'map_meta_cap', array( Model\Registrar::class, 'map_row_caps' ), 10, 4 );
@@ -172,6 +180,8 @@ final class Plugin {
 		add_filter( 'render_block_core/list', array( Model\Bindings::class, 'list_items' ), 10, 3 );
 		add_filter( 'get_block_type_uses_context', array( Model\Bindings::class, 'list_context' ), 10, 2 );
 		add_filter( 'block_bindings_source_value', array( Model\Bindings::class, 'core_post_meta' ), 10, 5 );
+		add_filter( 'register_block_type_args', array( Model\Field_Gallery::class, 'block_args' ), 10, 2 );
+		add_filter( 'render_block_core/gallery', array( Model\Field_Gallery::class, 'render' ), 10, 3 );
 		add_action( 'save_post', array( Lab\Usage_Index::class, 'index' ), 10, 2 );
 		add_action( 'init', array( Admin\Admin::class, 'register_status_column' ), 20 );
 		add_action( 'after_setup_theme', array( News\Image_Sizes::class, 'register' ) );
@@ -282,6 +292,10 @@ final class Plugin {
 		add_filter( 'render_block_core/group', array( Blocks\Table_Of_Contents::class, 'fill' ), 10, 2 );
 		add_action( 'init', array( Blocks\Code_Copy::class, 'register_module' ) );
 		add_filter( 'render_block_core/code', array( Blocks\Code_Copy::class, 'render' ), 10, 2 );
+		add_filter( 'register_block_type_args', array( Blocks\Code_Copy::class, 'block_args' ), 10, 2 );
+		add_action( 'init', array( Blocks\Search_Shortcut::class, 'register_module' ) );
+		add_filter( 'register_block_type_args', array( Blocks\Search_Shortcut::class, 'block_args' ), 10, 2 );
+		add_filter( 'render_block_core/search', array( Blocks\Search_Shortcut::class, 'render' ), 10, 2 );
 		add_action( 'init', array( Blocks\Video_Loop::class, 'register_module' ) );
 		add_filter( 'render_block_core/video', array( Blocks\Video_Loop::class, 'render' ) );
 		add_filter( 'render_block_core/group', array( Blocks\Blocks::class, 'list_group' ), 10, 2 );

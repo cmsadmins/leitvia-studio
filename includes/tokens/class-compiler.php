@@ -100,8 +100,8 @@ final class Compiler {
 					'code'     => 'font_no_italic',
 					'severity' => 'warning',
 					/* translators: 1: font family name, 2: token role, for example heading. */
-					'message'  => sprintf( __( 'Font family %1$s (role %2$s) has no italic cut; the browser slants the upright letters for italic text.', 'leitvia-studio' ), $first, $family['slug'] ),
-					'fix'      => __( 'Keep the role free of italic text (emphasis, italic accents in headings), or name a family with an italic cut.', 'leitvia-studio' ),
+					'message'  => sprintf( __( 'Font family %1$s (role %2$s) has no italic cut. This matters only where text in this role is italic; there the browser slants the upright letters.', 'leitvia-studio' ), $first, $family['slug'] ),
+					'fix'      => __( 'Keep italic text out of this role, or name a family with an italic cut. Nothing to do when the site sets no text of this role in italic.', 'leitvia-studio' ),
 					'data'     => array(
 						'slug'   => $family['slug'],
 						'family' => $first,

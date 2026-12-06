@@ -19,8 +19,10 @@ use LeitviaStudio\Gateway\Pipeline;
 use LeitviaStudio\Gateway\Recipes;
 use LeitviaStudio\Gateway\Rejection;
 use LeitviaStudio\Gateway\Scope;
+use LeitviaStudio\Model\Bindings;
 use LeitviaStudio\Model\Model;
 use LeitviaStudio\Model\Registrar;
+use LeitviaStudio\Model\Setting_Aliases;
 use LeitviaStudio\Organization\Organization;
 use LeitviaStudio\Tokens\Compiler;
 use LeitviaStudio\Tokens\Token_Sets;
@@ -147,7 +149,7 @@ final class Setup {
 		Abilities::write(
 			'leitvia/set-variation',
 			__( 'Set style variation', 'leitvia-studio' ),
-			__( 'Applies a style variation of the contract to the global styles of the active theme: a full variation replaces them, a colors or typography variation replaces only its part. Names come from the style variations of leitvia/get-contract. heading and body set fonts of leitvia/list-fonts for headings and text over that. The base hash is the hash of the global styles. leitvia/get-tokens returns it as hash.', 'leitvia-studio' ),
+			__( 'Applies a style variation of the contract to the global styles of the active theme: a full variation replaces them, a colors or typography variation replaces only its part. Names come from the style variations of leitvia/get-contract. heading and body set fonts of leitvia/list-fonts for headings and text over that. It replaces the presets of an active token set, which notice then names: set the variation first and the token set after it. The base hash is the hash of the global styles. leitvia/get-tokens returns it as hash.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -629,22 +631,23 @@ final class Setup {
 		Abilities::write(
 			'leitvia/set-site-identity',
 			__( 'Set site identity', 'leitvia-studio' ),
-			__( 'Sets the site title, the tagline, the logo and the site icon. logo and icon are image IDs from leitvia/list-media or leitvia/add-media, 0 removes them. The logo is the one core/site-logo shows in the header and WordPress hands out as custom logo, the title is the text of core/site-title and the start of every page title in the browser, the tagline that of core/site-tagline; so the header needs no image block for the logo. The icon is the small image of browser tabs and bookmarks, square and at least 512 pixels wide; notice says so otherwise. Only the fields you send change, an empty string clears the tagline. base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ),
+			__( 'Sets the site title, the tagline, the logo and the site icon. logo and icon are image IDs from leitvia/list-media or leitvia/add-media, 0 removes them. The logo is the one core/site-logo shows in the header and WordPress hands out as custom logo, the title is the text of core/site-title and the start of every page title in the browser, the tagline that of core/site-tagline; so the header needs no image block for the logo. The icon is the small image of browser tabs and bookmarks, square and at least 512 pixels wide; notice says so otherwise. logo_dark is a light version of the logo that core/site-logo shows instead while the active token set has a dark background (surface). Only the fields you send change, an empty string clears the tagline. base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
 				'properties' => array(
-					'title'   => array(
+					'title'     => array(
 						'type'      => 'string',
 						'minLength' => 1,
 						'maxLength' => 200,
 					),
-					'tagline' => array(
+					'tagline'   => array(
 						'type'      => 'string',
 						'maxLength' => 300,
 					),
-					'logo'    => $image,
-					'icon'    => $image,
+					'logo'      => $image,
+					'icon'      => $image,
+					'logo_dark' => $image,
 				),
 			) + $object,
 			array( self::class, 'describe_set_site_identity' )
@@ -1050,7 +1053,47 @@ final class Setup {
 				'version'                     => \WP_Theme_JSON::LATEST_SCHEMA,
 				'isGlobalStylesUserThemeJSON' => true,
 			) + ( 'full' === $kind ? $data : self::merge( $current, $data ) )
-		);
+		) + array( 'notice' => self::replaced_set( $kind, $data ) );
+	}
+
+	/**
+	 * Notice of set-variation when it replaces presets of the active token set, which leitvia/get-tokens then reports
+	 * as drift: a full variation replaces all of them, a partial one those of its preset lists. '' otherwise.
+	 *
+	 * @param string       $kind Kind of the variation.
+	 * @param array<mixed> $data Variation data.
+	 */
+	private static function replaced_set( string $kind, array $data ): string {
+		$set     = (int) get_option( Compiler::ACTIVE_OPTION );
+		$applied = get_option( Compiler::HASH_OPTION );
+		// The active set belongs to the theme it was written for (Compiler::drift()).
+		if ( ! $set || ! is_array( $applied ) || get_stylesheet() !== ( $applied['theme'] ?? null ) ) {
+			return '';
+		}
+		// A full variation replaces every preset; a partial one the lists it carries, typography ones count as fonts.
+		$colors = 'full' === $kind;
+		$fonts  = $colors;
+		foreach ( \LeitviaStudio\Tokens\Dtcg::GROUPS as list( $section, $list ) ) {
+			if ( isset( $data['settings'][ $section ][ $list ] ) ) {
+				$colors = $colors || 'typography' !== $section;
+				$fonts  = $fonts || 'typography' === $section;
+			}
+		}
+		if ( ! $colors && ! $fonts ) {
+			return '';
+		}
+		if ( $colors && $fonts ) {
+			/* translators: 1: title of the token set, 2: its ID */
+			$message = __( 'The variation replaces the presets of the active token set %1$s (ID %2$d), so colors and fonts no longer follow it and leitvia/get-tokens reports drift. To keep the token set, set the variation first and the token set after it: once this change is applied, activate it again with leitvia/activate-token-set (set %2$d).', 'leitvia-studio' );
+		} elseif ( $colors ) {
+			/* translators: 1: title of the token set, 2: its ID */
+			$message = __( 'The variation replaces the colors of the active token set %1$s (ID %2$d), so colors no longer follow it and leitvia/get-tokens reports drift. To keep the token set, set the variation first and the token set after it: once this change is applied, activate it again with leitvia/activate-token-set (set %2$d).', 'leitvia-studio' );
+		} else {
+			/* translators: 1: title of the token set, 2: its ID */
+			$message = __( 'The variation replaces the fonts of the active token set %1$s (ID %2$d), so fonts no longer follow it and leitvia/get-tokens reports drift. To keep the token set, set the variation first and the token set after it: once this change is applied, activate it again with leitvia/activate-token-set (set %2$d).', 'leitvia-studio' );
+		}
+		// The title as saved: get_the_title() adds "Private:" to a set, which is always private.
+		return sprintf( $message, get_post_field( 'post_title', $set ), $set );
 	}
 
 	/**
@@ -1372,7 +1415,8 @@ final class Setup {
 	}
 
 	/**
-	 * Operations of set-site-identity: blogname, blogdescription, site_logo and site_icon, one per field sent. Core
+	 * Operations of set-site-identity: blogname, blogdescription, site_logo, site_icon and the setting logo_dark (logo
+	 * on a dark surface, see Tokens\Dark_Logo), one per field sent. Core
 	 * returns site_logo as theme mod custom_logo as well (_override_custom_logo_theme_mod()), so core/site-logo and
 	 * get_custom_logo() show the same image. Images are checked before anything runs, so a call changes all its fields
 	 * or none.
@@ -1382,10 +1426,11 @@ final class Setup {
 	 */
 	public static function describe_set_site_identity( array $input ) {
 		$options = array(
-			'title'   => 'blogname',
-			'tagline' => 'blogdescription',
-			'logo'    => 'site_logo',
-			'icon'    => 'site_icon',
+			'title'     => 'blogname',
+			'tagline'   => 'blogdescription',
+			'logo'      => 'site_logo',
+			'icon'      => 'site_icon',
+			'logo_dark' => Settings::OPTION,
 		);
 		$batch   = array();
 		foreach ( array_intersect_key( $options, $input ) as $field => $option ) {
@@ -1401,6 +1446,10 @@ final class Setup {
 			$id = (int) $input[ $field ];
 			if ( $id && ( ! wp_attachment_is_image( $id ) || ! Scope::readable( $id ) ) ) {
 				return Block_Edit::invalid( $field, __( 'The ID is no image of the media library.', 'leitvia-studio' ), $target + array( 'image' => $id ), 'leitvia/list-media' );
+			}
+			if ( 'logo_dark' === $field ) {
+				$batch[] = array( 'change' => static fn( array $state ): array => array( 'value' => array( 'logo_dark' => $id ) + (array) $state['value'] ) ) + self::option_op( $option, null );
+				continue;
 			}
 			$size    = $id ? wp_get_attachment_image_src( $id, 'full' ) : false;
 			$small   = 'icon' === $field && $size && ( (int) $size[1] !== (int) $size[2] || (int) $size[1] < 512 );
@@ -1711,7 +1760,8 @@ final class Setup {
 		}
 		$batch = array();
 		foreach ( $values as $key => $value ) {
-			$key    = (string) $key;
+			// An old key of a renamed setting writes the new one (Setting_Aliases).
+			$key    = Setting_Aliases::resolve( (string) $key );
 			$option = Registrar::SETTING_PREFIX . $key;
 			$target = array(
 				'option'  => $option,
@@ -1731,6 +1781,7 @@ final class Setup {
 				);
 			}
 			$schema = Registrar::schema_for( $field )[1];
+			$value  = 'datetime' === $field['type'] && is_string( $value ) ? Registrar::datetime( $value ) : $value;
 			$valid  = rest_validate_value_from_schema( $value, $schema, $key );
 			if ( is_wp_error( $valid ) ) {
 				return Block_Edit::invalid( 'value', $valid->get_error_message(), $target, 'leitvia/get-content-model' );
@@ -1739,12 +1790,34 @@ final class Setup {
 			if ( 'image' === $field['type'] && $value && ( ! wp_attachment_is_image( (int) $value ) || ! Scope::readable( (int) $value ) ) ) {
 				return Block_Edit::invalid( 'value', __( 'The ID is no image of the media library.', 'leitvia-studio' ), $target, 'leitvia/list-media' );
 			}
-			$batch[] = array(
+			$item = array(
 				'area'      => 'structure',
 				'target'    => array( 'option' => $option ),
 				'base_hash' => Hashes::of( (string) wp_json_encode( get_option( $option ) ) ),
 				'change'    => static fn(): array => array( 'value' => $value ),
 			);
+			// Phone, email and address show the business details while those are set: the value is stored, the caller
+			// learns that visitors do not see it.
+			if ( null !== Bindings::organization( $key ) ) {
+				$fields  = 'address' === $key ? array( 'organization_street', 'organization_postal_code', 'organization_city' ) : array( 'organization_' . $key );
+				$message = sprintf(
+					/* translators: 1: setting key, for example phone; 2: ability name */
+					__( 'The value of %1$s is stored, but pages show the business details of the site instead. Change those with %2$s.', 'leitvia-studio' ),
+					$key,
+					'leitvia/set-organization'
+				);
+				$item['notice']  = $message;
+				$item['notices'] = array(
+					array(
+						'code'         => 'setting_shadowed_by_organization',
+						'setting'      => $key,
+						'organization' => $fields,
+						'ability'      => 'leitvia/set-organization',
+						'message'      => $message,
+					),
+				);
+			}
+			$batch[] = $item;
 		}
 		return array( 'batch' => $batch );
 	}
@@ -1753,7 +1826,9 @@ final class Setup {
 	 * A stored entry of the content model with the entry of the input over it. Post types and taxonomies merge at field
 	 * level, so a declaration that is added again (a recipe or building block) keeps what a person added: the input sets
 	 * its own keys and fields, every field, repeater and supports value it does not name stays, and the postTypes of a
-	 * taxonomy are joined. Relations and settings are replaced whole, as they have no parts of their own.
+	 * taxonomy are joined. Relations and settings are replaced whole, as they have no parts of their own; only the
+	 * renamedFrom of a setting is joined, so a second building block that declares the same setting keeps the old keys
+	 * of the first reachable.
 	 *
 	 * @param string               $section Section of the content model.
 	 * @param array<string, mixed> $kept    Stored entry.
@@ -1761,6 +1836,9 @@ final class Setup {
 	 * @return array<string, mixed>
 	 */
 	public static function merge_entry( string $section, array $kept, array $entry ): array {
+		if ( 'settings' === $section && ( isset( $kept['renamedFrom'] ) || isset( $entry['renamedFrom'] ) ) ) {
+			$entry['renamedFrom'] = array_values( array_unique( array_merge( (array) ( $kept['renamedFrom'] ?? array() ), (array) ( $entry['renamedFrom'] ?? array() ) ) ) );
+		}
 		if ( ! in_array( $section, array( 'postTypes', 'taxonomies' ), true ) ) {
 			return $entry;
 		}
@@ -1894,7 +1972,7 @@ final class Setup {
 			if ( ! $fits ) {
 				return Rejection::make( 'leitvia_unknown_pattern', __( 'There is no pattern with this name for this template part. List the patterns of its area and use one of them.', 'leitvia-studio' ), 404, 'pattern', array( 'pattern' => (string) $input['pattern'] ), 'leitvia/list-patterns' );
 			}
-			$content = (string) $pattern['content'];
+			$content = Block_Edit::pattern_content( (string) $input['pattern'] );
 			if ( ! empty( $input['edits'] ) ) {
 				$content = Build::edit( $content, (array) $input['edits'], array( 'part' => $name ) );
 				if ( is_wp_error( $content ) ) {
@@ -2073,7 +2151,7 @@ final class Setup {
 				$names = array_values( wp_list_pluck( array_filter( $registry->get_all_registered(), $fits ), 'name' ) );
 				return Rejection::make( 'leitvia_unknown_pattern', __( 'There is no pattern with this name for this template. Use one of the patterns the rejection lists in patterns.', 'leitvia-studio' ), 404, 'pattern', array( 'pattern' => (string) $input['pattern'] ), '', 'once', array( 'patterns' => $names ) );
 			}
-			$content = (string) $pattern['content'];
+			$content = Block_Edit::pattern_content( (string) $input['pattern'] );
 		}
 		// A template for single posts and pages that drops the content block shows every post without its text.
 		$file = get_block_file_template( get_stylesheet() . '//' . $slug );

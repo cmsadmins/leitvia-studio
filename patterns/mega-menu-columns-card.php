@@ -1,9 +1,10 @@
 <?php
 /**
- * Pattern "Mega menu with a highlighted card": three columns, each headed by an icon and a title that links to the overview
- * of its topic, with entries of a link and one sentence, as the last column a card with an accent border, icon, text and
- * button for the offer that stands out, and a line of links below. Without an offer that stands out, remove the card
- * column; the pattern then is the plain mega menu with column heads. Registered as leitvia-studio/mega-menu-columns-card
+ * Pattern "Mega menu with a highlighted card": three columns headed like mega-menu-overview (icon and a linked title in
+ * capitals above a fine line), with entries of a link and one sentence, as the last column a card like the one of
+ * mega-menu-overview (eyebrow, title, one sentence, button) for the offer that stands out, and a line of links below,
+ * its last link at the end. Without an offer that stands out, remove the card column; the pattern then is the plain
+ * mega menu with column heads. Registered as leitvia-studio/mega-menu-columns-card
  * (Blocks::patterns()).
  *
  * Column heads carry the class leitvia-mega-menu-head: in the mobile overlay view.js of the mega menu turns each into
@@ -23,11 +24,11 @@ ob_start();
 	<div class="wp-block-columns">
 		<!-- wp:column {"style":{"spacing":{"blockGap":"var:preset|spacing|s"}}} -->
 		<div class="wp-block-column">
-			<!-- wp:group {"className":"leitvia-mega-menu-head","style":{"spacing":{"blockGap":"var:preset|spacing|xs"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
-			<div class="wp-block-group leitvia-mega-menu-head">
-				<!-- wp:leitvia/icon {"icon":"layers","textColor":"accent","fontSize":"lead"} /-->
-				<!-- wp:heading {"fontSize":"body"} -->
-				<h2 class="wp-block-heading has-body-font-size"><a href="<?php echo esc_url( home_url( '/services/' ) ); ?>"><?php echo esc_html__( 'Services', 'leitvia-studio' ); ?></a></h2>
+			<!-- wp:group {"className":"leitvia-mega-menu-head leitvia-mega-menu-head--eyebrow","style":{"border":{"bottom":{"color":"var:preset|color|stroke","width":"0.0625rem"}},"spacing":{"padding":{"bottom":"var:preset|spacing|xs"},"blockGap":"var:preset|spacing|xs"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
+			<div class="wp-block-group leitvia-mega-menu-head leitvia-mega-menu-head--eyebrow" style="border-bottom-color:var(--wp--preset--color--stroke);border-bottom-width:0.0625rem;padding-bottom:var(--wp--preset--spacing--xs)">
+				<!-- wp:leitvia/icon {"icon":"layers","textColor":"accent","fontSize":"body"} /-->
+				<!-- wp:heading {"fontSize":"meta"} -->
+				<h2 class="wp-block-heading has-meta-font-size"><a href="<?php echo esc_url( home_url( '/services/' ) ); ?>"><?php echo esc_html__( 'Services', 'leitvia-studio' ); ?></a></h2>
 				<!-- /wp:heading -->
 			</div>
 			<!-- /wp:group -->
@@ -65,11 +66,11 @@ ob_start();
 		<!-- /wp:column -->
 		<!-- wp:column {"style":{"spacing":{"blockGap":"var:preset|spacing|s"}}} -->
 		<div class="wp-block-column">
-			<!-- wp:group {"className":"leitvia-mega-menu-head","style":{"spacing":{"blockGap":"var:preset|spacing|xs"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
-			<div class="wp-block-group leitvia-mega-menu-head">
-				<!-- wp:leitvia/icon {"icon":"briefcase","textColor":"accent","fontSize":"lead"} /-->
-				<!-- wp:heading {"fontSize":"body"} -->
-				<h2 class="wp-block-heading has-body-font-size"><a href="<?php echo esc_url( home_url( '/work/' ) ); ?>"><?php echo esc_html__( 'Work', 'leitvia-studio' ); ?></a></h2>
+			<!-- wp:group {"className":"leitvia-mega-menu-head leitvia-mega-menu-head--eyebrow","style":{"border":{"bottom":{"color":"var:preset|color|stroke","width":"0.0625rem"}},"spacing":{"padding":{"bottom":"var:preset|spacing|xs"},"blockGap":"var:preset|spacing|xs"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
+			<div class="wp-block-group leitvia-mega-menu-head leitvia-mega-menu-head--eyebrow" style="border-bottom-color:var(--wp--preset--color--stroke);border-bottom-width:0.0625rem;padding-bottom:var(--wp--preset--spacing--xs)">
+				<!-- wp:leitvia/icon {"icon":"briefcase","textColor":"accent","fontSize":"body"} /-->
+				<!-- wp:heading {"fontSize":"meta"} -->
+				<h2 class="wp-block-heading has-meta-font-size"><a href="<?php echo esc_url( home_url( '/work/' ) ); ?>"><?php echo esc_html__( 'Work', 'leitvia-studio' ); ?></a></h2>
 				<!-- /wp:heading -->
 			</div>
 			<!-- /wp:group -->
@@ -97,11 +98,11 @@ ob_start();
 		<!-- /wp:column -->
 		<!-- wp:column {"style":{"spacing":{"blockGap":"var:preset|spacing|s"}}} -->
 		<div class="wp-block-column">
-			<!-- wp:group {"className":"leitvia-mega-menu-head","style":{"spacing":{"blockGap":"var:preset|spacing|xs"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
-			<div class="wp-block-group leitvia-mega-menu-head">
-				<!-- wp:leitvia/icon {"icon":"users","textColor":"accent","fontSize":"lead"} /-->
-				<!-- wp:heading {"fontSize":"body"} -->
-				<h2 class="wp-block-heading has-body-font-size"><a href="<?php echo esc_url( home_url( '/about/' ) ); ?>"><?php echo esc_html__( 'Company', 'leitvia-studio' ); ?></a></h2>
+			<!-- wp:group {"className":"leitvia-mega-menu-head leitvia-mega-menu-head--eyebrow","style":{"border":{"bottom":{"color":"var:preset|color|stroke","width":"0.0625rem"}},"spacing":{"padding":{"bottom":"var:preset|spacing|xs"},"blockGap":"var:preset|spacing|xs"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
+			<div class="wp-block-group leitvia-mega-menu-head leitvia-mega-menu-head--eyebrow" style="border-bottom-color:var(--wp--preset--color--stroke);border-bottom-width:0.0625rem;padding-bottom:var(--wp--preset--spacing--xs)">
+				<!-- wp:leitvia/icon {"icon":"users","textColor":"accent","fontSize":"body"} /-->
+				<!-- wp:heading {"fontSize":"meta"} -->
+				<h2 class="wp-block-heading has-meta-font-size"><a href="<?php echo esc_url( home_url( '/about/' ) ); ?>"><?php echo esc_html__( 'Company', 'leitvia-studio' ); ?></a></h2>
 				<!-- /wp:heading -->
 			</div>
 			<!-- /wp:group -->
@@ -131,7 +132,9 @@ ob_start();
 		<div class="wp-block-column">
 			<!-- wp:group {"className":"is-style-card-accent","style":{"spacing":{"blockGap":"var:preset|spacing|s"}},"layout":{"type":"flex","orientation":"vertical"}} -->
 			<div class="wp-block-group is-style-card-accent">
-				<!-- wp:leitvia/icon {"icon":"package","textColor":"accent","fontSize":"heading-m"} /-->
+				<!-- wp:paragraph {"className":"is-style-eyebrow"} -->
+				<p class="is-style-eyebrow"><?php echo esc_html__( 'Recommended', 'leitvia-studio' ); ?></p>
+				<!-- /wp:paragraph -->
 				<!-- wp:heading {"fontSize":"lead"} -->
 				<h2 class="wp-block-heading has-lead-font-size"><?php echo esc_html__( 'The complete package', 'leitvia-studio' ); ?></h2>
 				<!-- /wp:heading -->
@@ -166,7 +169,7 @@ ob_start();
 <?php
 return array(
 	'title'       => __( 'Mega menu with a highlighted card', 'leitvia-studio' ),
-	'description' => __( 'Three columns headed by an icon and a linked title with one sentence per entry, an optional card with an accent border for the offer that stands out and a line of links below, for the panel of a mega menu.', 'leitvia-studio' ),
+	'description' => __( 'Three columns headed by an icon and a linked title in capitals with one sentence per entry, an optional card with an eyebrow for the offer that stands out and a line of links below, for the panel of a mega menu.', 'leitvia-studio' ),
 	'categories'  => array( 'header' ),
 	'keywords'    => array( __( 'mega menu', 'leitvia-studio' ), __( 'navigation', 'leitvia-studio' ), __( 'card', 'leitvia-studio' ) ),
 	'blockTypes'  => array( 'core/template-part/mega-menu' ),

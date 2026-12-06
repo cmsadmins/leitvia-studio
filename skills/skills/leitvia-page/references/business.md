@@ -33,3 +33,12 @@ Until the person sends real photos and texts, a page may carry samples, marked s
 - **Media library:** add it with `leitvia/add-media` and a `title` that starts with "Sample", so the person finds and replaces every one.
 - **Texts:** a text you wrote without a source is a question in your report, with its block. Never sample figures, names, prices, quotes or testimonials; those slots stay out until the person gives them.
 - **Acceptance:** before the page is published, the report lists every sample image and every sample text with page and block; the person replaces or approves each. A published page with a sample left is a finding of your report.
+
+## Variants with more facts
+
+A slug with a suffix is a variant of its pattern; take it only when the person gave the facts it needs, else the plain pattern.
+
+- **Stage:** `leitvia/hero-cover-image-facts` and `leitvia/hero-split-image-facts` add two to four figures below the lead; `leitvia/hero-centered-soon` opens a page before an opening or a launch with the date and a button to the waiting list.
+- **People and partners:** `leitvia/proof-team-bio` gives each person two sentences, a direct phone number and an email link; `leitvia/proof-logos-tiers` shows sponsors or partners in two levels, each with its subheading.
+- **Prices and dates:** `leitvia/content-price-list-services` lists services in groups with duration and a starting price; `leitvia/content-feature-tabs-program` has one tab per day of a programme with time, title and person; `leitvia/content-changelog-labels` starts each change with New, Improved or Fixed.
+- **Place and reviews:** `leitvia-studio/content-location-map` puts address and the way there next to a map that loads after consent (set the marker to the real place); `leitvia-studio/proof-rating-reviews` shows three real reviews with stars of a course, product or book, never of the business itself.

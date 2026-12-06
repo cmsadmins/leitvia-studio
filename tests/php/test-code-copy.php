@@ -1,6 +1,6 @@
 <?php
 /**
- * Code copy: hidden button, live region, module only with code.
+ * Code copy: hidden button, live region, module only with code, file name and language as head.
  *
  * @package LeitviaStudio
  */
@@ -75,5 +75,21 @@ class Test_Code_Copy extends WP_UnitTestCase {
 		$this->assertNotContains( Code_Copy::MODULE, self::queue() );
 		do_blocks( '<!-- wp:code --><pre class="wp-block-code"><code>x</code></pre><!-- /wp:code -->' );
 		$this->assertContains( Code_Copy::MODULE, self::queue() );
+	}
+
+	/**
+	 * File name and language show as a head above the code, with the bar of the button in it; without both the
+	 * markup stays as before. Both are attributes of core/code, so the editor and agents keep them.
+	 */
+	public function test_head_with_file_and_language(): void {
+		$this->assertArrayHasKey( 'leitviaFile', WP_Block_Type_Registry::get_instance()->get_registered( 'core/code' )->attributes );
+		$this->assertArrayHasKey( 'leitviaLanguage', WP_Block_Type_Registry::get_instance()->get_registered( 'core/code' )->attributes );
+		$html = do_blocks( '<!-- wp:code {"leitviaFile":"functions.php","leitviaLanguage":"PHP <b>"} --><pre class="wp-block-code"><code>x</code></pre><!-- /wp:code -->' );
+		$this->assertStringStartsWith( '<div class="leitvia-code-copy"><div class="leitvia-code-copy__head"><span class="leitvia-code-copy__file">functions.php</span><span class="leitvia-code-copy__language">PHP &lt;b&gt;</span><div class="leitvia-code-copy__bar">', $html );
+		$this->assertStringEndsWith( '</div></div><pre class="wp-block-code"><code>x</code></pre></div>', $html );
+		$only = do_blocks( '<!-- wp:code {"leitviaLanguage":"Bash"} --><pre class="wp-block-code"><code>x</code></pre><!-- /wp:code -->' );
+		$this->assertStringNotContainsString( '__file', $only );
+		$this->assertStringContainsString( '<span class="leitvia-code-copy__language">Bash</span>', $only );
+		$this->assertStringNotContainsString( '__head', do_blocks( '<!-- wp:code --><pre class="wp-block-code"><code>x</code></pre><!-- /wp:code -->' ) );
 	}
 }

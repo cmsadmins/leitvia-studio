@@ -343,13 +343,18 @@ final class Model {
 
 		$check_fields = static function ( array $fields, string $path, string $post_type = '' ) use ( &$errors, $reserved ): void {
 			foreach ( $fields as $key => $field ) {
-				if ( in_array( $key, self::RESERVED, true ) ) {
+				// Settings are options with a prefix (Registrar::SETTING_PREFIX), never query vars.
+				if ( '/settings' !== $path && in_array( $key, self::RESERVED, true ) ) {
 					$errors[] = self::error( "$path/$key", $reserved );
 				} elseif ( '' !== $post_type && self::foreign_meta( $post_type, (string) $key ) ) {
 					$errors[] = self::error( "$path/$key", __( 'Another plugin already registered a field with this key for the post type.', 'leitvia-studio' ) );
 				}
 				if ( 'select' === $field['type'] && empty( $field['options'] ) ) {
 					$errors[] = self::error( "$path/$key", __( 'A select field needs options.', 'leitvia-studio' ) );
+				}
+				$format = (string) ( $field['format'] ?? '' );
+				if ( '' !== $format && ! in_array( $field['type'], 'date' === $format ? array( 'date', 'datetime' ) : array( 'integer', 'number' ), true ) ) {
+					$errors[] = self::error( "$path/$key/format", __( 'The formats number, money and area are for integer and number fields, date for date and datetime fields.', 'leitvia-studio' ) );
 				}
 			}
 		};

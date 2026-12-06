@@ -16,7 +16,7 @@ You turn a goal and a few content points into a page that reads as designed: a c
 ## Inputs required
 
 - The brief of step 1.
-- Read before the first call: the [agent handbook](../../handbook/README.md). Read the page of each ability before you first call it (the handbook index links them): `get-contract`, `list-patterns`, `plan-page`, `check-composition`, `get-pattern`, `add-media`, `compose-page`, `get-page-outline`, `insert-section`, `audit-site`. Composition, templates, edits, later changes: [composition details](references/composition.md); several photos of people, trips or groups: [photo collage](references/photo-collage.md). Texts, links, images: [content rules](references/content.md). Entries of a content type and their overview: [entries](references/entries.md). A blog or journal: [blog](references/blog.md). Effects on scroll come with the patterns, one motion per site (`set-motion`): [animation](../leitvia-pattern/references/animation.md). Businesses with a history, sub-brands, samples: [business pages](references/business.md).
+- Read before the first call: the [agent handbook](../../handbook/README.md). Read the page of each ability before you first call it (the handbook index links them): `get-contract`, `list-patterns`, `plan-page`, `check-composition`, `get-pattern`, `add-media`, `compose-page`, `get-page-outline`, `insert-section`, `audit-site`. Composition, templates, edits, later changes: [composition details](references/composition.md); several photos of people, trips or groups: [photo collage](references/photo-collage.md). Texts, links, images: [content rules](references/content.md). Entries of a content type and their overview: [entries](references/entries.md). A blog or journal: [blog](references/blog.md). Effects on scroll come with the patterns, one motion per site (`set-motion`): [animation](../leitvia-pattern/references/animation.md). Businesses with a history, sub-brands, samples, variants with more facts: [business pages](references/business.md).
 
 ## Modes
 
@@ -26,7 +26,7 @@ You turn a goal and a few content points into a page that reads as designed: a c
 ## Ground rules
 
 - Custom blocks go into a plugin from `leitvia-block-starter` (WordPress skill `wp-block-development`), never into a theme.
-- Blocks that keep their content in HTML, steps, image sizes, rows, sections and a section under every post: [page rules](references/page-rules.md); icon per entry: [icon sections](references/icon-sections.md). Fonts, alignment and italics per edit, menu links: [block edits](references/block-edits.md); marquee and leftover sample text: [page rules](references/page-rules.md).
+- Blocks that keep their content in HTML, steps, image sizes, rows, sections, a section under every post, marquee and leftover sample text: [page rules](references/page-rules.md); icon per entry: [icon sections](references/icon-sections.md). Fonts, alignment and italics per edit, menu links: [block edits](references/block-edits.md).
 - Texts of about 1500 words or more: [long texts](references/long-texts.md).
 - **A design that differs from the pattern:** pattern, block style or edit first; a difference of look alone is a site style finding for the child theme, never CSS of yours: [deviations](references/deviations.md).
 - Every text you write passes the anti-AI gate and the SEO and GEO gate before you send it, and every page the layout rules of the anti-AI gate (never two sections of the same build in a row, numbers only for a real sequence): [text gates](references/text-gates.md).

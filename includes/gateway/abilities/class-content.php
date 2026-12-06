@@ -317,7 +317,7 @@ final class Content {
 		Abilities::read(
 			'leitvia/get-site-health',
 			__( 'Get site health', 'leitvia-studio' ),
-			__( 'Returns the versions of WordPress, PHP, the theme and the plugins and the updates WordPress knows of, read from its last update check; nothing is requested. mcp gives the address of the MCP server of Leitvia Studio (url), its protocol revisions (protocols) and the version of an active MCP Adapter (version, empty without one); the server answers without the adapter. Needs a user who may view the Site Health checks, usually an administrator, or the agent role.', 'leitvia-studio' ),
+			__( 'Returns the versions of WordPress, PHP, the theme and the plugins and the updates WordPress knows of, read from its last update check; nothing is requested. mcp gives the address of the MCP server of Leitvia Studio (url), its protocol revisions (protocols) and the version of an active MCP Adapter (version, empty without one); the server answers without the adapter. addons holds what add-ons report about themselves by their slug, such as whether they are set up. Needs a user who may view the Site Health checks, usually an administrator, or the agent role.', 'leitvia-studio' ),
 			array(),
 			array( 'type' => 'object' ),
 			static fn() => self::health(),
@@ -817,7 +817,7 @@ final class Content {
 	 */
 	public static function set_terms( int $id, array $state ): bool {
 		foreach ( (array) ( $state['terms'] ?? array() ) as $taxonomy => $terms ) {
-			$terms = is_taxonomy_hierarchical( (string) $taxonomy ) ? self::term_ids( (array) $terms, (string) $taxonomy ) : (array) $terms;
+			$terms = is_taxonomy_hierarchical( (string) $taxonomy ) || array_filter( (array) $terms, 'is_array' ) ? self::term_ids( (array) $terms, (string) $taxonomy ) : (array) $terms;
 			$set   = match ( true ) {
 				null === $terms          => false,
 				'category' === $taxonomy => wp_set_post_categories( $id, $terms ),
@@ -831,18 +831,22 @@ final class Content {
 	}
 
 	/**
-	 * IDs of the terms of a state of a hierarchical taxonomy: a name stays a name until the write, so it finds the term
-	 * a person added while the package waited, else it adds the term. Null when a term cannot be added.
+	 * IDs of the terms of a state: a name stays a name until the write, so it finds the term a person added while the
+	 * package waited, else it adds the term. A term with name and slug (a sample term of a building block) is found by
+	 * its slug, then by its name, and added with its slug. Null when a term cannot be added.
 	 *
-	 * @param array<mixed> $terms    IDs and names.
+	 * @param array<mixed> $terms    IDs, names and terms with name and slug.
 	 * @param string       $taxonomy Taxonomy.
 	 * @return list<int>|null
 	 */
 	private static function term_ids( array $terms, string $taxonomy ): ?array {
 		$ids = array();
 		foreach ( $terms as $term ) {
-			$found = is_string( $term ) ? get_term_by( 'name', $term, $taxonomy ) : false;
-			$made  = is_string( $term ) && ! $found ? wp_insert_term( wp_slash( $term ), $taxonomy ) : null;
+			$slug  = is_array( $term ) ? (string) ( $term['slug'] ?? '' ) : '';
+			$term  = is_array( $term ) ? (string) ( $term['name'] ?? $slug ) : $term;
+			$found = '' !== $slug ? get_term_by( 'slug', $slug, $taxonomy ) : false;
+			$found = $found ? $found : ( is_string( $term ) ? get_term_by( 'name', $term, $taxonomy ) : false );
+			$made  = is_string( $term ) && ! $found ? wp_insert_term( wp_slash( $term ), $taxonomy, '' !== $slug ? array( 'slug' => $slug ) : array() ) : null;
 			if ( is_wp_error( $made ) ) {
 				return null;
 			}
@@ -1223,6 +1227,11 @@ final class Content {
 		if ( 'image' === $field['type'] && $value && ( ! wp_attachment_is_image( (int) $value ) || ! Scope::readable( (int) $value ) ) ) {
 			return Block_Edit::invalid( 'field', __( 'The ID is no image of the media library.', 'leitvia-studio' ), $target );
 		}
+		foreach ( 'gallery' === $field['type'] ? (array) $value : array() as $id ) {
+			if ( ! wp_attachment_is_image( (int) $id ) || ! Scope::readable( (int) $id ) ) {
+				return Block_Edit::invalid( 'field', __( 'The ID is no image of the media library.', 'leitvia-studio' ), $target + array( 'image' => (int) $id ) );
+			}
+		}
 		return $value;
 	}
 
@@ -1548,6 +1557,13 @@ final class Content {
 			// Whether MCP clients reach the server leitvia, why not, and its address: an agent that came in over REST
 			// reports a missing adapter to the person instead of trying the endpoint.
 			'mcp'       => \LeitviaStudio\Gateway\Mcp::status(),
+			/**
+			 * Filters what add-ons report in get-site-health, by add-on slug, for example whether an add-on is set up.
+			 * Only data of this site; nothing is requested.
+			 *
+			 * @param array<string, array<string, mixed>> $addons Reports by add-on slug, empty by default.
+			 */
+			'addons'    => (object) array_filter( (array) apply_filters( 'leitvia_studio_site_health_addons', array() ), 'is_array' ),
 		);
 	}
 

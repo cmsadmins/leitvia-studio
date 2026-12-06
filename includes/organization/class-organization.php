@@ -67,6 +67,11 @@ final class Organization {
 	private const MAX_HOURS = 14;
 
 	/**
+	 * Most rows of special hours kept (holidays, closing days, other dates with their own hours).
+	 */
+	private const MAX_SPECIAL_HOURS = 30;
+
+	/**
 	 * Most people of the organization (field people of set-organization).
 	 */
 	public const MAX_PEOPLE = 10;
@@ -214,6 +219,10 @@ final class Organization {
 		if ( $local && $details['opening_hours'] ) {
 			$node['openingHoursSpecification'] = self::hours_specification( $details['opening_hours'] );
 		}
+		$special = $local ? self::special_hours( leitvia_studio_setting( 'organization_special_hours' ) ) : array();
+		if ( $special ) {
+			$node['specialOpeningHoursSpecification'] = self::special_specification( $special );
+		}
 		// A ContactPoint for every type, so an Organization names its service times too (hoursAvailable).
 		if ( '' !== $details['phone'] || '' !== $details['email'] ) {
 			$node['contactPoint'] = array( '@type' => 'ContactPoint' ) + array_filter(
@@ -243,6 +252,30 @@ final class Organization {
 			}
 		}
 		return $node;
+	}
+
+	/**
+	 * Special hours as schema.org OpeningHoursSpecification nodes with validFrom and validThrough; a closed day is
+	 * 00:00 to 00:00, as Google reads it.
+	 *
+	 * @param list<array{from: string, to: string, closed: bool, opens: string, closes: string, label: string}> $rows Rows of special_hours().
+	 * @return list<array<string, mixed>>
+	 */
+	private static function special_specification( array $rows ): array {
+		return array_map(
+			static fn( array $row ): array => array_filter(
+				array(
+					'@type'        => 'OpeningHoursSpecification',
+					'name'         => $row['label'],
+					'validFrom'    => $row['from'],
+					'validThrough' => $row['to'],
+					'opens'        => $row['closed'] ? '00:00' : $row['opens'],
+					'closes'       => $row['closed'] ? '00:00' : $row['closes'],
+				),
+				static fn( $value ) => '' !== $value
+			),
+			$rows
+		);
 	}
 
 	/**
@@ -463,5 +496,38 @@ final class Organization {
 			}
 		}
 		return array_slice( $clean, 0, self::MAX_HOURS );
+	}
+
+	/**
+	 * Valid rows of special hours: from a real date YYYY-MM-DD, to the same or a later date (else the date from), and
+	 * either closed or opens and closes as HH:MM. A row without a real date, or open with a wrong time, is dropped; the
+	 * label is plain text of at most 100 characters. At most MAX_SPECIAL_HOURS stay, in the given order.
+	 *
+	 * @param mixed $rows Submitted rows.
+	 * @return list<array{from: string, to: string, closed: bool, opens: string, closes: string, label: string}>
+	 */
+	public static function special_hours( $rows ): array {
+		$date  = static fn( $value ): string => is_string( $value ) && preg_match( '#^\d{4}-\d{2}-\d{2}$#', $value ) && checkdate( (int) substr( $value, 5, 2 ), (int) substr( $value, 8, 2 ), (int) substr( $value, 0, 4 ) ) ? $value : '';
+		$clean = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$row    = is_array( $row ) ? $row : array();
+			$from   = $date( $row['from'] ?? '' );
+			$to     = $date( $row['to'] ?? '' );
+			$closed = filter_var( $row['closed'] ?? false, FILTER_VALIDATE_BOOLEAN );
+			$opens  = is_string( $row['opens'] ?? null ) ? $row['opens'] : '';
+			$closes = is_string( $row['closes'] ?? null ) ? $row['closes'] : '';
+			$times  = preg_match( '#' . self::TIME . '#', $opens ) && preg_match( '#' . self::TIME . '#', $closes );
+			if ( '' !== $from && ( $closed || $times ) ) {
+				$clean[] = array(
+					'from'   => $from,
+					'to'     => '' !== $to && $to >= $from ? $to : $from,
+					'closed' => $closed,
+					'opens'  => $closed ? '' : $opens,
+					'closes' => $closed ? '' : $closes,
+					'label'  => mb_substr( sanitize_text_field( (string) ( $row['label'] ?? '' ) ), 0, 100 ),
+				);
+			}
+		}
+		return array_slice( $clean, 0, self::MAX_SPECIAL_HOURS );
 	}
 }

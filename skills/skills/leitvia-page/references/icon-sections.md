@@ -15,6 +15,7 @@ Each pattern starts with a section mark: icon `p:0.0.0.0` and eyebrow `p:0.0.0.1
 ## Rules
 
 - **Icon per entry:** an edit with `attributes: { "icon": "<name>" }` on the icon of each entry. Names come from `leitvia/list-blocks` (block `leitvia/icon`). Every entry gets another icon, and none repeats the icon of the section mark. `leitvia/repeated-icons` warns when two icons of a section are the same; `repeat` copies the icon of its model, so set the icon of every copy.
+- **`leitvia/teaser-icon-tiles`:** the link of a tile sits on its title (h3: `text`, `link_text`, `url`); Learn more at its foot is text (`text` only, a `url` there ends in `leitvia_static_markup`). Its `core/icon` takes no attributes: `replace` it with `leitvia/icon` and `attributes.icon`, or take `teaser-icon-areas`.
 - **Numbers or icons:** areas with a fitting symbol each use `teaser-icon-areas`; the numbered `leitvia/teaser-services` stays for entries without one. Steps with a title each use `content-process-icons`; the numbered `leitvia/content-steps` stays for four steps without icons. Both stay approved, the contract names the icon pattern as their `successor` (in `leitvia/list-patterns`), and `leitvia/audit-site` reports each section with `leitvia/successor-pattern` (notice).
 - **Successors:**
 

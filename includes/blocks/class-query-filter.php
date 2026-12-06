@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Renders leitvia/query-filter and leitvia/load-more and turns the URL parameters qf-<queryId>-<facet> into a
  * tax_query or meta_query for the core/query block with that queryId. Only public taxonomies and registered meta keys
- * of the types string, integer and boolean count, both shown in REST; everything else in the URL is ignored.
+ * of the types string, integer, number and boolean count, both shown in REST; everything else in the URL is ignored.
  */
 final class Query_Filter {
 
@@ -42,12 +42,24 @@ final class Query_Filter {
 					'field'    => 'slug',
 					'terms'    => $values,
 				);
+			} elseif ( isset( $values['min'] ) || isset( $values['max'] ) ) {
+				// A range: both ends BETWEEN, one end alone >= or <=.
+				$meta[] = array(
+					'key'     => $key,
+					'value'   => isset( $values['min'], $values['max'] ) ? array( $values['min'], $values['max'] ) : ( $values['min'] ?? $values['max'] ),
+					'compare' => isset( $values['min'], $values['max'] ) ? 'BETWEEN' : ( isset( $values['min'] ) ? '>=' : '<=' ),
+					'type'    => 'DECIMAL(20,6)', // NUMERIC casts to SIGNED and drops the decimals of a number field.
+				);
 			} else {
 				$meta[] = array(
 					'key'     => $key,
 					'value'   => $values,
 					'compare' => 'IN',
-					'type'    => 'integer' === self::meta_type( $key, $post_type ) ? 'NUMERIC' : 'CHAR',
+					'type'    => match ( self::meta_type( $key, $post_type ) ) {
+						'integer' => 'NUMERIC',
+						'number'  => 'DECIMAL(20,6)',
+						default   => 'CHAR',
+					},
 				);
 			}
 		}
@@ -66,7 +78,7 @@ final class Query_Filter {
 	 *
 	 * @param int    $query_id  The queryId of the core/query block.
 	 * @param string $post_type Post type of the query.
-	 * @return array<string, list<string>>
+	 * @return array<string, array<int|string, string>> A list of values, or min and max for a range of a numeric key.
 	 */
 	public static function selection( int $query_id, string $post_type ): array {
 		$prefix = 'qf-' . $query_id . '-';
@@ -93,7 +105,7 @@ final class Query_Filter {
 	 * @param string $key       Facet key.
 	 * @param string $post_type Post type of the query.
 	 * @param mixed  $raw       Value from the URL, a string or a list.
-	 * @return list<string>
+	 * @return array<int|string, string> A list, or min and max (either may be missing) for a range of a numeric key.
 	 */
 	private static function clean( string $key, string $post_type, $raw ): array {
 		$type = self::taxonomy_allowed( $key, $post_type ) ? 'taxonomy' : self::meta_type( $key, $post_type );
@@ -101,6 +113,21 @@ final class Query_Filter {
 			return array();
 		}
 		$values = array();
+		if ( is_array( $raw ) && ( isset( $raw['min'] ) || isset( $raw['max'] ) ) ) {
+			foreach ( array( 'min', 'max' ) as $end ) {
+				if ( in_array( $type, array( 'integer', 'number' ), true ) && is_scalar( $raw[ $end ] ?? null ) && is_numeric( (string) $raw[ $end ] ) ) {
+					$values[ $end ] = (string) ( 0 + (string) $raw[ $end ] );
+				}
+			}
+			// Swapped ends still mean the range between them.
+			if ( isset( $values['min'], $values['max'] ) && (float) $values['min'] > (float) $values['max'] ) {
+				$values = array(
+					'min' => $values['max'],
+					'max' => $values['min'],
+				);
+			}
+			return $values;
+		}
 		foreach ( array_slice( (array) $raw, 0, self::MAX_VALUES ) as $value ) {
 			if ( ! is_scalar( $value ) ) {
 				continue;
@@ -112,6 +139,9 @@ final class Query_Filter {
 					break;
 				case 'integer':
 					$value = is_numeric( $value ) ? (string) (int) $value : '';
+					break;
+				case 'number':
+					$value = is_numeric( $value ) ? (string) ( 0 + $value ) : '';
 					break;
 				case 'boolean':
 					$value = '1' === $value ? '1' : '';
@@ -138,7 +168,7 @@ final class Query_Filter {
 	}
 
 	/**
-	 * Type of a meta key that may filter (string, integer or boolean), '' for any other key. The key must be registered
+	 * Type of a meta key that may filter (string, integer, number or boolean), '' for any other key. The key must be registered
 	 * for the post type or all post types and shown in REST; fields of the content model are registered that way.
 	 *
 	 * @param string $key       Meta key.
@@ -147,7 +177,7 @@ final class Query_Filter {
 	public static function meta_type( string $key, string $post_type ): string {
 		$args = get_registered_meta_keys( 'post', $post_type )[ $key ] ?? get_registered_meta_keys( 'post' )[ $key ] ?? null;
 		$type = (string) ( $args['type'] ?? '' );
-		return ! empty( $args['show_in_rest'] ) && in_array( $type, array( 'string', 'integer', 'boolean' ), true ) ? $type : '';
+		return ! empty( $args['show_in_rest'] ) && in_array( $type, array( 'string', 'integer', 'number', 'boolean' ), true ) ? $type : '';
 	}
 
 	/**
@@ -241,12 +271,43 @@ final class Query_Filter {
 		$groups    = '';
 		foreach ( (array) ( $attributes['facets'] ?? array() ) as $facet ) {
 			$key     = is_array( $facet ) ? (string) ( $facet['key'] ?? '' ) : '';
+			$name    = $prefix . $key;
+			$chosen  = $selected[ $key ] ?? array();
+			$numeric = '' !== $key && in_array( self::meta_type( $key, $post_type ), array( 'integer', 'number' ), true );
+			if ( 'range' === ( $facet['control'] ?? '' ) ) {
+				if ( $numeric ) {
+					$step    = 'integer' === self::meta_type( $key, $post_type ) ? '1' : 'any';
+					$id      = wp_unique_id( 'leitvia-query-filter-' );
+					$groups .= sprintf(
+						'<fieldset class="wp-block-leitvia-query-filter__range"><legend>%1$s</legend><label for="%2$s-min">%3$s</label> <input type="number" id="%2$s-min" name="%4$s[min]" step="%6$s" value="%7$s"> <label for="%2$s-max">%5$s</label> <input type="number" id="%2$s-max" name="%4$s[max]" step="%6$s" value="%8$s"></fieldset>',
+						esc_html( self::legend( $key, $post_type ) ),
+						esc_attr( $id ),
+						esc_html__( 'From', 'leitvia-studio' ),
+						esc_attr( $name ),
+						esc_html__( 'To', 'leitvia-studio' ),
+						esc_attr( $step ),
+						esc_attr( $chosen['min'] ?? '' ),
+						esc_attr( $chosen['max'] ?? '' )
+					);
+				}
+				continue;
+			}
 			$options = '' === $key ? array() : self::options( $key, $post_type );
 			if ( ! $options ) {
 				continue;
 			}
-			$name   = $prefix . $key;
-			$chosen = $selected[ $key ] ?? array();
+			if ( 'chips' === ( $facet['control'] ?? '' ) ) {
+				// Links, so the filter works without a form submit: each toggles its value in the URL. All clears the facet.
+				$base  = remove_query_arg( array( $found[2], $name ) );
+				$chips = sprintf( '<a href="%1$s"%2$s>%3$s</a>', esc_url( $base ), $chosen ? '' : ' aria-current="true"', esc_html__( 'All', 'leitvia-studio' ) );
+				foreach ( $options as $value => $label ) {
+					$on     = in_array( (string) $value, $chosen, true );
+					$next   = $on ? array_values( array_diff( $chosen, array( (string) $value ) ) ) : array_merge( $chosen, array( (string) $value ) );
+					$chips .= sprintf( ' <a href="%1$s"%2$s>%3$s</a>', esc_url( $next ? add_query_arg( $name, $next, $base ) : $base ), $on ? ' aria-current="true"' : '', esc_html( $label ) );
+				}
+				$groups .= sprintf( '<fieldset class="wp-block-leitvia-query-filter__chips"><legend>%1$s</legend>%2$s</fieldset>', esc_html( self::legend( $key, $post_type ) ), $chips );
+				continue;
+			}
 			if ( 'select' === ( $facet['control'] ?? '' ) ) {
 				$id   = wp_unique_id( 'leitvia-query-filter-' );
 				$list = sprintf( '<option value="">%s</option>', esc_html__( 'All', 'leitvia-studio' ) );

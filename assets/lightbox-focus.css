@@ -1,0 +1,17 @@
+/*
+ * Lightbox focus (class-lightbox-focus.php): the line with the position and the caption at the foot of the open
+ * lightbox. The script module only creates the element and sets its text.
+ */
+.leitvia-lightbox-info {
+	position: fixed;
+	inset: auto 0 0;
+	z-index: 2000000;
+	margin: 0;
+	padding: 0.5rem 1rem;
+	background: var(--wp--preset--color--ink, #000);
+	color: var(--wp--preset--color--surface, #fff);
+	text-align: center;
+}
+.leitvia-lightbox-info[hidden] {
+	display: none;
+}

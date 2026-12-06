@@ -193,6 +193,24 @@ class Test_Gateway_Verify extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A write of media plans no check: the attachment page redirects to the file and is no page of the site.
+	 */
+	public function test_media_write_plans_no_check(): void {
+		$image  = self::factory()->attachment->create( array( 'post_mime_type' => 'image/jpeg' ) );
+		$result = array(
+			'mode'     => 'live',
+			'target'   => array( 'post' => $image ),
+			'kinds'    => array(),
+			'level'    => 'autonomous',
+			'package'  => 0,
+			'hash'     => '',
+			'snapshot' => 0,
+		);
+		Verify::schedule( new Operation( 'leitvia/add-media', 'content', array( 'post' => $image ), '', static fn( array $state ): array => $state ), $result );
+		$this->assertNull( $this->job() );
+	}
+
+	/**
 	 * A change at "suggest" goes into a package.
 	 */
 	private function live_write_expect_package(): void {

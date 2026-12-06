@@ -38,6 +38,19 @@
 			"sections": [ "leitvia/content-two-columns", "leitvia/content-faq" ]
 		},
 		{
+			"slug": "changelog",
+			"title": "Changelog",
+			"frame": "contact",
+			"template": "page-docs",
+			"parent": "docs",
+			"sections": [
+				{
+					"pattern": "leitvia/content-changelog",
+					"edits": [ { "block": "p:0.6", "text": "Documentation", "link_text": "Documentation", "url": "/docs/" } ]
+				}
+			]
+		},
+		{
 			"slug": "contact",
 			"title": "Contact",
 			"frame": "contact",

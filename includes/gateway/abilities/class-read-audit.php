@@ -440,7 +440,8 @@ final class Read_Audit {
 			);
 		}
 		$exposed = array_filter(
-			get_users( array( 'has_published_posts' => true ) ),
+			// Only posts fill an author archive; pages alone (a fresh kit site) give no address to reach.
+			get_users( array( 'has_published_posts' => array( 'post' ) ) ),
 			static fn( \WP_User $user ): bool => ! in_array( Gateway\Gateway::ROLE, (array) $user->roles, true ) && \LeitviaStudio\Model\Author_Name::exposes_login( $user )
 		);
 		if ( $exposed ) {

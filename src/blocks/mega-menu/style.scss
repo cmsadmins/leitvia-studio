@@ -6,6 +6,24 @@
 	gap: var(--wp--preset--spacing--xxs, 0.25rem);
 }
 
+// In the row of the header the chevron stands as close to its label and is as large as the chevron of a core submenu
+// (0.25em, 0.6em); the button keeps its target of 24 px, which starts at the chevron.
+.wp-block-navigation__container:not(.is-menu-open *) > .wp-block-leitvia-mega-menu {
+	gap: 0.25em;
+
+	> .wp-block-leitvia-mega-menu__toggle {
+		justify-content: flex-start;
+		// The rest of its 24 px reaches into the gap to the next item (at least 1.125rem, core--navigation.css of the
+		// theme), so the gaps between all items look the same and the target stays clear.
+		margin-inline-end: calc(0.6em - 1.5rem);
+
+		svg {
+			inline-size: 0.6em;
+			block-size: 0.6em;
+		}
+	}
+}
+
 .wp-block-leitvia-mega-menu__toggle {
 	display: inline-flex;
 	align-items: center;
@@ -97,8 +115,25 @@
 	font-size: var(--wp--preset--font-size--lead, 1.25rem) !important;
 }
 
-// Card and footer row of a panel: the sentence of the card and the footer in meta, the title of the card strong.
+// Card, entries and footer row of a panel, read from the structure, so no class needs setting by hand. The card takes
+// the height of its content on a tinted ground with a padding m, without the accent border, which shouts beside the
+// quiet columns; its sentence in meta, its title strong. The title of an entry with a sentence (the first paragraph of
+// a group in a column) stands at 1rem in 600 between the head in capitals and the sentence in meta. The footer row
+// reads in meta and the muted ink, its last link at the end of the row, a single one too. Short lines break between words only.
+$footer: ":is(.leitvia-mega-menu-footer, .wp-block-template-part > .wp-block-group > .wp-block-group:last-child:not(:first-child))";
+
 .wp-block-leitvia-mega-menu__panel {
+	// The theme hyphenates paragraphs and headings themselves, so the panel sets it on them too.
+	&,
+	& :is(p, h2, h3, h4) {
+		hyphens: manual;
+	}
+
+	.wp-block-column > .is-style-card-accent:only-child {
+		padding: var(--wp--preset--spacing--m, 1.5rem);
+		border-color: transparent;
+	}
+
 	.is-style-card-accent {
 		p:not(.is-style-eyebrow, .wp-block-button) {
 			font-size: var(--wp--preset--font-size--meta, 0.875rem);
@@ -110,11 +145,33 @@
 		}
 	}
 
-	:is(.leitvia-mega-menu-footer, .wp-block-template-part > .wp-block-group > .wp-block-group:last-child:not(:first-child)) {
+	.wp-block-column > .wp-block-group:not(.leitvia-mega-menu-head, .leitvia-mega-menu-entry, .is-style-card-accent) > p:first-child:not(:last-child, [class*="-font-size"]) {
+		font-size: min(var(--wp--preset--font-size--body, 1rem), 1rem);
+		font-weight: 600;
+	}
+
+	#{$footer} {
 		font-size: var(--wp--preset--font-size--meta, 0.875rem);
 
 		p {
 			font-size: inherit;
+		}
+
+		> :last-child {
+			margin-inline-start: auto;
+		}
+	}
+
+	// Beside the columns the card starts at the top of the icons of their heads, not at the top of the columns.
+	&:not(.is-menu-open *) .wp-block-columns > .wp-block-column:not(:only-child) > .is-style-card-accent:only-child {
+		margin-block-start: var(--wp--preset--spacing--xxs, 0.25rem);
+	}
+
+	&:not(.is-menu-open *) #{$footer} {
+		color: var(--wp--preset--color--ink-muted, inherit);
+
+		a {
+			color: var(--wp--preset--color--ink, inherit);
 		}
 	}
 
@@ -131,13 +188,13 @@
 // enough for 1024 x 768 without scrolling inside. Five link columns and more go three by three (3 + 2), a card takes
 // the free cell of the second row, so the columns keep about 300 px for an entry with its price and need two rows.
 @media (min-width: 782px) {
-	.wp-block-leitvia-mega-menu__panel .wp-block-columns > .wp-block-column:has(> .is-style-card-accent):not(:only-child) {
+	.wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-columns > .wp-block-column:has(> .is-style-card-accent):not(:only-child) {
 		flex: 0 0 18.75rem;
 	}
 }
 
 @media (min-width: 782px) and (max-width: 74.99rem) {
-	.wp-block-leitvia-mega-menu__panel .wp-block-columns:has(> .wp-block-column:nth-child(5)) {
+	.wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-columns:has(> .wp-block-column:nth-child(5)) {
 		flex-wrap: wrap !important; // Core sets nowrap with !important from 782 px.
 
 		> .wp-block-column {
@@ -145,11 +202,11 @@
 		}
 	}
 
-	.wp-block-leitvia-mega-menu__panel .wp-block-columns:has(> .wp-block-column:nth-child(5)):not(:has(> .wp-block-column > .is-style-card-accent)) > .wp-block-column {
+	.wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-columns:has(> .wp-block-column:nth-child(5)):not(:has(> .wp-block-column > .is-style-card-accent)) > .wp-block-column {
 		flex-basis: calc(33.33% - var(--wp--preset--spacing--l, 2rem));
 	}
 
-	.wp-block-leitvia-mega-menu__panel .wp-block-columns:has(> .wp-block-column:nth-child(5)):has(> .wp-block-column > .is-style-card-accent) {
+	.wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-columns:has(> .wp-block-column:nth-child(5)):has(> .wp-block-column > .is-style-card-accent) {
 		display: grid;
 		grid-template-columns: 1fr 1fr 15rem;
 
@@ -159,7 +216,7 @@
 		}
 	}
 
-	.wp-block-leitvia-mega-menu__panel .wp-block-columns:has(> .wp-block-column:nth-child(6)):has(> .wp-block-column > .is-style-card-accent) {
+	.wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-columns:has(> .wp-block-column:nth-child(6)):has(> .wp-block-column > .is-style-card-accent) {
 		grid-template-columns: repeat(3, 1fr);
 		row-gap: var(--wp--preset--spacing--s, 1rem);
 
@@ -170,46 +227,12 @@
 	}
 }
 
-// Columns with heads side by side: the row of columns is a grid and each column with a head a subgrid of its rows, so
-// the first row takes the tallest head and the entries of every column stand on the same lines, even when a head
-// wraps. Columns share the width, a card keeps its 300 px (fr tracks respect the minimum width). The last row takes
-// the rest of a taller card, so no row between the entries grows. The columns that go two by two below 1200 px keep
-// their own grid.
-// ponytail: 24 rows per column; a column with more children puts the rest into the last row.
-@mixin leitvia-head-rows {
-	display: grid;
-	grid-auto-flow: column;
-	grid-auto-columns: 1fr;
-	grid-template-rows: repeat(23, auto) 1fr;
-	gap: 0 var(--wp--preset--spacing--m, 1.5rem);
-
-	> .wp-block-column {
-		grid-row: 1 / -1;
-		min-inline-size: 0;
-	}
-
-	> .wp-block-column:has(> .is-style-card-accent):not(:only-child) {
-		min-inline-size: 18.75rem;
-	}
-
-	> .wp-block-column:has(> .leitvia-mega-menu-head) {
-		display: grid;
-		grid-template-rows: subgrid;
-		align-content: start;
-	}
-}
-
-$head-row: ".wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-columns:has(> .wp-block-column > .leitvia-mega-menu-head)";
-
+// Columns with heads side by side: each column runs on its own (the flex row of core), so an entry that wraps moves
+// only the entries below it in its own column, never those of the others. The gap m between the columns keeps heads
+// of the usual length on one line (12 px capitals below), so the entries of all columns start on one line.
 @media (min-width: 782px) {
-	#{$head-row}:not(:has(> .wp-block-column:nth-child(5))) {
-		@include leitvia-head-rows;
-	}
-}
-
-@media (min-width: 75rem) {
-	#{$head-row} {
-		@include leitvia-head-rows;
+	.wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-columns:has(> .wp-block-column > .leitvia-mega-menu-head) {
+		column-gap: var(--wp--preset--spacing--m, 1.5rem);
 	}
 }
 
@@ -390,8 +413,20 @@ $overlay: ".wp-block-navigation__responsive-container.is-menu-open .wp-block-nav
 	}
 }
 
-// Columns of a panel in the overlay: each column head gets a button (view.js), a collapsed column shows only its head.
+// Columns of a panel in the overlay: one below the other at every width (the overlay opens up to the width where the
+// row of the navigation fits, view.js), each column head gets a button (view.js), a collapsed column shows only its
+// head.
 .is-menu-open .wp-block-leitvia-mega-menu__panel {
+	// As core stacks columns below 782 px: wrapped rows, each column the full width (a stacked column direction would
+	// turn the flex-basis of 100% core sets below 782 px into a height).
+	.wp-block-columns {
+		flex-wrap: wrap !important;
+	}
+
+	.wp-block-columns > .wp-block-column {
+		flex: 1 1 100% !important;
+	}
+
 	.wp-block-column {
 		text-align: start;
 	}
@@ -438,6 +473,26 @@ $overlay: ".wp-block-navigation__responsive-container.is-menu-open .wp-block-nav
 // Core submenus in the overlay of a navigation the server marked collapsible (view.js adds the class): collapsed groups
 // hide their links, every group label shows the chevron, so it reads as a toggle and not as a link.
 .has-leitvia-collapsible#{$overlay} {
+	// Items with and without a chevron take the same height, so the labels keep equal distances.
+	.wp-block-navigation__container > .wp-block-navigation-item > .wp-block-navigation-item__content {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: 1.5rem;
+	}
+
+	// Every panel takes the same width whatever its columns: the list takes the room of the menu, each panel all of it up
+	// to 28rem, so nothing reaches past the window and the list keeps its width from panel to panel.
+	.wp-block-navigation__container:has(> .wp-block-leitvia-mega-menu),
+	.wp-block-navigation__container > .wp-block-leitvia-mega-menu {
+		align-self: stretch;
+	}
+
+	.wp-block-navigation__container > .wp-block-leitvia-mega-menu > .wp-block-leitvia-mega-menu__panel {
+		flex-basis: auto;
+		inline-size: 100%;
+		max-inline-size: 28rem;
+	}
+
 	.wp-block-navigation-item.has-child {
 		flex-flow: row wrap;
 		justify-content: var(--navigation-layout-justification-setting, center);
@@ -473,5 +528,16 @@ $overlay: ".wp-block-navigation__responsive-container.is-menu-open .wp-block-nav
 	.wp-block-navigation-submenu__toggle[aria-expanded="true"] + .wp-block-navigation__submenu-icon > svg,
 	.wp-block-navigation-submenu__toggle[aria-expanded="true"] > svg {
 		transform: rotate(180deg);
+	}
+}
+
+// A navigation whose row no longer fits (view.js) shows its menu button and hides the row, as core does below 600 px.
+.wp-block-navigation.is-leitvia-crowded {
+	.wp-block-navigation__responsive-container-open {
+		display: flex;
+	}
+
+	.wp-block-navigation__responsive-container:not(.is-menu-open) {
+		display: none;
 	}
 }

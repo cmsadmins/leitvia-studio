@@ -222,4 +222,221 @@ class Test_Entry_View extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>By</p>', $render( $post ) );
 		$this->assertSame( '', $render( $this->entry( 'event', 'Spring walk' ) ) );
 	}
+
+	/**
+	 * On the page of an entry the excerpt WordPress makes from the content goes, so the start of the content does not
+	 * show twice; a written excerpt stays, and so does the excerpt of another entry (kit real-estate, R17).
+	 */
+	public function test_made_excerpt_hides_on_the_page_of_its_entry(): void {
+		$made    = self::factory()->post->create(
+			array(
+				'post_type'    => 'person',
+				'post_title'   => 'Ada Brandt',
+				'post_status'  => 'publish',
+				'post_excerpt' => '',
+				'post_content' => '<!-- wp:paragraph --><p>Ada leads the walks.</p><!-- /wp:paragraph -->',
+			)
+		);
+		$written = self::factory()->post->create(
+			array(
+				'post_type'    => 'person',
+				'post_title'   => 'Ben Ott',
+				'post_status'  => 'publish',
+				'post_excerpt' => 'Guide since 2019.',
+			)
+		);
+		$block   = static fn( int $id ): WP_Block => new WP_Block( array( 'blockName' => 'core/post-excerpt' ), array( 'postId' => $id ) );
+		$this->go_to( get_permalink( $made ) );
+		$this->assertSame( '', Entry_View::hide_made_excerpt( '<p>Ada leads the walks.</p>', array(), $block( $made ) ) );
+		$this->assertSame( '<p>Guide since 2019.</p>', Entry_View::hide_made_excerpt( '<p>Guide since 2019.</p>', array(), $block( $written ) ) );
+		$this->go_to( get_permalink( $written ) );
+		$this->assertSame( '<p>Guide since 2019.</p>', Entry_View::hide_made_excerpt( '<p>Guide since 2019.</p>', array(), $block( $written ) ) );
+	}
+
+	/**
+	 * A written excerpt the content starts with does not show twice on the page of the entry (kit events, E30).
+	 */
+	public function test_excerpt_that_starts_the_content_hides(): void {
+		$same  = self::factory()->post->create(
+			array(
+				'post_type'    => 'event',
+				'post_title'   => 'Opening',
+				'post_status'  => 'publish',
+				'post_excerpt' => 'Ten years of audits.',
+				'post_content' => '<!-- wp:paragraph --><p>Ten years of audits. What we learned.</p><!-- /wp:paragraph -->',
+			)
+		);
+		$block = new WP_Block( array( 'blockName' => 'core/post-excerpt' ), array( 'postId' => $same ) );
+		$this->go_to( get_permalink( $same ) );
+		$this->assertSame( '', Entry_View::hide_made_excerpt( '<p>Ten years of audits.</p>', array(), $block ) );
+		wp_update_post(
+			array(
+				'ID'           => $same,
+				'post_excerpt' => 'What the day brings.',
+			)
+		);
+		$this->assertSame( '<p>What the day brings.</p>', Entry_View::hide_made_excerpt( '<p>What the day brings.</p>', array(), $block ) );
+	}
+
+	/**
+	 * The excerpt WordPress makes from content with a facts list leaves the list out, so a teaser does not run into
+	 * its labels (kit real-estate, R25); a written excerpt stays.
+	 */
+	public function test_made_excerpt_leaves_the_facts_list_out(): void {
+		$facts = '<!-- wp:group {"className":"is-style-leitvia-facts"} --><div class="wp-block-group is-style-leitvia-facts"><!-- wp:paragraph --><p>Role</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Partner</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$id    = self::factory()->post->create(
+			array(
+				'post_type'    => 'person',
+				'post_status'  => 'publish',
+				'post_excerpt' => '',
+				'post_content' => '<!-- wp:paragraph --><p>Schools have room.</p><!-- /wp:paragraph -->' . $facts,
+			)
+		);
+		$this->assertSame( 'Schools have room.', trim( get_the_excerpt( $id ) ) );
+		$event = self::factory()->post->create(
+			array(
+				'post_type'    => 'event',
+				'post_status'  => 'publish',
+				'post_excerpt' => 'Written.',
+				'post_content' => $facts,
+			)
+		);
+		$this->assertSame( 'Written.', get_the_excerpt( $event ) );
+	}
+
+	/**
+	 * On the page of an entry the facts of its type come before the content: fields by label, start and end as one
+	 * span, a term and a linked entry named singular, a relation by the type it links, in both directions; yes or no
+	 * fields, images, consent and fields with facts false stay out; a format of the model formats the value. Content with its own facts list and other entries get none (S32, E30, E32).
+	 */
+	public function test_facts_of_the_entry_before_its_content(): void {
+		$model                                 = Model::current();
+		$fields                                = $model['postTypes']['event']['fields'];
+		$model['postTypes']['event']['fields'] = array(
+			'event_start' => $fields['event_start'],
+			'event_end'   => array(
+				'type'  => 'datetime',
+				'label' => 'End',
+			),
+		) + $fields + array(
+			'event_lat'  => array(
+				'type'  => 'number',
+				'label' => 'Latitude',
+				'facts' => false,
+			),
+			'event_home' => array(
+				'type'  => 'boolean',
+				'label' => 'Show on the home page',
+			),
+			'consent_on' => array(
+				'type'  => 'date',
+				'label' => 'Consent given on',
+			),
+		);
+		$model['postTypes']['event']['fields']['event_price'] += array(
+			'format' => 'money',
+			'unit'   => '€',
+		);
+		update_option( Model::OPTION, $model );
+		Model::forget();
+		Registrar::register();
+		$ada   = $this->entry( 'person', 'Ada Brandt' );
+		$ben   = $this->entry( 'person', 'Ben Ott' );
+		$event = $this->entry(
+			'event',
+			'Spring walk',
+			array(
+				'event_start'    => '2026-11-05T18:30:00',
+				'event_end'      => '2026-11-05T20:00:00',
+				'event_venue'    => 'Old mill & yard',
+				'event_price'    => 12.5,
+				'event_level'    => 'beginner',
+				'event_lat'      => 48.137,
+				'event_home'     => '1',
+				'consent_on'     => '2026-01-01',
+				'event_speakers' => array( $ada ),
+			)
+		);
+		wp_set_object_terms( $event, 'Walk', 'event_type' );
+		$render = static fn( int $id, string $html = '<div class="entry-content">Text</div>' ): string => Entry_View::entry_facts( $html, array(), new WP_Block( array( 'blockName' => 'core/post-content' ), array( 'postId' => $id ) ) );
+
+		$this->go_to( get_permalink( $event ) );
+		$html = $render( $event );
+		$this->assertStringStartsWith( '<dl class="leitvia-entry-facts is-style-leitvia-facts">', $html );
+		$this->assertStringEndsWith( '</dl><div class="entry-content">Text</div>', $html );
+		$this->assertStringContainsString( '<dt>Period</dt><dd>November 5, 2026 6:30 pm to November 5, 2026 8:00 pm</dd>', $html );
+		$this->assertStringNotContainsString( '<dt>End</dt>', $html );
+		$this->assertStringContainsString( '<dt>Venue</dt><dd>Old mill &amp; yard</dd>', $html );
+		$this->assertStringContainsString( '<dt>Price</dt><dd>12.50' . "\u{00A0}" . '€</dd>', $html, 'format and unit of the model' );
+		$this->assertStringContainsString( '<dt>Level</dt><dd>Beginner</dd>', $html );
+		$this->assertStringContainsString( '<dt>Event type</dt><dd>Walk</dd>', $html );
+		$this->assertStringContainsString( '<dt>Person</dt><dd><a href="' . esc_url( get_permalink( $ada ) ) . '">Ada Brandt</a></dd>', $html );
+		foreach ( array( 'Show on the home page', 'Consent', 'Poster', 'Speakers', 'Latitude' ) as $absent ) {
+			$this->assertStringNotContainsString( $absent, $html, $absent );
+		}
+		$this->assertSame( 'x', $render( $ada, 'x' ), 'another entry than the one on screen' );
+
+		$this->go_to( get_permalink( $ada ) );
+		$this->assertStringContainsString( '<dt>Event</dt><dd><a href="' . esc_url( get_permalink( $event ) ) . '">Spring walk</a></dd>', $render( $ada, '' ), 'the other end of the relation' );
+		$this->go_to( get_permalink( $ben ) );
+		$this->assertSame( 'x', $render( $ben, 'x' ), 'nothing to show' );
+
+		// A field the content shows through a binding is not repeated in the list.
+		wp_update_post(
+			array(
+				'ID'           => $event,
+				'post_content' => '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"leitvia/meta","args":{"key":"event_venue"}}}}} --><p></p><!-- /wp:paragraph --><!-- wp:heading {"metadata":{"bindings":{"content":{"source":"leitvia/relation","args":{"relation":"event_speakers","field":"title"}}}}} --><h2 class="wp-block-heading"></h2><!-- /wp:heading -->',
+			)
+		);
+		$this->go_to( get_permalink( $event ) );
+		$html = $render( $event );
+		$this->assertStringNotContainsString( '<dt>Venue</dt>', $html );
+		$this->assertStringNotContainsString( '<dt>Person</dt>', $html, 'a bound relation' );
+		$this->assertStringContainsString( '<dt>Level</dt><dd>Beginner</dd>', $html );
+
+		wp_update_post(
+			array(
+				'ID'           => $event,
+				'post_content' => '<!-- wp:group {"className":"is-style-leitvia-facts"} --><div class="wp-block-group is-style-leitvia-facts"></div><!-- /wp:group -->',
+			)
+		);
+		$this->go_to( get_permalink( $event ) );
+		$this->assertSame( 'x', $render( $event, 'x' ), 'the content has its own facts list' );
+	}
+
+	/**
+	 * On the page of an entry a featured image fills the 16:9 frame only when it is wide and in landscape; a square
+	 * monogram keeps its format at most 384 px wide, a small landscape image at its own width (S27, E31).
+	 */
+	public function test_small_or_upright_featured_image_keeps_its_format(): void {
+		$event = $this->entry( 'event', 'Spring walk' );
+		$image = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', $event );
+		set_post_thumbnail( $event, $image );
+		$block    = parse_blocks( '<!-- wp:post-featured-image {"aspectRatio":"16/9","align":"wide"} /-->' )[0];
+		$instance = new WP_Block( $block, array( 'postId' => $event ) );
+		$size     = static function ( int $width, int $height ) use ( $image ): void {
+			$meta           = (array) wp_get_attachment_metadata( $image );
+			$meta['width']  = $width;
+			$meta['height'] = $height;
+			wp_update_attachment_metadata( $image, $meta );
+		};
+		$this->go_to( get_permalink( $event ) );
+
+		$size( 512, 512 );
+		$html = Entry_View::featured_image( '<figure>cropped</figure>', $block, $instance );
+		$this->assertStringContainsString( Entry_View::NATURAL, $html );
+		$this->assertStringContainsString( 'width:384px', $html );
+		$this->assertStringNotContainsString( 'aspect-ratio', $html );
+		$this->assertStringNotContainsString( 'alignwide', $html );
+
+		$size( 800, 450 );
+		$this->assertStringContainsString( 'width:800px', Entry_View::featured_image( '<figure>cropped</figure>', $block, $instance ) );
+
+		$size( 1600, 900 );
+		$this->assertSame( '<figure>cropped</figure>', Entry_View::featured_image( '<figure>cropped</figure>', $block, $instance ), 'wide enough' );
+
+		$size( 512, 512 );
+		$this->go_to( home_url( '/' ) );
+		$this->assertSame( '<figure>cropped</figure>', Entry_View::featured_image( '<figure>cropped</figure>', $block, $instance ), 'lists keep the crop' );
+	}
 }

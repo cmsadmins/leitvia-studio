@@ -58,7 +58,7 @@ class Test_Mega_Menu extends WP_UnitTestCase {
 			)
 		);
 		$this->assertMatchesRegularExpression( '#^<li class="wp-block-navigation-item wp-block-leitvia-mega-menu"><a class="wp-block-navigation-item__content" href="/products/"><span class="wp-block-navigation-item__label">Products</span></a>#', $html );
-		$this->assertMatchesRegularExpression( '#<button type="button" class="wp-block-leitvia-mega-menu__toggle" aria-expanded="false" aria-controls="(leitvia-mega-menu-\d+)" aria-label="Products submenu" hidden>.*</button><div id="\1" class="wp-block-leitvia-mega-menu__panel" data-column-label="%s submenu">#s', $html );
+		$this->assertMatchesRegularExpression( '#<button type="button" class="wp-block-leitvia-mega-menu__toggle" aria-expanded="false" aria-controls="(leitvia-mega-menu-\d+)" aria-label="Products submenu" hidden>.*</button><div id="\1" class="wp-block-leitvia-mega-menu__panel" data-column-label="%s column">#s', $html );
 		$this->assertStringContainsString( 'Panel content</p>', $html );
 		$this->assertStringEndsWith( '</div></li>', $html );
 	}

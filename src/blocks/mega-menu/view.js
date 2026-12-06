@@ -39,15 +39,40 @@ function columns( panel, button ) {
 		toggler.addEventListener( 'click', () => {
 			const open = column.classList.toggle( 'is-collapsed' );
 			toggler.setAttribute( 'aria-expanded', String( ! open ) );
+			if ( ! open ) {
+				reveal( column, toggler );
+			}
 		} );
 		column.classList.add( 'is-collapsed' );
 		head.append( toggler );
 	}
 }
 
+// In the overlay what just opened moves above the fixed foot of the menu at once: all of it where it fits, but never so
+// far that the button just used leaves the top of the menu (its scroll padding); what does not fit between button and
+// foot scrolls on from there.
+function reveal( area, button ) {
+	const scroller = button.closest( '.is-menu-open' );
+	if ( ! area || ! scroller ) {
+		return;
+	}
+	area.scrollIntoView( { block: 'nearest', behavior: 'instant' } );
+	const over =
+		scroller.getBoundingClientRect().top +
+		( parseFloat(
+			window.getComputedStyle( scroller ).scrollPaddingBlockStart
+		) || 0 ) -
+		button.getBoundingClientRect().top;
+	if ( over > 0 ) {
+		scroller.scrollBy( { top: -over, behavior: 'instant' } );
+	}
+}
+
+// On the desktop one panel is open at a time. In the overlay the others stay as they are: closing a panel above would
+// pull the list away under the button just used (WCAG 2.4.7).
 function toggle( menu, open, byHover = false ) {
 	clearTimeout( menu.timer );
-	if ( open ) {
+	if ( open && ! inOverlay( menu.item ) ) {
 		menus.forEach( ( other ) => other !== menu && toggle( other, false ) );
 	}
 	menu.byHover = open && byHover;
@@ -55,6 +80,9 @@ function toggle( menu, open, byHover = false ) {
 	menu.panel.hidden = ! open;
 	if ( open ) {
 		fit( menu.panel );
+	}
+	if ( open && inOverlay( menu.item ) ) {
+		reveal( menu.panel, menu.button );
 	}
 }
 
@@ -85,10 +113,13 @@ function fit( panel ) {
 	);
 	const room = document.documentElement.clientWidth;
 	// A wide panel without a header row around it stands in the middle of the window, as the wide content does; a
-	// narrower one only moves until it stays 16 px inside the window.
+	// narrower one starts below its item (the end of the item in a right-to-left page) and moves only until it stays
+	// 16 px inside the window.
 	const wide = panel.querySelector( '.wp-block-column:nth-child(4)' );
-	let shift =
-		Math.min( 0, room - 16 - box.right ) || Math.max( 0, 16 - box.left );
+	const item = panel.parentElement.getBoundingClientRect();
+	const rtl = 'rtl' === window.getComputedStyle( panel ).direction;
+	let shift = rtl ? item.right - box.right : item.left - box.left;
+	shift = Math.max( 16 - box.left, Math.min( shift, room - 16 - box.right ) );
 	if ( row ) {
 		shift = row.getBoundingClientRect().left - box.left;
 	} else if ( wide ) {
@@ -194,6 +225,17 @@ for ( const container of document.querySelectorAll(
 		continue;
 	}
 	container.classList.add( 'has-leitvia-collapsible' );
+	// The fixed foot of the overlay (leitvia-overlay-end of the theme) hands its height to the scroll padding, so the
+	// focus never ends up below it (WCAG 2.4.11).
+	const end = container.querySelector( '.leitvia-overlay-end' );
+	if ( end ) {
+		new window.ResizeObserver( () =>
+			container.style.setProperty(
+				'--leitvia-overlay-end-height',
+				`${ end.offsetHeight }px`
+			)
+		).observe( end );
+	}
 	const expanded = new Set();
 	const isOpen = () => container.classList.contains( 'is-menu-open' );
 	const toggles = () =>
@@ -257,6 +299,16 @@ for ( const container of document.querySelectorAll(
 				expanded.add( button );
 			}
 			sync();
+			if ( expanded.has( button ) ) {
+				reveal(
+					button
+						.closest( '.has-child' )
+						?.querySelector(
+							':scope > .wp-block-navigation__submenu-container'
+						),
+					button
+				);
+			}
 		},
 		true
 	);
@@ -305,4 +357,41 @@ for ( const container of document.querySelectorAll(
 		},
 		true
 	);
+}
+
+// A navigation of the header whose items no longer fit one row (the last item below the first) shows its menu button
+// and opens as overlay, as core does below 600 px, instead of breaking the header into two rows; a navigation in the
+// content may wrap. Measured with the full row each time the
+// window changes or the fonts arrive, so it comes back as soon as the row fits again; an open overlay stays.
+for ( const nav of document.querySelectorAll(
+	'nav[data-leitvia-collapsible]:not(.is-vertical)'
+) ) {
+	const list = nav.querySelector(
+		'.wp-block-navigation__responsive-container .wp-block-navigation__container'
+	);
+	if (
+		! list ||
+		! nav.closest( 'header' ) ||
+		nav.parentElement.closest( '.wp-block-navigation' ) ||
+		! nav.querySelector( '.wp-block-navigation__responsive-container-open' )
+	) {
+		continue;
+	}
+	const crowd = () => {
+		if ( nav.querySelector( '.is-menu-open' ) ) {
+			return;
+		}
+		nav.classList.remove( 'is-leitvia-crowded' );
+		const [ first, last ] = [
+			list.firstElementChild,
+			list.lastElementChild,
+		].map( ( item ) => item?.getBoundingClientRect() );
+		nav.classList.toggle(
+			'is-leitvia-crowded',
+			first?.height > 0 && last.top >= first.bottom
+		);
+	};
+	crowd();
+	window.addEventListener( 'resize', crowd );
+	document.fonts?.ready.then( crowd );
 }

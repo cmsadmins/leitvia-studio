@@ -160,6 +160,7 @@ class Test_Recipe_Shop extends WP_UnitTestCase {
 		$list = array_column( wp_get_ability( 'leitvia/list-recipes' )->execute(), null, 'name' );
 		$this->assertFalse( $list['leitvia/shop']['available'] );
 		$this->assertMatchesRegularExpression( '/woocommerce/i', $list['leitvia/shop']['reason'] );
+		$this->assertSame( 'plugins_missing', $list['leitvia/shop']['reasonCode'] );
 		$this->assertSame( 'leitvia_recipe_unavailable', wp_get_ability( 'leitvia/apply-recipe' )->execute( array( 'recipe' => 'leitvia/shop' ) )->get_error_code() );
 	}
 

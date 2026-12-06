@@ -307,6 +307,41 @@ class Test_Building_Block_Views extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A pattern two blocks list (blocks of two kits share it): before either is installed the first registered one is
+	 * reported; once only the second is installed, that one is met and the section renders.
+	 */
+	public function test_shared_pattern_uses_installed_block_of_any_kit(): void {
+		$other = array(
+			'title'       => 'Other notes',
+			'description' => 'Notes of a second kit.',
+			'model'       => array(
+				'postTypes' => array(
+					'lv_rnote' => array(
+						'label'         => 'Other notes',
+						'singularLabel' => 'Other note',
+					),
+				),
+			),
+			'patterns'    => array( self::PATTERN ),
+		);
+		add_action(
+			'leitvia_studio_init',
+			static function ( Studio $studio ) use ( $other ): void {
+				$studio->registry( 'building_blocks' )->register( 'leitvia/aaa-notes', $other, 'leitvia-studio' );
+			},
+			20
+		);
+		self::register();
+		$this->assertSame( array( 'leitvia/aaa-notes', 'leitvia/notes' ), array_keys( leitvia_studio()->registry( 'building_blocks' )->all() ) );
+		$section = '<!-- wp:group {"metadata":{"patternName":"' . self::PATTERN . '"}} --><div class="wp-block-group"><h2>Notes</h2></div><!-- /wp:group -->';
+		$this->assertSame( 'leitvia/aaa-notes', Building_Blocks::needs_of_pattern( self::PATTERN )['buildingBlock'], 'none installed: the first is reported' );
+		$this->assertSame( '', trim( do_blocks( $section ) ) );
+		$this->install();
+		$this->assertSame( 'leitvia/notes', Building_Blocks::needs_of_pattern( self::PATTERN )['buildingBlock'] );
+		$this->assertStringContainsString( '<h2>Notes</h2>', do_blocks( $section ), 'the installed block of the other kit meets it' );
+	}
+
+	/**
 	 * The bar above the list of a type of an installed block shows the way to a page with nonce link and editor link;
 	 * the bar below, other screens and people without edit_pages show nothing. New page creates a draft with the section and its pattern name.
 	 */

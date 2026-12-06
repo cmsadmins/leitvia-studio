@@ -88,3 +88,45 @@
 	opacity: 0.6;
 	transition: opacity 0s 150ms;
 }
+
+// Range: two number fields with the height of the dropdown.
+.wp-block-leitvia-query-filter input[type="number"] {
+	min-block-size: 2.75rem;
+	inline-size: 7rem;
+	padding-inline: var(--wp--preset--spacing--xs, 0.5rem);
+	border: 1px solid var(--wp--preset--color--stroke, currentcolor);
+	background: var(--wp--preset--color--surface, transparent);
+	color: var(--wp--preset--color--ink, inherit);
+	font: inherit;
+}
+
+// Chips: links of at least 44 px height. The chosen one differs by more than color: a filled ground, a check mark and
+// a bold weight, so the state shows in forced colors and for color blindness alike.
+.wp-block-leitvia-query-filter__chips a {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--wp--preset--spacing--xs, 0.5rem);
+	min-block-size: 2.75rem;
+	min-inline-size: 2.75rem;
+	justify-content: center;
+	padding-inline: var(--wp--preset--spacing--s, 1rem);
+	border: 1px solid var(--wp--preset--color--stroke, currentcolor);
+	border-radius: var(--rip-radius-pill, 999px);
+	color: var(--wp--preset--color--ink, inherit);
+	text-decoration: none;
+
+	&:hover {
+		text-decoration: underline;
+	}
+
+	&[aria-current="true"] {
+		border-width: 2px;
+		background: var(--wp--preset--color--ink, currentcolor);
+		color: var(--wp--preset--color--surface, Canvas);
+		font-weight: 700;
+
+		&::before {
+			content: "\2713";
+		}
+	}
+}

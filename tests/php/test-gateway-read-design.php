@@ -324,16 +324,17 @@ class Test_Gateway_Read_Design extends WP_UnitTestCase {
 			)
 		);
 		$items    = array();
-		foreach ( array( 1, 2, 3 ) as $page ) {
+		$page     = 0;
+		do {
 			$found = $this->call(
 				'leitvia/list-patterns',
 				array(
 					'per_page' => 50,
-					'page'     => $page,
+					'page'     => ++$page,
 				)
 			);
 			$items = array_merge( $items, array_column( $found['items'], null, 'slug' ) );
-		}
+		} while ( $page < $found['pages'] );
 		$lab = $items[ 'block:' . $approved ] ?? null;
 		$this->assertIsArray( $lab );
 		$this->assertSame( 'lab', $lab['source'] );

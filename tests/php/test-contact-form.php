@@ -119,6 +119,37 @@ class Test_Contact_Form extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The anchor becomes the id of the wrapper, so other blocks and links can name the form.
+	 */
+	public function test_anchor_on_the_wrapper(): void {
+		$this->assertMatchesRegularExpression( '/<div[^>]+id="enquiry"[^>]*>/', $this->html( array( 'anchor' => 'enquiry' ) ) );
+		$this->assertStringNotContainsString( 'id=""', $this->html( array() ) );
+	}
+
+	/**
+	 * Subjects render a required select; only an offered topic is sent, any other text is refused; no subjects, no field.
+	 */
+	public function test_subject_select_rendered(): void {
+		$attributes = array(
+			'recipient' => 'owner@example.com',
+			'subjects'  => array( 'Offer', 'Press' ),
+		);
+		$html       = $this->html( $attributes );
+		$this->assertMatchesRegularExpression( '#<label for="[^"]+-topic">Topic</label><select id="[^"]+-topic" name="leitvia_contact_topic" required data-error="[^"]*"><option value="">Please choose</option><option value="Offer">Offer</option><option value="Press">Press</option></select>#', $html );
+		$this->assertStringNotContainsString( '<select', $this->html( array( 'subjects' => array() ) ) );
+
+		$this->submit( $attributes, array( 'topic' => 'Invented' ) );
+		$this->assertCount( 0, $this->mails );
+		$this->submit( $attributes + array( 'successMessage' => 'Again' ), array( 'topic' => 'Press' ) ); // Own attributes: a form is handled once per request.
+		$this->assertCount( 1, $this->mails );
+		$this->assertStringContainsString(
+			'Topic: Press
+',
+			$this->mails[0]['message']
+		);
+	}
+
+	/**
 	 * Empty attributes keep the translated defaults, so the block stores no text; own texts replace them.
 	 */
 	public function test_labels_from_attributes(): void {

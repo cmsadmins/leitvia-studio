@@ -50,11 +50,23 @@ class Test_Gateway_Diff extends WP_UnitTestCase {
 				'before_text'   => 'One',
 				'after_text'    => 'One changed',
 				'attrs_changed' => array(),
+				'attrs'         => array(),
+				'block'         => 'core/paragraph',
 			),
 			$changes['aaaaaaaa']
 		);
 		$this->assertSame( 'moved', $changes['bbbbbbbb']['change'] );
 		$this->assertSame( array( 'level' ), $changes['cccccccc']['attrs_changed'] );
+		$this->assertSame(
+			array(
+				'level' => array(
+					'before' => '',
+					'after'  => '3',
+				),
+			),
+			$changes['cccccccc']['attrs'],
+			'each changed attribute with its value before and after'
+		);
 		$this->assertSame( 'added', $changes['eeeeeeee']['change'] );
 		$this->assertSame( 'New', $changes['eeeeeeee']['after_text'] );
 		$this->assertSame( 'removed', $changes['dddddddd']['change'] );
@@ -132,6 +144,60 @@ class Test_Gateway_Diff extends WP_UnitTestCase {
 		$this->assertStringEndsWith( 'required', $late[0]['before_text'] );
 		$this->assertStringEndsWith( 'optional', $late[0]['after_text'] );
 		$this->assertLessThanOrEqual( 300, mb_strlen( $late[0]['after_text'] ) );
+	}
+
+	/**
+	 * A value with keys shows one entry per changed key, two levels deep and whole, such as a post type of the content
+	 * model; a block without text shows its label and address, an image its alt text and file.
+	 */
+	public function test_keyed_values_and_blocks_without_text(): void {
+		$type   = array(
+			'label'  => 'Services',
+			'fields' => array_fill_keys( array_map( static fn( int $n ): string => 'field_' . $n, range( 1, 40 ) ), array( 'type' => 'text' ) ),
+		);
+		$before = array(
+			'value' => array(
+				'version'   => 1,
+				'postTypes' => array( 'job' => array( 'label' => 'Jobs' ) ),
+			),
+		);
+		$after  = array(
+			'value' => array(
+				'version'   => 1,
+				'postTypes' => array(
+					'job'     => array( 'label' => 'Jobs' ),
+					'service' => $type,
+				),
+				'settings'  => array( 'name' => array( 'type' => 'text' ) ),
+			),
+		);
+		$diff   = self::by_id( Diff::states( $before, $after ) );
+		$this->assertSame( array( 'field:value.postTypes.service', 'field:value.settings.name' ), array_keys( $diff ) );
+		$this->assertSame( 'added', $diff['field:value.postTypes.service']['change'] );
+		$this->assertSame( (string) wp_json_encode( $type ), $diff['field:value.postTypes.service']['after_text'], 'the whole post type, no cut at 300 characters' );
+
+		$link  = '<!-- wp:navigation-link {"label":"Services","url":"/services/","metadata":{"leitviaId":"llllllll"}} /-->';
+		$image = '<!-- wp:image {"metadata":{"leitviaId":"iiiiiiii"}} --><figure class="wp-block-image"><img src="https://example.org/a.jpg" alt="A chair"/></figure><!-- /wp:image -->';
+		$added = self::by_id( Diff::states( array( 'post_content' => '' ), array( 'post_content' => $link . $image ) ) );
+		$this->assertSame( 'Services /services/', $added['llllllll']['after_text'] );
+		$this->assertSame( 'A chair https://example.org/a.jpg', $added['iiiiiiii']['after_text'] );
+
+		// An added or removed block names its type and lists its attributes, such as a list without text in a template part.
+		$list    = '<!-- wp:latest-posts {"postsToShow":3,"displayPostDate":true,"metadata":{"leitviaId":"eeeeeeee"}} /-->';
+		$group   = '<!-- wp:group {"tagName":"nav","metadata":{"leitviaId":"gggggggg"}} --><nav class="wp-block-group"></nav><!-- /wp:group -->';
+		$changed = self::by_id( Diff::states( array( 'post_content' => $group ), array( 'post_content' => $list ) ) );
+		$this->assertSame( 'core/latest-posts', $changed['eeeeeeee']['block'] );
+		$this->assertSame( array( 'postsToShow', 'displayPostDate' ), $changed['eeeeeeee']['attrs_changed'] );
+		$this->assertSame(
+			array(
+				'before' => '',
+				'after'  => '3',
+			),
+			$changed['eeeeeeee']['attrs']['postsToShow']
+		);
+		$this->assertSame( array( 'removed', 'core/group', 'nav' ), array( $changed['gggggggg']['change'], $changed['gggggggg']['block'], $changed['gggggggg']['attrs']['tagName']['before'] ) );
+		$this->assertSame( '', Diff::states( array( 'value' => 'a' ), array( 'value' => 'b' ) )[0]['block'], 'a field has no block' );
+		$this->assertSame( array(), $added['llllllll']['attrs'], 'a block with text needs no attributes' );
 	}
 
 	/**

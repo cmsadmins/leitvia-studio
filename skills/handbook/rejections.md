@@ -1,6 +1,6 @@
 # Rejections
 
-Generated from Leitvia Studio 1.3.68. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
+Generated from Leitvia Studio 1.3.69. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
 
 Every rejection of Leitvia Studio with its retry rule and next ability. Messages with `%s` or `%d` get a value at run time; codes with several rows come from several places.
 
@@ -24,6 +24,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_check_failed` | 422 | `once` | none | The image needs alt text that describes it, or mark it as decorative. |
 | `leitvia_cli_no_user` | 401 | `never` | none | This command acts as a user; run with --user=\<agent or admin>. |
 | `leitvia_deprecated_pattern` | 422 | `once` | `leitvia/get-pattern` | The pattern is deprecated. Use its replacement instead. |
+| `leitvia_dry_run` | 409 | `never` | none | A dry run writes nothing. Run the recipe without dryRun to write. |
 | `leitvia_empty_block` | 409 | `once` | `leitvia/get-page-outline` | The block holds no markup. Read the page outline again; if the block is still empty there, it has no content to keep. |
 | `leitvia_execution_failed` | 500 | `never` | none | The change could not be saved; nothing was changed. Try again later. |
 | `leitvia_execution_failed` | 500 | `never` | none | The file could not be saved; nothing was changed. Try again later. |
@@ -47,8 +48,9 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_invalid_input` | 422 | `once` | set at run time | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | none | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/list-content` | Built at run time; read the message. |
+| `leitvia_invalid_input` | 422 | `never` | none | Coordinates are off on this site. Ask a person to choose a service under Leitvia › Settings › Coordinates; until then leave latitude and longitude empty. |
 | `leitvia_invalid_input` | 422 | `never` | none | Every form key needs lower case letters, digits or hyphens and a group name of 1 to 160 characters. |
-| `leitvia_invalid_input` | 422 | `never` | none | Every kind needs a key of lower case letters, digits or hyphens, a name, at least one duration of 15, 30 or 60 minutes, at least one time window as HH:MM from and to, and a place: phone, or link with an https link_url. |
+| `leitvia_invalid_input` | 422 | `never` | none | Every kind needs a key of lower case letters, digits or hyphens, a name, at least one duration of 15, 30, 45, 60, 90 or 120 minutes, at least one time window as HH:MM from and to, and a place: phone, onsite, entry, or link with an https link_url. |
 | `leitvia_invalid_input` | 422 | `never` | none | Every product needs a unique article number, a name, a net price of 0 or more and one to six terms between 1 and 120 months. |
 | `leitvia_invalid_input` | 400 | `never` | none | Name the steps the view showed. |
 | `leitvia_invalid_input` | 422 | `never` | none | Name what to change: name, description, icon, page or order. |
@@ -107,6 +109,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_out_of_scope` | 403 | `never` | none | Agents may not read this object. Only published or draft content of the allowed post types is open to them. |
 | `leitvia_out_of_scope` | 403 | `never` | none | Agents may not see or change this object. Only products, product categories and tags are open to them, never orders, refunds, coupons or customers. |
 | `leitvia_out_of_scope` | 403 | `once` | none | Agents may not set this status. Use draft, pending or publish. |
+| `leitvia_override_pattern` | 422 | `never` | `leitvia/list-patterns` | The pattern %1$s cannot replace %2$s: it must be registered and have the same first category. List the patterns and pick one of that category. |
 | `leitvia_package_changed` | 409 | `once` | `leitvia/get-package` | The change package got new steps since the view showed it. Load it again and check them first. |
 | `leitvia_package_closed` | 409 | `never` | `leitvia/get-package` | The change package is %s; this step is not possible in that state. |
 | `leitvia_page_missing` | 409 | `never` | none | The page this setting points to is not applied yet. Apply the page first. |

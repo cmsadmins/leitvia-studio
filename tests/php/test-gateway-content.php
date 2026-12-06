@@ -901,6 +901,17 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 		$this->assertSame( '9.9.9', $studio[0]['update'] ?? null );
 		$this->assertSame( array( 'ready', 'version', 'reason', 'url', 'protocols' ), array_keys( $health['mcp'] ) );
 		$this->assertTrue( $health['mcp']['ready'] );
+		$this->assertEquals( (object) array(), $health['addons'], 'an object, also without add-ons' );
+
+		// Add-ons report by their slug through the filter; a report that is no array is left out.
+		$report = static fn( array $addons ): array => $addons + array(
+			'lv-addon' => array( 'license' => array( 'active' => true ) ),
+			'lv-wrong' => 'text',
+		);
+		add_filter( 'leitvia_studio_site_health_addons', $report );
+		$health = self::call( 'leitvia/get-site-health' );
+		remove_filter( 'leitvia_studio_site_health_addons', $report );
+		$this->assertSame( array( 'lv-addon' => array( 'license' => array( 'active' => true ) ) ), (array) $health['addons'] );
 	}
 
 	/**

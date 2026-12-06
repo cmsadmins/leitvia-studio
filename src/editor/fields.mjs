@@ -1,6 +1,7 @@
 // Content model declaration to DataForm fields and form. Plain module without @wordpress imports, so node:test loads
 // it without a build. Items are records with a meta object: the edited post in the panel, a child post in the
-// repeater dialog. Edit names "image" and "relation" are replaced by the controls of src/editor/model-panel.js.
+// repeater dialog. Edit names "image", "gallery" and "relation" are replaced by the controls of
+// src/editor/model-panel.js.
 
 // Declared field type: DataForm type and edit control.
 const TYPES = {
@@ -16,6 +17,8 @@ const TYPES = {
 	datetime: [ 'datetime', 'datetime' ],
 	time: [ 'text', 'time' ],
 	image: [ 'integer', 'image' ],
+	// No DataForm type: the array type expects strings, a gallery stores attachment IDs.
+	gallery: [ undefined, 'gallery' ],
 };
 
 const NUMERIC = [ 'integer', 'number' ];
@@ -105,7 +108,7 @@ export function toFields( declaration, postType ) {
 					)
 				: undefined,
 			isValid: rules( field ),
-			...metaAccess( key, '' ),
+			...metaAccess( key, field.type === 'gallery' ? [] : '' ),
 		};
 	} );
 	const relations = Object.entries( declaration.relations ?? {} )
@@ -134,7 +137,7 @@ export function toForm( declaration, postType ) {
 	return {
 		layout: { type: 'panel' },
 		fields: toFields( declaration, postType ).map( ( field ) =>
-			'image' === field.Edit
+			'image' === field.Edit || 'gallery' === field.Edit
 				? { id: field.id, layout: { type: 'regular' } }
 				: field.id
 		),

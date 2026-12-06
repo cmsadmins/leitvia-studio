@@ -131,6 +131,10 @@ final class Pipeline {
 	 *                                        package, snapshot and the warnings in findings; or a rejection.
 	 */
 	public static function run( Operation $op, int $package = 0, bool $rollback = false ) {
+		// A dry run of a recipe reports only; a step or an add-on that writes anyway is stopped here.
+		if ( Recipes::dry() ) {
+			return Rejection::make( 'leitvia_dry_run', __( 'A dry run writes nothing. Run the recipe without dryRun to write.', 'leitvia-studio' ), 409, 'dry_run', self::target( $op ), '', 'never' );
+		}
 		// The check after the write counts only contrast failures this write brings.
 		Verify::remember();
 		$result = self::process( $op, $package, $rollback );
