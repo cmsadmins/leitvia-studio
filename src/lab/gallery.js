@@ -8,8 +8,12 @@ import { speak } from '@wordpress/a11y';
 import { DataViews } from '@wordpress/dataviews/wp';
 import { Button, Flex, Modal, Notice, Spinner } from '@wordpress/components';
 import PreviewFrame from './preview-frame';
-import { STATUSES, labUrl, settings } from './common';
+import { STATUSES, labUrl, settings, statusLabel } from './common';
 import { notify } from '../admin/notify';
+import Intro from '../admin/intro';
+import Loading from '../admin/loading';
+import { RelativeTime, formatDate } from '../admin/common';
+import StatusBadge from '../admin/status-badge';
 import { countIssues, isOutdated } from './checks-panel';
 import './style.scss';
 
@@ -22,6 +26,22 @@ const NEW_DAYS = 30;
 const isNew = ( item ) =>
 	!! item.added &&
 	Date.now() - new Date( item.added ).getTime() < NEW_DAYS * 86400000;
+
+// Tint of each pattern status in a StatusBadge; the word says the status.
+const STATUS_INTENTS = {
+	draft: 'default',
+	review: 'info',
+	approved: 'success',
+	deprecated: 'warning',
+};
+
+const renderStatus =
+	( key ) =>
+	( { item } ) => (
+		<StatusBadge intent={ STATUS_INTENTS[ item[ key ] ] ?? 'default' }>
+			{ statusLabel( item[ key ], item[ `${ key }_label` ] ) }
+		</StatusBadge>
+	);
 
 const DEFAULT_LAYOUTS = {
 	grid: {
@@ -84,9 +104,9 @@ const FIELDS = [
 				{ isNew( item ) && (
 					<>
 						{ ' ' }
-						<span className="leitvia-studio-new">
+						<StatusBadge intent="info">
 							{ __( 'New', 'leitvia-studio' ) }
-						</span>
+						</StatusBadge>
 					</>
 				) }
 			</>
@@ -97,6 +117,7 @@ const FIELDS = [
 		label: __( 'Updated', 'leitvia-studio' ),
 		type: 'date',
 		filterBy: false,
+		render: ( { item } ) => <RelativeTime value={ item.modified } />,
 	},
 	{
 		id: 'preview',
@@ -141,6 +162,7 @@ const FIELDS = [
 		elements: STATUSES,
 		filterBy: { operators: [ 'isAny' ] },
 		enableSorting: false,
+		render: renderStatus( 'status' ),
 	},
 	{
 		id: 'effective_status',
@@ -148,6 +170,7 @@ const FIELDS = [
 		elements: STATUSES,
 		filterBy: false,
 		enableSorting: false,
+		render: renderStatus( 'effective_status' ),
 	},
 	{
 		id: 'version',
@@ -191,9 +214,7 @@ const FIELDS = [
 								count
 							)
 						: __( 'No issues', 'leitvia-studio' ),
-					new Date( item.checks.axe_checked_at ).toLocaleDateString(
-						document.documentElement.lang || undefined
-					)
+					formatDate( item.checks.axe_checked_at )
 				);
 				if ( isOutdated( item ) ) {
 					accessibility = sprintf(
@@ -566,12 +587,12 @@ export default function Gallery() {
 
 	return (
 		<>
-			<p className="leitvia-studio-gallery__intro">
+			<Intro screen="leitvia-studio">
 				{ __(
 					'Browse, check and approve the sections your pages are built from.',
 					'leitvia-studio'
 				) }
-			</p>
+			</Intro>
 			<Flex
 				justify="flex-start"
 				wrap
@@ -612,13 +633,18 @@ export default function Gallery() {
 				} }
 				defaultLayouts={ DEFAULT_LAYOUTS }
 				searchLabel={ __( 'Search patterns', 'leitvia-studio' ) }
+				// DataViews shows `empty` while the first page loads and its own spinner only after 400 ms.
 				empty={
-					<p>
-						{ __(
-							'No patterns match. Clear the search and filters, or add patterns with "Import patterns".',
-							'leitvia-studio'
-						) }
-					</p>
+					isLoading ? (
+						<Loading />
+					) : (
+						<p>
+							{ __(
+								'No patterns match. Clear the search and filters, or add patterns with "Import patterns".',
+								'leitvia-studio'
+							) }
+						</p>
+					)
 				}
 			/>
 		</>

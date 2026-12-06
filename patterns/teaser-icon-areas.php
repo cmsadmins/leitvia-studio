@@ -1,7 +1,7 @@
 <?php
 /**
  * Pattern "Areas with icons": a section mark, a heading and an intro above four areas, each with its own icon in a
- * framed field, a title, a short text and a link, four across on wide screens. Registered as
+ * framed field, a title, a short text and a link, the first across the full width above the other three. Registered as
  * leitvia-studio/teaser-icon-areas (Blocks::patterns()).
  *
  * @package LeitviaStudio
@@ -31,16 +31,16 @@ ob_start();
 		<!-- /wp:paragraph -->
 	</div>
 	<!-- /wp:group -->
-	<!-- wp:group {"leitviaAnimation":"stagger","align":"wide","style":{"spacing":{"margin":{"top":"var:preset|spacing|l"},"blockGap":"var:preset|spacing|l"}},"layout":{"type":"grid","columnCount":4,"minimumColumnWidth":"12rem"}} -->
+	<!-- wp:group {"leitviaAnimation":"stagger","align":"wide","style":{"spacing":{"margin":{"top":"var:preset|spacing|l"},"blockGap":"var:preset|spacing|l"}},"layout":{"type":"grid","columnCount":3,"minimumColumnWidth":"14rem"}} -->
 	<div class="wp-block-group alignwide" style="margin-top:var(--wp--preset--spacing--l)">
-		<!-- wp:group {"style":{"border":{"top":{"color":"var:preset|color|stroke","width":"0.0625rem"}},"spacing":{"padding":{"top":"var:preset|spacing|m"},"blockGap":"var:preset|spacing|s"}}} -->
+		<!-- wp:group {"style":{"border":{"top":{"color":"var:preset|color|stroke","width":"0.0625rem"}},"spacing":{"padding":{"top":"var:preset|spacing|m"},"blockGap":"var:preset|spacing|s"},"layout":{"columnSpan":3}}} -->
 		<div class="wp-block-group" style="border-top-color:var(--wp--preset--color--stroke);border-top-width:0.0625rem;padding-top:var(--wp--preset--spacing--m)">
 			<!-- wp:leitvia/icon {"icon":"wrench","className":"is-style-field","textColor":"accent"} /-->
-			<!-- wp:heading {"level":3,"fontSize":"heading-s"} -->
-			<h3 class="wp-block-heading has-heading-s-font-size"><?php echo esc_html__( 'Maintenance', 'leitvia-studio' ); ?></h3>
+			<!-- wp:heading {"level":3,"fontSize":"heading-m"} -->
+			<h3 class="wp-block-heading has-heading-m-font-size"><?php echo esc_html__( 'Maintenance', 'leitvia-studio' ); ?></h3>
 			<!-- /wp:heading -->
-			<!-- wp:paragraph {"textColor":"ink-muted"} -->
-			<p class="has-ink-muted-color has-text-color"><?php echo esc_html__( 'Updates, backups and monitoring in a fixed rhythm, with a short report each month.', 'leitvia-studio' ); ?></p>
+			<!-- wp:paragraph {"textColor":"ink-muted","fontSize":"lead"} -->
+			<p class="has-ink-muted-color has-text-color has-lead-font-size"><?php echo esc_html__( 'Updates, backups and monitoring in a fixed rhythm, with a short report each month.', 'leitvia-studio' ); ?></p>
 			<!-- /wp:paragraph -->
 			<!-- wp:paragraph {"className":"leitvia-card-cta","style":{"typography":{"fontWeight":"600"}}} -->
 			<p class="leitvia-card-cta" style="font-weight:600"><a><?php echo esc_html__( 'More about maintenance', 'leitvia-studio' ); ?></a></p>
@@ -96,7 +96,7 @@ ob_start();
 <?php
 return array(
 	'title'       => __( 'Areas with icons', 'leitvia-studio' ),
-	'description' => __( 'Section mark, heading and intro above four areas, each with its own icon in a framed field, a title, a short text and a link to its page, up to four across. Use on a home or overview page to show the areas of an offer, with a symbol instead of a number.', 'leitvia-studio' ),
+	'description' => __( 'Section mark, heading and intro above four areas, each with its own icon in a framed field, a title, a short text and a link to its page; the first area leads across the full width with a larger title and text, the other three side by side below. Use on a home or overview page to show the areas of an offer, with a symbol instead of a number.', 'leitvia-studio' ),
 	'categories'  => array( 'services', 'featured' ),
 	'keywords'    => array( __( 'areas', 'leitvia-studio' ), __( 'services', 'leitvia-studio' ), __( 'icons', 'leitvia-studio' ), __( 'overview', 'leitvia-studio' ), __( 'grid', 'leitvia-studio' ) ),
 	'content'     => (string) ob_get_clean(),

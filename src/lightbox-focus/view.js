@@ -60,7 +60,7 @@ function describe( overlay ) {
 			?.textContent ?? ''
 	).trim();
 	const position = source?.dataset?.leitviaCounter;
-	info.textContent = [ position, caption ].filter( Boolean ).join( ' · ' );
+	info.textContent = [ position, caption ].filter( Boolean ).join( ', ' );
 	info.hidden = ! info.textContent;
 }
 

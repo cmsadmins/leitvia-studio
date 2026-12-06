@@ -4,7 +4,7 @@ A design file, a Figma frame or the brand rules of a site often differ from the 
 
 ## Decision path
 
-1. **The site can do it already.** A pattern, a block style of `blockStyles`, an attribute or an edit ([block edits](block-edits.md), [composition](composition.md#edits)) gives the result: use it. Look in `leitvia/list-patterns` (with `role`, `tone`, `layout`) and in the block styles of `leitvia/get-contract` before you call anything missing.
+1. **The site can do it already.** A pattern, a block style of `blockStyles`, an attribute or an edit ([text edits](block-edits-text.md), [layout edits](block-edits-layout.md), [composition](composition.md#edits)) gives the result: use it. Look in `leitvia/list-patterns` (with `role`, `tone`, `layout`) and in the block styles of `leitvia/get-contract` before you call anything missing.
 2. **Only the look differs.** The pattern fits in structure and content, and the difference is a matter of look alone: a line or border, a color from a role, spacing, a size, a hover or focus state, the arrangement of blocks inside the pattern. That is a **site style** for the child theme Leitvia Child. Build the page with the pattern as it is and write the site style as a finding (below). You never write CSS, a file or a theme yourself; the operator adds the rule to `assets/css/site.css` of the child theme ([operator steps](../../../workflows/new-site-operator.md#site-styles-in-the-child-theme)).
 3. **Function or structure is missing, or every site would want it.** A block, a setting, a field, an interaction, a layout no pattern has, or a look that would suit every site of the theme: a finding for Leitvia, the product. Until it exists, take the closest pattern and name the gap in your report.
 

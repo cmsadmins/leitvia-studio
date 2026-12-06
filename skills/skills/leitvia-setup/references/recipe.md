@@ -20,6 +20,8 @@ The recipe runs content model, token set, style variation, header and footer, pa
 
 Settings that point to recipe pages (also the terms page of the shop) wait in the same package, so one package covers the whole setup.
 
+The result also has `run`, `front` (`url`, `edit`) and `created` (new posts with links). In the inbox the packages of one run share a row, "Recipe Company: 6 steps": give the person `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&run=<run>`.
+
 ## Parts and dry run
 
 A recipe runs whole by default. On a site that already has its design, pages and front page, take only what the task needs:

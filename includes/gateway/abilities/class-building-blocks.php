@@ -31,7 +31,10 @@ final class Building_Blocks {
 			'leitvia/list-building-blocks',
 			__( 'List building blocks', 'leitvia-studio' ),
 			__( 'Lists the building blocks of add-ons: name, title, description, whether the site has them, their post types and taxonomies, the patterns that show them and the number of sample entries. Add one with leitvia/add-building-block.', 'leitvia-studio' ),
-			array(),
+			array(
+				'type'                 => 'object',
+				'additionalProperties' => false,
+			),
 			array(
 				'type'  => 'array',
 				'items' => array(
@@ -58,7 +61,7 @@ final class Building_Blocks {
 			array(
 				'args'  => array(
 					'label'               => __( 'Add building block', 'leitvia-studio' ),
-					'description'         => __( 'Adds a building block of leitvia/list-building-blocks to the site: its content types, taxonomies, relations and site settings through leitvia/define-content-type, merged with the entries that exist so fields a person added stay; the default values of its site settings that are empty; and its sample entries with their terms as drafts. Design, header, footer, pages and front page stay as they are. What the autonomy does not let go live waits in one change package. With settle, a person (manage_options, not the agent role) in the admin, neither signed in with an application password nor calling over MCP, gets that package applied right away: applied lists it, partial names a package applied in part with its errors. Entries that exist are kept, so the block can be added again to fill in what is missing.', 'leitvia-studio' ),
+					'description'         => __( 'Adds a building block of leitvia/list-building-blocks to the site: its content types, taxonomies, relations and site settings, merged with the entries that exist, and its sample entries as drafts. Design, header, footer and pages stay. What the autonomy does not let go live waits in one change package. Entries that exist are kept, so the block can be added again to fill in what is missing.', 'leitvia-studio' ),
 					'input_schema'        => array(
 						'type'                 => 'object',
 						'properties'           => array(
@@ -105,6 +108,7 @@ final class Building_Blocks {
 						is_array( $input ) ? $input : array()
 					),
 					'meta'                => array(
+						'details'      => __( 'Adds a building block of leitvia/list-building-blocks to the site: its content types, taxonomies, relations and site settings through leitvia/define-content-type, merged with the entries that exist so fields a person added stay; the default values of its site settings that are empty; and its sample entries with their terms as drafts. Design, header, footer, pages and front page stay as they are. What the autonomy does not let go live waits in one change package. With settle, a person (manage_options, not the agent role) in the admin, neither signed in with an application password nor calling over MCP, gets that package applied right away: applied lists it, partial names a package applied in part with its errors. Entries that exist are kept, so the block can be added again to fill in what is missing.', 'leitvia-studio' ),
 						'annotations'  => array(
 							'readonly'      => false,
 							'destructive'   => false,

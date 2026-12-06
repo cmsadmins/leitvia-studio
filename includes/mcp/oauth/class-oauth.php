@@ -56,10 +56,10 @@ final class OAuth {
 	public const DISCOVERY_CACHE = 'leitvia_studio_oauth_discovery';
 
 	/**
-	 * Troubleshooting of the documentation for a blocked discovery. The Agents screen links it from the REST answer,
-	 * because the scripts of the plugin hold no external addresses.
+	 * Doc path (Docs::url()) of the troubleshooting for a blocked discovery. The Agents screen links it from the REST
+	 * answer, because the scripts of the plugin hold no external addresses.
 	 */
-	public const HELP = 'https://leitvia.com/docs/agents/connect/#troubleshooting';
+	public const HELP = 'agents/connect#troubleshooting';
 
 	/**
 	 * Hooks of OAuth. Runs from Server::boot().
@@ -110,6 +110,21 @@ final class OAuth {
 	}
 
 	/**
+	 * Shortened IP address of the request, for the throttle and the note on a token.
+	 */
+	public static function client_ip(): string {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		/**
+		 * Filters the address of the client before it is shortened; a site behind a proxy returns the forwarded address
+		 * it trusts, otherwise every client counts as the proxy.
+		 *
+		 * @param string $ip REMOTE_ADDR.
+		 */
+		$ip = (string) apply_filters( 'leitvia_studio_client_ip', $ip );
+		return (string) wp_privacy_anonymize_ip( $ip );
+	}
+
+	/**
 	 * Whether clients without a client document may register (setting oauth_dcr).
 	 */
 	public static function dcr_enabled(): bool {
@@ -141,12 +156,14 @@ final class OAuth {
 	}
 
 	/**
-	 * An address with scheme and host in lower case and without trailing slash.
+	 * An address with scheme and host in lower case, without trailing slash and without the parameter group, which only
+	 * limits the tools of the same server (Tools::groups()). Decoded, because remove_query_arg() encodes the query, such
+	 * as rest_route without pretty permalinks, and a trailing %2F would stay.
 	 *
 	 * @param string $uri Address.
 	 */
 	private static function canonical( string $uri ): string {
-		return untrailingslashit( (string) preg_replace_callback( '#^[a-z][a-z0-9+.-]*://[^/?]+#i', static fn( array $part ): string => strtolower( $part[0] ), $uri ) );
+		return untrailingslashit( rawurldecode( (string) preg_replace_callback( '#^[a-z][a-z0-9+.-]*://[^/?]+#i', static fn( array $part ): string => strtolower( $part[0] ), remove_query_arg( 'group', $uri ) ) ) );
 	}
 
 	/**
@@ -285,7 +302,7 @@ final class OAuth {
 			'ok'         => (bool) ( $result['ok'] ?? false ),
 			'status'     => (int) ( $result['status'] ?? 0 ),
 			'directives' => self::DIRECTIVES,
-			'help'       => self::HELP,
+			'help'       => \LeitviaStudio\Settings\Docs::url( self::HELP ),
 		);
 	}
 

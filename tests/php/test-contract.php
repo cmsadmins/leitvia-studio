@@ -291,6 +291,26 @@ class Test_Contract extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With tokens the route sends only what the token screens show: roles, pairs and patterns with slug, title and
+	 * area, a small part of the whole contract.
+	 */
+	public function test_rest_route_for_the_token_screens(): void {
+		do_action( 'rest_api_init' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$whole   = rest_do_request( new WP_REST_Request( 'GET', '/leitvia-studio/v1/contract' ) )->get_data();
+		$request = new WP_REST_Request( 'GET', '/leitvia-studio/v1/contract' );
+		$request->set_query_params( array( 'tokens' => '1' ) );
+		$data = rest_do_request( $request )->get_data();
+		$this->assertSame( array( 'roles', 'pairs', 'patterns' ), array_keys( $data['contract'] ) );
+		$this->assertSame( $whole['contract']['roles'], $data['contract']['roles'] );
+		$this->assertSame( $whole['contract']['pairs'], $data['contract']['pairs'] );
+		$this->assertCount( count( $whole['contract']['patterns'] ), $data['contract']['patterns'] );
+		$this->assertSame( array( 'slug', 'title', 'area' ), array_keys( $data['contract']['patterns'][0] ) );
+		$this->assertSame( $whole['active'], $data['active'] );
+		$this->assertLessThan( strlen( (string) wp_json_encode( $whole ) ) / 4, strlen( (string) wp_json_encode( $data ) ) );
+	}
+
+	/**
 	 * Each site reads the contract of its own theme.
 	 *
 	 * @group ms-required

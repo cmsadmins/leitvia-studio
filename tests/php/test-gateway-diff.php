@@ -52,6 +52,7 @@ class Test_Gateway_Diff extends WP_UnitTestCase {
 				'attrs_changed' => array(),
 				'attrs'         => array(),
 				'block'         => 'core/paragraph',
+				'nth'           => 2,
 			),
 			$changes['aaaaaaaa']
 		);

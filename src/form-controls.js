@@ -50,9 +50,9 @@ function common( { field, validity, hideLabelFromVision, markWhenOptional } ) {
 	const required = !! field.isValid?.required;
 	let label = field.label;
 	if ( required && ! markWhenOptional ) {
-		label = `${ label } (${ __( 'Required' ) })`;
+		label = `${ label } (${ __( 'Required', 'leitvia-studio' ) })`;
 	} else if ( ! required && markWhenOptional ) {
-		label = `${ label } (${ __( 'Optional' ) })`;
+		label = `${ label } (${ __( 'Optional', 'leitvia-studio' ) })`;
 	}
 	const message = messageOf( field, validity );
 	const help =

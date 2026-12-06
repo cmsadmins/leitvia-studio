@@ -144,41 +144,13 @@ function leitvia_studio_consent_placeholder( string $service, string $html, stri
 }
 
 /**
- * The product name, menu title, logo and support link Studio shows to people: admin menu, screen titles, the product
- * line of Studio screens, block and ability categories, the MCP server and the texts agents pass on. The filter
+ * The product name, menu title, logo, maker and links Studio shows to people (LeitviaStudio\Brand::get()). The filter
  * leitvia_studio_brand changes them; slugs, ability names and the text domain never change.
  *
- * @return array{name: string, menu_title: string, logo_url: string, support_url: string}
+ * @return array{name: string, menu_title: string, logo_url: string, support_url: string, vendor: string, vendor_url: string, account_url: string, product_url: string, demo_url: string}
  */
 function leitvia_studio_brand(): array {
-	$default = array(
-		'name'        => __( 'Leitvia Studio', 'leitvia-studio' ),
-		'menu_title'  => '',
-		'logo_url'    => '',
-		'support_url' => '',
-	);
-
-	/**
-	 * Filters the brand Studio shows to people.
-	 *
-	 * @param array $brand {
-	 *     @type string $name        Product name, default "Leitvia Studio".
-	 *     @type string $menu_title  Title of the admin menu, '' for the name.
-	 *     @type string $logo_url    URL of a logo image, '' for the Leitvia mark.
-	 *     @type string $support_url Link for help, '' for none.
-	 * }
-	 */
-	$brand = (array) apply_filters( 'leitvia_studio_brand', $default );
-	$brand = array_map( static fn( $value ): string => is_string( $value ) ? trim( $value ) : '', array_intersect_key( $brand + $default, $default ) );
-	if ( '' === $brand['name'] ) {
-		$brand['name'] = $default['name'];
-	}
-	if ( '' === $brand['menu_title'] ) {
-		$brand['menu_title'] = $brand['name'];
-	}
-	$brand['logo_url']    = esc_url_raw( $brand['logo_url'] );
-	$brand['support_url'] = esc_url_raw( $brand['support_url'] );
-	return $brand;
+	return \LeitviaStudio\Brand::get();
 }
 
 /**

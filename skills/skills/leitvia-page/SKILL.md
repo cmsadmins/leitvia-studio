@@ -26,7 +26,7 @@ You turn a goal and a few content points into a page that reads as designed: a c
 ## Ground rules
 
 - Custom blocks go into a plugin from `leitvia-block-starter` (WordPress skill `wp-block-development`), never into a theme.
-- Blocks that keep their content in HTML, steps, image sizes, rows, sections, a section under every post, marquee and leftover sample text: [page rules](references/page-rules.md); icon per entry: [icon sections](references/icon-sections.md). Fonts, alignment and italics per edit, menu links: [block edits](references/block-edits.md).
+- Blocks that keep their content in HTML, steps, image sizes, rows, sections, a section under every post, marquee and leftover sample text: [page rules](references/page-rules.md); icon per entry: [icon sections](references/icon-sections.md). Edits per block type: [block edits](references/block-edits.md), read only your type.
 - Texts of about 1500 words or more: [long texts](references/long-texts.md).
 - **A design that differs from the pattern:** pattern, block style or edit first; a difference of look alone is a site style finding for the child theme, never CSS of yours: [deviations](references/deviations.md).
 - Every text you write passes the anti-AI gate and the SEO and GEO gate before you send it, and every page the layout rules of the anti-AI gate (never two sections of the same build in a row, numbers only for a real sequence): [text gates](references/text-gates.md).

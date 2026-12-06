@@ -1,22 +1,32 @@
 // Token set list: every set with status and revisions, creation from token sources, import, activation and export.
 import { __, sprintf } from '@wordpress/i18n';
-import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs } from '@wordpress/url';
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews/wp';
 import {
 	Button,
+	ColorIndicator,
 	Flex,
 	Icon,
 	Modal,
 	Notice,
 	SelectControl,
 	TextControl,
+	VisuallyHidden,
 } from '@wordpress/components';
-import { errorText } from '../admin/common';
+import { RelativeTime, errorText } from '../admin/common';
 import ConfirmDialog from '../admin/confirm-dialog';
 import More from '../admin/more';
+import Loading from '../admin/loading';
 import { notify } from '../admin/notify';
+import { Preview, previewPatterns } from './editor';
 import ImportDialog from './import-dialog';
 import { OVERLAY, overlaySummary } from './overlay-form';
 import {
@@ -36,7 +46,7 @@ const DEFAULT_VIEW = {
 	perPage: 20,
 	sort: { field: 'modified', direction: 'desc' },
 	titleField: 'title',
-	fields: [ 'status', 'overlay', 'modified', 'author', 'revisions' ],
+	fields: [ 'look', 'status', 'overlay', 'modified', 'author', 'revisions' ],
 	layout: {},
 };
 
@@ -224,6 +234,61 @@ function StatusCell( { item } ) {
 	return parts.length ? parts : null;
 }
 
+// Colors shown per set; the palette starts with the roles that make the look.
+const SWATCHES = 6;
+
+/**
+ * Colors and the first font of a set as a button that opens the preview of the sample page next to the list.
+ *
+ * @param {Object}               props
+ * @param {Object}               props.item      Set with the compiled settings of its check.
+ * @param {boolean}              props.isShown   Whether the preview shows this set.
+ * @param {(id: number) => void} props.onPreview Opens the preview of a set.
+ */
+function LookCell( { item, isShown, onPreview } ) {
+	const colors = ( item.settings?.color?.palette?.theme ?? [] ).slice(
+		0,
+		SWATCHES
+	);
+	const font = item.settings?.typography?.fontFamilies?.theme?.[ 0 ];
+	if ( ! colors.length && ! font ) {
+		return null;
+	}
+	return (
+		<Button
+			variant="tertiary"
+			className="leitvia-studio-tokens__look"
+			aria-pressed={ isShown }
+			data-set={ item.id }
+			// The admin loads no theme fonts: the name stands in the font only where the browser has it.
+			title={ __(
+				'The font name shows in its font only if your browser has it; the preview shows the real fonts.',
+				'leitvia-studio'
+			) }
+			onClick={ () => onPreview( item.id ) }
+		>
+			<VisuallyHidden>
+				{ sprintf(
+					/* translators: 1: token set title, 2: list of color names. */
+					__( 'Preview %1$s: %2$s', 'leitvia-studio' ),
+					item.title,
+					colors
+						.map( ( color ) => color.name ?? color.slug )
+						.join( ', ' )
+				) }{ ' ' }
+			</VisuallyHidden>
+			{ colors.map( ( color ) => (
+				<ColorIndicator key={ color.slug } colorValue={ color.color } />
+			) ) }
+			{ font && (
+				<span style={ { fontFamily: font.fontFamily } }>
+					{ font.name ?? font.slug }
+				</span>
+			) }
+		</Button>
+	);
+}
+
 const FIELDS = [
 	{
 		id: 'title',
@@ -233,6 +298,14 @@ const FIELDS = [
 		render: ( { item } ) => (
 			<a href={ tokensUrl( item.id ) }>{ item.title }</a>
 		),
+	},
+	{
+		id: 'look',
+		label: __( 'Colors and font', 'leitvia-studio' ),
+		enableSorting: false,
+		filterBy: false,
+		// The list renders the cell with the open preview (LookCell); this keeps the field known to DataViews.
+		render: () => null,
 	},
 	{
 		id: 'status',
@@ -252,6 +325,7 @@ const FIELDS = [
 		label: __( 'Last modified', 'leitvia-studio' ),
 		type: 'datetime',
 		filterBy: false,
+		render: ( { item } ) => <RelativeTime value={ item.modified } />,
 	},
 	{
 		id: 'author',
@@ -275,7 +349,7 @@ const toItems = ( posts ) =>
 	posts.map( ( post ) => ( {
 		id: post.id,
 		title: post.title.raw || __( '(no title)', 'leitvia-studio' ),
-		modified: post.modified,
+		modified: post.modified_gmt,
 		author: post._embedded?.author?.[ 0 ]?.name ?? '',
 		revisions: post._links?.[ 'version-history' ]?.[ 0 ]?.count ?? 0,
 		revision: post._links?.[ 'predecessor-version' ]?.[ 0 ]?.id ?? 0,
@@ -286,17 +360,19 @@ export default function List() {
 	const [ state, setState ] = useState( null );
 	const [ view, setView ] = useState( DEFAULT_VIEW );
 	const [ dialog, setDialog ] = useState( '' );
+	const [ shown, setShown ] = useState( 0 );
+	const previewHeading = useRef();
 
 	const load = useCallback( async () => {
 		try {
 			const [ contract, posts ] = await Promise.all( [
-				apiFetch( { path: '/leitvia-studio/v1/contract' } ),
+				apiFetch( { path: '/leitvia-studio/v1/contract?tokens=1' } ),
 				apiFetch( {
 					path: addQueryArgs( '/wp/v2/leitvia-tokens', {
 						context: 'edit',
 						per_page: 100,
 						_embed: 'author',
-						_fields: `id,title,modified,author,_links,_embedded,meta.${ OVERLAY }`,
+						_fields: `id,title,modified_gmt,author,_links,_embedded,meta.${ OVERLAY }`,
 					} ),
 				} ),
 			] );
@@ -307,16 +383,16 @@ export default function List() {
 				items.map( ( item ) =>
 					apiFetch( {
 						path: `/leitvia-studio/v1/token-sets/${ item.id }/check`,
-					} )
-						.then( ( result ) => result.valid )
-						.catch( () => false )
+					} ).catch( () => ( { valid: false } ) )
 				)
 			);
 			setState( {
 				contract,
 				items: items.map( ( item, index ) => ( {
 					...item,
-					valid: checked[ index ],
+					valid: checked[ index ].valid,
+					// Compiled presets of the set, for its colors and font in the list.
+					settings: checked[ index ].settings,
 				} ) ),
 			} );
 		} catch ( error ) {
@@ -351,6 +427,31 @@ export default function List() {
 		() => filterSortAndPaginate( items, view, FIELDS ),
 		[ items, view ]
 	);
+	const fields = useMemo(
+		() =>
+			FIELDS.map( ( field ) =>
+				'look' === field.id
+					? {
+							...field,
+							render: ( { item } ) => (
+								<LookCell
+									item={ item }
+									isShown={ item.id === shown }
+									onPreview={ setShown }
+								/>
+							),
+						}
+					: field
+			),
+		[ shown ]
+	);
+	const shownItem = items.find( ( item ) => item.id === shown );
+	// The heading of the preview takes the focus, so keyboard and screen reader users land in the opened panel.
+	useEffect( () => {
+		if ( shown ) {
+			previewHeading.current?.focus();
+		}
+	}, [ shown ] );
 	const roles = useMemo(
 		() => state?.contract?.contract?.roles ?? {},
 		[ state ]
@@ -514,32 +615,88 @@ export default function List() {
 					) }
 				</Notice>
 			) }
-			<DataViews
-				data={ data }
-				fields={ FIELDS }
-				view={ view }
-				onChangeView={ setView }
-				actions={ actions }
-				getItemId={ ( item ) => String( item.id ) }
-				isLoading={ null === state }
-				paginationInfo={ paginationInfo }
-				defaultLayouts={ { table: {} } }
-				searchLabel={ __( 'Search token sets', 'leitvia-studio' ) }
-				empty={
-					<p>
-						{ __(
-							'A token set holds the colors, fonts and spacing of your site. There is none yet: create one from the theme or import a file.',
-							'leitvia-studio'
-						) }{ ' ' }
-						<Button
-							variant="link"
-							onClick={ () => setDialog( 'create' ) }
-						>
-							{ __( 'Create set', 'leitvia-studio' ) }
-						</Button>
-					</p>
+			<div
+				className={
+					shownItem
+						? 'leitvia-studio-tokens__layout has-preview'
+						: 'leitvia-studio-tokens__layout'
 				}
-			/>
+			>
+				<DataViews
+					data={ data }
+					fields={ fields }
+					view={ view }
+					onChangeView={ setView }
+					actions={ actions }
+					getItemId={ ( item ) => String( item.id ) }
+					isLoading={ null === state }
+					paginationInfo={ paginationInfo }
+					defaultLayouts={ { table: {} } }
+					searchLabel={ __( 'Search token sets', 'leitvia-studio' ) }
+					// DataViews shows `empty` while the list loads and its own spinner only after 400 ms.
+					empty={
+						null === state ? (
+							<Loading />
+						) : (
+							<p>
+								{ __(
+									'A token set holds the colors, fonts and spacing of your site. There is none yet: create one from the theme or import a file.',
+									'leitvia-studio'
+								) }{ ' ' }
+								<Button
+									variant="link"
+									onClick={ () => setDialog( 'create' ) }
+								>
+									{ __( 'Create set', 'leitvia-studio' ) }
+								</Button>
+							</p>
+						)
+					}
+				/>
+				{ shownItem && (
+					<Flex
+						direction="column"
+						justify="flex-start"
+						gap={ 2 }
+						align="stretch"
+						className="leitvia-studio-tokens__side"
+					>
+						<Flex justify="flex-end">
+							<Button
+								__next40pxDefaultSize
+								variant="tertiary"
+								onClick={ () => {
+									const id = shown;
+									setShown( 0 );
+									// Back to the button that opened the preview, once the panel is gone.
+									window.requestAnimationFrame( () =>
+										document
+											.querySelector(
+												`.leitvia-studio-tokens__look[data-set="${ id }"]`
+											)
+											?.focus()
+									);
+								} }
+							>
+								{ __( 'Close preview', 'leitvia-studio' ) }
+							</Button>
+						</Flex>
+						<Preview
+							key={ shownItem.id }
+							setId={ shownItem.id }
+							patterns={ previewPatterns(
+								state?.contract?.contract?.patterns
+							) }
+							heading={ sprintf(
+								/* translators: %s: token set title. */
+								__( 'Preview of “%s”', 'leitvia-studio' ),
+								shownItem.title
+							) }
+							headingRef={ previewHeading }
+						/>
+					</Flex>
+				) }
+			</div>
 			{ 'reapply' === dialog && (
 				<ActivateDialog
 					item={

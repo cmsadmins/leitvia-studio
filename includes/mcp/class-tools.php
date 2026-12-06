@@ -17,9 +17,16 @@ defined( 'ABSPATH' ) || exit;
  * One tool per ability of Studio and its add-ons that is shown in REST, named with a hyphen for the slash
  * (leitvia/get-contract becomes leitvia-get-contract), in a fixed order. A call runs WP_Ability::execute(), so input
  * schema, permission and the pipeline apply exactly as over REST. Tools for views (meta mcp.visibility without model)
- * exist only for a client that shows views; tools/list carries _meta.ui from Apps::meta().
+ * exist only for a client that shows views; tools/list carries _meta.ui from Apps::meta(). The parameter group of the
+ * server address (?group=build) limits tools/list to the read abilities and those of the named groups (groups()); a
+ * call of any tool still runs.
  */
 final class Tools {
+
+	/**
+	 * Tools whose result goes to the model as text only: their output is large, structuredContent would repeat it.
+	 */
+	private const TEXT_ONLY = array( 'leitvia-get-contract' );
 
 	/**
 	 * Abilities by tool name, sorted by name.
@@ -47,7 +54,7 @@ final class Tools {
 	public static function list( ?Context $context = null ): array {
 		$tools = array();
 		foreach ( self::abilities() as $name => $ability ) {
-			if ( Apps::listed( $ability, $context ) ) {
+			if ( Apps::listed( $ability, $context ) && self::in_groups( $ability, $context ) ) {
 				$tools[] = self::definition( $name, $ability, $context );
 			}
 		}
@@ -79,14 +86,63 @@ final class Tools {
 			),
 		);
 		// MCP allows only an object as outputSchema root.
-		if ( 'object' === ( $output['type'] ?? '' ) ) {
+		if ( 'object' === ( $output['type'] ?? '' ) && ! in_array( $name, self::TEXT_ONLY, true ) ) {
 			$tool['outputSchema'] = self::objects( $output );
 		}
 		$meta = Apps::meta( $name, $ability, $context );
 		if ( $meta ) {
 			$tool['_meta'] = $meta;
 		}
-		return $tool;
+		$seen = array();
+		return self::once( $tool, $seen );
+	}
+
+	/**
+	 * The groups of a value of the parameter group: setup, build or maintain, comma separated, always with read; read
+	 * alone for read only. Empty, when the value names no group: then every tool is listed.
+	 *
+	 * @param string $value Value of the parameter group, such as build or setup,build.
+	 * @return list<string>
+	 */
+	public static function groups( string $value ): array {
+		$groups = array_values( array_intersect( \LeitviaStudio\Extension\Studio::FIELDS['abilities']['group'], array_map( 'trim', explode( ',', strtolower( $value ) ) ) ) );
+		return $groups ? array_values( array_unique( array_merge( array( 'read' ), $groups ) ) ) : array();
+	}
+
+	/**
+	 * Whether tools/list names a tool for the groups of the request: every tool without groups, and a tool only views
+	 * call always, since a view calls it whatever the task. The groups only shorten the list; tools/call runs any tool.
+	 *
+	 * @param \WP_Ability  $ability Ability.
+	 * @param Context|null $context Protocol state.
+	 */
+	private static function in_groups( \WP_Ability $ability, ?Context $context ): bool {
+		return null === $context || ! $context->groups || ! in_array( 'model', Apps::visibility( $ability ), true ) || in_array( leitvia_studio()->registry( 'abilities' )->get( $ability->get_name() )['group'] ?? '', $context->groups, true );
+	}
+
+	/**
+	 * A schema with each description only at its first place: nested schemas, such as the blocks inside a block,
+	 * repeat the descriptions of their properties, which the client reads once per tool.
+	 *
+	 * @param array<string, mixed> $schema Tool definition or schema.
+	 * @param array<string, bool>  $seen   Descriptions already in the tool.
+	 * @return array<string, mixed>
+	 */
+	private static function once( array $schema, array &$seen ): array {
+		if ( is_string( $schema['description'] ?? null ) ) {
+			if ( isset( $seen[ $schema['description'] ] ) ) {
+				unset( $schema['description'] );
+			} else {
+				$seen[ $schema['description'] ] = true;
+			}
+		}
+		foreach ( $schema as $key => $value ) {
+			// Values, not schemas: a key description in them is data.
+			if ( is_array( $value ) && ! in_array( $key, array( 'description', 'default', 'examples', 'const', 'enum' ), true ) ) {
+				$schema[ $key ] = self::once( $value, $seen );
+			}
+		}
+		return $schema;
 	}
 
 	/**
@@ -152,7 +208,7 @@ final class Tools {
 		$name = str_replace( '/', '-', $ability->get_name() );
 		$tool = array( 'content' => array( self::text( $result ) ) );
 		// 2025-11-25 allows only an object as structuredContent, 2026-07-28 any JSON value.
-		if ( $context->modern || $result instanceof \stdClass || ( is_array( $result ) && ! array_is_list( $result ) ) ) {
+		if ( ! in_array( $name, self::TEXT_ONLY, true ) && ( $context->modern || $result instanceof \stdClass || ( is_array( $result ) && ! array_is_list( $result ) ) ) ) {
 			$tool['structuredContent'] = $result;
 			if ( ! in_array( 'model', Apps::visibility( $ability ), true ) ) {
 				$tool['content'] = array(

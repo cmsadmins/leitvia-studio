@@ -1,6 +1,6 @@
 # leitvia/set-alt-text
 
-Generated from Leitvia Studio 1.3.69. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.70. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Set alt text.** Sets the alt text of an image: without post and block on the attachment in the media library (base_hash of the attachment), with post and block on one image or cover block that shows it (base_hash of the post). leitvia/get-page-outline returns both hashes, for the attachment with its ID as post. Many images: items, one call and package. With post and src instead of image and block it sets the alt text of every image with that address in the post, in any block: images without an attachment ID or wp-image class in paragraphs, lists and classic content of older posts (src as it stands in the content, with or without the host of this site). The alt text check applies. ai_generated marks the image in the media library as made with AI, or takes the mark off with false.
 
@@ -16,6 +16,6 @@ MCP tool `leitvia-set-alt-text`, REST POST. Annotations: readonly false, destruc
 | `ai_generated` | boolean |  | Without post and block only: true marks the image as made with AI (as ai_generated of leitvia/add-media), false takes the mark off; left out, the mark stays. |
 | `items` | array of object { image, src, alt\*, post, block, base_hash\* }, min items `1`, max items `25` |  |  |
 | `base_hash` | string |  | Hash of the target as last read; empty for a new object. |
-| `package` | string, max length `64` |  | Key of the task: a write with a key always goes into the change package of that key, even where the autonomy would allow it live, and operations with the same key share that package. |
+| `package` | string, max length `64` |  | Key of the task: every write with the same key waits in one change package, even where it could go live. |
 
 Output: the write result. Its fields: [Write results](../README.md#write-results).

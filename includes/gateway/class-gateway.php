@@ -59,7 +59,7 @@ final class Gateway {
 
 	/**
 	 * Every setting with its default. oauth lets clients connect over OAuth (Mcp\OAuth\OAuth), oauth_dcr lets clients
-	 * without a client document register (RFC 7591, deprecated in MCP 2026-07-28).
+	 * without a client document register (RFC 7591, deprecated in MCP 2026-07-28); off by default, a saved true stays.
 	 */
 	public const DEFAULTS = array(
 		'retention_days'        => 90,
@@ -74,7 +74,7 @@ final class Gateway {
 			'kinds' => array(),
 		),
 		'oauth'                 => true,
-		'oauth_dcr'             => true,
+		'oauth_dcr'             => false,
 	);
 
 	/**
@@ -249,6 +249,14 @@ final class Gateway {
 	 */
 	public static function is_person(): bool {
 		return current_user_can( 'manage_options' ) && ! self::is_agent();
+	}
+
+	/**
+	 * Whether a person decides right now: is_person() and neither signed in with an application password nor calling
+	 * through an MCP server. Over those an administrator's account may carry an agent, which the autonomy binds.
+	 */
+	public static function person_decides(): bool {
+		return self::is_person() && ! rest_get_authenticated_app_password() && ! Mcp::serving();
 	}
 
 	/**

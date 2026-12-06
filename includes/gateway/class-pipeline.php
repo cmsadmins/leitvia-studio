@@ -193,7 +193,9 @@ final class Pipeline {
 
 	/**
 	 * Whether a stored hash matches the current state of the target, see hash(); for a post a hash in the format before
-	 * the template joined the state matches as well, unless the operation writes another template (Hashes::matches()).
+	 * the template joined the state matches as well, unless the operation writes another template (Hashes::matches()). For
+	 * an option a hash from before Studio 1.3.70 matches as well: it took an integer value as int from the cache after the
+	 * write (absint of page_on_front), the database gives it back as a string.
 	 *
 	 * @param Operation   $op       Operation.
 	 * @param string      $stored   Stored hash.
@@ -202,7 +204,11 @@ final class Pipeline {
 	public static function matches( Operation $op, string $stored, ?string $template = null ): bool {
 		if ( $op->no_post() ) {
 			$current = self::hash( $op );
-			return '' !== $current && hash_equals( $current, $stored );
+			if ( '' === $current || hash_equals( $current, $stored ) ) {
+				return '' !== $current;
+			}
+			$value = '' !== $op->option() ? get_option( $op->option() ) : null;
+			return is_string( $value ) && (string) (int) $value === $value && hash_equals( Hashes::of( (string) wp_json_encode( (int) $value ) ), $stored );
 		}
 		return Hashes::matches( $stored, $op->post_id(), $template );
 	}
@@ -378,8 +384,9 @@ final class Pipeline {
 		// A package key from the caller always means a package: an agent may hold itself to more than the autonomy asks.
 		// A setting that points to a page waiting in the package (target page, see Recipes) can only wait as well.
 		// So can content whose featured image waits in the package (target media, see Abilities\Content), and a video
-		// whose poster does (Abilities\Build).
-		$strict = '' !== $op->package && ( ! Recipes::collects( $op->package ) || isset( $op->target['page'] ) || isset( $op->target['media'] ) );
+		// whose poster does (Abilities\Build). The reading settings of a recipe run that settles join its package too, so
+		// rolling the package back gives the site its earlier front page.
+		$strict = '' !== $op->package && ( ! Recipes::collects( $op->package ) || isset( $op->target['page'] ) || isset( $op->target['media'] ) || ( Recipes::settles( $op->package ) && in_array( $op->option(), Recipes::READING, true ) ) );
 		$mode   = match ( true ) {
 			$package > 0            => 'live',
 			$follows > 0 || $strict => 'package',
@@ -1685,6 +1692,10 @@ final class Pipeline {
 			return;
 		}
 		update_option( $option, $value );
+		// The cache keeps the sanitized value with its PHP type (absint of page_on_front gives an int), the next request
+		// reads a string from the database. Read back now, so the hash after the write is the one a rollback sees later.
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( $option, 'options' );
 	}
 
 	/**

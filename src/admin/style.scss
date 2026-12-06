@@ -97,11 +97,6 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 	font-weight: 700;
 }
 
-// "by CMS ADMINS" stays a plain link in the accent (rule above), a size smaller than the name.
-.leitvia-studio-brand__by {
-	font-size: 12px;
-}
-
 // Product notes: quiet, a hairline frame like a WordPress notice without its colour, sharp corners.
 .leitvia-studio-notes {
 	display: flex;
@@ -122,10 +117,36 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 	}
 }
 
+// Bottom left in the content column like in the Site Editor, above the text of the admin footer (#wpfooter, about
+// 40 px). The admin menu is 160 px wide, 36 px when folded and hidden below 783 px.
 .leitvia-studio__snackbars {
 	position: fixed;
-	bottom: 24px;
+	bottom: 56px;
+	left: 180px;
 	z-index: 100000;
+}
+
+.folded .leitvia-studio__snackbars {
+	left: 56px;
+}
+
+@media (max-width: 960px) {
+	.auto-fold .leitvia-studio__snackbars {
+		left: 56px;
+	}
+}
+
+@media (max-width: 782px) {
+	.auto-fold .leitvia-studio__snackbars {
+		right: 10px;
+		left: 10px;
+	}
+}
+
+// The setup assistant has no menu and no footer.
+.leitvia-setup-fullscreen .leitvia-studio__snackbars {
+	bottom: 24px;
+	left: 24px;
 }
 
 // The iframe keeps the width of the chosen viewport and is scaled down from the top left corner.
@@ -749,13 +770,57 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 	scroll-margin-bottom: 80px;
 }
 
-// Titles wrap instead of ending in an ellipsis, so enlarged text stays readable (WCAG 1.4.4, 1.4.12).
+// Titles wrap instead of ending in an ellipsis, so enlarged text stays readable (WCAG 1.4.4, 1.4.12). They break
+// between words; only a word longer than the line breaks inside ("anywhere" let narrow columns cut every word).
 .leitvia-studio .dataviews-title-field,
 .leitvia-studio .dataviews-title-field a {
 	overflow: visible;
 	white-space: normal;
 	text-overflow: clip;
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
+}
+
+// Intro sentences and card texts end without a single word on the last line.
+.leitvia-studio :is(p, .components-card__body, .dataviews-view-grid__field-value) {
+	text-wrap: pretty;
+}
+
+// State labels (status-badge.js) in one style everywhere: the word on a light tint of the core notice colours, so the
+// text keeps the contrast of #1e1e1e on white.
+.leitvia-studio-badge {
+	display: inline-block;
+	padding: 0 8px;
+	border: 1px solid #c3c4c7;
+	background: #f6f7f7;
+	color: #1e1e1e;
+	font-size: 12px;
+	line-height: 20px;
+	white-space: nowrap;
+
+	// Table cells of DataViews are flex containers, which drop the space between a title and its badge.
+	.dataviews-view-table__cell-content-wrapper > &:not(:first-child) {
+		margin-inline-start: 8px;
+	}
+
+	&.is-info {
+		border-color: #72aee6;
+		background: #f0f6fc;
+	}
+
+	&.is-success {
+		border-color: #68de7c;
+		background: #edfaef;
+	}
+
+	&.is-warning {
+		border-color: #f0c33c;
+		background: #fcf9e8;
+	}
+
+	&.is-error {
+		border-color: #f86368;
+		background: #fcf0f1;
+	}
 }
 
 // Forced colors remove box shadows, and with them the focus ring of the admin components on buttons, card headers and

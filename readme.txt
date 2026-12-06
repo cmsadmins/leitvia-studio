@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.69
+Stable tag: 1.3.70
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -126,7 +126,7 @@ Leitvia Studio is a free WordPress plugin that lets AI agents build and maintain
 
 = Does Leitvia Studio work with Claude, ChatGPT or Cursor? =
 
-Yes. Leitvia Studio works with any MCP client that connects over streamable HTTP, in one of two ways. Clients such as claude.ai, Claude Desktop, ChatGPT and VS Code connect with OAuth: you add the address of the MCP server as a custom connector, and an administrator agrees on the page "Connect agent" of the site and chooses the agent user the client works as. Clients that send an Authorization header, such as Claude Code, Codex CLI, Cursor and Gemini CLI, sign in with the application password of a Leitvia Agent user. OAuth needs HTTPS and the setting "Connect over OAuth" on the Agents screen, which is on by default. Any tool that can call a REST API with Basic auth can use the same abilities under `/wp-json/wp-abilities/v1`.
+Yes. Leitvia Studio works with any MCP client that connects over streamable HTTP, in one of two ways. Clients such as claude.ai, Claude Desktop, ChatGPT and VS Code connect with OAuth: you add the address of the MCP server as a custom connector, and an administrator agrees on the page "Connect agent" of the site and chooses the agent user the client works as. Clients that send an Authorization header, such as Claude Code, Codex CLI, Cursor and Gemini CLI, sign in with the application password of a Leitvia Agent user. OAuth needs HTTPS and the setting "Connect over OAuth" under Advanced on the Agents screen, which is on by default. The assistant "Connect agent" on that screen gives each tool its address or settings and tests the connection. If the connection does not work with an older client, switch on "Allow dynamic client registration" under Advanced. Any tool that can call a REST API with Basic auth can use the same abilities under `/wp-json/wp-abilities/v1`.
 
 = How do AI agents use Leitvia? =
 
@@ -288,6 +288,31 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.70 =
+* New: The Inbox names each change by what it does, such as "Create page Services", with the task key in grey below. View, Apply and Reject sit in the row, and the packages of one recipe run share one row, "Recipe Company: 6 steps", that opens to show each step. `?run=<id>` shows only that run.
+* New: The detail of a change package shows the page before and after (side by side from 1200 px), field names in plain words, readable metadata, and hides empty and unchanged fields; the raw diff is folded under Technical details.
+* New: After Apply a snackbar links View page and Edit, the diff stays with "Applied on", and the Inbox count in the menu updates at once.
+* New: Roll back asks first and names what goes back, such as "Page Services is deleted again". A rolled back package can be applied again by a person, never by an AI agent (`leitvia_needs_human`).
+* New: Recipes and the kits of add-ons in one grid with a screenshot of the demo, one sentence, Preview and Apply. The panel shows what gets set up and the live demo. Apply asks What to take over: everything on a fresh site, building blocks, sample entries and pages on a site in use. Done links View site, Edit front page and every new page and entry, and Add more parts.
+* Fix: A recipe applied by a person sets the front page through its change package, so the site opens with the front page of the recipe and a roll back restores the previous one.
+* New: Agents has the assistant Connect agent in three steps (tool, connection, test) for Claude, ChatGPT, Cursor and other tools, with an optional task that adds `?group=` to the address. The status is one line, All set, and lists only problems; the technique is folded under Advanced. agents/screen.js is split into seven files.
+* Security: Dynamic client registration of OAuth is off by default for new sites; a saved setting stays as it was. The assistant turns it on only for ChatGPT. Registrations younger than ten minutes are never pushed out, and the OAuth limits read the client IP through the filter `leitvia_studio_client_ip`.
+* New: Optional host check of the MCP endpoint against the address of the site, filter `leitvia_studio_mcp_check_host` (off by default).
+* New: `?group=read|setup|build|maintain` at the MCP address lists only the tools of that task (56 to 198 KB instead of 419 KB). Every ability description is under 600 characters, the full text moved to `meta.details`; get-site-health, list-building-blocks and list-recipes have closed input schemas; get-contract answers as text only.
+* Change: The Token screen loads only the parts of the contract it needs (14 KB instead of 343 KB) and shows color swatches and a font sample per token set.
+* Change: Pattern Lab shows its loading state at once and uses one style of status labels.
+* Change: Dates use the WordPress date format everywhere, relative in lists with the exact time in a tooltip. Intros are one sentence with a link How does it work?. The header shows the product name and logo only; the maker moved to the Help tab.
+* Security: Apply and Roll back of a change package take a lock per package, so two parallel calls never write twice.
+* Security: Custom SVG icons are cleaned on the server with an allowlist before they reach the page or the block editor.
+* Fix: Two strings in form-controls.js carry the text domain leitvia-studio.
+* Change: The zip is built only from `npm ci` and `npm run build`, without source maps; the mirror on GitHub carries package-lock.json and a build check.
+* Fix: The private area writes through the direct file system with the permissions of core (FS_CHMOD_DIR and FS_CHMOD_FILE) when WP_Filesystem() did not connect; Studio defines no core constants of its own.
+* Fix: The steps of a recipe run applied at once name the IDs of their pages, so the Done page of the setup assistant links them again.
+* Fix: Technical details in a step of the Inbox are a details element, so no heading level is skipped.
+* Fix: Title and label in the table cells of Pattern Lab and Recipes keep their space.
+* Fix: A change package that set the front page, the logo or another page setting with an earlier version rolls back without a conflict.
+* Security: An administrator account signed in with an application password or calling through MCP counts as an agent for change packages: it applies only what is autonomous and never a rolled back package (`leitvia_needs_human`).
+
 = 1.3.69 =
 * Change: The note on Leitvia Pro names twelve industry kits.
 * Change: leitvia/set-variation says in notice when it replaces the presets of the active token set, with the set and how to activate it again; before, only drift of leitvia/get-tokens showed it.
@@ -344,15 +369,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * New: Change packages of a recipe carry the name of the recipe in the Inbox, for example Recipe SaaS and software, instead of the key of the recipe.
 * New: A deleted pattern that a page or template still names shows its successor instead of an empty spot. Add-ons name their own deleted patterns with the filter leitvia_studio_retired_patterns.
 * Fix: Column headers of the tables in Inbox, Agents and Recipes wrap instead of being cut off on narrow screens.
-
-= 1.3.65 =
-* New: Inbox is the first item of the Leitvia Studio menu, with a counter of the change packages that wait; a click on Leitvia Studio opens it.
-* New: Settings in four tabs (General, Privacy, Business and SEO, Effects) with one Save button and a note on unsaved changes.
-* New: Copy address beside the MCP address. After Create agent the screen shows the ready command for Claude Code, with a note that it holds the password, and the way for Codex with an environment variable.
-* New: A token set can start from the source Current site, the theme with your changes from the Site Editor. The token editor has its own Activate button.
-* New: The Pattern Lab explains status and approval for agents and filters by source: Theme, Leitvia Studio, Leitvia Pro, Other plugins and core, My patterns. leitvia/list-patterns takes the source addon:<slug>.
-* New: Filter leitvia_studio_menu_icon sets the menu icon, for example the logo of an agency under white label.
-* Change: Clearer words: JSON (for experts) instead of Declaration, Steps instead of Operations, Check the page after each change, Minimum composition score, Temporary change instead of overlay. Empty lists say what to do next.
-* Change: Reject asks before it rejects a change package, and Reject is the one word for it in the Inbox, the abilities and the handbook.
-* Fix: The form Approval for agents in the Pattern Lab no longer overlaps, and the recipe list wraps long descriptions cleanly.
-* Change: Recipe names are translatable, the block is called Consent settings, the note on a blocked sign-in names no single hosting panel, and every filter and action has a docblock with its parameters.

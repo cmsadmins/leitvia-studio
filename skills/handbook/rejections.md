@@ -1,6 +1,6 @@
 # Rejections
 
-Generated from Leitvia Studio 1.3.69. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
+Generated from Leitvia Studio 1.3.70. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
 
 Every rejection of Leitvia Studio with its retry rule and next ability. Messages with `%s` or `%d` get a value at run time; codes with several rows come from several places.
 
@@ -88,6 +88,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_media_missing` | 409 | `never` | none | The image this content uses is not applied yet. Apply the image first. |
 | `leitvia_needs_approve` | 403 | `never` | none | Only a person who connected with the right to approve changes decides in a view. Decide in the Inbox. |
 | `leitvia_needs_human` | 403 | `never` | none | A person has to decide on these operations in the inbox. Apply only operations whose area is autonomous for you. |
+| `leitvia_needs_human` | 403 | `never` | none | This package was rolled back. Only a person can apply it again, in the inbox. |
 | `leitvia_no_contract` | 409 | `never` | none | The active theme has no valid Leitvia contract. Activate the Leitvia theme or fix its contract file. |
 | `leitvia_no_replacement` | 422 | `never` | `leitvia/list-patterns` | There is no deprecated pattern with an available replacement here. Choose a pattern and change the section by hand or with leitvia/compose-page. |
 | `leitvia_no_seo_plugin` | 422 | `never` | none | %s keeps the schema type in its own settings, where Leitvia Studio cannot write it. Report the wish to the person. |
@@ -110,6 +111,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_out_of_scope` | 403 | `never` | none | Agents may not see or change this object. Only products, product categories and tags are open to them, never orders, refunds, coupons or customers. |
 | `leitvia_out_of_scope` | 403 | `once` | none | Agents may not set this status. Use draft, pending or publish. |
 | `leitvia_override_pattern` | 422 | `never` | `leitvia/list-patterns` | The pattern %1$s cannot replace %2$s: it must be registered and have the same first category. List the patterns and pick one of that category. |
+| `leitvia_package_busy` | 409 | `once` | `leitvia/get-package` | The change package is being applied, rolled back or rejected right now. Wait a moment and try again. |
 | `leitvia_package_changed` | 409 | `once` | `leitvia/get-package` | The change package got new steps since the view showed it. Load it again and check them first. |
 | `leitvia_package_closed` | 409 | `never` | `leitvia/get-package` | The change package is %s; this step is not possible in that state. |
 | `leitvia_page_missing` | 409 | `never` | none | The page this setting points to is not applied yet. Apply the page first. |

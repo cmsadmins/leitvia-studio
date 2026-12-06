@@ -1,6 +1,7 @@
-// App shell: page heading, the intro sentence of the screen (export `intro`, optional), status messages and the
-// screen of the current page.
+// App shell: page heading, the intro sentence of the screen (export `intro`, optional) with its help link, status
+// messages and the screen of the current page.
 import { useEffect, useState } from '@wordpress/element';
+import Intro from './intro';
 import Loading from './loading';
 import Notices from './notices';
 import { loadScreen } from './routes';
@@ -22,7 +23,7 @@ export default function App( { screen } ) {
 			<h1 className="wp-heading-inline">{ module.title }</h1>
 			<hr className="wp-header-end" />
 			{ module.intro && (
-				<p className="leitvia-studio-intro">{ module.intro }</p>
+				<Intro screen={ screen }>{ module.intro }</Intro>
 			) }
 			<Notices />
 			<Screen />

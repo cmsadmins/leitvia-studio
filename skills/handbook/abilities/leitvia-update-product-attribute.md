@@ -1,6 +1,6 @@
 # leitvia/update-product-attribute
 
-Generated from Leitvia Studio 1.3.69. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.70. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Update product attribute.** Renames a global product attribute and its values and sorts the values, in one operation. Read the attribute with leitvia/list-product-attributes and send its hash as base_hash. Values are named by their ID; order lists every value ID in the new order and sorts the attribute by it (order_by menu_order). Slugs stay, so filters and links keep working.
 
@@ -14,6 +14,6 @@ MCP tool `leitvia-update-product-attribute`, REST POST. Annotations: readonly fa
 | `order` | array of integer, min `1`, max items `200` |  | Every value ID of the attribute, in the new order. |
 | `order_by` | one of `menu_order`, `name`, `name_num`, `id` |  | How the shop sorts the values: menu_order (the custom order), name, name_num (numbers in names as numbers) or id. |
 | `base_hash` | string | yes | Hash of the target as last read; empty for a new object. |
-| `package` | string, max length `64` |  | Key of the task: a write with a key always goes into the change package of that key, even where the autonomy would allow it live, and operations with the same key share that package. |
+| `package` | string, max length `64` |  | Key of the task: every write with the same key waits in one change package, even where it could go live. |
 
 Output: the write result. Its fields: [Write results](../README.md#write-results).

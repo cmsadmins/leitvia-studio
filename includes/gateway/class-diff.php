@@ -16,7 +16,8 @@ defined( 'ABSPATH' ) || exit;
  * address or image) and the changed attributes with their values. No character diff: memory grows with the number of
  * blocks, not with their length. Other fields (title, status, slug, an option value, theme.json content) are one entry
  * each with the id field:<name>, a value with keys one per changed key (field:<name>.<key>.<key>). A block entry names
- * its block type (block); an added or removed block without text lists all its attributes.
+ * its block type (block) and its number among the blocks of that type on the page (nth, after the change, for a removed
+ * block before it); an added or removed block without text lists all its attributes.
  */
 final class Diff {
 
@@ -179,6 +180,108 @@ final class Diff {
 	}
 
 	/**
+	 * The changes of a diff for people: per entry key (the diff id), label in plain words ("Title", "Paragraph 2" for the
+	 * second paragraph of the page, after the change or for a removed block before it, "Written by AI"), change and the text before and after. Entries whose text stays the same (moved blocks, changed
+	 * attributes only) or that are empty on both sides are left out; the technical diff keeps them. An entry counts as
+	 * added only when it was empty before, as removed only when it is empty after.
+	 *
+	 * @param list<array<string, mixed>> $diff Entries of states() or operation().
+	 * @return list<array{key: string, label: string, change: string, before: string, after: string}>
+	 */
+	public static function fields( array $diff ): array {
+		$out = array();
+		foreach ( $diff as $entry ) {
+			$key    = (string) ( $entry['id'] ?? '' );
+			$block  = (string) ( $entry['block'] ?? '' );
+			$path   = '' === $block && str_starts_with( $key, 'field:' ) ? explode( '.', substr( $key, 6 ) ) : array();
+			$before = self::readable( $path, trim( (string) ( $entry['before_text'] ?? '' ) ) );
+			$after  = self::readable( $path, trim( (string) ( $entry['after_text'] ?? '' ) ) );
+			if ( $before === $after ) {
+				continue;
+			}
+			if ( '' !== $block ) {
+				$type  = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+				$title = $type && '' !== (string) $type->title ? (string) $type->title : $block;
+				$nth   = (int) ( $entry['nth'] ?? 0 );
+				// An entry without its number (a diff from before nth) carries the kind of block only.
+				/* translators: 1: kind of block such as Paragraph, 2: its number among the blocks of that kind on the page. */
+				$label = $nth ? sprintf( __( '%1$s %2$d', 'leitvia-studio' ), $title, $nth ) : $title;
+			} else {
+				$label = $path ? self::field_label( $path ) : $key;
+			}
+			$out[] = array(
+				'key'    => $key,
+				'label'  => $label,
+				'change' => '' === $before ? 'added' : ( '' === $after ? 'removed' : 'changed' ),
+				'before' => $before,
+				'after'  => $after,
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Plain name of a field of the diff, by its path without field: (post_title, meta_input.leitvia_ai_generated,
+	 * value.postTypes.service). Unknown names and keys stay as they are.
+	 *
+	 * @param string[] $path Field name and keys.
+	 */
+	private static function field_label( array $path ): string {
+		$names = array(
+			'post_title'   => __( 'Title', 'leitvia-studio' ),
+			'post_excerpt' => __( 'Excerpt', 'leitvia-studio' ),
+			'post_status'  => __( 'Status', 'leitvia-studio' ),
+			'post_name'    => __( 'Address (slug)', 'leitvia-studio' ),
+			'post_parent'  => __( 'Parent page', 'leitvia-studio' ),
+			'menu_order'   => __( 'Order', 'leitvia-studio' ),
+			'post_date'    => __( 'Date', 'leitvia-studio' ),
+			'post_content' => __( 'Content', 'leitvia-studio' ),
+			'terms'        => __( 'Categories and tags', 'leitvia-studio' ),
+			'value'        => __( 'Setting', 'leitvia-studio' ),
+			'rows'         => __( 'Table rows', 'leitvia-studio' ),
+			'product'      => __( 'Product data', 'leitvia-studio' ),
+			'term'         => __( 'Category or tag', 'leitvia-studio' ),
+			'attribute'    => __( 'Product attribute', 'leitvia-studio' ),
+			'review'       => __( 'Review', 'leitvia-studio' ),
+		);
+		$meta  = array(
+			Abilities\Content::AI_META      => __( 'Written by AI', 'leitvia-studio' ),
+			Abilities\Content::SOURCES_META => __( 'Sources', 'leitvia-studio' ),
+			'_wp_attachment_image_alt'      => __( 'Alternative text', 'leitvia-studio' ),
+			'_thumbnail_id'                 => __( 'Featured image', 'leitvia-studio' ),
+			'_wp_page_template'             => __( 'Template', 'leitvia-studio' ),
+		);
+		$field = array_shift( $path );
+		if ( 'meta_input' === $field && $path ) {
+			$name = (string) array_shift( $path );
+			return $path ? $name . ': ' . implode( ' / ', $path ) : ( $meta[ $name ] ?? $name );
+		}
+		$label = $names[ $field ] ?? (string) $field;
+		/* translators: 1: name of a field such as Setting, 2: the keys inside it. */
+		return $path ? sprintf( __( '%1$s: %2$s', 'leitvia-studio' ), $label, implode( ' / ', $path ) ) : $label;
+	}
+
+	/**
+	 * A value of the diff for people: the name of a post status, Yes and No for the AI mark.
+	 *
+	 * @param string[] $path Field name and keys, empty for a block.
+	 * @param string   $text Value as text.
+	 */
+	private static function readable( array $path, string $text ): string {
+		if ( '' === $text ) {
+			return '';
+		}
+		if ( array( 'post_status' ) === $path ) {
+			$status = get_post_status_object( $text );
+			return $status ? (string) $status->label : $text;
+		}
+		if ( array( 'meta_input', Abilities\Content::AI_META ) === $path ) {
+			return in_array( strtolower( $text ), array( '0', 'false', 'no' ), true ) ? __( 'No', 'leitvia-studio' ) : __( 'Yes', 'leitvia-studio' );
+		}
+		return $text;
+	}
+
+	/**
 	 * Entries of one changed field. A value with keys (an option such as the content model or the Studio settings, the
 	 * fields of a post) gives one entry per changed key, two levels deep (field:value.postTypes.<type>), each with its
 	 * whole value, so a person reads what changes without a cut. A long text shows from shortly before its first
@@ -260,6 +363,19 @@ final class Diff {
 				}
 			}
 		}
+		// Number of each block among the blocks of its type on its side, in document order: Paragraph 3 is the third.
+		$nth      = static function ( array $nodes ): array {
+			$seen = array();
+			return array_map(
+				static function ( array $node ) use ( &$seen ): int {
+					$seen[ $node['name'] ] = ( $seen[ $node['name'] ] ?? 0 ) + 1;
+					return $seen[ $node['name'] ];
+				},
+				$nodes
+			);
+		};
+		$old_nth  = $nth( $old );
+		$new_nth  = $nth( $new );
 		$old_rank = self::ranks( $old, array_flip( $pairs ), array() );
 		$new_rank = self::ranks( $new, $pairs, $pairs );
 		$changes  = array();
@@ -281,7 +397,7 @@ final class Diff {
 		foreach ( $new as $key => $node ) {
 			if ( ! isset( $pairs[ $key ] ) ) {
 				$values    = $whole( $node, true );
-				$changes[] = self::entry( self::label( $key, $node ), 'added', '', $node['text'], array_map( 'strval', array_keys( $values ) ), $values, $node['name'] );
+				$changes[] = self::entry( self::label( $key, $node ), 'added', '', $node['text'], array_map( 'strval', array_keys( $values ) ), $values, $node['name'] ) + array( 'nth' => $new_nth[ $key ] );
 				continue;
 			}
 			$was = $old[ $pairs[ $key ] ];
@@ -296,14 +412,14 @@ final class Diff {
 						'after'  => self::text( $node['attrs'][ $name ] ?? '' ),
 					);
 				}
-				$changes[] = self::entry( self::label( $key, $node ), 'changed', $was['text'], $node['text'], array_map( 'strval', $attrs ), $values, $node['name'] );
+				$changes[] = self::entry( self::label( $key, $node ), 'changed', $was['text'], $node['text'], array_map( 'strval', $attrs ), $values, $node['name'] ) + array( 'nth' => $new_nth[ $key ] );
 			} elseif ( $old_rank[ $pairs[ $key ] ] !== $new_rank[ $key ] ) {
-				$changes[] = self::entry( self::label( $key, $node ), 'moved', $was['text'], $node['text'], array(), array(), $node['name'] );
+				$changes[] = self::entry( self::label( $key, $node ), 'moved', $was['text'], $node['text'], array(), array(), $node['name'] ) + array( 'nth' => $new_nth[ $key ] );
 			}
 		}
 		foreach ( array_diff_key( $old, array_flip( $pairs ) ) as $key => $node ) {
 			$values    = $whole( $node, false );
-			$changes[] = self::entry( self::label( $key, $node ), 'removed', $node['text'], '', array_map( 'strval', array_keys( $values ) ), $values, $node['name'] );
+			$changes[] = self::entry( self::label( $key, $node ), 'removed', $node['text'], '', array_map( 'strval', array_keys( $values ) ), $values, $node['name'] ) + array( 'nth' => $old_nth[ $key ] );
 		}
 		return $changes;
 	}

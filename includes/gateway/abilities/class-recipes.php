@@ -35,7 +35,10 @@ final class Recipes {
 			__( 'List recipes', 'leitvia-studio' ),
 			/* translators: %s: product name */
 			sprintf( __( 'Lists the site recipes of %s and its add-ons with owner, pages and whether the plugins they require are active.', 'leitvia-studio' ), leitvia_studio_brand()['name'] ),
-			array(),
+			array(
+				'type'                 => 'object',
+				'additionalProperties' => false,
+			),
 			array(
 				'type'  => 'array',
 				'items' => array(
@@ -68,7 +71,7 @@ final class Recipes {
 			array(
 				'args'  => array(
 					'label'               => __( 'Apply recipe', 'leitvia-studio' ),
-					'description'         => __( 'Sets up the site from a recipe of leitvia/list-recipes: content model and building blocks, token set, style variation, header and footer, pages from patterns, navigation, reading settings and options that save data. Each part runs through its own ability with the autonomy level of its area; what may not go live lands in one change package, and with a package key everything does. Settings that point to a page waiting in that package (front page, privacy policy page) are set when the package is applied. Pages that exist, and variation, header, footer and navigation changed since a recipe wrote them, are kept, as is the variation while a token set is active, so the recipe can run again after the package was applied. parts, pages and buildingBlocks limit the run to a selection, and slugs gives recipe pages other addresses; navigation and footer then link only the pages that are on the site or come in this run, and a navigation without any of them waits. dryRun reports what would change without writing. Review the package with leitvia/get-package. With settle, a person (manage_options, not the agent role) in the admin, neither signed in with an application password nor calling over MCP, who runs it without a package key applies what collects at once: applied lists the packages applied in full, which can be rolled back in the Inbox, and partial the packages applied in part, with their errors. Without settle the package waits.', 'leitvia-studio' ),
+					'description'         => __( 'Sets up the site from a recipe of leitvia/list-recipes: content model, building blocks, token set, style variation, header and footer, pages from patterns, navigation and settings, each part through its own ability and autonomy level. What may not go live lands in one change package; review it with leitvia/get-package. parts, pages and buildingBlocks limit the run, dryRun reports what would change without writing.', 'leitvia-studio' ),
 					'input_schema'        => array(
 						'type'                 => 'object',
 						'properties'           => array(
@@ -194,6 +197,7 @@ final class Recipes {
 						is_array( $input ) ? $input : array()
 					),
 					'meta'                => array(
+						'details'      => __( 'Sets up the site from a recipe of leitvia/list-recipes: content model and building blocks, token set, style variation, header and footer, pages from patterns, navigation, reading settings and options that save data. Each part runs through its own ability with the autonomy level of its area; what may not go live lands in one change package, and with a package key everything does. Settings that point to a page waiting in that package (front page, privacy policy page) are set when the package is applied. Pages that exist, and variation, header, footer and navigation changed since a recipe wrote them, are kept, as is the variation while a token set is active, so the recipe can run again after the package was applied. parts, pages and buildingBlocks limit the run to a selection, and slugs gives recipe pages other addresses; navigation and footer then link only the pages that are on the site or come in this run, and a navigation without any of them waits. dryRun reports what would change without writing. Review the package with leitvia/get-package. With settle, a person (manage_options, not the agent role) in the admin, neither signed in with an application password nor calling over MCP, who runs it without a package key applies what collects at once: applied lists the packages applied in full, which can be rolled back in the Inbox, and partial the packages applied in part, with their errors. Without settle the package waits.', 'leitvia-studio' ),
 						// It replaces style variation, header, footer and navigation, and each run writes again.
 						'annotations'  => array(
 							'readonly'      => false,

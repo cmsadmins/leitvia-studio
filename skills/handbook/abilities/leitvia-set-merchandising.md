@@ -1,6 +1,6 @@
 # leitvia/set-merchandising
 
-Generated from Leitvia Studio 1.3.69. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.70. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Set merchandising.** Sets the featured flag, the upsells, the cross-sells and the sort order of one product. The lists replace the current ones. Read the product with leitvia/get-product first and send its hash as base_hash; product IDs come from leitvia/list-products.
 
@@ -14,6 +14,6 @@ MCP tool `leitvia-set-merchandising`, REST POST. Annotations: readonly false, de
 | `cross_sells` | array of integer, min `1`, max items `20` |  |  |
 | `menu_order` | integer |  |  |
 | `base_hash` | string | yes | Hash of the target as last read; empty for a new object. |
-| `package` | string, max length `64` |  | Key of the task: a write with a key always goes into the change package of that key, even where the autonomy would allow it live, and operations with the same key share that package. |
+| `package` | string, max length `64` |  | Key of the task: every write with the same key waits in one change package, even where it could go live. |
 
 Output: the write result. Its fields: [Write results](../README.md#write-results).

@@ -42,6 +42,19 @@ const PREVIEW_AREAS = [
 	[ 'cta', __( 'Call to action', 'leitvia-studio' ) ],
 ];
 
+/**
+ * The sample page of the preview: the first contract pattern of each area in PREVIEW_AREAS.
+ *
+ * @param {Array} patterns Patterns of the contract.
+ * @return {Array<{area: string, label: string, pattern: Object}>} Sections.
+ */
+export const previewPatterns = ( patterns = [] ) =>
+	PREVIEW_AREAS.map( ( [ area, label ] ) => ( {
+		area,
+		label,
+		pattern: patterns.find( ( pattern ) => pattern.area === area ),
+	} ) ).filter( ( entry ) => entry.pattern );
+
 const fieldKey = ( group, slug ) => `${ group }:${ slug }`;
 const fieldId = ( slug ) => `leitvia-studio-token-color-${ slug }`;
 const longHex = ( hex ) =>
@@ -299,15 +312,19 @@ function ColorEdit( { data, field, onChange, aliases } ) {
 	);
 }
 
-function Preview( { setId, patterns, version } ) {
+export function Preview( { setId, patterns, version, heading, headingRef } ) {
 	const [ width, setWidth ] = useState( 1440 );
 	return (
 		<section
 			aria-labelledby="leitvia-studio-tokens-preview"
 			className="leitvia-studio-tokens__section"
 		>
-			<h2 id="leitvia-studio-tokens-preview">
-				{ __( 'Preview', 'leitvia-studio' ) }
+			<h2
+				id="leitvia-studio-tokens-preview"
+				ref={ headingRef }
+				tabIndex={ -1 }
+			>
+				{ heading ?? __( 'Preview', 'leitvia-studio' ) }
 			</h2>
 			<p>
 				{ __(
@@ -438,7 +455,7 @@ function useSet( id ) {
 				apiFetch( {
 					path: `/leitvia-studio/v1/token-sets/${ id }/check`,
 				} ),
-				apiFetch( { path: '/leitvia-studio/v1/contract' } ),
+				apiFetch( { path: '/leitvia-studio/v1/contract?tokens=1' } ),
 			] );
 			setState( {
 				title: post.title.raw,
@@ -655,13 +672,7 @@ export default function Editor( { id } ) {
 	const stored = state.check.findings.filter(
 		( finding ) => 'error' === finding.severity
 	);
-	const patterns = PREVIEW_AREAS.map( ( [ area, label ] ) => ( {
-		area,
-		label,
-		pattern: ( state.contract.patterns ?? [] ).find(
-			( pattern ) => pattern.area === area
-		),
-	} ) ).filter( ( entry ) => entry.pattern );
+	const patterns = previewPatterns( state.contract.patterns );
 
 	const save = async ( event ) => {
 		event.preventDefault();

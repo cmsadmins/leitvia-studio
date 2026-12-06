@@ -79,6 +79,9 @@ final class Endpoint {
 		if ( ! self::origin_allowed( (string) $request->get_header( 'origin' ) ) ) {
 			return new \WP_REST_Response( array( 'message' => 'Origin not allowed.' ), 403 );
 		}
+		if ( ! self::host_allowed( (string) $request->get_header( 'host' ) ) ) {
+			return new \WP_REST_Response( array( 'message' => __( 'Host not allowed: the request names a host other than this site. Use the address of the site.', 'leitvia-studio' ) ), 421 );
+		}
 		if ( ! Abilities::can_use() ) {
 			return new \WP_REST_Response(
 				array( 'message' => __( 'Connect over OAuth, or sign in with the user name and application password of an agent.', 'leitvia-studio' ) ),
@@ -104,6 +107,10 @@ final class Endpoint {
 			$context = Envelope::read( $message, $request );
 		} catch ( Protocol_Error $error ) {
 			return self::error( $id, $error, $error->status );
+		}
+		$groups = Tools::groups( is_string( $request->get_param( 'group' ) ) ? $request->get_param( 'group' ) : '' );
+		if ( $groups ) {
+			$context = new Context( $context->version, $context->modern, $context->capabilities, $context->session, $groups );
 		}
 		// Scopes and rate limit of an OAuth token; HTTP status in both revisions, OAuth clients read it.
 		$denial = Bearer::denial( (string) $message['method'], is_array( $message['params'] ?? null ) ? $message['params'] : array() );
@@ -239,6 +246,33 @@ final class Endpoint {
 	 */
 	private static function origin_allowed( string $origin ): bool {
 		return '' === $origin || self::origin_parts( $origin ) === self::origin_parts( home_url() );
+	}
+
+	/**
+	 * Whether the Host header names this site (DNS rebinding); only the host counts, the port may differ behind a proxy.
+	 * Opt in with the filter; then the hosts of home_url() and site_url() and their www or non-www variants pass. A
+	 * request without Host passes.
+	 *
+	 * @param string $header Value of the header Host.
+	 */
+	private static function host_allowed( string $header ): bool {
+		/**
+		 * Filters whether the MCP endpoint compares the Host header with the host of the site; off by default, as hosts
+		 * behind proxies and CDNs differ too often.
+		 *
+		 * @param bool $check Check the host, default false.
+		 */
+		if ( '' === $header || ! apply_filters( 'leitvia_studio_mcp_check_host', false ) ) {
+			return true;
+		}
+		$host    = strtolower( (string) wp_parse_url( 'http://' . $header, PHP_URL_HOST ) );
+		$allowed = array();
+		foreach ( array( home_url(), site_url() ) as $url ) {
+			$name      = self::origin_parts( $url )[1];
+			$allowed[] = $name;
+			$allowed[] = str_starts_with( $name, 'www.' ) ? substr( $name, 4 ) : 'www.' . $name;
+		}
+		return '' !== $host && in_array( $host, $allowed, true );
 	}
 
 	/**

@@ -1,32 +1,114 @@
-// Inbox detail: one change package with the diff of each operation, a checkbox per open operation, and the buttons to
-// apply the selected operations, reject the package or roll it back. Status messages go to the live region.
+// Inbox detail: one change package with its preview before and after (detail/preview.js), what each operation changes
+// in plain words (detail/fields.js) with the technical diff folded below (detail/technical.js), a checkbox per open
+// operation, and the buttons to apply the selected operations, reject the package or roll it back. Applied steps keep
+// their changes with the time they went live. Status messages go to the live region; after applying they link to the
+// page, after a rollback they offer to apply it again.
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { useCallback, useEffect, useState } from '@wordpress/element';
+import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
+import { dispatch } from '@wordpress/data';
+import { store as noticesStore } from '@wordpress/notices';
 import { Button, CheckboxControl, Flex, Notice } from '@wordpress/components';
 import Breadcrumbs from '../breadcrumbs';
-import { errorText } from '../common';
+import { errorText, formatDate } from '../common';
 import ConfirmDialog from '../confirm-dialog';
 import Loading from '../loading';
 import More from '../more';
 import { notify } from '../notify';
 import { AREAS, KINDS, LEVELS } from '../agents/common';
 import {
-	changeLabel,
 	checksText,
 	findingText,
-	formatDate,
 	inboxUrl,
 	operationStatus,
 	stateLabel,
 	verifyText,
 } from './common';
+import PackagePreview from './detail/preview';
+import { Fields, StylesSummary } from './detail/fields';
+import Technical from './detail/technical';
+import { store as inboxStore } from './store';
 
 const path = ( id, action = '' ) =>
 	`/leitvia-studio/v1/packages/${ id }${ action ? '/' + action : '' }`;
 
 const selectable = ( item ) =>
 	'open' === item.status || 'conflict' === item.status;
+
+/**
+ * What applying did, step by step.
+ *
+ * @param {Object} report Answer of the apply route.
+ * @return {string} Text.
+ */
+function appliedText( report ) {
+	const parts = [
+		sprintf(
+			/* translators: %d: number of steps. */
+			_n(
+				'%d step applied.',
+				'%d steps applied.',
+				report.applied.length,
+				'leitvia-studio'
+			),
+			report.applied.length
+		),
+	];
+	if ( report.conflicts.length ) {
+		parts.push(
+			sprintf(
+				/* translators: %d: number of steps. */
+				_n(
+					'%d step has a conflict.',
+					'%d steps have a conflict.',
+					report.conflicts.length,
+					'leitvia-studio'
+				),
+				report.conflicts.length
+			)
+		);
+	}
+	if ( report.errors.length ) {
+		parts.push(
+			sprintf(
+				/* translators: %d: number of steps. */
+				_n(
+					'%d step was refused.',
+					'%d steps were refused.',
+					report.errors.length,
+					'leitvia-studio'
+				),
+				report.errors.length
+			)
+		);
+	}
+	return parts.join( ' ' );
+}
+
+/**
+ * Links to the post the first of these steps wrote: view it and edit it.
+ *
+ * @param {Object|undefined} pkg Package as loaded after the step.
+ * @param {number[]}         ids Steps.
+ * @return {Array<Object>} Actions of a notice.
+ */
+function pageLinks( pkg, ids ) {
+	const applied = pkg?.items?.find(
+		( item ) => ids.includes( item.id ) && item.applied?.url
+	)?.applied;
+	return applied
+		? [
+				{
+					label: __( 'View page', 'leitvia-studio' ),
+					url: applied.url,
+				},
+				applied.edit && {
+					label: __( 'Edit', 'leitvia-studio' ),
+					url: applied.edit,
+				},
+			].filter( Boolean )
+		: [];
+}
 
 /**
  * Sentence about a target someone changed: who saved it last.
@@ -72,216 +154,6 @@ function Hashes( { before, now } ) {
 				) }
 			</p>
 		</More>
-	);
-}
-
-/**
- * An attribute of a diff entry with its value: before → after, or the one side there is.
- *
- * @param {string} name   Attribute name.
- * @param {Object} values Before and after as text, may be missing.
- * @return {string} Text.
- */
-const attributeText = ( name, values ) => {
-	const sides = [ values?.before, values?.after ].filter( Boolean );
-	return sides.length ? `${ name }: ${ sides.join( ' → ' ) }` : name;
-};
-
-function Diff( { item } ) {
-	if ( item.diff_error ) {
-		return (
-			<p>
-				{ __(
-					'The changes of this step cannot be shown. Use the preview.',
-					'leitvia-studio'
-				) }
-			</p>
-		);
-	}
-	if ( ! item.diff?.length ) {
-		return null;
-	}
-	return (
-		<div className="leitvia-studio-inbox__diff">
-			<table className="widefat striped">
-				<caption>
-					{ sprintf(
-						/* translators: %d: step number. */
-						__( 'Changes of step %d', 'leitvia-studio' ),
-						item.id
-					) }
-				</caption>
-				<thead>
-					<tr>
-						<th scope="col">
-							{ __( 'Change', 'leitvia-studio' ) }
-						</th>
-						<th scope="col">
-							{ __( 'Block or field', 'leitvia-studio' ) }
-						</th>
-						<th scope="col">
-							{ __( 'Before', 'leitvia-studio' ) }
-						</th>
-						<th scope="col">{ __( 'After', 'leitvia-studio' ) }</th>
-					</tr>
-				</thead>
-				<tbody>
-					{ item.diff.map( ( change, index ) => (
-						<tr key={ index }>
-							<td>
-								{ changeLabel( change.change ) }
-								{ change.attrs_changed?.length > 0 && (
-									<>
-										<br />
-										{ sprintf(
-											/* translators: %s: list of attribute names. */
-											__(
-												'Attributes: %s',
-												'leitvia-studio'
-											),
-											change.attrs_changed
-												.map( ( name ) =>
-													attributeText(
-														name,
-														change.attrs?.[ name ]
-													)
-												)
-												.join( ', ' )
-										) }
-									</>
-								) }
-							</td>
-							<td>
-								<code>{ change.id }</code>
-								{ change.block && (
-									<>
-										<br />
-										<code>{ change.block }</code>
-									</>
-								) }
-							</td>
-							<td>{ change.before_text }</td>
-							<td>{ change.after_text }</td>
-						</tr>
-					) ) }
-				</tbody>
-			</table>
-		</div>
-	);
-}
-
-/**
- * One side of a preset change: a swatch for colors, always with the value as text.
- *
- * @param {Object}  props       Props.
- * @param {string}  props.value Hex color or font family, '' when missing.
- * @param {boolean} props.color Whether the value is a color.
- */
-function Value( { value, color } ) {
-	if ( ! value ) {
-		return __( 'none', 'leitvia-studio' );
-	}
-	return (
-		<>
-			{ color && (
-				<span
-					className="leitvia-studio-inbox__swatch"
-					style={ { background: value } }
-					aria-hidden="true"
-				/>
-			) }
-			<code>{ value }</code>
-		</>
-	);
-}
-
-/**
- * Global styles in words: what the operation activates and the colors and fonts that change.
- *
- * @param {Object} props      Props.
- * @param {Object} props.item Operation with styles.
- */
-function StylesSummary( { item } ) {
-	const { token_set: set, colors = [], fonts = [] } = item.styles;
-	const tables = [
-		[
-			colors,
-			true,
-			/* translators: %d: step number. */
-			__( 'Colors that change with step %d', 'leitvia-studio' ),
-			__( 'Color', 'leitvia-studio' ),
-		],
-		[
-			fonts,
-			false,
-			/* translators: %d: step number. */
-			__( 'Fonts that change with step %d', 'leitvia-studio' ),
-			__( 'Font', 'leitvia-studio' ),
-		],
-	];
-	return (
-		<>
-			<p>
-				{ set
-					? sprintf(
-							/* translators: %s: title of a token set. */
-							__(
-								'Activates the token set %s. Colors, fonts and spacing of the whole site change; check the preview before you apply.',
-								'leitvia-studio'
-							),
-							set
-						)
-					: __(
-							'Changes the global styles. Colors, fonts and spacing of the whole site can change; check the preview before you apply.',
-							'leitvia-studio'
-						) }
-			</p>
-			{ tables.map(
-				( [ rows, color, caption, label ] ) =>
-					rows.length > 0 && (
-						<div
-							className="leitvia-studio-inbox__diff"
-							key={ label }
-						>
-							<table className="widefat striped">
-								<caption>
-									{ sprintf( caption, item.id ) }
-								</caption>
-								<thead>
-									<tr>
-										<th scope="col">{ label }</th>
-										<th scope="col">
-											{ __( 'Before', 'leitvia-studio' ) }
-										</th>
-										<th scope="col">
-											{ __( 'After', 'leitvia-studio' ) }
-										</th>
-									</tr>
-								</thead>
-								<tbody>
-									{ rows.map( ( row ) => (
-										<tr key={ row.slug }>
-											<th scope="row">{ row.name }</th>
-											<td>
-												<Value
-													value={ row.before }
-													color={ color }
-												/>
-											</td>
-											<td>
-												<Value
-													value={ row.after }
-													color={ color }
-												/>
-											</td>
-										</tr>
-									) ) }
-								</tbody>
-							</table>
-						</div>
-					)
-			) }
-		</>
 	);
 }
 
@@ -338,6 +210,15 @@ function Operation( { item, checked, onToggle } ) {
 				/>
 			) }
 			<p>{ facts.join( '. ' ) }.</p>
+			{ item.applied?.at && (
+				<p>
+					{ sprintf(
+						/* translators: %s: date and time. */
+						__( 'Applied on %s', 'leitvia-studio' ),
+						formatDate( item.applied.at )
+					) }
+				</p>
+			) }
 			<More>
 				<p>
 					{ sprintf(
@@ -376,18 +257,9 @@ function Operation( { item, checked, onToggle } ) {
 					</ul>
 				</>
 			) }
-			{ item.styles ? (
-				<>
-					<StylesSummary item={ item } />
-					<More
-						summary={ __( 'Technical changes', 'leitvia-studio' ) }
-					>
-						<Diff item={ item } />
-					</More>
-				</>
-			) : (
-				<Diff item={ item } />
-			) }
+			{ item.styles && <StylesSummary item={ item } /> }
+			{ ( ! item.styles || item.diff_error ) && <Fields item={ item } /> }
+			<Technical item={ item } />
 		</section>
 	);
 }
@@ -398,6 +270,12 @@ export default function InboxDetail( { id } ) {
 	const [ busy, setBusy ] = useState( '' );
 	const [ rollbackConflicts, setRollbackConflicts ] = useState( [] );
 	const [ rejecting, setRejecting ] = useState( false );
+	const [ rollingBack, setRollingBack ] = useState( false );
+	const [ reapplying, setReapplying ] = useState( false );
+	// One decision at a time: Undo sits in the snackbar and in the notice, both may be clicked.
+	const running = useRef( false );
+	// The messages of this package replace each other.
+	const noticeId = `leitvia-studio-package-${ id }`;
 	// The last result stays next to the buttons; the snackbar below the fold is gone after a few seconds.
 	const [ outcome, setOutcome ] = useState( null );
 
@@ -411,6 +289,7 @@ export default function InboxDetail( { id } ) {
 							.filter( selectable )
 							.map( ( item ) => item.id )
 					);
+					return data;
 				} )
 				.catch( ( error ) => {
 					setPackage( false );
@@ -445,7 +324,19 @@ export default function InboxDetail( { id } ) {
 		);
 	}
 
-	const run = async ( action, data, done ) => {
+	/**
+	 * Sends a decision, shows the new state and says how it went.
+	 *
+	 * @param {string}                                 action  apply, reject or rollback.
+	 * @param {Object}                                 data    Body of the request.
+	 * @param {(report: Object) => string}             done    Text from the answer.
+	 * @param {(report: Object, pkg: Object) => Array} actions Buttons of the message from the answer and the package loaded after it.
+	 */
+	const run = async ( action, data, done, actions = () => [] ) => {
+		if ( running.current ) {
+			return;
+		}
+		running.current = true;
 		setBusy( action );
 		setRollbackConflicts( [] );
 		setOutcome( null );
@@ -481,14 +372,19 @@ export default function InboxDetail( { id } ) {
 					current.filter( ( op ) => 'applied' !== stepStatus[ op ] )
 				);
 			}
+			if ( Number.isInteger( result?.open ) ) {
+				dispatch( inboxStore ).setOpenCount( result.open );
+			}
 			const status =
 				result.conflicts?.length || result.errors?.length
 					? 'error'
 					: 'success';
 			const text = done( result );
-			notify( status, text );
 			setOutcome( { status, text } );
-			await load();
+			const links = actions( result, await load() );
+			// A snackbar holds one action; the notice next to the buttons keeps them all.
+			notify( status, text, links.slice( 0, 1 ), noticeId );
+			setOutcome( { status, text, actions: links } );
 		} catch ( error ) {
 			setRollbackConflicts( error.data?.conflicts ?? [] );
 			notify(
@@ -500,6 +396,7 @@ export default function InboxDetail( { id } ) {
 			);
 		} finally {
 			setBusy( '' );
+			running.current = false;
 		}
 	};
 
@@ -512,54 +409,66 @@ export default function InboxDetail( { id } ) {
 			);
 			return;
 		}
-		run( 'apply', { operations: selected }, ( report ) => {
-			const parts = [
-				sprintf(
-					/* translators: %d: number of steps. */
-					_n(
-						'%d step applied.',
-						'%d steps applied.',
-						report.applied.length,
-						'leitvia-studio'
-					),
-					report.applied.length
-				),
-			];
-			if ( report.conflicts.length ) {
-				parts.push(
-					sprintf(
-						/* translators: %d: number of steps. */
-						_n(
-							'%d step has a conflict.',
-							'%d steps have a conflict.',
-							report.conflicts.length,
-							'leitvia-studio'
-						),
-						report.conflicts.length
-					)
-				);
-			}
-			if ( report.errors.length ) {
-				parts.push(
-					sprintf(
-						/* translators: %d: number of steps. */
-						_n(
-							'%d step was refused.',
-							'%d steps were refused.',
-							report.errors.length,
-							'leitvia-studio'
-						),
-						report.errors.length
-					)
-				);
-			}
-			return parts.join( ' ' );
-		} );
+		run(
+			'apply',
+			{ operations: selected },
+			appliedText,
+			( report, fresh ) => pageLinks( fresh, report.applied )
+		);
 	};
+
+	const rollback = () =>
+		run(
+			'rollback',
+			{},
+			() => __( 'Change rolled back.', 'leitvia-studio' ),
+			// Only while the package can come back (a file of add-media is gone after the first apply).
+			( report, fresh ) =>
+				fresh?.reapply
+					? [
+							{
+								label: __( 'Undo', 'leitvia-studio' ),
+								onClick: () => {
+									dispatch( noticesStore ).removeNotice(
+										noticeId
+									);
+									run(
+										'apply',
+										{ operations: report.rolled_back },
+										appliedText,
+										( applied, again ) =>
+											pageLinks( again, applied.applied )
+									);
+								},
+							},
+						]
+					: []
+		).then( () => setRollingBack( false ) );
+	// What a rollback does, one sentence per target (steps on the same target say the same).
+	const consequences = [
+		...new Set(
+			pkg.items
+				.filter( ( item ) => 'applied' === item.status && item.undo )
+				.map( ( item ) => item.undo )
+		),
+	];
 
 	const open = pkg.items.filter( selectable );
 	const canDecide = [ 'open', 'partial' ].includes( pkg.state );
 	const canRollBack = [ 'applied', 'partial' ].includes( pkg.state );
+	// After a reload Undo is gone; a rolled back package that can come back offers it here.
+	const canReapply = 'rolled_back' === pkg.state && pkg.reapply;
+	const reapply = () =>
+		run(
+			'apply',
+			{
+				operations: pkg.items
+					.filter( ( item ) => 'rolled_back' === item.status )
+					.map( ( item ) => item.id ),
+			},
+			appliedText,
+			( report, fresh ) => pageLinks( fresh, report.applied )
+		).then( () => setReapplying( false ) );
 	const facts = [
 		[ __( 'Status', 'leitvia-studio' ), stateLabel( pkg.state ) ],
 		[ __( 'Agent', 'leitvia-studio' ), pkg.agent ],
@@ -583,20 +492,7 @@ export default function InboxDetail( { id } ) {
 					</div>
 				) ) }
 			</dl>
-			{ pkg.preview && (
-				<p>
-					<a
-						href={ pkg.preview }
-						target="_blank"
-						rel="noopener noreferrer"
-					>
-						{ __(
-							'Preview the changes (opens in a new tab)',
-							'leitvia-studio'
-						) }
-					</a>
-				</p>
-			) }
+			<PackagePreview previews={ pkg.previews } open={ canDecide } />
 			{ pkg.verify?.findings?.length > 0 && (
 				<>
 					<h3>
@@ -680,6 +576,18 @@ export default function InboxDetail( { id } ) {
 							{ __( 'Reject', 'leitvia-studio' ) }
 						</Button>
 					) }
+					{ canReapply && (
+						<Button
+							__next40pxDefaultSize
+							variant="secondary"
+							isBusy={ 'apply' === busy }
+							disabled={ '' !== busy }
+							accessibleWhenDisabled
+							onClick={ () => setReapplying( true ) }
+						>
+							{ __( 'Apply again', 'leitvia-studio' ) }
+						</Button>
+					) }
 					{ canRollBack && (
 						<Button
 							__next40pxDefaultSize
@@ -687,14 +595,7 @@ export default function InboxDetail( { id } ) {
 							isBusy={ 'rollback' === busy }
 							disabled={ '' !== busy }
 							accessibleWhenDisabled
-							onClick={ () =>
-								run( 'rollback', {}, () =>
-									__(
-										'Change rolled back.',
-										'leitvia-studio'
-									)
-								)
-							}
+							onClick={ () => setRollingBack( true ) }
 						>
 							{ __( 'Roll back', 'leitvia-studio' ) }
 						</Button>
@@ -702,7 +603,11 @@ export default function InboxDetail( { id } ) {
 				</Flex>
 			</form>
 			{ outcome && (
-				<Notice status={ outcome.status } isDismissible={ false }>
+				<Notice
+					status={ outcome.status }
+					isDismissible={ false }
+					actions={ outcome.actions }
+				>
 					{ outcome.text }
 				</Notice>
 			) }
@@ -725,6 +630,48 @@ export default function InboxDetail( { id } ) {
 							'leitvia-studio'
 						) }
 					</p>
+				</ConfirmDialog>
+			) }
+			{ reapplying && (
+				<ConfirmDialog
+					title={ __( 'Apply this change?', 'leitvia-studio' ) }
+					confirmLabel={ __( 'Apply again', 'leitvia-studio' ) }
+					isBusy={ 'apply' === busy }
+					onCancel={ () => setReapplying( false ) }
+					onConfirm={ reapply }
+				>
+					<p>
+						{ __(
+							'The steps that were rolled back go live again.',
+							'leitvia-studio'
+						) }
+					</p>
+				</ConfirmDialog>
+			) }
+			{ rollingBack && (
+				<ConfirmDialog
+					title={ __( 'Roll back this change?', 'leitvia-studio' ) }
+					confirmLabel={ __( 'Roll back', 'leitvia-studio' ) }
+					isDestructive
+					isBusy={ 'rollback' === busy }
+					onCancel={ () => setRollingBack( false ) }
+					onConfirm={ rollback }
+				>
+					{ consequences.length > 1 ? (
+						<ul>
+							{ consequences.map( ( text ) => (
+								<li key={ text }>{ text }</li>
+							) ) }
+						</ul>
+					) : (
+						<p>
+							{ consequences[ 0 ] ??
+								__(
+									'The applied steps go back to their earlier state.',
+									'leitvia-studio'
+								) }
+						</p>
+					) }
 				</ConfirmDialog>
 			) }
 		</div>

@@ -66,10 +66,38 @@ class Test_Brand extends WP_UnitTestCase {
 				'menu_title'  => 'Leitvia Studio',
 				'logo_url'    => '',
 				'support_url' => '',
+				'vendor'      => 'CMS ADMINS',
+				'vendor_url'  => 'https://www.cms-admins.de/',
+				'account_url' => 'https://leitvia.com/account/',
+				'product_url' => 'https://leitvia.com/',
+				'demo_url'    => 'https://demo.leitvia.com/',
 			),
 			leitvia_studio_brand()
 		);
+		$this->assertSame( leitvia_studio_brand(), \LeitviaStudio\Brand::get() );
 		$this->assertSame( 'Leitvia', leitvia_studio_brand_short() );
+	}
+
+	/**
+	 * The filter replaces support link, maker and product site; doc and pricing links follow the product site.
+	 */
+	public function test_brand_filter_overrides_support_url(): void {
+		$filter = static fn( array $brand ): array => array(
+			'support_url' => 'https://acme.example/help/',
+			'vendor'      => 'Acme',
+			'vendor_url'  => 'https://acme.example/',
+			'product_url' => 'https://docs.acme.example',
+		) + $brand;
+		add_filter( 'leitvia_studio_brand', $filter );
+		$brand  = \LeitviaStudio\Brand::get();
+		$doc    = \LeitviaStudio\Settings\Docs::url( 'agents', 'en_US' );
+		$plans  = Admin::pro_url( 'de_DE' );
+		remove_filter( 'leitvia_studio_brand', $filter );
+		$this->assertSame( 'https://acme.example/help/', $brand['support_url'] );
+		$this->assertSame( 'Acme', $brand['vendor'] );
+		$this->assertSame( 'https://acme.example/', $brand['vendor_url'] );
+		$this->assertSame( 'https://docs.acme.example/docs/agents/', $doc );
+		$this->assertSame( 'https://docs.acme.example/de/preise/', $plans );
 	}
 
 	/**
@@ -86,7 +114,7 @@ class Test_Brand extends WP_UnitTestCase {
 		add_filter( 'leitvia_studio_brand', $filter );
 		$brand  = leitvia_studio_brand();
 		remove_filter( 'leitvia_studio_brand', $filter );
-		$this->assertSame( array( 'name', 'menu_title', 'logo_url', 'support_url' ), array_keys( $brand ) );
+		$this->assertSame( array( 'name', 'menu_title', 'logo_url', 'support_url', 'vendor', 'vendor_url', 'account_url', 'product_url', 'demo_url' ), array_keys( $brand ) );
 		$this->assertSame( 'Leitvia Studio', $brand['name'] );
 		$this->assertSame( 'Leitvia Studio', $brand['menu_title'] );
 		$this->assertSame( '', $brand['logo_url'] );
@@ -110,9 +138,14 @@ class Test_Brand extends WP_UnitTestCase {
 		Admin::render();
 		$html = (string) ob_get_clean();
 		$this->assertStringContainsString( '<img src="https://example.org/wp-content/uploads/acme.png" alt="" class="leitvia-studio-brand__logo">', $html );
-		$this->assertStringContainsString( '<span class="leitvia-studio-brand__name">Acme Sites</span> <a class="leitvia-studio-brand__by" href="https://acme.example/help/">Support</a>', $html );
+		$this->assertStringContainsString( '<span class="leitvia-studio-brand__name">Acme Sites</span></p>', $html );
 		$this->assertStringNotContainsString( 'Leitvia', wp_strip_all_tags( $html ) );
 		$this->assertStringNotContainsString( 'cms-admins.de', $html );
+		// The support link of the brand sits in the Help tab, named after the brand.
+		Admin::help_tab();
+		$tab = get_current_screen()->get_help_tab( 'leitvia-studio-about' );
+		$this->assertSame( 'Acme Sites', $tab['title'] ?? '' );
+		$this->assertSame( '<p><a href="https://acme.example/help/">Support</a></p>', $tab['content'] ?? '' );
 	}
 
 	/**

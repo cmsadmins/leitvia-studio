@@ -8,7 +8,7 @@ import '../inbox/style.scss';
 export const title = __( 'Agents', 'leitvia-studio' );
 
 export const intro = __(
-	'Give AI agents access to this site and decide what they may change on their own. What they propose waits in the Inbox.',
+	'Give AI agents access to this site and decide what they may change on their own.',
 	'leitvia-studio'
 );
 

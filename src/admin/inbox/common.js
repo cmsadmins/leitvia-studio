@@ -10,6 +10,15 @@ export const STATES = [
 	{ value: 'rolled_back', label: __( 'Rolled back', 'leitvia-studio' ) },
 ];
 
+// Tint of each package state in a StatusBadge.
+export const STATE_INTENTS = {
+	open: 'info',
+	partial: 'warning',
+	applied: 'success',
+	rejected: 'default',
+	rolled_back: 'default',
+};
+
 const OPERATION_STATUSES = {
 	open: __( 'Open', 'leitvia-studio' ),
 	conflict: __( 'Conflict', 'leitvia-studio' ),
@@ -33,21 +42,6 @@ export const changeLabel = ( value ) => CHANGES[ value ] ?? value;
 // Kept for the modules that import it; screenUrl() is the shared helper.
 export const inboxUrl = ( id ) =>
 	screenUrl( 'leitvia-studio-inbox', { package: id } );
-
-/**
- * Date and time of a UTC timestamp from the database in the language of the admin.
- *
- * @param {string} value Y-m-d H:i:s in UTC.
- * @return {string} Text.
- */
-export function formatDate( value ) {
-	if ( ! value ) {
-		return '';
-	}
-	return new Date( value.replace( ' ', 'T' ) + 'Z' ).toLocaleString(
-		document.documentElement.lang || undefined
-	);
-}
 
 /**
  * Result of the checks before writing: number of findings and the lowest composition score.

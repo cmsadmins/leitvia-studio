@@ -10,7 +10,6 @@ namespace LeitviaStudio\Rest;
 use LeitviaStudio\Gateway\Abilities\Commerce;
 use LeitviaStudio\Gateway\Autonomy;
 use LeitviaStudio\Gateway\Gateway;
-use LeitviaStudio\Gateway\Mcp;
 use LeitviaStudio\Gateway\Scope;
 use LeitviaStudio\Gateway\Store;
 use LeitviaStudio\Mcp\OAuth\OAuth;
@@ -50,7 +49,7 @@ final class Gateway_Access_Controller {
 	 * Registers the routes. Runs on rest_api_init.
 	 */
 	public static function register_routes(): void {
-		$can  = static fn(): bool => Gateway::is_person() && ! rest_get_authenticated_app_password() && ! Mcp::serving();
+		$can  = static fn(): bool => Gateway::person_decides();
 		$id   = array(
 			'id' => array(
 				'type'     => 'integer',

@@ -35,7 +35,34 @@ final class Packages {
 	 */
 	public const SNAPSHOT_META = '_leitvia_package_snapshot';
 
+	/**
+	 * Number of changed blocks per operation ID, counted when the operation is added, see label().
+	 */
+	public const CHANGES_META = '_leitvia_package_changes';
+
+	/**
+	 * The recipe run that made the package (registry name, "#", UUID of the run), see Recipes::running() and recipes().
+	 */
+	public const RECIPE_META = '_leitvia_package_recipe';
+
 	public const STATES = array( 'open', 'applied', 'partial', 'rejected', 'rolled_back' );
+
+	/**
+	 * Option name of the lock apply() and rollback() hold, followed by the package ID, see lock().
+	 */
+	public const LOCK_PREFIX = 'leitvia_studio_package_lock_';
+
+	/**
+	 * Seconds after which a lock counts as left behind by a request that died.
+	 */
+	private const LOCK_TTL = 300;
+
+	/**
+	 * Values of the locks this request holds, by package ID, see lock().
+	 *
+	 * @var array<int, string>
+	 */
+	private static array $locks = array();
 
 	/**
 	 * Folder below uploads for files of operations that are not applied yet, see stash_file().
@@ -79,8 +106,18 @@ final class Packages {
 		$id         = '' !== $key ? self::find( $key ) : 0;
 		$operations = $id ? self::operations( $id ) : array();
 		$entry      = array( 'id' => count( $operations ) + 1 ) + $entry;
+		// Counted now: once applied, the diff against the live state is empty, and the list title must not change.
+		$changes = self::changed_blocks( $entry, $operations );
+		$counts  = $id ? array_filter( (array) get_post_meta( $id, self::CHANGES_META, true ), 'is_int' ) : array();
+		if ( null !== $changes ) {
+			$counts[ $entry['id'] ] = $changes;
+		}
 		if ( $id ) {
-			return self::save( $id, array_merge( $operations, array( $entry ) ) );
+			$saved = self::save( $id, array_merge( $operations, array( $entry ) ) );
+			if ( ! is_wp_error( $saved ) && null !== $changes ) {
+				update_post_meta( $id, self::CHANGES_META, $counts );
+			}
+			return $saved;
 		}
 		$id = wp_insert_post(
 			wp_slash(
@@ -92,6 +129,11 @@ final class Packages {
 					'meta_input'   => array(
 						self::STATE_META => 'open',
 						self::KEY_META   => $key,
+					) + array_filter(
+						array(
+							self::CHANGES_META => $counts,
+							self::RECIPE_META  => Recipes::running(),
+						)
 					),
 				)
 			),
@@ -384,7 +426,7 @@ final class Packages {
 	}
 
 	/**
-	 * A package without its operations: id, title, key, author with its name, created (UTC), state, counts per
+	 * A package without its operations: id, title, label (what it changes, in words, see label()), key, author with its name, created (UTC), state, counts per
 	 * operation status, the preview link, checks (number of findings and the lowest composition score, null without
 	 * one) and verify (the report of the check after writing, see Verify::NOTE_META, null without one).
 	 *
@@ -401,6 +443,7 @@ final class Packages {
 		return array(
 			'id'         => $id,
 			'title'      => (string) get_post_field( 'post_title', $id, 'raw' ),
+			'label'      => self::label( $id ),
 			'key'        => (string) get_post_meta( $id, self::KEY_META, true ),
 			'author'     => $author,
 			'agent'      => \LeitviaStudio\Model\Author_Name::stored( $author ),
@@ -417,10 +460,164 @@ final class Packages {
 	}
 
 	/**
+	 * What a package changes, in words, for the list: its first change ("Create Page “Services”", "Home: 3 blocks
+	 * changed", "Change Navigation Menu “Main”", "Deleted page “Services” (ID 12)") and how many targets it changes
+	 * besides. '' without operations.
+	 *
+	 * @param int $id Package ID.
+	 */
+	public static function label( int $id ): string {
+		$operations = self::operations( $id );
+		if ( ! $operations ) {
+			return '';
+		}
+		$counts = array_filter( (array) get_post_meta( $id, self::CHANGES_META, true ), 'is_int' );
+		$first  = $operations[0];
+		$key    = (int) ( $first['id'] ?? 0 );
+		// A package from before the count was stored: count once and keep it.
+		if ( ! isset( $counts[ $key ] ) ) {
+			$changes = self::changed_blocks( $first, array() );
+			if ( null !== $changes ) {
+				$counts[ $key ] = $changes;
+				update_post_meta( $id, self::CHANGES_META, $counts );
+			}
+		}
+		$text = self::describe( $first, $counts[ $key ] ?? null );
+		// An operation that follows an earlier one changes the same target again.
+		$more = count( array_filter( $operations, static fn( array $entry ): bool => empty( $entry['follows'] ) ) ) - 1;
+		return $more > 0
+			/* translators: 1: the first change of a package, 2: number of further changes. */
+			? sprintf( _n( '%1$s and %2$d more change', '%1$s and %2$d more changes', $more, 'leitvia-studio' ), $text, $more )
+			: $text;
+	}
+
+	/**
+	 * One operation in words, see label().
+	 *
+	 * @param array<string, mixed> $entry   Stored operation.
+	 * @param int|null             $changes Number of changed blocks, null when unknown.
+	 */
+	private static function describe( array $entry, ?int $changes ): string {
+		$target = (array) ( $entry['target'] ?? array() );
+		$state  = (array) ( $entry['state'] ?? array() );
+		if ( isset( $target['option'] ) ) {
+			/* translators: %s: name of the option. */
+			return sprintf( __( 'Change setting %s', 'leitvia-studio' ), (string) $target['option'] );
+		}
+		if ( isset( $target['term'] ) || isset( $target['attribute'] ) || isset( $target['review'] ) ) {
+			$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( (string) $entry['ability'] ) : null;
+			return $ability ? (string) $ability->get_label() : (string) $entry['ability'];
+		}
+		$type  = static function ( string $name ): string {
+			$object = get_post_type_object( $name );
+			return $object ? (string) $object->labels->singular_name : $name;
+		};
+		$post  = (int) ( $target['post'] ?? 0 );
+		$title = static fn( string $value ): string => '' !== $value ? $value : __( '(no title)', 'leitvia-studio' );
+		if ( ! $post ) {
+			/* translators: 1: kind of content such as Page, 2: its title. */
+			return sprintf( __( 'Create %1$s “%2$s”', 'leitvia-studio' ), $type( (string) ( $state['post_type'] ?? 'post' ) ), $title( (string) ( $state['post_title'] ?? '' ) ) );
+		}
+		$existing = get_post( $post );
+		if ( ! $existing ) {
+			$was  = (string) ( $state['post_title'] ?? '' );
+			$page = 'page' === ( $state['post_type'] ?? '' );
+			if ( '' !== $was ) {
+				return $page
+					/* translators: 1: title the page had, 2: its ID. */
+					? sprintf( __( 'Deleted page “%1$s” (ID %2$d)', 'leitvia-studio' ), $was, $post )
+					/* translators: 1: title the content had, 2: its ID. */
+					: sprintf( __( 'Deleted content “%1$s” (ID %2$d)', 'leitvia-studio' ), $was, $post );
+			}
+			return $page
+				/* translators: %d: ID of the page. */
+				? sprintf( __( 'Deleted page (ID %d)', 'leitvia-studio' ), $post )
+				/* translators: %d: ID of the content. */
+				: sprintf( __( 'Deleted content (ID %d)', 'leitvia-studio' ), $post );
+		}
+		$name = $title( $existing->post_title );
+		if ( $changes ) {
+			/* translators: 1: title of the page, 2: number of changed blocks. */
+			return sprintf( _n( '%1$s: %2$d block changed', '%1$s: %2$d blocks changed', $changes, 'leitvia-studio' ), $name, $changes );
+		}
+		/* translators: 1: kind of content such as Navigation Menu, 2: its title. */
+		return sprintf( __( 'Change %1$s “%2$s”', 'leitvia-studio' ), $type( $existing->post_type ), $name );
+	}
+
+	/**
+	 * Number of blocks an open operation on an existing post changes against the live state (or against the earlier
+	 * operation it follows); 0 when the diff fails (too large), null for an operation that creates a post or has no
+	 * post.
+	 *
+	 * @param array<string, mixed>       $entry      Stored operation.
+	 * @param list<array<string, mixed>> $operations Operations of the package before it.
+	 */
+	private static function changed_blocks( array $entry, array $operations ): ?int {
+		$post = (int) ( $entry['target']['post'] ?? 0 );
+		if ( ! $post || isset( $entry['applied'] ) || isset( $entry['rolled_back'] ) || ! get_post( $post ) ) {
+			return null;
+		}
+		$earlier = array_column( $operations, 'state', 'id' )[ $entry['follows'] ?? 0 ] ?? null;
+		$diff    = is_array( $earlier ) ? Diff::states( $earlier, (array) $entry['state'] ) : Diff::operation( $entry );
+		if ( is_wp_error( $diff ) ) {
+			return 0;
+		}
+		return count( array_filter( $diff, static fn( array $change ): bool => '' !== (string) ( $change['block'] ?? '' ) ) );
+	}
+
+	/**
+	 * The list of packages with the recipe each belongs to: recipe is null, or run (the run ID of RECIPE_META, for older
+	 * packages user and key), slug (registry name), title, step (place
+	 * of the package among the packages of the same recipe run, oldest first, from 1) and steps (their number). A
+	 * package belongs to a recipe run when the run made it (RECIPE_META, one group per run). Packages from before have
+	 * no run: those whose key is the one a recipe run without a key of the caller uses (recipe-<name>) form one group
+	 * per key and user.
+	 *
+	 * @param list<array<string, mixed>> $items Packages, see summary().
+	 * @return list<array<string, mixed>>
+	 */
+	public static function recipes( array $items ): array {
+		$recipes = leitvia_studio()->registry( 'recipes' )->all();
+		$keys    = array();
+		foreach ( array_keys( $recipes ) as $name ) {
+			$keys[ substr( 'recipe-' . str_replace( '/', '-', (string) $name ), 0, 64 ) ] = (string) $name;
+		}
+		$runs = array();
+		foreach ( $items as $index => $item ) {
+			$run  = (string) get_post_meta( (int) $item['id'], self::RECIPE_META, true );
+			$name = (string) strstr( $run . '#', '#', true );
+			if ( ! isset( $recipes[ $name ] ) ) {
+				$name = $keys[ (string) $item['key'] ] ?? '';
+				$run  = $item['author'] . ':' . $item['key'];
+			}
+			if ( '' !== $name ) {
+				$runs[ $name ][ $run ][] = $index;
+			}
+			$items[ $index ]['recipe'] = null;
+		}
+		foreach ( $runs as $name => $by_key ) {
+			foreach ( $by_key as $run => $indexes ) {
+				// The list is newest first; steps count from the oldest.
+				foreach ( array_reverse( $indexes ) as $step => $index ) {
+					$items[ $index ]['recipe'] = array(
+						'run'   => (string) $run,
+						'slug'  => (string) $name,
+						'title' => (string) ( $recipes[ $name ]['label'] ?? $name ),
+						'step'  => $step + 1,
+						'steps' => count( $indexes ),
+					);
+				}
+			}
+		}
+		return $items;
+	}
+
+	/**
 	 * A package with its operations: summary() plus per operation id, ability, area, target, level, kinds, findings,
 	 * status, applied (post and hash), conflict, modified_by (who saved the target post last) and, for open ones, the block diff against the
-	 * current state (or diff_error) and, for global styles, styles: changed colors and fonts (Diff::styles()) and token_set, the
-	 * title of the token set being activated or ''.
+	 * current state (or diff_error) with fields, the same changes in plain words (Diff::fields()), and, for global
+	 * styles, styles: changed colors and fonts (Diff::styles()) and token_set, the title of the token set being activated
+	 * or ''. previews has the live address (before) and the preview with the open operations (after), see Preview::links().
 	 *
 	 * @param int $id Package ID.
 	 * @return array<string, mixed>|\WP_Error
@@ -442,11 +639,20 @@ final class Packages {
 			$post                = (int) ( $entry['applied']['post'] ?? $entry['target']['post'] ?? 0 );
 			$editor              = $post ? (int) get_post_meta( $post, '_edit_last', true ) : 0;
 			$item['modified_by'] = $editor ? \LeitviaStudio\Model\Author_Name::stored( $editor ) : '';
-			if ( ! isset( $entry['applied'] ) && ! isset( $entry['rolled_back'] ) ) {
-				// An operation that builds on an earlier one shows only its own change.
-				$earlier      = $states[ $entry['follows'] ?? 0 ] ?? null;
-				$diff         = is_array( $earlier ) ? Diff::states( $earlier, (array) $entry['state'] ) : Diff::operation( $entry );
-				$item['diff'] = is_wp_error( $diff ) ? array() : $diff;
+			// An operation that builds on an earlier one shows only its own change.
+			$earlier = $states[ $entry['follows'] ?? 0 ] ?? null;
+			if ( isset( $entry['applied'] ) ) {
+				// An applied operation keeps showing what it changed (its snapshot against its state) and when, with
+				// the links to the post it wrote and what a rollback does.
+				$snapshot         = Store::get_snapshot( (int) ( $entry['applied']['snapshot'] ?? 0 ) );
+				$earlier          = $snapshot ? (array) $snapshot['state'] : null;
+				$item['applied'] += array_filter( array( 'at' => (string) ( $snapshot['created_at'] ?? '' ) ) + self::links( $entry ) );
+				$item['undo']     = self::consequence( $entry );
+			}
+			if ( ! isset( $entry['rolled_back'] ) && ( ! isset( $entry['applied'] ) || is_array( $earlier ) ) ) {
+				$diff           = is_array( $earlier ) ? Diff::states( $earlier, (array) $entry['state'] ) : Diff::operation( $entry );
+				$item['diff']   = is_wp_error( $diff ) ? array() : $diff;
+				$item['fields'] = Diff::fields( $item['diff'] );
 				if ( is_wp_error( $diff ) ) {
 					$item['diff_error'] = $diff->get_error_code();
 				}
@@ -459,26 +665,139 @@ final class Packages {
 			}
 			$operations[] = $item;
 		}
-		return self::summary( $id ) + array( 'items' => $operations );
+		return self::summary( $id ) + array(
+			'previews' => Preview::links( $id ),
+			// Whether Undo after a rollback can apply the package again, see reapplicable().
+			'reapply'  => 'rolled_back' === self::state( $id ) && self::reapplicable( $id ),
+			'items'    => $operations,
+		);
+	}
+
+	/**
+	 * Whether the operations of a package that are not applied can be applied again: none needs a waiting file that is
+	 * gone. The file of add-media moves into the uploads folder on the first apply (promote_file(), swap_file()) and a
+	 * rollback deletes the attachment with it, so such a package cannot come back.
+	 *
+	 * @param int $id Package ID.
+	 */
+	public static function reapplicable( int $id ): bool {
+		foreach ( self::operations( $id ) as $entry ) {
+			$file = (string) ( $entry['state']['file'] ?? '' );
+			if ( ! isset( $entry['applied'] ) && '' !== $file && ! file_exists( $file ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Addresses of the post an applied operation wrote: url to view it (viewable types only) and edit; empty for an
+	 * option, a term, an attribute, a review or a post that is gone.
+	 *
+	 * @param array<string, mixed> $entry Applied operation.
+	 * @return array<string, string>
+	 */
+	private static function links( array $entry ): array {
+		$target = (array) $entry['target'];
+		$post   = array_intersect_key( $target, array_flip( array( 'option', 'term', 'attribute', 'review' ) ) ) ? null : get_post( (int) $entry['applied']['post'] );
+		if ( ! $post ) {
+			return array();
+		}
+		return array(
+			'url'  => is_post_type_viewable( $post->post_type ) ? (string) get_permalink( $post ) : '',
+			'edit' => (string) get_edit_post_link( $post, 'raw' ),
+		);
+	}
+
+	/**
+	 * What rolling back an applied operation does, in one sentence for the question before the rollback: a post it
+	 * created is deleted again, a post or setting it changed goes back to its earlier state.
+	 *
+	 * @param array<string, mixed> $entry Applied operation.
+	 */
+	private static function consequence( array $entry ): string {
+		$target = (array) $entry['target'];
+		if ( isset( $target['option'] ) ) {
+			/* translators: %s: name of the option. */
+			return sprintf( __( 'The setting %s goes back to its earlier value.', 'leitvia-studio' ), (string) $target['option'] );
+		}
+		$post = isset( $target['term'] ) || isset( $target['attribute'] ) || isset( $target['review'] ) ? null : get_post( (int) $entry['applied']['post'] );
+		if ( ! $post ) {
+			/* translators: %s: the change in words, such as Update term. */
+			return sprintf( __( '“%s” is undone.', 'leitvia-studio' ), self::describe( $entry, null ) );
+		}
+		$type  = get_post_type_object( $post->post_type );
+		$kind  = $type ? (string) $type->labels->singular_name : $post->post_type;
+		$title = '' !== $post->post_title ? $post->post_title : __( '(no title)', 'leitvia-studio' );
+		return empty( $target['post'] )
+			/* translators: 1: kind of content such as Page, 2: its title. */
+			? sprintf( __( '%1$s “%2$s” is deleted again.', 'leitvia-studio' ), $kind, $title )
+			/* translators: 1: kind of content such as Page, 2: its title. */
+			: sprintf( __( '%1$s “%2$s” goes back to its earlier state.', 'leitvia-studio' ), $kind, $title );
 	}
 
 	/**
 	 * Applies the open operations of a package, all or the listed ones. Each runs through Pipeline::run() live and
 	 * checks its base hash there; an operation whose target changed stays open with a conflict, one the pipeline
 	 * rejects otherwise stays open with the error, the others are written with snapshot and audit entry. The package
-	 * becomes applied when nothing is open, partial when something was applied. Fires leitvia_studio_package_applied.
+	 * becomes applied when nothing is open, partial when something was applied. A rolled back package can be applied
+	 * again (Undo after a rollback in the Inbox); its operations check the base hash as before. Fires
+	 * leitvia_studio_package_applied.
 	 *
-	 * @param int   $id   Package ID.
-	 * @param int[] $only Operation IDs, empty for every open operation.
+	 * @param int   $id     Package ID.
+	 * @param int[] $only   Operation IDs, empty for every open operation.
+	 * @param bool  $person Whether a person decides; an agent never applies a rolled back package or step again.
 	 * @return array<string, mixed>|\WP_Error Package, state, applied operation IDs, conflicts and errors.
 	 */
-	public static function apply( int $id, array $only = array() ) {
+	public static function apply( int $id, array $only = array(), bool $person = true ) {
+		if ( ! self::lock( $id ) ) {
+			return self::busy( $id );
+		}
+		try {
+			return self::apply_locked( $id, $only, $person );
+		} finally {
+			self::unlock( $id );
+		}
+	}
+
+	/**
+	 * Applies the package while it holds the lock, see apply().
+	 *
+	 * @param int   $id     Package ID.
+	 * @param int[] $only   Operation IDs, empty for every open operation.
+	 * @param bool  $person Whether a person decides.
+	 * @return array<string, mixed>|\WP_Error Package, state, applied operation IDs, conflicts and errors.
+	 */
+	private static function apply_locked( int $id, array $only, bool $person ) {
 		$state = self::state( $id );
-		if ( ! in_array( $state, array( 'open', 'partial' ), true ) ) {
+		if ( ! in_array( $state, array( 'open', 'partial', 'rolled_back' ), true ) || ( 'rolled_back' === $state && ! self::reapplicable( $id ) ) ) {
 			return '' === $state ? self::unknown( $id ) : self::closed( $id, $state );
 		}
 		$operations = self::operations( $id );
-		$report     = array(
+		// Applying a rolled back package or step again undoes a person's decision; a person makes it. Checked under the
+		// lock, so nothing changes between reading and writing.
+		$back = array_values(
+			array_map(
+				static fn( array $entry ): int => (int) $entry['id'],
+				array_filter( $operations, static fn( array $entry ): bool => isset( $entry['rolled_back'] ) && ( ! $only || in_array( (int) $entry['id'], $only, true ) ) )
+			)
+		);
+		if ( ! $person && ( 'rolled_back' === $state || $back ) ) {
+			return Rejection::make(
+				'leitvia_needs_human',
+				__( 'This package was rolled back. Only a person can apply it again, in the inbox.', 'leitvia-studio' ),
+				403,
+				'autonomy',
+				array( 'package' => $id ),
+				'',
+				'never',
+				array(
+					'operations' => $back,
+					'inbox'      => \LeitviaStudio\Admin\Admin::inbox_url( $id ),
+				)
+			);
+		}
+		$report = array(
 			'package'   => $id,
 			'state'     => $state,
 			'applied'   => array(),
@@ -489,7 +808,8 @@ final class Packages {
 			if ( isset( $entry['applied'] ) || ( $only && ! in_array( (int) $entry['id'], $only, true ) ) ) {
 				continue;
 			}
-			unset( $operations[ $index ]['conflict'], $operations[ $index ]['error'] );
+			// Tried again after a rollback: open from now on, with a conflict or an error if it fails.
+			unset( $operations[ $index ]['conflict'], $operations[ $index ]['error'], $operations[ $index ]['rolled_back'] );
 			$new  = (array) $entry['state'];
 			$base = (string) $entry['base_hash'];
 			if ( isset( $entry['follows'] ) ) {
@@ -555,6 +875,8 @@ final class Packages {
 		$report['state'] = match ( true ) {
 			0 === $open                    => 'applied',
 			$open < count( $operations )   => 'partial',
+			// A rolled back package whose steps all failed to apply again waits for a decision like a new one.
+			'rolled_back' === $state && ! array_filter( array_column( $operations, 'rolled_back' ) ) => 'open',
 			default                        => $report['state'],
 		};
 		self::save( $id, $operations );
@@ -622,6 +944,23 @@ final class Packages {
 	 * @return array<string, mixed>|\WP_Error Package and state.
 	 */
 	public static function reject( int $id ) {
+		if ( ! self::lock( $id ) ) {
+			return self::busy( $id );
+		}
+		try {
+			return self::reject_locked( $id );
+		} finally {
+			self::unlock( $id );
+		}
+	}
+
+	/**
+	 * Rejects the package while it holds the lock, see reject().
+	 *
+	 * @param int $id Package ID.
+	 * @return array<string, mixed>|\WP_Error Package and state.
+	 */
+	private static function reject_locked( int $id ) {
 		$state = self::state( $id );
 		if ( ! in_array( $state, array( 'open', 'partial' ), true ) ) {
 			return '' === $state ? self::unknown( $id ) : self::closed( $id, $state );
@@ -647,6 +986,23 @@ final class Packages {
 	 * @return array<string, mixed>|\WP_Error Package, state and the rolled back operation IDs.
 	 */
 	public static function rollback( int $id ) {
+		if ( ! self::lock( $id ) ) {
+			return self::busy( $id );
+		}
+		try {
+			return self::rollback_locked( $id );
+		} finally {
+			self::unlock( $id );
+		}
+	}
+
+	/**
+	 * Rolls back the package while it holds the lock, see rollback().
+	 *
+	 * @param int $id Package ID.
+	 * @return array<string, mixed>|\WP_Error Package, state and the rolled back operation IDs.
+	 */
+	private static function rollback_locked( int $id ) {
 		$state = self::state( $id );
 		if ( ! in_array( $state, array( 'applied', 'partial' ), true ) ) {
 			return '' === $state ? self::unknown( $id ) : self::closed( $id, $state );
@@ -965,7 +1321,48 @@ final class Packages {
 		}
 		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
 		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
-		return new \WP_Filesystem_Direct( null );
+		// WP_Filesystem() defines FS_CHMOD_* only after it connects and a plugin must not define core constants: the direct
+		// class reads them in chmod() (put_contents, copy and move go through it) and in mkdir() when no mode is given,
+		// so these two pass the modes core would set instead.
+		return new class( null ) extends \WP_Filesystem_Direct {
+			/**
+			 * Mode core gives a new folder or file: FS_CHMOD_DIR or FS_CHMOD_FILE when defined, else the same rule.
+			 *
+			 * @param bool $dir Folder rather than file.
+			 */
+			public static function mode( bool $dir ): int {
+				if ( $dir ) {
+					return defined( 'FS_CHMOD_DIR' ) ? (int) FS_CHMOD_DIR : ( fileperms( ABSPATH ) & 0777 | 0755 );
+				}
+				return defined( 'FS_CHMOD_FILE' ) ? (int) FS_CHMOD_FILE : ( fileperms( ABSPATH . 'index.php' ) & 0777 | 0644 );
+			}
+
+			/**
+			 * Changes the mode, with the one of core when none is given.
+			 *
+			 * @param string    $file      Path.
+			 * @param int|false $mode      Mode, false for the one of core.
+			 * @param bool      $recursive Into folders.
+			 */
+			public function chmod( $file, $mode = false, $recursive = false ) {
+				if ( ! $mode && ( $this->is_file( $file ) || $this->is_dir( $file ) ) ) {
+					$mode = self::mode( $this->is_dir( $file ) );
+				}
+				return parent::chmod( $file, $mode, $recursive );
+			}
+
+			/**
+			 * Creates the folder with the mode core uses for folders when none is given.
+			 *
+			 * @param string           $path  Path.
+			 * @param int|false        $chmod Mode, false for the one of core.
+			 * @param string|int|false $chown Owner.
+			 * @param string|int|false $chgrp Group.
+			 */
+			public function mkdir( $path, $chmod = false, $chown = false, $chgrp = false ) {
+				return parent::mkdir( $path, $chmod ? $chmod : self::mode( true ), $chown, $chgrp );
+			}
+		};
 	}
 
 	/**
@@ -1111,6 +1508,56 @@ final class Packages {
 	 */
 	public static function unknown( int $id ): \WP_Error {
 		return Rejection::make( 'leitvia_unknown_package', __( 'There is no change package with this ID. List the packages and use one of them.', 'leitvia-studio' ), 404, 'package', array( 'package' => $id ), 'leitvia/list-packages', 'never' );
+	}
+
+	/**
+	 * Takes the lock of a package for apply, rollback or reject; a lock older than LOCK_TTL seconds counts as left
+	 * behind and is taken over. INSERT IGNORE on the unique option_name is atomic, unlike add_option(), which reads
+	 * first. The value is "time:token", so unlock() deletes only the lock this request holds.
+	 *
+	 * @param int $id Package ID.
+	 * @return bool Whether this request holds the lock now.
+	 */
+	private static function lock( int $id ): bool {
+		global $wpdb;
+		$name = self::LOCK_PREFIX . $id;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- The lock must bypass the options API and its cache to be atomic.
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) < %d", $name, time() - self::LOCK_TTL ) );
+		$value = time() . ':' . wp_generate_password( 8, false );
+		$taken = (bool) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", $name, $value ) );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery
+		wp_cache_delete( $name, 'options' );
+		if ( $taken ) {
+			self::$locks[ $id ] = $value;
+		}
+		return $taken;
+	}
+
+	/**
+	 * Releases the lock of a package.
+	 *
+	 * @param int $id Package ID.
+	 */
+	private static function unlock( int $id ): void {
+		global $wpdb;
+		$wpdb->delete( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Counterpart of lock().
+			$wpdb->options,
+			array(
+				'option_name'  => self::LOCK_PREFIX . $id,
+				'option_value' => self::$locks[ $id ] ?? '',
+			)
+		);
+		unset( self::$locks[ $id ] );
+		wp_cache_delete( self::LOCK_PREFIX . $id, 'options' );
+	}
+
+	/**
+	 * Rejection leitvia_package_busy.
+	 *
+	 * @param int $id Package ID.
+	 */
+	private static function busy( int $id ): \WP_Error {
+		return Rejection::make( 'leitvia_package_busy', __( 'The change package is being applied, rolled back or rejected right now. Wait a moment and try again.', 'leitvia-studio' ), 409, 'package_busy', array( 'package' => $id ), 'leitvia/get-package', 'once' );
 	}
 
 	/**

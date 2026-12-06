@@ -11,6 +11,7 @@ use LeitviaStudio\Gateway\Hashes;
 use LeitviaStudio\Gateway\Operation;
 use LeitviaStudio\Gateway\Packages;
 use LeitviaStudio\Gateway\Pipeline;
+use LeitviaStudio\Gateway\Recipes;
 use LeitviaStudio\Model\Model;
 use LeitviaStudio\Tokens\Compiler;
 use LeitviaStudio\Tokens\Dtcg;
@@ -177,6 +178,39 @@ class Test_Gateway_Person_Decides extends WP_UnitTestCase {
 		// The applied setting stays with the person: the agent cannot roll it back either.
 		wp_set_current_user( $this->agent );
 		$this->assertSame( 'leitvia_needs_human', self::call( 'leitvia/rollback', array( 'id' => $packages[0] ) )->get_error_code() );
+		$this->assertSame( 'Agent name', get_option( 'blogname' ) );
+	}
+
+	/**
+	 * An administrator's account over an application password may carry an agent: it does not apply a rolled back
+	 * package through the ability or the REST route (Gateway::person_decides()); without the password the person still
+	 * applies it again.
+	 */
+	public function test_application_password_of_admin_does_not_decide(): void {
+		wp_set_current_user( $this->agent );
+		$op      = new Operation( 'leitvia/test-write', 'content', array( 'option' => 'blogname' ), Hashes::of( (string) wp_json_encode( get_option( 'blogname' ) ) ), static fn(): array => array( 'value' => 'Agent name' ) );
+		$package = $this->assert_package( Pipeline::run( $op ) );
+		$this->apply_as_person( $package );
+		wp_set_current_user( $this->admin );
+		$this->assertIsArray( Packages::rollback( $package ) );
+		$this->assertSame( 'rolled_back', Packages::state( $package ) );
+		$this->assertTrue( Gateway::person_decides() );
+
+		$GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4();
+		try {
+			$this->assertTrue( Gateway::is_person() );
+			$this->assertFalse( Gateway::person_decides() );
+			$this->assertFalse( Recipes::may_settle() );
+			$this->assertSame( 'leitvia_needs_human', self::call( 'leitvia/apply-package', array( 'id' => $package ) )->get_error_code() );
+			$this->assertSame( 403, rest_do_request( new WP_REST_Request( 'POST', '/leitvia-studio/v1/packages/' . $package . '/apply' ) )->get_status() );
+			$this->assertSame( 'rolled_back', Packages::state( $package ) );
+		} finally {
+			unset( $GLOBALS['wp_rest_application_password_uuid'] );
+		}
+
+		$report = self::call( 'leitvia/apply-package', array( 'id' => $package ) );
+		$this->assertIsArray( $report, is_wp_error( $report ) ? $report->get_error_code() : '' );
+		$this->assertSame( 'applied', $report['state'] );
 		$this->assertSame( 'Agent name', get_option( 'blogname' ) );
 	}
 

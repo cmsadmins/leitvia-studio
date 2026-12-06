@@ -164,7 +164,7 @@ final class Tokens {
 		if ( null !== $row['last_used'] && strtotime( $row['last_used'] . ' UTC' ) > time() - MINUTE_IN_SECONDS ) {
 			return;
 		}
-		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) wp_privacy_anonymize_ip( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) ) : '';
+		$ip = OAuth::client_ip();
 		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Own table, no API exists.
 			self::table(),
 			array(

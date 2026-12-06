@@ -1,6 +1,48 @@
-// Recipes screen. Logical properties only, so the RTL build mirrors it. The tables follow the shared rules in
-// ../style.scss; they have four short columns whose texts wrap, so they fit 320 px without scrolling.
+// Recipes screen. Logical properties only, so the RTL build mirrors it. The grid comes from DataViews; every picture has
+// the same box (layout.aspectRatio), a recipe without one gets an empty box of the same size.
 
-.leitvia-studio-recipes__reason {
+.leitvia-studio-recipes__no-image {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	background: #f0f0f0;
+}
+
+.leitvia-studio-recipes__card {
+	p {
+		margin-block: 0 8px;
+	}
+}
+
+.leitvia-studio-recipes__note {
 	color: #50575e;
+}
+
+// The panel of one recipe stands at the side of the screen, over its full height, from 600 px on.
+@media (min-width: 600px) {
+	.leitvia-studio-recipes__panel-overlay {
+		justify-content: flex-end;
+		align-items: stretch;
+	}
+
+	.components-modal__frame.leitvia-studio-recipes__panel {
+		inline-size: min(480px, 100%);
+		max-block-size: none;
+		block-size: 100%;
+		margin: 0;
+	}
+}
+
+.leitvia-studio-recipes__panel-image {
+	display: block;
+	inline-size: 100%;
+	block-size: auto;
+	aspect-ratio: 16 / 10;
+	object-fit: cover;
+}
+
+// The parts to take over: room between the checkboxes, so each keeps a 24 px target (WCAG 2.5.8, axe target-size).
+.leitvia-studio-recipes__choices {
+	display: grid;
+	gap: 8px;
 }

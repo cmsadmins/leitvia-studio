@@ -56,7 +56,7 @@ final class Read_Structure {
 		Gateway\Abilities::read(
 			'leitvia/get-page-outline',
 			__( 'Get page outline', 'leitvia-studio' ),
-			__( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text (when it is longer with text_truncated true, text_length and text_hash of the whole text, which leitvia/get-block returns), the link targets of the block itself (links, only when it has any), for image and cover blocks the image with attachment ID, alt text and decorative mark, size, hash and children. shortcodes: unhandled shortcodes per block. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and get-block for full attributes.', 'leitvia-studio' ),
+			__( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text, its links, the image of image and cover blocks, size, hash and children, plus unhandled shortcodes. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and leitvia/get-block for full attributes.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array( 'post' => $post ),
@@ -91,7 +91,8 @@ final class Read_Structure {
 					),
 				),
 			),
-			static fn( $input ) => Gateway\Outline::page( (int) ( $input['post'] ?? 0 ) )
+			static fn( $input ) => Gateway\Outline::page( (int) ( $input['post'] ?? 0 ) ),
+			details: __( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text (when it is longer with text_truncated true, text_length and text_hash of the whole text, which leitvia/get-block returns), the link targets of the block itself (links, only when it has any), for image and cover blocks the image with attachment ID, alt text and decorative mark, size, hash and children. shortcodes: unhandled shortcodes per block. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and get-block for full attributes.', 'leitvia-studio' )
 		);
 		Gateway\Abilities::read(
 			'leitvia/get-block',

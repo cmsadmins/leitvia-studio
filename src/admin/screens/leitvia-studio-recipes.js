@@ -1,24 +1,21 @@
-// Recipes screen: every registered recipe, or one recipe with ?recipe=<name> with its plan and the Apply button.
+// Recipes screen: every registered recipe as a card; ?recipe=<name> opens the panel of that recipe.
 import { __ } from '@wordpress/i18n';
 import { useEffect, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { getQueryArg } from '@wordpress/url';
 import { errorText } from '../common';
-import Loading from '../loading';
 import { notify } from '../notify';
 import RecipeList from '../recipes/list';
-import RecipeDetail from '../recipes/detail';
 import '../recipes/style.scss';
 
 export const title = __( 'Recipes', 'leitvia-studio' );
 
 export const intro = __(
-	'A recipe sets up pages, header, footer, navigation and style in one go; open one to see its plan before you apply it.',
+	'A recipe sets up pages, header, footer, navigation, style and the front page in one go.',
 	'leitvia-studio'
 );
 
 export default function Recipes() {
-	const name = getQueryArg( window.location.href, 'recipe' );
 	const [ items, setItems ] = useState( null );
 
 	useEffect( () => {
@@ -39,15 +36,10 @@ export default function Recipes() {
 			} );
 	}, [] );
 
-	if ( name ) {
-		if ( null === items ) {
-			return <Loading />;
-		}
-		return (
-			<RecipeDetail
-				recipe={ items.find( ( item ) => item.name === name ) }
-			/>
-		);
-	}
-	return <RecipeList items={ items } />;
+	return (
+		<RecipeList
+			items={ items }
+			initial={ getQueryArg( window.location.href, 'recipe' ) ?? '' }
+		/>
+	);
 }

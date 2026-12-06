@@ -73,12 +73,13 @@ export function parseNumber( text, locale ) {
  * @param {number} options.decimals Decimal places.
  * @param {string} options.unit     Unit, may be empty.
  * @param {string} options.locale   BCP 47 tag.
- * @return {string} The quotient, or an en dash if a cell holds no number or B is 0.
+ * @param {string} options.empty    Text when a cell holds no number or B is 0.
+ * @return {string} The quotient, or empty if a cell holds no number or B is 0.
  */
-export function ratio( a, b, { decimals = 2, unit = '', locale } ) {
+export function ratio( a, b, { decimals = 2, unit = '', locale, empty = '' } ) {
 	const quotient = parseNumber( a, locale ) / parseNumber( b, locale );
 	if ( ! Number.isFinite( quotient ) ) {
-		return '–';
+		return empty;
 	}
 	const text = new Intl.NumberFormat( locale, {
 		minimumFractionDigits: decimals,

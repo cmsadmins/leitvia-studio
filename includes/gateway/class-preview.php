@@ -46,27 +46,48 @@ final class Preview {
 	 * @param int $id Package ID.
 	 */
 	public static function url( int $id ): string {
+		return self::links( $id )['after'];
+	}
+
+	/**
+	 * Both sides of the preview: after is url(), before the same address without the package (the live page), null
+	 * for a token set or without an after. preview=true lets a person who may edit a draft see it.
+	 *
+	 * @param int $id Package ID.
+	 * @return array{before: ?string, after: string}
+	 */
+	public static function links( int $id ): array {
 		$states = self::states( $id );
 		foreach ( array_keys( $states ) as $post_id ) {
 			$link = is_post_type_viewable( (string) get_post_type( $post_id ) ) ? get_permalink( $post_id ) : false;
 			if ( ! $link && array_key_last( $states ) === $post_id ) {
 				$set = self::token_set( $id );
 				if ( $set ) {
-					return $set;
+					return array(
+						'before' => null,
+						'after'  => $set,
+					);
 				}
 				$link = home_url( '/' );
 			}
 			if ( $link ) {
-				return add_query_arg(
-					array(
-						self::ARG  => $id,
-						self::SIGN => self::sign( $id ),
+				$before = add_query_arg( 'preview', 'true', $link );
+				return array(
+					'before' => $before,
+					'after'  => add_query_arg(
+						array(
+							self::ARG  => $id,
+							self::SIGN => self::sign( $id ),
+						),
+						$before
 					),
-					$link
 				);
 			}
 		}
-		return self::token_set( $id );
+		return array(
+			'before' => null,
+			'after'  => self::token_set( $id ),
+		);
 	}
 
 	/**
@@ -111,7 +132,10 @@ final class Preview {
 					$copy->$field = $states[ $post->ID ][ $field ];
 				}
 			}
-			$posts[ $index ] = $copy;
+			// Text of an agent, shown in a session of a person: filtered as core filters it on save.
+			$copy->post_title   = wp_kses( (string) $copy->post_title, 'title' );
+			$copy->post_excerpt = wp_kses_post( (string) $copy->post_excerpt );
+			$posts[ $index ]    = $copy;
 		}
 		return $posts;
 	}

@@ -207,7 +207,8 @@ class Test_Gateway_Package_Flow extends WP_UnitTestCase {
 		$detail = Packages::detail( $package );
 		$this->assertSame( array( 'applied', 'conflict', 'open' ), array_column( $detail['items'], 'status' ) );
 		$this->assertSame( 'changed', $detail['items'][2]['diff'][0]['change'] );
-		$this->assertArrayNotHasKey( 'diff', $detail['items'][0] );
+		// An applied operation keeps showing what it changed (its snapshot against its state).
+		$this->assertSame( 'changed', $detail['items'][0]['diff'][0]['change'] );
 
 		$report = Packages::apply( $package );
 		$this->assertSame( array( 3 ), $report['applied'] );
@@ -400,6 +401,131 @@ class Test_Gateway_Package_Flow extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The detail keeps what an applied step changed with the time and the links to the post, and says what a rollback
+	 * does; after the rollback the package can be applied again (Undo in the Inbox).
+	 */
+	public function test_reapply_after_rollback(): void {
+		$post    = $this->post();
+		$package = $this->queue( $post, array( 'post_title' => 'Agent title' ) );
+		$page    = array(
+			'post_title'   => 'Services',
+			'post_content' => self::paragraph( 'Hello' ),
+		);
+		$result  = Pipeline::run(
+			new Operation(
+				'leitvia/test-write',
+				'content',
+				array(
+					'post'      => 0,
+					'post_type' => 'page',
+				),
+				'',
+				static fn( array $state ): array => $page + $state,
+				array(),
+				'task'
+			)
+		);
+		$this->assertSame( $package, $result['package'] );
+
+		wp_set_current_user( $this->admin );
+		$this->assertSame( array( 1, 2 ), Packages::apply( $package )['applied'] );
+		$created               = (int) Packages::operations( $package )[1]['applied']['post'];
+		$detail                = Packages::detail( $package );
+		list( $changed, $new ) = $detail['items'];
+		$this->assertNotEmpty( $changed['applied']['at'] );
+		$this->assertSame( 'Agent title', array_column( $changed['fields'], 'after', 'label' )['Title'] ?? null, 'the change stays visible' );
+		$this->assertSame( 'Post “Agent title” goes back to its earlier state.', $changed['undo'] );
+		$this->assertSame( 'Page “Services” is deleted again.', $new['undo'] );
+		$this->assertSame( get_permalink( $created ), $new['applied']['url'] );
+		$this->assertSame( get_edit_post_link( $created, 'raw' ), $new['applied']['edit'] );
+
+		$this->assertSame( 'rolled_back', Packages::rollback( $package )['state'] );
+		$this->assertSame( 'Original title', get_the_title( $post ) );
+		$this->assertNull( get_post( $created ) );
+		$this->assertTrue( Packages::detail( $package )['reapply'] );
+
+		// Only a person applies a rolled back package again, even where the agent is autonomous.
+		self::settings( 'autonomous' );
+		wp_set_current_user( $this->agent );
+		$this->assertSame( 'leitvia_needs_human', wp_get_ability( 'leitvia/apply-package' )->execute( array( 'id' => $package ) )->get_error_code() );
+		$this->assertSame( 'rolled_back', Packages::state( $package ) );
+		$this->assertSame( 'leitvia_needs_human', Packages::apply( $package, array(), false )->get_error_code(), 'checked again under the lock' );
+
+		// Partly applied again, step 1 still rolled back: the agent still cannot bring that step back.
+		wp_set_current_user( $this->admin );
+		$this->assertSame( 'partial', Packages::apply( $package, array( 2 ) )['state'] );
+		wp_set_current_user( $this->agent );
+		$human = wp_get_ability( 'leitvia/apply-package' )->execute( array( 'id' => $package ) );
+		$this->assertSame( 'leitvia_needs_human', $human->get_error_code() );
+		$this->assertSame( array( 1 ), $human->get_error_data()['operations'] );
+		$locked = Packages::apply( $package, array( 1 ), false );
+		$this->assertSame( 'leitvia_needs_human', $locked->get_error_code() );
+		$this->assertSame( array( 1 ), $locked->get_error_data()['operations'] );
+		$this->assertSame( 'Original title', get_the_title( $post ) );
+		wp_set_current_user( $this->admin );
+
+		$report = Packages::apply( $package, array( 1 ) );
+		$this->assertSame( array( 1 ), $report['applied'], wp_json_encode( $report ) );
+		$this->assertSame( 'applied', $report['state'] );
+		$this->assertSame( 'applied', Packages::state( $package ) );
+		$this->assertSame( 'Agent title', get_the_title( $post ) );
+		$this->assertSame( 'Services', get_the_title( (int) Packages::operations( $package )[1]['applied']['post'] ) );
+		foreach ( Packages::operations( $package ) as $entry ) {
+			$this->assertSame( 'applied', Packages::status( $entry ) );
+			$this->assertArrayNotHasKey( 'rolled_back', $entry );
+		}
+		$this->assertSame( 'rolled_back', Packages::rollback( $package )['state'], 'and rolls back again' );
+		$this->assertSame( 'Original title', get_the_title( $post ) );
+
+		// A person changed the post after the rollback: applying again is a conflict and writes nothing.
+		wp_update_post(
+			array(
+				'ID'         => $post,
+				'post_title' => 'Person title',
+			)
+		);
+		$report = Packages::apply( $package, array( 1 ) );
+		$this->assertSame( array(), $report['applied'] );
+		$this->assertSame( 1, $report['conflicts'][0]['op'] );
+		$this->assertSame( 'rolled_back', $report['state'], 'step 2 is still rolled back' );
+		$this->assertSame( 'Person title', get_the_title( $post ) );
+		$first = Packages::operations( $package )[0];
+		$this->assertSame( 'conflict', Packages::status( $first ), 'the step can be chosen again' );
+		$this->assertArrayNotHasKey( 'rolled_back', $first );
+
+		// Step 2 applies, step 1 waits with its conflict: partly applied, Apply and Reject are back in the inbox.
+		$this->assertSame( 'partial', Packages::apply( $package, array( 2 ) )['state'] );
+		$this->assertSame( array( 'conflict', 'applied' ), array_map( array( Packages::class, 'status' ), Packages::operations( $package ) ) );
+	}
+
+	/**
+	 * A rolled back package with an image of add-media cannot come back: the waiting file went into the uploads folder
+	 * on the first apply and left with the attachment on the rollback.
+	 */
+	public function test_media_package_is_not_reapplied(): void {
+		$png    = base64_encode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/avatar.png' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Test fixture.
+		$queued = wp_get_ability( 'leitvia/add-media' )->execute(
+			array(
+				'data'      => $png,
+				'filename'  => 'undo.png',
+				'alt'       => 'Undo test',
+				'base_hash' => '',
+				'package'   => 'media-undo',
+			)
+		);
+		$this->assertIsArray( $queued, is_wp_error( $queued ) ? wp_json_encode( $queued->get_error_data() ) : '' );
+		$package = (int) $queued['package'];
+		wp_set_current_user( $this->admin );
+		$this->assertSame( array( 1 ), Packages::apply( $package )['applied'] );
+		$this->assertSame( 'rolled_back', Packages::rollback( $package )['state'] );
+
+		$this->assertFalse( Packages::reapplicable( $package ) );
+		$this->assertFalse( Packages::detail( $package )['reapply'] );
+		$this->assertSame( 'leitvia_package_closed', Packages::apply( $package )->get_error_code() );
+		$this->assertSame( 'rolled_back', Packages::state( $package ) );
+	}
+
+	/**
 	 * Rejecting sets rejected and writes nothing.
 	 */
 	public function test_reject(): void {
@@ -526,6 +652,7 @@ class Test_Gateway_Package_Flow extends WP_UnitTestCase {
 			)
 		);
 		$this->assertArrayNotHasKey( 'diff', $summary['items'][0] );
+		$this->assertArrayNotHasKey( 'fields', $summary['items'][0], 'the summary leaves out the changes in words too' );
 		$this->assertSame( count( $detail['items'][0]['diff'] ), $summary['items'][0]['changes'] );
 		$this->assertSame( 'open', $summary['items'][0]['status'] );
 		// A new page has no ID yet: the summary names it by title and slug.

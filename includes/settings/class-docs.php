@@ -23,7 +23,7 @@ final class Docs {
 	public static function url( string $path, ?string $locale = null ): string {
 		$locale                = $locale ?? get_user_locale();
 		list( $page, $anchor ) = array_pad( explode( '#', $path, 2 ), 2, '' );
-		$url                   = 'https://leitvia.com/' . ( str_starts_with( $locale, 'de' ) ? 'de/' : '' ) . 'docs/' . trailingslashit( ltrim( $page, '/' ) ) . ( '' === $anchor ? '' : '#' . $anchor );
+		$url                   = leitvia_studio_brand()['product_url'] . ( str_starts_with( $locale, 'de' ) ? 'de/' : '' ) . 'docs/' . trailingslashit( ltrim( $page, '/' ) ) . ( '' === $anchor ? '' : '#' . $anchor );
 		/**
 		 * Filters a doc URL.
 		 *

@@ -10,6 +10,7 @@ import { Button, Flex, Modal } from '@wordpress/components';
  * @param {() => void} props.onConfirm     Does the step.
  * @param {() => void} props.onCancel      Closes the dialog.
  * @param {boolean}    props.isBusy        The step is running.
+ * @param {boolean}    props.isDisabled    The step cannot run yet.
  * @param {boolean}    props.isDestructive The step deletes or revokes something.
  * @param {string}     props.size          Size of the modal.
  * @param {boolean}    props.modal         False inside a modal that DataViews opens.
@@ -21,6 +22,7 @@ export default function ConfirmDialog( {
 	onConfirm,
 	onCancel,
 	isBusy = false,
+	isDisabled = false,
 	isDestructive = false,
 	size = 'medium',
 	modal = true,
@@ -42,7 +44,7 @@ export default function ConfirmDialog( {
 					variant="primary"
 					isDestructive={ isDestructive }
 					isBusy={ isBusy }
-					disabled={ isBusy }
+					disabled={ isBusy || isDisabled }
 					accessibleWhenDisabled
 					onClick={ onConfirm }
 				>

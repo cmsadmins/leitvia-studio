@@ -78,3 +78,35 @@
 .leitvia-studio-tokens__section h3 {
 	margin-top: 16px;
 }
+
+// Colors and first font of a set in the list; the button opens the sample page next to the list.
+.leitvia-studio-tokens__look {
+	flex-wrap: wrap;
+	gap: 4px;
+	height: auto;
+	min-height: 40px;
+	text-align: start;
+}
+
+// The list and the preview of the sample page side by side from 1280 px, the preview below the list on smaller screens.
+.leitvia-studio-tokens__layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 32px;
+
+	&.has-preview {
+		@media (min-width: 1280px) {
+			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		}
+	}
+}
+
+.leitvia-studio .leitvia-studio-tokens__side {
+	height: auto;
+	min-width: 0;
+}
+
+// Light colors such as white need an edge on the white admin (WCAG 1.4.11): a 1 px line in the grey of core help text.
+.leitvia-studio-tokens__look .component-color-indicator {
+	border: 1px solid #757575;
+}

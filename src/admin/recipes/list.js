@@ -1,104 +1,210 @@
-// Recipe list: title, description, source and status of every recipe as a table with a filter by status.
-import { __ } from '@wordpress/i18n';
-import { useMemo, useState } from '@wordpress/element';
+// Recipe grid: every recipe, the base recipes of Studio and those of add-ons such as industry kits, as a card with a
+// picture of its front page, one sentence, a note when it cannot be applied (with the way to change that) and the
+// actions Preview and Apply. Preview opens the panel of detail.js; ?recipe=<name> opens it at once. Closing a dialog
+// puts the focus back on the button that opened it (for the deep link: Preview of that card).
+import { __, sprintf } from '@wordpress/i18n';
+import { useMemo, useRef, useState } from '@wordpress/element';
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews/wp';
-import {
-	STATUSES,
-	recipeTitle,
-	recipesUrl,
-	sourceLabel,
-	statusLabel,
-	statusOf,
-} from './common';
+import { Button, Flex } from '@wordpress/components';
+import { STATUSES, recipeTitle, statusLabel, statusOf } from './common';
+import { ApplyRecipe, RecipePanel } from './detail';
 import { screenUrl } from '../common';
+import StatusBadge from '../status-badge';
 
 const CAN_MANAGE = window.leitviaStudioAdmin?.canManage ?? true;
 
-const FIELDS = [
-	{
-		id: 'title',
-		label: __( 'Title', 'leitvia-studio' ),
-		enableHiding: false,
-		enableGlobalSearch: true,
-		getValue: ( { item } ) => recipeTitle( item ),
-		render: ( { item } ) => (
-			<a href={ recipesUrl( item.name ) }>{ recipeTitle( item ) }</a>
-		),
-	},
-	{
-		id: 'description',
-		label: __( 'Description', 'leitvia-studio' ),
-		enableGlobalSearch: true,
-		enableSorting: false,
-	},
-	{
-		id: 'source',
-		label: __( 'Source', 'leitvia-studio' ),
-		getValue: ( { item } ) => sourceLabel( item ),
-	},
-	{
-		id: 'status',
-		label: __( 'Status', 'leitvia-studio' ),
-		elements: STATUSES,
-		filterBy: { operators: [ 'is' ] },
-		enableSorting: false,
-		getValue: ( { item } ) => statusOf( item ),
-		render: ( { item } ) =>
-			item.available ? (
-				statusLabel( item )
-			) : (
-				<>
-					{ statusLabel( item ) }
-					<br />
-					<span className="leitvia-studio-recipes__reason">
-						{ item.reason }
-					</span>
-				</>
-			),
-	},
-];
-
 const DEFAULT_VIEW = {
-	type: 'table',
+	type: 'grid',
 	search: '',
 	filters: [],
 	page: 1,
-	perPage: 20,
+	perPage: 24,
 	sort: { field: 'title', direction: 'asc' },
 	titleField: 'title',
-	fields: [ 'description', 'source', 'status' ],
-	// The title column takes what is left, so the description gets a share of its own instead of a narrow strip.
-	layout: { styles: { description: { width: '45%' } } },
+	mediaField: 'image',
+	descriptionField: 'summary',
+	fields: [],
+	// The pictures are 16:10 screenshots of the front pages; 3:2 keeps every card the same height.
+	layout: { aspectRatio: '3/2' },
 };
 
-const ACTIONS = [
-	{
-		id: 'open',
-		label: __( 'Open', 'leitvia-studio' ),
-		isPrimary: true,
-		callback: ( [ item ] ) =>
-			window.location.assign( recipesUrl( item.name ) ),
-	},
-];
-
-export default function RecipeList( { items } ) {
-	const [ view, setView ] = useState( DEFAULT_VIEW );
-	const { data, paginationInfo } = useMemo(
-		() => filterSortAndPaginate( items ?? [], view, FIELDS ),
-		[ items, view ]
+/**
+ * The note of a recipe that cannot be applied: the missing plugin by name, else "Not available", with its action.
+ *
+ * @param {Object} props
+ * @param {Object} props.item Recipe.
+ */
+function Note( { item } ) {
+	if ( item.available ) {
+		return null;
+	}
+	return (
+		<p className="leitvia-studio-recipes__note">
+			{ 'plugins_missing' === item.reasonCode
+				? item.reason
+				: statusLabel( item ) }
+			{ item.action && (
+				<>
+					{ ' ' }
+					<a href={ item.action.url }>{ item.action.label }</a>
+				</>
+			) }
+		</p>
 	);
+}
+
+export default function RecipeList( { items, initial = '' } ) {
+	const [ view, setView ] = useState( DEFAULT_VIEW );
+	const [ open, setOpen ] = useState( initial );
+	const [ applying, setApplying ] = useState( '' );
+	// The control that opened the panel or the apply flow.
+	const trigger = useRef( null );
+	const remember = ( element ) => {
+		trigger.current = element;
+	};
+	// After the dialog is gone: Modal hands the focus back first, so this runs a frame later. A card the grid has drawn
+	// anew (such as after a change of the width) gets the focus on the same button, Apply or Preview.
+	const refocus = ( name ) =>
+		window.requestAnimationFrame( () =>
+			(
+				( trigger.current?.isConnected && trigger.current ) ||
+				document.querySelector(
+					`[data-recipe-${
+						trigger.current?.hasAttribute( 'data-recipe-apply' )
+							? 'apply'
+							: 'preview'
+					}="${ window.CSS.escape( name ) }"]`
+				)
+			)?.focus()
+		);
+	const find = ( name ) =>
+		( items ?? [] ).find( ( item ) => item.name === name );
+
+	const fields = useMemo(
+		() => [
+			{
+				id: 'image',
+				label: __( 'Front page', 'leitvia-studio' ),
+				enableSorting: false,
+				enableHiding: false,
+				render: ( { item } ) =>
+					item.image ? (
+						<img
+							src={ item.image }
+							alt=""
+							width="640"
+							height="400"
+							loading="lazy"
+						/>
+					) : (
+						<span className="leitvia-studio-recipes__no-image" />
+					),
+			},
+			{
+				id: 'title',
+				label: __( 'Title', 'leitvia-studio' ),
+				enableHiding: false,
+				enableGlobalSearch: true,
+				getValue: ( { item } ) => recipeTitle( item ),
+				render: ( { item } ) => (
+					<>
+						{ recipeTitle( item ) }
+						{ 'core' !== item.source && (
+							<>
+								{ ' ' }
+								<StatusBadge intent="info">
+									{ item.sourceLabel }
+								</StatusBadge>
+							</>
+						) }
+					</>
+				),
+			},
+			{
+				id: 'summary',
+				label: __( 'Description', 'leitvia-studio' ),
+				enableGlobalSearch: true,
+				enableSorting: false,
+				render: ( { item } ) => (
+					<div className="leitvia-studio-recipes__card">
+						<p>{ item.summary }</p>
+						<Note item={ item } />
+						<Flex justify="flex-start" wrap>
+							<Button
+								__next40pxDefaultSize
+								variant="secondary"
+								label={ sprintf(
+									/* translators: %s: recipe title. */
+									__( 'Preview %s', 'leitvia-studio' ),
+									recipeTitle( item )
+								) }
+								showTooltip={ false }
+								data-recipe-preview={ item.name }
+								onClick={ ( event ) => {
+									remember( event.currentTarget );
+									setOpen( item.name );
+								} }
+							>
+								{ __( 'Preview', 'leitvia-studio' ) }
+							</Button>
+							<Button
+								__next40pxDefaultSize
+								variant="primary"
+								label={ sprintf(
+									/* translators: %s: recipe title. */
+									__( 'Apply %s', 'leitvia-studio' ),
+									recipeTitle( item )
+								) }
+								showTooltip={ false }
+								disabled={ ! item.available }
+								accessibleWhenDisabled
+								data-recipe-apply={ item.name }
+								onClick={ ( event ) => {
+									remember( event.currentTarget );
+									setApplying( item.name );
+								} }
+							>
+								{ __( 'Apply', 'leitvia-studio' ) }
+							</Button>
+						</Flex>
+					</div>
+				),
+			},
+			{
+				id: 'status',
+				label: __( 'Status', 'leitvia-studio' ),
+				elements: STATUSES,
+				filterBy: { operators: [ 'is' ] },
+				enableSorting: false,
+				getValue: ( { item } ) => statusOf( item ),
+			},
+		],
+		[]
+	);
+
+	const { data, paginationInfo } = useMemo(
+		() => filterSortAndPaginate( items ?? [], view, fields ),
+		[ items, view, fields ]
+	);
+	const panel = find( open );
+	const run = find( applying );
 	return (
 		<div className="leitvia-studio-recipes">
 			<DataViews
 				data={ data }
-				fields={ FIELDS }
+				fields={ fields }
 				view={ view }
 				onChangeView={ setView }
-				actions={ ACTIONS }
 				getItemId={ ( item ) => item.name }
+				onClickItem={ ( item ) => {
+					// The focus comes back to Preview of that card.
+					remember( null );
+					setOpen( item.name );
+				} }
+				isItemClickable={ () => true }
 				isLoading={ null === items }
 				paginationInfo={ paginationInfo }
-				defaultLayouts={ { table: {} } }
+				defaultLayouts={ { grid: {} } }
 				searchLabel={ __( 'Search recipes', 'leitvia-studio' ) }
 				empty={
 					<p>
@@ -114,6 +220,26 @@ export default function RecipeList( { items } ) {
 					</p>
 				}
 			/>
+			{ panel && ! run && (
+				<RecipePanel
+					recipe={ panel }
+					onClose={ () => {
+						setOpen( '' );
+						refocus( panel.name );
+					} }
+					onApply={ () => setApplying( panel.name ) }
+				/>
+			) }
+			{ run && (
+				<ApplyRecipe
+					recipe={ run }
+					onClose={ () => {
+						setApplying( '' );
+						setOpen( '' );
+						refocus( run.name );
+					} }
+				/>
+			) }
 		</div>
 	);
 }

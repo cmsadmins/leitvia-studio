@@ -115,7 +115,7 @@ Arguments of a field:
 
 - **Secrets:** `/wp/v2/settings` never returns the value, only `{ "set": true, "last4": "..." }` (the last four characters only from a length of eight). An empty value on write keeps the saved key, `null` deletes it.
 - **Mode:** the user meta `leitvia_studio_mode`, `simple` or `expert`, applies to that user only. Simple mode hides `expert` fields. The search finds both levels; choosing a result shows the field for this visit, and the mode stays. A section in simple mode says how many of its settings Leitvia sets.
-- **Docs links:** `doc` is a path below `/docs/`. The URL follows the language of the user: `https://leitvia.com/docs/<path>/`, for German users `https://leitvia.com/de/docs/<path>/`, which leads to the German page. The filter `leitvia_studio_doc_url` changes it, for example for white label. Give every field its own anchor: the field name with dashes for underscores, such as `settings/newsletter#api-key`.
+- **Docs links:** `doc` is a path below `/docs/`. The URL follows the language of the user: the docs address in [links.md](../../../handbook/links.md) with the path, the German one for German users. The filter `leitvia_studio_doc_url` changes it, for example for white label. Give every field its own anchor: the field name with dashes for underscores, such as `settings/newsletter#api-key`.
 - **Internal states** (license status, hashes, caches, cron data, schema versions) are no settings. Do not register them.
 
 ## JS API for special cases

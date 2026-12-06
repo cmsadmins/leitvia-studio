@@ -4,7 +4,7 @@ Every text you write for a page, a post, a title, an excerpt, a menu or an alt t
 
 ## Anti-AI gate
 
-- No dashes as punctuation: no em dash, no en dash (also not in ranges, write "10 to 20"), no spaced hyphen between words. Use a comma, brackets, a colon or a new sentence. A hyphen inside a word ("block-based") is fine.
+- No dashes as punctuation: no em dash, no en dash (also not in ranges, write "10 to 20"), no spaced hyphen, no middle dot. Use a comma, brackets, a colon or a new sentence. A hyphen inside a word ("block-based") is fine.
 - No arrows (the arrow characters and `->`), no emojis. Icons come from the theme or a pattern, never from text.
 - No stock phrases. English: seamless, delve, leverage, robust, game-changer, unlock, elevate, "in today's", "in the world of", "dive into", deep dive, harness, empower, cutting-edge, state-of-the-art, furthermore, moreover, "in conclusion", comprehensive, effortless, streamline, supercharge, revolutionize, "next level", "it's important to note", "look no further", tapestry, embark, realm, unleash. German: nahtlos, umfassend, zusammenfassend, abschliessend as a sentence opener, "darueber hinaus", "in der heutigen Zeit", "tauchen wir ein", eintauchen, "kurz gesagt", letztendlich, "in diesem Zusammenhang", "zu guter Letzt", reibungslos, ganzheitlich, massgeschneidert, bahnbrechend, revolutionaer, entfesseln (each with its real umlauts and sharp s in the text). Say the concrete thing instead: what it does, for whom, with a figure.
 - German texts use real umlauts and the sharp s, never ae, oe, ue or ss in their place (fuer, ueber, moeglich, Groesse are wrong). Only names and code keep their spelling.

@@ -3,6 +3,7 @@
 // (registerContentTab). The browser title names the open tab before the page, as Admin::load_group() set it.
 import { __ } from '@wordpress/i18n';
 import { useEffect, useState } from '@wordpress/element';
+import Intro from './intro';
 import Loading from './loading';
 import { loadScreen } from './routes';
 import Tabs from './tabs';
@@ -38,7 +39,7 @@ function Panel( { tab } ) {
 	return (
 		<>
 			{ module.intro && (
-				<p className="leitvia-studio-intro">{ module.intro }</p>
+				<Intro screen={ tab.screen }>{ module.intro }</Intro>
 			) }
 			<Screen />
 		</>

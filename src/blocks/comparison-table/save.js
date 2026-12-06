@@ -12,9 +12,10 @@ export const DATE = /^\d{4}-\d{2}-\d{2}$/;
  * @param {string[]}   attributes.columns  Column names.
  * @param {string[][]} attributes.rows     Cell texts per row.
  * @param {Object}     attributes.computed Computed column settings.
+ * @param {string}     empty               Computed cell without a number.
  * @return {{head: string[], body: string[][]}} Cell texts.
  */
-export function cells( { columns, rows, computed } ) {
+export function cells( { columns, rows, computed }, empty = '' ) {
 	if ( ! computed?.label ) {
 		return { head: columns, body: rows };
 	}
@@ -22,7 +23,10 @@ export function cells( { columns, rows, computed } ) {
 		head: [ ...columns, computed.label ],
 		body: rows.map( ( row ) => [
 			...row,
-			ratio( row[ computed.a ] ?? '', row[ computed.b ] ?? '', computed ),
+			ratio( row[ computed.a ] ?? '', row[ computed.b ] ?? '', {
+				...computed,
+				empty,
+			} ),
 		] ),
 	};
 }
@@ -36,11 +40,11 @@ const Label = ( { text } ) =>
 		</span>
 	) : null;
 
-export default function save( { attributes } ) {
+export default function save( { attributes }, empty = '' ) {
 	const { caption, highlightRow, source, sourceDate, labels } = attributes;
 	// Set by the editor in the site editor's language when the block is inserted.
 	const { source: prefix = 'Source:', asOf = 'as of' } = labels ?? {};
-	const { head, body } = cells( attributes );
+	const { head, body } = cells( attributes, empty );
 	return (
 		<figure
 			{ ...useBlockProps.save() }

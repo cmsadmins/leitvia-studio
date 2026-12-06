@@ -436,7 +436,7 @@ final class Entries {
 		$field = $fields[ $key ];
 		$raw   = get_post_meta( $post_id, $key, true );
 		if ( '' === $raw || null === $raw ) {
-			printf( '<span aria-hidden="true">—</span><span class="screen-reader-text">%s</span>', esc_html__( 'No value', 'leitvia-studio' ) );
+			printf( '<span class="screen-reader-text">%s</span>', esc_html__( 'No value', 'leitvia-studio' ) );
 			return;
 		}
 		switch ( $field['type'] ) {

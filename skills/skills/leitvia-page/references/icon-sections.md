@@ -4,7 +4,7 @@ Details for `leitvia-page` and `leitvia-maintain`. Read this when a section list
 
 | Pattern | For | Entries (path ID) | Style of the entries |
 |---|---|---|---|
-| `leitvia-studio/teaser-icon-areas` | areas or services with a page each | `p:0.1.<n>`: icon `.0`, h3 `.1`, text `.2`, link `.3` | icon `is-style-field` |
+| `leitvia-studio/teaser-icon-areas` | areas or services with a page each, the main one first (it spans the full width, three below) | `p:0.1.<n>`: icon `.0`, h3 `.1`, text `.2`, link `.3` | icon `is-style-field` |
 | `leitvia-studio/content-process-icons` | what happens next, three to five steps | `p:0.1.<n>`: icon `.0`, label `.1`, h3 `.2`, text `.3`; closing line `p:0.2.0` | icon `is-style-field-filled`, grid `is-style-steps-line` |
 | `leitvia-studio/content-process-timeline` | a project with a fixed course and a key figure | `p:0.1.<n>` as above; key figure `p:0.0.1.0`, its label `p:0.0.1.1` | icon `is-style-field-accent`, grid `is-style-steps-line` |
 | `leitvia-studio/teaser-link-cards` | related pages and guides at the end of a page | `p:0.1.<n>`: icon `.0`, h3 with link `.1.0`, text `.1.1` | card `is-style-link-card` |
@@ -16,7 +16,7 @@ Each pattern starts with a section mark: icon `p:0.0.0.0` and eyebrow `p:0.0.0.1
 
 - **Icon per entry:** an edit with `attributes: { "icon": "<name>" }` on the icon of each entry. Names come from `leitvia/list-blocks` (block `leitvia/icon`). Every entry gets another icon, and none repeats the icon of the section mark. `leitvia/repeated-icons` warns when two icons of a section are the same; `repeat` copies the icon of its model, so set the icon of every copy.
 - **`leitvia/teaser-icon-tiles`:** the link of a tile sits on its title (h3: `text`, `link_text`, `url`); Learn more at its foot is text (`text` only, a `url` there ends in `leitvia_static_markup`). Its `core/icon` takes no attributes: `replace` it with `leitvia/icon` and `attributes.icon`, or take `teaser-icon-areas`.
-- **Numbers or icons:** areas with a fitting symbol each use `teaser-icon-areas`; the numbered `leitvia/teaser-services` stays for entries without one. Steps with a title each use `content-process-icons`; the numbered `leitvia/content-steps` stays for four steps without icons. Both stay approved, the contract names the icon pattern as their `successor` (in `leitvia/list-patterns`), and `leitvia/audit-site` reports each section with `leitvia/successor-pattern` (notice).
+- **Numbers or icons:** areas with a fitting symbol each use `teaser-icon-areas`; `leitvia/teaser-services` stays for entries without one and carries a short label per entry, such as the duration or format, never a running number (the entries have no order). Numbers belong to real sequences only, like steps. Steps with a title each use `content-process-icons`; the numbered `leitvia/content-steps` stays for four steps without icons. Both stay approved, the contract names the icon pattern as their `successor` (in `leitvia/list-patterns`), and `leitvia/audit-site` reports each section with `leitvia/successor-pattern` (notice).
 - **Successors:**
 
   | Older pattern | Successor |

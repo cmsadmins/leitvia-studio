@@ -1,6 +1,6 @@
 # leitvia/update-product-category
 
-Generated from Leitvia Studio 1.3.69. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.70. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Update product category.** Updates name, description, parent and image of a product category, or name and description of a product tag. Use the hash of the term from list-products or get-product as base_hash. The image needs alt text.
 
@@ -14,6 +14,6 @@ MCP tool `leitvia-update-product-category`, REST POST. Annotations: readonly fal
 | `parent` | integer, min `0` |  |  |
 | `image` | integer, min `0` |  | Attachment ID of an image with alt text, 0 to remove. |
 | `base_hash` | string | yes | Hash of the target as last read; empty for a new object. |
-| `package` | string, max length `64` |  | Key of the task: a write with a key always goes into the change package of that key, even where the autonomy would allow it live, and operations with the same key share that package. |
+| `package` | string, max length `64` |  | Key of the task: every write with the same key waits in one change package, even where it could go live. |
 
 Output: the write result. Its fields: [Write results](../README.md#write-results).

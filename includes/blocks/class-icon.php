@@ -85,7 +85,8 @@ final class Icon {
 		/**
 		 * Filters the icons the icon blocks may draw besides the bundled set.
 		 *
-		 * Entries by name: svg (inner markup an add-on has cleaned, printed as it is), viewBox and paint.
+		 * Entries by name: svg (inner markup; Studio keeps only the shapes and attributes of allowed_svg()), viewBox
+		 * and paint.
 		 *
 		 * @param array<mixed> $icons Entries by name.
 		 */
@@ -97,7 +98,7 @@ final class Icon {
 			if ( isset( $lucide[ $name ] ) || ! preg_match( self::NAME, $name ) || ! is_array( $icon ) ) {
 				continue;
 			}
-			$entry = self::entry( (string) ( $icon['svg'] ?? '' ), (string) ( $icon['viewBox'] ?? '0 0 24 24' ), (string) ( $icon['paint'] ?? 'stroke' ) );
+			$entry = self::entry( self::clean( (string) ( $icon['svg'] ?? '' ) ), (string) ( $icon['viewBox'] ?? '0 0 24 24' ), (string) ( $icon['paint'] ?? 'stroke' ) );
 			$box   = explode( ' ', $entry['viewBox'] );
 			if ( '' !== $entry['svg'] && preg_match( self::VIEW_BOX, $entry['viewBox'] ) && (float) $box[2] > 0 && (float) $box[3] > 0 && in_array( $entry['paint'], array( 'stroke', 'fill' ), true ) ) {
 				$icons[ $name ] = $entry;
@@ -108,6 +109,60 @@ final class Icon {
 			self::$custom = $icons;
 		}
 		return $icons;
+	}
+
+	/**
+	 * Inner SVG markup reduced to the shapes and attributes of allowed_svg(): no script, no event attribute, no style,
+	 * and use only with a reference inside the icon (#id), so the editor and the page print it as it is.
+	 *
+	 * @param string $svg Inner SVG markup from the filter.
+	 */
+	public static function clean( string $svg ): string {
+		// kses drops a tag but keeps its text; the code of script and style goes with them.
+		$svg = wp_kses( (string) preg_replace( '#<(script|style)\b[^>]*>.*?</\1\s*>#is', '', $svg ), self::allowed_svg() );
+		// A use or gradient may only point at a part of the icon (#id), never at another file; url() in fill, stroke,
+		// clip-path or mask likewise.
+		$svg = (string) preg_replace( array( '/\s(?:xlink:)?href="(?!#)[^"]*"/i', '/\s[a-z:-]+="[^"]*url\(\s*[\'"]?(?!#)[^"]*"/i' ), '', $svg );
+		// kses writes self-closing tags as " />" and attribute names in lowercase; SVG names some in camelCase.
+		return str_replace(
+			array( ' />', ' gradientunits="', ' gradienttransform="', ' pathlength="' ),
+			array( '/>', ' gradientUnits="', ' gradientTransform="', ' pathLength="' ),
+			$svg
+		);
+	}
+
+	/**
+	 * Elements and attributes an icon of the filter may hold, for wp_kses().
+	 *
+	 * @return array<string, array<string, bool>>
+	 */
+	public static function allowed_svg(): array {
+		$common = array_fill_keys(
+			array( 'class', 'id', 'transform', 'fill', 'fill-rule', 'fill-opacity', 'clip-rule', 'clip-path', 'mask', 'opacity', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-miterlimit', 'stroke-opacity', 'vector-effect', 'role', 'focusable', 'aria-hidden', 'aria-label', 'aria-labelledby', 'aria-describedby' ),
+			true
+		);
+		$shapes = array(
+			'svg'            => array( 'xmlns', 'width', 'height' ),
+			'g'              => array(),
+			'defs'           => array(),
+			'symbol'         => array(),
+			'title'          => array(),
+			'desc'           => array(),
+			'clippath'       => array(),
+			'mask'           => array( 'x', 'y', 'width', 'height' ),
+			'lineargradient' => array( 'x1', 'y1', 'x2', 'y2', 'gradientunits', 'gradienttransform', 'href', 'xlink:href' ),
+			'radialgradient' => array( 'cx', 'cy', 'r', 'fx', 'fy', 'gradientunits', 'gradienttransform', 'href', 'xlink:href' ),
+			'stop'           => array( 'offset', 'stop-color', 'stop-opacity' ),
+			'path'           => array( 'd', 'pathlength' ),
+			'circle'         => array( 'cx', 'cy', 'r' ),
+			'ellipse'        => array( 'cx', 'cy', 'rx', 'ry' ),
+			'rect'           => array( 'x', 'y', 'width', 'height', 'rx', 'ry' ),
+			'line'           => array( 'x1', 'y1', 'x2', 'y2' ),
+			'polyline'       => array( 'points' ),
+			'polygon'        => array( 'points' ),
+			'use'            => array( 'href', 'xlink:href', 'x', 'y', 'width', 'height' ),
+		);
+		return array_map( static fn( array $own ): array => $common + array_fill_keys( $own, true ), $shapes );
 	}
 
 	/**
@@ -185,8 +240,8 @@ final class Icon {
 		// The stylesheets of the icon blocks scale the token iconStroke by the height of a viewBox other than 24.
 		$scale  = (float) ( explode( ' ', $icon['viewBox'] )[3] ?? 24 ) / 24;
 		$paint .= 'fill' !== $icon['paint'] && $scale > 0 && 1.0 !== $scale ? ' style="--leitvia-icon-scale:' . self::number( $scale ) . '"' : '';
-		// The markup comes from the bundled file or from an add-on that cleaned it, not from the post, so it is not
-		// escaped.
+		// The markup comes from the bundled file or from the filter, cleaned by clean(), not from the post, so it is
+		// not escaped again.
 		return sprintf(
 			'<svg class="leitvia-icon leitvia-icon--%3$s" xmlns="http://www.w3.org/2000/svg" viewBox="%4$s" width="%6$s" height="24" %5$s %1$s>%2$s</svg>',
 			$a11y,

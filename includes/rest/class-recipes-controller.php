@@ -9,6 +9,7 @@ namespace LeitviaStudio\Rest;
 
 use LeitviaStudio\Gateway\Building_Blocks;
 use LeitviaStudio\Gateway\Recipes;
+use LeitviaStudio\Setup\Setup;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -96,6 +97,10 @@ final class Recipes_Controller {
 			$row    = $item + array(
 				'source'      => $core ? 'core' : 'addon',
 				'sourceLabel' => $core ? '' : (string) ( $addons[ $item['owner'] ]['label'] ?? $item['owner'] ),
+				'summary'     => (string) ( $entry['summary'] ?? $item['description'] ),
+				'image'       => self::image( $item['name'], (array) $entry ),
+				'demo'        => esc_url_raw( (string) ( $entry['demo'] ?? '' ) ),
+				'action'      => $item['available'] ? null : self::action( $item, (array) $entry ),
 				'plan'        => is_wp_error( $recipe ) ? null : self::plan( $recipe, dirname( $path ), Recipes::selection( $input, $recipe ), $item['name'] ),
 			);
 			if ( $request && $request->get_param( 'dryRun' ) ) {
@@ -105,6 +110,41 @@ final class Recipes_Controller {
 			$items[] = $row;
 		}
 		return new \WP_REST_Response( $items );
+	}
+
+	/**
+	 * Preview image of a recipe, a picture of its front page: image of the registry entry, for a base recipe its start
+	 * image of the setup assistant (assets/setup/<name>.webp); '' while there is none.
+	 *
+	 * @param string               $name  Registry name.
+	 * @param array<string, mixed> $entry Registry entry.
+	 */
+	private static function image( string $name, array $entry ): string {
+		if ( isset( $entry['image'] ) ) {
+			return esc_url_raw( (string) $entry['image'] );
+		}
+		$file = 'assets/setup/' . basename( $name ) . '.webp';
+		return 'leitvia-studio' === ( $entry['owner'] ?? '' ) && is_readable( dirname( LEITVIA_STUDIO_FILE ) . '/' . $file ) ? plugin_dir_url( LEITVIA_STUDIO_FILE ) . $file : '';
+	}
+
+	/**
+	 * The way to make an unavailable recipe available: install or activate the plugin it requires, else the action of
+	 * its registry entry (label and url, such as where an add-on unlocks it); null for none.
+	 *
+	 * @param array<string, mixed> $item  Recipe of Recipes::all().
+	 * @param array<string, mixed> $entry Registry entry.
+	 * @return array{label: string, url: string}|null
+	 */
+	private static function action( array $item, array $entry ): ?array {
+		$plugin = Setup::plugin_action( (array) $item['requires'] );
+		if ( $plugin ) {
+			return $plugin;
+		}
+		$own = (array) ( $entry['action'] ?? array() );
+		return isset( $own['label'], $own['url'] ) ? array(
+			'label' => (string) $own['label'],
+			'url'   => esc_url_raw( (string) $own['url'] ),
+		) : null;
 	}
 
 	/**
@@ -204,6 +244,14 @@ final class Recipes_Controller {
 				'reason'      => array( 'description' => __( 'Why the recipe cannot be applied, empty when it can.', 'leitvia-studio' ) ) + $string,
 				'source'      => array( 'enum' => array( 'core', 'addon' ) ) + $string,
 				'sourceLabel' => $string,
+				'summary'     => array( 'description' => __( 'One sentence on the recipe for its card.', 'leitvia-studio' ) ) + $string,
+				'image'       => array( 'description' => __( 'Address of a picture of its front page, empty for none.', 'leitvia-studio' ) ) + $string,
+				'demo'        => array( 'description' => __( 'Address of a live demo, empty for none.', 'leitvia-studio' ) ) + $string,
+				'action'      => array(
+					'description' => __( 'What makes an unavailable recipe available: label and url, null for none.', 'leitvia-studio' ),
+					'type'        => array( 'object', 'null' ),
+					'readonly'    => true,
+				),
 				'plan'        => array(
 					'description' => __( 'What applying the recipe sets up, null when its file cannot be read.', 'leitvia-studio' ),
 					'type'        => array( 'object', 'null' ),

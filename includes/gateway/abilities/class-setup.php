@@ -211,7 +211,7 @@ final class Setup {
 			'leitvia/set-permalinks',
 			__( 'Set permalinks', 'leitvia-studio' ),
 			/* translators: %postname%, %post_id%, %year%, %monthnum% and %category% are permalink tags of WordPress, keep them as they are. */
-			__( 'Sets the permalink structure of posts and the bases of category and tag addresses, as in Settings, Permalinks, for a migration that keeps the addresses of the old site: structure such as /news/%postname%/ or /%postname%/ (needs %postname% or %post_id%), category_base and tag_base such as topic (empty for the default). Pages keep their addresses, posts take the structure. page_tags true lets pages take tags too, and tag archives then list posts and pages. Only the fields you send change; the rewrite rules are rebuilt on the next request. base_hash is empty. Like every setting it waits in a change package for a person; notice warns when published posts change their address, which leitvia/set-redirects can lead from the old addresses.', 'leitvia-studio' ),
+			__( 'Sets the permalink structure of posts and the bases of category and tag addresses, as in Settings, Permalinks, for a migration that keeps old addresses; page_tags lets pages take tags. Only the fields you send change; base_hash is empty. Like every setting it waits in a change package for a person; notice warns when published posts change their address (leitvia/set-redirects).', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -241,7 +241,9 @@ final class Setup {
 					),
 				),
 			) + $object,
-			array( self::class, 'describe_set_permalinks' )
+			array( self::class, 'describe_set_permalinks' ),
+			/* translators: %postname%, %post_id%, %year%, %monthnum% and %category% are permalink tags of WordPress, keep them as they are. */
+			details: __( 'Sets the permalink structure of posts and the bases of category and tag addresses, as in Settings, Permalinks, for a migration that keeps the addresses of the old site: structure such as /news/%postname%/ or /%postname%/ (needs %postname% or %post_id%), category_base and tag_base such as topic (empty for the default). Pages keep their addresses, posts take the structure. page_tags true lets pages take tags too, and tag archives then list posts and pages. Only the fields you send change; the rewrite rules are rebuilt on the next request. base_hash is empty. Like every setting it waits in a change package for a person; notice warns when published posts change their address, which leitvia/set-redirects can lead from the old addresses.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-privacy-page',
@@ -264,7 +266,7 @@ final class Setup {
 		Abilities::write(
 			'leitvia/set-organization',
 			__( 'Set organization details', 'leitvia-studio' ),
-			__( 'Sets the details of the organization behind the site: kind of business (type, Organization or a type of LocalBusiness; type falls back to Organization), a description of what it does (description, at most 500 characters, printed as description of the Organization or LocalBusiness), a logo for structured data (logo, ID of a raster image from leitvia/list-media of at least 112 pixels each way, 0 for the logo of the header; search engines show it on white, so a header with a light logo on a dark background can hand them a dark one), the page with the editorial guidelines (editorial_page, ID of a page, 0 clears it; printed as publishingPrinciples of the organization, also as publisher of news posts, and linked from the author box of the theme; without it the only published page with the page kind editorial counts, with several none), address, phone, email, founding date (founding_date, YYYY, YYYY-MM or YYYY-MM-DD), founder or owner (founder, a person, printed as schema.org founder), people (people, profiles with name, job_title, description, image as media ID, same_as with https profiles, knows_about with topics, page as the ID of the page about the person, where the author name of a user with the same public name links on every post instead of the author archive; the list replaces the saved one, at most 10; Leitvia Studio prints each as a Person with one @id for the founder of the same name, the author of articles with the same author name and the main entity of a ProfilePage on its page), the copyright line of the footer (copyright_since, the first year as YYYY, and copyright_holder, the name after the years; the theme Leitvia then shows the first year, a dash, the current year and the holder), area served (area_served, places), opening hours or service times (opening_hours, rows of days with opens and closes as HH:MM; a local business prints them as openingHoursSpecification, every type as hoursAvailable of the ContactPoint), what phone and email are for (contact_type, contactType of the ContactPoint that every type with a phone or an email gets, customer service by default), profiles on other sites (same_as, https addresses), the rating on a review site (aggregate_rating: value 1 to 5, count of reviews, source_url where it is shown, confirmed true only after a person checked it there; printed as aggregateRating and allowed as a star in SEO titles only when confirmed, with count and source; null removes it) and how the default texts visitors read address them (address: informal, the default, or formal, in German du or Sie; it covers messages, hints, confirmations and emails of forms and the dialog of the privacy settings, also those of add-ons that register their texts; a site language such as de_DE_formal is formal anyway). Leitvia Studio prints them as structured data on the front page and as publisher of posts while no SEO plugin is active; the name stays that of the site, the logo too unless logo names one. Only the fields you send change, an empty string or an empty list clears one. leitvia/get-seo returns the current values and organization_hash, the base_hash; an empty base_hash writes over the current state. Use only facts the person gave or the site shows; never guess opening hours. Like every setting it waits in a change package for a person.', 'leitvia-studio' ),
+			__( 'Sets the details of the organization behind the site: type, description, logo, editorial page, address, contacts, founding, founder, people, copyright line, area served, opening hours, profiles, a confirmed rating and the form of address of default texts. Leitvia Studio prints them as structured data without an SEO plugin. Only the fields you send change; use only facts the person gave or the site shows. base_hash is organization_hash of leitvia/get-seo.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -450,13 +452,14 @@ final class Setup {
 					),
 				),
 			) + $object,
-			array( self::class, 'describe_set_organization' )
+			array( self::class, 'describe_set_organization' ),
+			details: __( 'Sets the details of the organization behind the site: kind of business (type, Organization or a type of LocalBusiness; type falls back to Organization), a description of what it does (description, at most 500 characters, printed as description of the Organization or LocalBusiness), a logo for structured data (logo, ID of a raster image from leitvia/list-media of at least 112 pixels each way, 0 for the logo of the header; search engines show it on white, so a header with a light logo on a dark background can hand them a dark one), the page with the editorial guidelines (editorial_page, ID of a page, 0 clears it; printed as publishingPrinciples of the organization, also as publisher of news posts, and linked from the author box of the theme; without it the only published page with the page kind editorial counts, with several none), address, phone, email, founding date (founding_date, YYYY, YYYY-MM or YYYY-MM-DD), founder or owner (founder, a person, printed as schema.org founder), people (people, profiles with name, job_title, description, image as media ID, same_as with https profiles, knows_about with topics, page as the ID of the page about the person, where the author name of a user with the same public name links on every post instead of the author archive; the list replaces the saved one, at most 10; Leitvia Studio prints each as a Person with one @id for the founder of the same name, the author of articles with the same author name and the main entity of a ProfilePage on its page), the copyright line of the footer (copyright_since, the first year as YYYY, and copyright_holder, the name after the years; the theme Leitvia then shows the first year, a dash, the current year and the holder), area served (area_served, places), opening hours or service times (opening_hours, rows of days with opens and closes as HH:MM; a local business prints them as openingHoursSpecification, every type as hoursAvailable of the ContactPoint), what phone and email are for (contact_type, contactType of the ContactPoint that every type with a phone or an email gets, customer service by default), profiles on other sites (same_as, https addresses), the rating on a review site (aggregate_rating: value 1 to 5, count of reviews, source_url where it is shown, confirmed true only after a person checked it there; printed as aggregateRating and allowed as a star in SEO titles only when confirmed, with count and source; null removes it) and how the default texts visitors read address them (address: informal, the default, or formal, in German du or Sie; it covers messages, hints, confirmations and emails of forms and the dialog of the privacy settings, also those of add-ons that register their texts; a site language such as de_DE_formal is formal anyway). Leitvia Studio prints them as structured data on the front page and as publisher of posts while no SEO plugin is active; the name stays that of the site, the logo too unless logo names one. Only the fields you send change, an empty string or an empty list clears one. leitvia/get-seo returns the current values and organization_hash, the base_hash; an empty base_hash writes over the current state. Use only facts the person gave or the site shows; never guess opening hours. Like every setting it waits in a change package for a person.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-redirects',
 			__( 'Set redirects', 'leitvia-studio' ),
 			/* translators: %d: most rows */
-			sprintf( __( 'Sets the redirects of moved and removed addresses, for a migration or a new structure. Rows of from, a path of this site such as /old-page/, status and to. A from with a query, such as /?p=45 or /?attachment_id=123 of an old site, matches every request with these parameters and values (in any order) and comes before the row of its bare path; further parameters of the request, such as ?von= of a button, go along to to, and of several rows the one with the most parameters wins; a from without a query matches its path with any query. status 301 (the default) moves for good, 302 for a while; both need to, a path of this site or an https address. status 410 says the page is gone for good (search engines drop it faster than a 404) and takes no to; the visitor sees the 404 page of the theme. The list replaces the saved one (at most %d rows, read the current one with leitvia/get-seo); an empty list removes all. A request of a from path gets its answer before the page loads; a trailing slash and the case do not matter. Rows that lead back to a path they passed (a loop) are refused, as are the start page as from, a target equal to its from and a 410 with a target. Inactive while an SEO plugin is active, which brings its own redirects. base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ), \LeitviaStudio\Seo\Redirects::MAX ),
+			sprintf( __( 'Sets the redirects of moved and removed addresses: rows of from (a path of this site, optionally with a query), status (301, 302 or 410) and to. The list replaces the saved one, at most %d rows; read it with leitvia/get-seo. Loops and redirects of the start page are refused. Inactive while an SEO plugin is active. base_hash is empty; it waits in a change package for a person.', 'leitvia-studio' ), \LeitviaStudio\Seo\Redirects::MAX ),
 			'setup',
 			$replace,
 			array(
@@ -494,13 +497,15 @@ final class Setup {
 				),
 				'required'   => array( 'redirects' ),
 			) + $object,
-			array( self::class, 'describe_set_redirects' )
+			array( self::class, 'describe_set_redirects' ),
+			/* translators: %d: most rows */
+			details: sprintf( __( 'Sets the redirects of moved and removed addresses, for a migration or a new structure. Rows of from, a path of this site such as /old-page/, status and to. A from with a query, such as /?p=45 or /?attachment_id=123 of an old site, matches every request with these parameters and values (in any order) and comes before the row of its bare path; further parameters of the request, such as ?von= of a button, go along to to, and of several rows the one with the most parameters wins; a from without a query matches its path with any query. status 301 (the default) moves for good, 302 for a while; both need to, a path of this site or an https address. status 410 says the page is gone for good (search engines drop it faster than a 404) and takes no to; the visitor sees the 404 page of the theme. The list replaces the saved one (at most %d rows, read the current one with leitvia/get-seo); an empty list removes all. A request of a from path gets its answer before the page loads; a trailing slash and the case do not matter. Rows that lead back to a path they passed (a loop) are refused, as are the start page as from, a target equal to its from and a 410 with a target. Inactive while an SEO plugin is active, which brings its own redirects. base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ), \LeitviaStudio\Seo\Redirects::MAX )
 		);
 		Abilities::write(
 			'leitvia/set-llms',
 			__( 'Set llms.txt and AI crawlers', 'leitvia-studio' ),
 			/* translators: 1: most characters of the summary, 2: most latest posts, 3: most Disallow paths */
-			sprintf( __( 'Sets llms.txt, the file at the root of the site that tells AI assistants what the site is about, and whether robots.txt lets AI crawlers in. llms.txt is built on each request: the site name, summary (at most %1$d characters, empty for the tagline), the pages with the page frame hub, the pages with a service and price (leitvia/set-page-structure), the extra pages of pages (IDs, published) and, with news above 0, that many latest posts with title and excerpt (at most %2$d, 0 by default). enabled switches the file off and on, ai_crawlers false disallows the crawlers of AI search and assistants in robots.txt (default true, they may crawl as every other crawler). disallow closes paths of the site to every crawler in robots.txt, such as /downloads/ (each with a leading slash, no spaces or line breaks, at most %3$d; the list replaces the saved one, an empty list removes all). Only on a site open to search engines and, while an SEO plugin is active (Rank Math serves an llms.txt of its own), only with take_over true, which makes Leitvia Studio answer /llms.txt before the plugin; enabled false or take_over false hands the address back to the plugin. A file llms.txt in the root folder of the site (Yoast SEO writes one) answers before WordPress, so neither helps there. Otherwise the setting is saved and notice says what holds the file back; get-seo shows llms.requested, llms.enabled, llms.held_back and llms.served_by. Only the fields you send change. base_hash is llms.hash of leitvia/get-seo, or empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ), \LeitviaStudio\Admin\Settings::SUMMARY_MAX, \LeitviaStudio\Seo\Llms::MAX_NEWS, \LeitviaStudio\Seo\Llms::MAX_DISALLOW ),
+			sprintf( __( 'Sets llms.txt, the file that tells AI assistants what the site is about (summary, pages, latest posts), whether robots.txt lets AI crawlers in, and paths closed to every crawler (disallow). Only on a site open to search engines; next to an SEO plugin only with take_over true. Only the fields you send change. base_hash is llms.hash of leitvia/get-seo. Waits in a change package for a person.', 'leitvia-studio' ), \LeitviaStudio\Admin\Settings::SUMMARY_MAX, \LeitviaStudio\Seo\Llms::MAX_NEWS, \LeitviaStudio\Seo\Llms::MAX_DISALLOW ),
 			'setup',
 			$replace,
 			array(
@@ -543,13 +548,15 @@ final class Setup {
 					),
 				),
 			) + $object,
-			array( self::class, 'describe_set_llms' )
+			array( self::class, 'describe_set_llms' ),
+			/* translators: 1: most characters of the summary, 2: most latest posts, 3: most Disallow paths */
+			details: sprintf( __( 'Sets llms.txt, the file at the root of the site that tells AI assistants what the site is about, and whether robots.txt lets AI crawlers in. llms.txt is built on each request: the site name, summary (at most %1$d characters, empty for the tagline), the pages with the page frame hub, the pages with a service and price (leitvia/set-page-structure), the extra pages of pages (IDs, published) and, with news above 0, that many latest posts with title and excerpt (at most %2$d, 0 by default). enabled switches the file off and on, ai_crawlers false disallows the crawlers of AI search and assistants in robots.txt (default true, they may crawl as every other crawler). disallow closes paths of the site to every crawler in robots.txt, such as /downloads/ (each with a leading slash, no spaces or line breaks, at most %3$d; the list replaces the saved one, an empty list removes all). Only on a site open to search engines and, while an SEO plugin is active (Rank Math serves an llms.txt of its own), only with take_over true, which makes Leitvia Studio answer /llms.txt before the plugin; enabled false or take_over false hands the address back to the plugin. A file llms.txt in the root folder of the site (Yoast SEO writes one) answers before WordPress, so neither helps there. Otherwise the setting is saved and notice says what holds the file back; get-seo shows llms.requested, llms.enabled, llms.held_back and llms.served_by. Only the fields you send change. base_hash is llms.hash of leitvia/get-seo, or empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ), \LeitviaStudio\Admin\Settings::SUMMARY_MAX, \LeitviaStudio\Seo\Llms::MAX_NEWS, \LeitviaStudio\Seo\Llms::MAX_DISALLOW )
 		);
 		Abilities::write(
 			'leitvia/set-post-details',
 			__( 'Set post details', 'leitvia-studio' ),
 			/* translators: %s stays as it is, the place of the date in the label. */
-			__( 'Sets texts and choices of every single post in the theme Leitvia: the labels before the publish and update date in byline and sidebar, such as "As of %s" for the date of the last update, the heading of the related posts below the post, where they come from (categories: all categories of the post, primary: its primary category from Yoast SEO or Rank Math, else its first, tags: its tags) the aspect ratio of the featured image above the text (auto keeps the ratio of each image) and where the featured image stands on the page of its post (featured_image) and of a page (page_featured_image): top where the template has it, after_first after the first block of the content (the lead or the first section), hidden for none; one post or page takes its own with featured_image_place of leitvia/update-content. Only the fields you send change; "" brings back the default of the theme. leitvia/get-template with template single returns the values in effect as post_details. Blocks after the text or in the sidebar go into the template parts post-after-content and post-aside (leitvia/update-template-part). base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ),
+			__( 'Sets texts and choices of every single post in the theme Leitvia: date labels, the heading and source of related posts, the aspect ratio and place of the featured image on posts and pages. Only the fields you send change; "" brings back the default. leitvia/get-template with template single returns the values in effect. base_hash is empty; it waits in a change package for a person.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -596,12 +603,14 @@ final class Setup {
 				),
 				'minProperties' => 1,
 			) + $object,
-			array( self::class, 'describe_set_post_details' )
+			array( self::class, 'describe_set_post_details' ),
+			/* translators: %s stays as it is, the place of the date in the label. */
+			details: __( 'Sets texts and choices of every single post in the theme Leitvia: the labels before the publish and update date in byline and sidebar, such as "As of %s" for the date of the last update, the heading of the related posts below the post, where they come from (categories: all categories of the post, primary: its primary category from Yoast SEO or Rank Math, else its first, tags: its tags) the aspect ratio of the featured image above the text (auto keeps the ratio of each image) and where the featured image stands on the page of its post (featured_image) and of a page (page_featured_image): top where the template has it, after_first after the first block of the content (the lead or the first section), hidden for none; one post or page takes its own with featured_image_place of leitvia/update-content. Only the fields you send change; "" brings back the default of the theme. leitvia/get-template with template single returns the values in effect as post_details. Blocks after the text or in the sidebar go into the template parts post-after-content and post-aside (leitvia/update-template-part). base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-motion',
 			__( 'Set motion', 'leitvia-studio' ),
-			__( 'Sets the motion of the whole site: off (no effect on scroll and no hover motion of the theme), subtle (800 ms, the default) or bold (twice the way, 1200 ms). It is the strength and duration of every effect of leitviaAnimation without leitviaMotion, so one setting keeps the motion of all pages the same. When a person wants more or less motion, change this setting instead of giving single blocks effects or leitviaMotion. reading_progress and page_transition switch the two motions of the whole site, both off by default and both without effect while motion is off; send motion as it is to change only them. base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ),
+			__( 'Sets the motion of the whole site: off, subtle (the default) or bold, the strength of every effect on scroll without leitviaMotion, so all pages move alike. Change this setting when a person wants more or less motion, not single blocks. reading_progress and page_transition switch two more motions of the site. base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -622,7 +631,8 @@ final class Setup {
 				),
 				'required'   => array( 'motion' ),
 			) + $object,
-			array( self::class, 'describe_set_motion' )
+			array( self::class, 'describe_set_motion' ),
+			details: __( 'Sets the motion of the whole site: off (no effect on scroll and no hover motion of the theme), subtle (800 ms, the default) or bold (twice the way, 1200 ms). It is the strength and duration of every effect of leitviaAnimation without leitviaMotion, so one setting keeps the motion of all pages the same. When a person wants more or less motion, change this setting instead of giving single blocks effects or leitviaMotion. reading_progress and page_transition switch the two motions of the whole site, both off by default and both without effect while motion is off; send motion as it is to change only them. base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' )
 		);
 		$image = array(
 			'type'    => 'integer',
@@ -631,7 +641,7 @@ final class Setup {
 		Abilities::write(
 			'leitvia/set-site-identity',
 			__( 'Set site identity', 'leitvia-studio' ),
-			__( 'Sets the site title, the tagline, the logo and the site icon. logo and icon are image IDs from leitvia/list-media or leitvia/add-media, 0 removes them. The logo is the one core/site-logo shows in the header and WordPress hands out as custom logo, the title is the text of core/site-title and the start of every page title in the browser, the tagline that of core/site-tagline; so the header needs no image block for the logo. The icon is the small image of browser tabs and bookmarks, square and at least 512 pixels wide; notice says so otherwise. logo_dark is a light version of the logo that core/site-logo shows instead while the active token set has a dark background (surface). Only the fields you send change, an empty string clears the tagline. base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ),
+			__( 'Sets the site title, the tagline, the logo (with logo_dark for a dark token set) and the site icon, which core/site-title, core/site-tagline and core/site-logo show. logo and icon are image IDs from leitvia/list-media or leitvia/add-media, 0 removes them. Only the fields you send change. base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -650,7 +660,8 @@ final class Setup {
 					'logo_dark' => $image,
 				),
 			) + $object,
-			array( self::class, 'describe_set_site_identity' )
+			array( self::class, 'describe_set_site_identity' ),
+			details: __( 'Sets the site title, the tagline, the logo and the site icon. logo and icon are image IDs from leitvia/list-media or leitvia/add-media, 0 removes them. The logo is the one core/site-logo shows in the header and WordPress hands out as custom logo, the title is the text of core/site-title and the start of every page title in the browser, the tagline that of core/site-tagline; so the header needs no image block for the logo. The icon is the small image of browser tabs and bookmarks, square and at least 512 pixels wide; notice says so otherwise. logo_dark is a light version of the logo that core/site-logo shows instead while the active token set has a dark background (surface). Only the fields you send change, an empty string clears the tagline. base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-front-page',
@@ -762,7 +773,7 @@ final class Setup {
 		Abilities::write(
 			'leitvia/define-content-type',
 			__( 'Define content type', 'leitvia-studio' ),
-			__( 'Adds entries to the content model (postTypes, taxonomies, relations, settings) and keeps the others. An entry that exists is merged: the input sets its own keys and fields, fields, repeaters and supports it does not name stay, and the postTypes of a taxonomy are joined; relations and settings are replaced whole. Nothing is removed through this ability: an entry, field, repeater or supports value can only be removed by a person on the Model screen. Read the declaration with leitvia/get-content-model first. The base hash is the hash of the content model. leitvia/get-content-model returns it as hash. showInAbilities stays a decision of a person: agents may not set it. A new address (slug, or the key) that a published page or another public type already has is refused: the subpages of such a page would lead to a 404.', 'leitvia-studio' ),
+			__( 'Adds entries to the content model (postTypes, taxonomies, relations, settings) and keeps the others; an entry that exists is merged, and nothing is removed through this ability. Read the declaration with leitvia/get-content-model first; its hash is the base_hash. A new address that a published page or another public type already has is refused.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -774,12 +785,13 @@ final class Setup {
 				),
 				'required'   => array( 'declaration' ),
 			) + $object,
-			array( self::class, 'describe_define_content_type' )
+			array( self::class, 'describe_define_content_type' ),
+			details: __( 'Adds entries to the content model (postTypes, taxonomies, relations, settings) and keeps the others. An entry that exists is merged: the input sets its own keys and fields, fields, repeaters and supports it does not name stay, and the postTypes of a taxonomy are joined; relations and settings are replaced whole. Nothing is removed through this ability: an entry, field, repeater or supports value can only be removed by a person on the Model screen. Read the declaration with leitvia/get-content-model first. The base hash is the hash of the content model. leitvia/get-content-model returns it as hash. showInAbilities stays a decision of a person: agents may not set it. A new address (slug, or the key) that a published page or another public type already has is refused: the subpages of such a page would lead to a 404.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/update-site-values',
 			__( 'Update site values', 'leitvia-studio' ),
-			__( 'Sets values of site settings of the content model declared with bindable true, the values blocks show on every page through the binding source leitvia/setting, such as opening hours or a phone number. values names them by key; the settings you leave out stay. Each value follows the field type of its setting, an empty string empties a text. leitvia/get-content-model returns the values as settings_values and their hash as settings_hash, the base_hash. Like every setting it waits in a change package for a person, and leitvia/rollback undoes it once applied. Declare a new setting with leitvia/define-content-type first.', 'leitvia-studio' ),
+			__( 'Sets values of site settings of the content model declared with bindable true, which blocks show on every page through the binding source leitvia/setting, such as opening hours. values names them by key; the others stay. leitvia/get-content-model returns settings_values and settings_hash, the base_hash. Waits in a change package for a person; leitvia/rollback undoes it once applied.', 'leitvia-studio' ),
 			'setup',
 			array(
 				'destructive' => true,
@@ -797,7 +809,8 @@ final class Setup {
 				),
 				'required'   => array( 'values' ),
 			) + $object,
-			array( self::class, 'describe_update_site_values' )
+			array( self::class, 'describe_update_site_values' ),
+			details: __( 'Sets values of site settings of the content model declared with bindable true, the values blocks show on every page through the binding source leitvia/setting, such as opening hours or a phone number. values names them by key; the settings you leave out stay. Each value follows the field type of its setting, an empty string empties a text. leitvia/get-content-model returns the values as settings_values and their hash as settings_hash, the base_hash. Like every setting it waits in a change package for a person, and leitvia/rollback undoes it once applied. Declare a new setting with leitvia/define-content-type first.', 'leitvia-studio' )
 		);
 		$icon = array(
 			'type'        => 'string',
@@ -867,7 +880,7 @@ final class Setup {
 		Abilities::write(
 			'leitvia/update-navigation',
 			__( 'Update navigation', 'leitvia-studio' ),
-			__( 'Replaces the links of a navigation menu, by default the one published last, which headers without a chosen menu show. Send items (with one level of sub items) or block markup of navigation links, submenus, page lists and mega menus. Links point to this site, use https, mailto: or tel:, and need a text that names their target. An item with type mega and panel is a mega menu: a link to the overview page in url and a button that opens the panel, a template part in the area Mega menu that leitvia/update-template-part fills first (part mega-menu-<name>, pattern and edits). icon puts an icon of the icon set (enum of the attribute icon of leitvia/icon in leitvia/list-blocks) before the text of an item or sub item. The change publishes the menu, a draft one too, since core shows no draft menu. The base hash is the hash of the menu, empty when the site has none. leitvia/get-contract returns it per published menu under hashes.navigation.', 'leitvia-studio' ),
+			__( 'Replaces the links of a navigation menu, by default the one published last: items with one level of sub items, or block markup. Links point to this site, use https, mailto: or tel: and need a text that names their target; type mega with panel makes a mega menu. The change publishes the menu. The base hash is the hash of the menu from hashes.navigation of leitvia/get-contract, empty when the site has none.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -888,12 +901,13 @@ final class Setup {
 					),
 				),
 			) + $object,
-			array( self::class, 'describe_update_navigation' )
+			array( self::class, 'describe_update_navigation' ),
+			details: __( 'Replaces the links of a navigation menu, by default the one published last, which headers without a chosen menu show. Send items (with one level of sub items) or block markup of navigation links, submenus, page lists and mega menus. Links point to this site, use https, mailto: or tel:, and need a text that names their target. An item with type mega and panel is a mega menu: a link to the overview page in url and a button that opens the panel, a template part in the area Mega menu that leitvia/update-template-part fills first (part mega-menu-<name>, pattern and edits). icon puts an icon of the icon set (enum of the attribute icon of leitvia/icon in leitvia/list-blocks) before the text of an item or sub item. The change publishes the menu, a draft one too, since core shows no draft menu. The base hash is the hash of the menu, empty when the site has none. leitvia/get-contract returns it per published menu under hashes.navigation.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/update-template-part',
 			__( 'Update template part', 'leitvia-studio' ),
-			__( 'Replaces a template part of the contract, such as header, footer or sidebar, with a pattern made for its area or with changed block markup. Part names come from leitvia/get-contract; with Polylang <part>-<language> (header-de) is the part the theme shows for that language and is created in the area of its part. A panel of a mega menu is a part named mega-menu-<name> (or one listed under megaMenu.panels of leitvia/get-contract), created in the area Mega menu on the first write; fill it with a pattern of megaMenu.patterns and edits, then link it with leitvia/update-navigation (type mega, panel); delete true moves a panel no mega menu item opens to the trash. Patterns come from leitvia/list-patterns; edits change the pattern at block IDs of leitvia/get-pattern first, as the sections of leitvia/compose-page do, so a footer or header needs no markup of its own; edits without pattern and content change the part as it is, as leitvia/update-block does on a page. The change publishes the part, a draft one too: core shows no draft part, so where the area level is draft it waits in a change package. The base hash is the hash of the template part. leitvia/get-contract returns it per part under hashes.templateParts.', 'leitvia-studio' ),
+			__( 'Replaces a template part of the contract, such as header, footer or a panel of a mega menu (mega-menu-<name>), with a pattern made for its area and edits at block IDs, or with changed block markup; edits without pattern change the part as it is. The change publishes the part. The base hash is the hash of the part from hashes.templateParts of leitvia/get-contract.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -916,12 +930,13 @@ final class Setup {
 				),
 				'required'   => array( 'part' ),
 			) + $object,
-			array( self::class, 'describe_update_template_part' )
+			array( self::class, 'describe_update_template_part' ),
+			details: __( 'Replaces a template part of the contract, such as header, footer or sidebar, with a pattern made for its area or with changed block markup. Part names come from leitvia/get-contract; with Polylang <part>-<language> (header-de) is the part the theme shows for that language and is created in the area of its part. A panel of a mega menu is a part named mega-menu-<name> (or one listed under megaMenu.panels of leitvia/get-contract), created in the area Mega menu on the first write; fill it with a pattern of megaMenu.patterns and edits, then link it with leitvia/update-navigation (type mega, panel); delete true moves a panel no mega menu item opens to the trash. Patterns come from leitvia/list-patterns; edits change the pattern at block IDs of leitvia/get-pattern first, as the sections of leitvia/compose-page do, so a footer or header needs no markup of its own; edits without pattern and content change the part as it is, as leitvia/update-block does on a page. The change publishes the part, a draft one too: core shows no draft part, so where the area level is draft it waits in a change package. The base hash is the hash of the template part. leitvia/get-contract returns it per part under hashes.templateParts.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/update-template',
 			__( 'Update template', 'leitvia-studio' ),
-			__( 'Replaces a template with a template pattern made for it or with changed block markup. Slugs, such as single, single-product or taxonomy-product_cat, come from the templates of leitvia/get-contract and the templates the theme ships; WooCommerce templates need WooCommerce. A pattern fits when its templateTypes hold the slug; the rejection leitvia_unknown_pattern lists the patterns that fit in patterns. Templates for single posts and pages keep a core/post-content block. The change publishes the template; where the area level is draft a new one waits in a change package. A rollback restores the template as it was, the one of the theme when there was no saved one. The base hash is the hash of the saved template, empty when the theme template has not been saved yet. leitvia/get-contract returns it per template under hashes.templates.', 'leitvia-studio' ),
+			__( 'Replaces a template, such as single or page-landing, with a template pattern made for it or with changed block markup; slugs come from the templates of leitvia/get-contract and the theme. Templates for single posts and pages keep a core/post-content block. The change publishes the template. The base hash is the hash of the saved template, empty while only the file of the theme exists (hashes.templates of leitvia/get-contract).', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -940,7 +955,8 @@ final class Setup {
 				),
 				'required'   => array( 'template' ),
 			) + $object,
-			array( self::class, 'describe_update_template' )
+			array( self::class, 'describe_update_template' ),
+			details: __( 'Replaces a template with a template pattern made for it or with changed block markup. Slugs, such as single, single-product or taxonomy-product_cat, come from the templates of leitvia/get-contract and the templates the theme ships; WooCommerce templates need WooCommerce. A pattern fits when its templateTypes hold the slug; the rejection leitvia_unknown_pattern lists the patterns that fit in patterns. Templates for single posts and pages keep a core/post-content block. The change publishes the template; where the area level is draft a new one waits in a change package. A rollback restores the template as it was, the one of the theme when there was no saved one. The base hash is the hash of the saved template, empty when the theme template has not been saved yet. leitvia/get-contract returns it per template under hashes.templates.', 'leitvia-studio' )
 		);
 	}
 

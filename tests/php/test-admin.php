@@ -327,7 +327,11 @@ class Test_Admin extends WP_UnitTestCase {
 
 		$this->assertSame( 'leitvia-studio', $slot );
 		$this->assertStringContainsString( '<div id="leitvia-studio-root" data-screen="leitvia-studio-design"></div>', $html );
-		$this->assertStringContainsString( '<span class="leitvia-studio-brand__name">Leitvia Studio</span> <a class="leitvia-studio-brand__by" href="https://www.cms-admins.de/">by CMS ADMINS</a>', $html );
+		// Only name and mark in the product line; the maker link sits in the Help tab.
+		$this->assertStringContainsString( '<span class="leitvia-studio-brand__name">Leitvia Studio</span></p>', $html );
+		$this->assertStringNotContainsString( 'cms-admins.de', $html );
+		Admin::help_tab();
+		$this->assertSame( '<p>Leitvia Studio <a href="https://www.cms-admins.de/">by CMS ADMINS</a></p>', get_current_screen()->get_help_tab( 'leitvia-studio-about' )['content'] ?? '' );
 		$this->assertStringStartsWith( 'data:image/svg+xml;base64,', Admin::menu_icon() );
 		$this->assertMatchesRegularExpression( '#<svg [^>]*aria-hidden="true"#', $html );
 	}

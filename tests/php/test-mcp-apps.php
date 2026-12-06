@@ -127,7 +127,8 @@ class Test_Mcp_Apps extends WP_UnitTestCase {
 						),
 					),
 				),
-				'group' => 'read',
+				// Not read, so test_groups_list_tools_for_views_and_call_any_tool sees a view tool outside the groups.
+				'group' => 'maintain',
 			),
 			'apps-addon'
 		);
@@ -316,7 +317,7 @@ class Test_Mcp_Apps extends WP_UnitTestCase {
 		$view = Tools::call( array( 'name' => 'apps-addon-refresh' ), self::context( self::UI ) );
 		$this->assertSame( array( 'ok' => true ), $view['structuredContent'] );
 		$this->assertSame( 'Result of apps-addon-refresh for a view, in structuredContent.', $view['content'][0]['text'] );
-		$model = Tools::call( array( 'name' => 'leitvia-get-contract' ), self::context( self::UI ) );
+		$model = Tools::call( array( 'name' => 'leitvia-get-tokens' ), self::context( self::UI ) );
 		$this->assertSame( $model['structuredContent'], json_decode( $model['content'][0]['text'], true ) );
 		add_filter(
 			'leitvia_studio_mcp_tool_result',
@@ -325,6 +326,30 @@ class Test_Mcp_Apps extends WP_UnitTestCase {
 			5
 		);
 		$this->assertSame( array( 'example/seen' => array( 'apps-addon-refresh', 'apps-addon/refresh', array( 'ok' => true ), true ) ), Tools::call( array( 'name' => 'apps-addon-refresh' ), self::context( self::UI ) )['_meta'] );
+	}
+
+	/**
+	 * With ?group=build a client that shows views still gets the tools only views call, whatever their group, and a
+	 * tools/call of a tool outside the groups runs: the groups only shorten tools/list.
+	 */
+	public function test_groups_list_tools_for_views_and_call_any_tool(): void {
+		$context = new Context( '2026-07-28', true, self::UI, '', Tools::groups( 'build' ) );
+		$names   = array_column( Tools::list( $context )['tools'], 'name' );
+		$this->assertContains( 'apps-addon-refresh', $names );
+		$this->assertNotContains( 'leitvia-set-alt-text', $names );
+		$this->assertSame( array( 'ok' => true ), Tools::call( array( 'name' => 'apps-addon-refresh' ), $context )['structuredContent'] );
+		$result = Tools::call(
+			array(
+				'name'      => 'leitvia-set-alt-text',
+				'arguments' => array(
+					'post'      => 999999,
+					'base_hash' => '',
+				),
+			),
+			$context
+		);
+		$this->assertTrue( $result['isError'] );
+		$this->assertNotEmpty( json_decode( $result['content'][0]['text'], true )['code'], 'The ability answers, not the protocol.' );
 	}
 
 	/**

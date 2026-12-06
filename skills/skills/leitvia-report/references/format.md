@@ -7,7 +7,7 @@ Load this file when the skill names it. It holds layout, severity and wording fo
 ```markdown
 # Site report: <name of the site>
 
-<address> · read on <date> · <scope, for example "all 34 published pages">
+<address>, read on <date>, <scope, for example "all 34 published pages">
 
 ## Summary
 

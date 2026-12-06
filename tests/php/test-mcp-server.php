@@ -247,9 +247,9 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 	 */
 	public function test_tools_call_runs_the_ability(): void {
 		$modern = new Context( '2026-07-28', true, array() );
-		$result = Tools::call( array( 'name' => 'leitvia-get-contract' ), $modern );
+		$result = Tools::call( array( 'name' => 'leitvia-get-tokens' ), $modern );
 		$this->assertArrayNotHasKey( 'isError', $result );
-		$ability = wp_get_ability( 'leitvia/get-contract' );
+		$ability = wp_get_ability( 'leitvia/get-tokens' );
 		$this->assertSame( $ability->execute( empty( $ability->get_input_schema() ) ? null : array() ), $result['structuredContent'] );
 		$this->assertSame( $result['structuredContent'], json_decode( $result['content'][0]['text'], true ) );
 		$failed = Tools::call(
@@ -270,7 +270,7 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 	 */
 	public function test_tools_call_structured_content_per_revision(): void {
 		$legacy = new Context( '2025-11-25', false );
-		$result = Tools::call( array( 'name' => 'leitvia-get-contract' ), $legacy );
+		$result = Tools::call( array( 'name' => 'leitvia-get-tokens' ), $legacy );
 		$this->assertIsArray( $result['structuredContent'] );
 		$this->assertFalse( array_is_list( $result['structuredContent'] ) );
 		$this->expectException( Protocol_Error::class );
@@ -335,7 +335,7 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 		$this->assertSame( 'complete', $body['result']['resultType'] );
 		$this->assertSame( 'leitvia', $body['result']['_meta']['io.modelcontextprotocol/serverInfo']['name'] );
 		$this->assertArrayNotHasKey( 'Mcp-Session-Id', $response->get_headers() );
-		$call = self::send( self::modern( self::message( 'tools/call', array( 'name' => 'leitvia-get-contract' ) ) ) );
+		$call = self::send( self::modern( self::message( 'tools/call', array( 'name' => 'leitvia-get-tokens' ) ) ) );
 		$this->assertSame( 'complete', $call->get_data()['result']['resultType'] );
 		$this->assertArrayHasKey( 'structuredContent', $call->get_data()['result'] );
 		$wrong = self::send( self::modern( self::message( 'tools/list' ), array( 'Mcp-Method' => 'tools/call' ) ) );
@@ -447,6 +447,22 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The host check is opt in: by default any Host passes; with the filter another host gets 421, the port does not
+	 * matter, the www and non-www variants pass.
+	 */
+	public function test_endpoint_rejects_foreign_host(): void {
+		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		$www  = str_starts_with( $host, 'www.' ) ? substr( $host, 4 ) : 'www.' . $host;
+		$this->assertSame( 200, self::send( self::modern( self::message( 'tools/list' ), array( 'Host' => 'evil.example' ) ) )->get_status(), 'off by default' );
+		add_filter( 'leitvia_studio_mcp_check_host', '__return_true' );
+		$this->assertSame( 421, self::send( self::modern( self::message( 'tools/list' ), array( 'Host' => 'evil.example' ) ) )->get_status() );
+		$this->assertSame( 200, self::send( self::modern( self::message( 'tools/list' ), array( 'Host' => $host ) ) )->get_status() );
+		$this->assertSame( 200, self::send( self::modern( self::message( 'tools/list' ), array( 'Host' => $host . ':8080' ) ) )->get_status() );
+		$this->assertSame( 200, self::send( self::modern( self::message( 'tools/list' ), array( 'Host' => $www ) ) )->get_status() );
+		remove_filter( 'leitvia_studio_mcp_check_host', '__return_true' );
+	}
+
+	/**
 	 * Arguments marked with x-mcp-header come as Mcp-Param-* too, plain or base64, and must equal the body.
 	 */
 	public function test_param_headers(): void {
@@ -520,7 +536,7 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 	public function test_resources_read_through_abilities(): void {
 		$modern = new Context( '2026-07-28', true );
 		$read   = static fn( string $uri ) => json_decode( Resources::read( array( 'uri' => $uri ), $modern )['contents'][0]['text'], true );
-		$this->assertSame( Tools::call( array( 'name' => 'leitvia-get-contract' ), $modern )['structuredContent'], $read( 'leitvia://contract' ) );
+		$this->assertSame( json_decode( Tools::call( array( 'name' => 'leitvia-get-contract' ), $modern )['content'][0]['text'], true ), $read( 'leitvia://contract' ) );
 		$this->assertArrayHasKey( 'document', $read( 'leitvia://tokens' ) );
 		$this->assertSame( wp_get_ability( 'leitvia/list-patterns' )->execute( array( 'per_page' => 1 ) )['total'], $read( 'leitvia://patterns' )['total'] );
 		$this->assertIsArray( $read( 'leitvia://inbox' ) );

@@ -90,7 +90,7 @@ The target on mobile is 100 in PageSpeed in all four categories; what the theme 
 
 ## Rollback
 
-Only when a person asks for it, never to tidy up your own run: confirm the package with them, then `leitvia/rollback`. A `leitvia_rollback_conflict` means a person changed a post since; show the diff and stop. Steps: [rollback](references/fixes.md#rollback).
+Only when a person asks for it, never to tidy up your own run. The one description of the way, with the conflict case: [rollback](references/fixes.md#rollback).
 
 ## Verification
 

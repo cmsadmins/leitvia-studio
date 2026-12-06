@@ -85,7 +85,7 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/update-content',
 			__( 'Update content', 'leitvia-studio' ),
-			__( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, in classic blocks too, and caption the caption of a figure, as in leitvia/update-block; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, wrap puts a block and the blocks after it unchanged into a group with a block style such as a notice box (unwrap takes them out again), and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: the first edit that fails rejects the call, and target.block with edit (its index) name it. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks as in leitvia/update-block; for the image of a block use leitvia/update-block.', 'leitvia-studio' ),
+			__( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows, featured image, template, parent and the blocks of one post in one operation, blocks found by their ID with the edits of leitvia/update-block; the first edit that fails rejects the call. content replaces the whole content with block markup. Read the post with leitvia/get-page-outline first and send its hash as base_hash; a slug or parent change lands at most as a suggestion.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -189,7 +189,8 @@ final class Maintain {
 				'required'             => array( 'post' ),
 				'additionalProperties' => false,
 			),
-			array( self::class, 'describe_update_content' )
+			array( self::class, 'describe_update_content' ),
+			details: __( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, in classic blocks too, and caption the caption of a figure, as in leitvia/update-block; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, wrap puts a block and the blocks after it unchanged into a group with a block style such as a notice box (unwrap takes them out again), and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: the first edit that fails rejects the call, and target.block with edit (its index) name it. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks as in leitvia/update-block; for the image of a block use leitvia/update-block.', 'leitvia-studio' )
 		);
 		$link  = array(
 			'type'        => 'string',
@@ -223,7 +224,7 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/repair-links',
 			__( 'Repair links', 'leitvia-studio' ),
-			__( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects. The base hash is the hash of the post from leitvia/get-page-outline. A pair may also point a link to an https, mailto or tel address of another site, such as a page that moved to a shop of its own, or name an external link by its whole address as from. External links are never requested, only listed in the report, as are internal links that lead nowhere and cannot be resolved. Links with an empty href or a # without target are listed under empty, with in (content or page) and their class.', 'leitvia-studio' ),
+			__( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects; a pair may also point a link to an https, mailto or tel address. External links are never requested, only listed in the report, as are links that lead nowhere. The base hash is the hash of the post from leitvia/get-page-outline.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -250,12 +251,13 @@ final class Maintain {
 				'required'             => array( 'post' ),
 				'additionalProperties' => false,
 			),
-			array( self::class, 'describe_repair_links' )
+			array( self::class, 'describe_repair_links' ),
+			details: __( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects. The base hash is the hash of the post from leitvia/get-page-outline. A pair may also point a link to an https, mailto or tel address of another site, such as a page that moved to a shop of its own, or name an external link by its whole address as from. External links are never requested, only listed in the report, as are internal links that lead nowhere and cannot be resolved. Links with an empty href or a # without target are listed under empty, with in (content or page) and their class.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/localize-media',
 			__( 'Localize media', 'leitvia-studio' ),
-			__( 'Points every place of one post that loads a file of another host to a file of the media library instead: src, srcset, poster, links and url in block comments, in any block, classic content included, so the browser of a visitor asks no other host. Alt texts, captions and the rest of the markup stay; an image whose srcset named other files of the other host loses srcset and sizes. First take the file into the library with leitvia/add-media and its url (images of other hosts are fetched once by the server); leitvia/audit-site reports such places (leitvia/foreign-media). The base hash is the hash of the post from leitvia/get-page-outline. A post that does not use the address is refused with nothing_to_fix.', 'leitvia-studio' ),
+			__( 'Points every place of one post that loads a file of another host to a file of the media library instead, in any block, so visitors ask no other host. First take the file into the library with leitvia/add-media; leitvia/audit-site reports such places (leitvia/foreign-media). The base hash is the hash of the post from leitvia/get-page-outline; a post that does not use the address is refused with nothing_to_fix.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -276,12 +278,13 @@ final class Maintain {
 				'required'             => array( 'post', 'from', 'media' ),
 				'additionalProperties' => false,
 			),
-			array( self::class, 'describe_localize_media' )
+			array( self::class, 'describe_localize_media' ),
+			details: __( 'Points every place of one post that loads a file of another host to a file of the media library instead: src, srcset, poster, links and url in block comments, in any block, classic content included, so the browser of a visitor asks no other host. Alt texts, captions and the rest of the markup stay; an image whose srcset named other files of the other host loses srcset and sizes. First take the file into the library with leitvia/add-media and its url (images of other hosts are fetched once by the server); leitvia/audit-site reports such places (leitvia/foreign-media). The base hash is the hash of the post from leitvia/get-page-outline. A post that does not use the address is refused with nothing_to_fix.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-alt-text',
 			__( 'Set alt text', 'leitvia-studio' ),
-			__( 'Sets the alt text of an image: without post and block on the attachment in the media library (base_hash of the attachment), with post and block on one image or cover block that shows it (base_hash of the post). leitvia/get-page-outline returns both hashes, for the attachment with its ID as post. Many images: items, one call and package. With post and src instead of image and block it sets the alt text of every image with that address in the post, in any block: images without an attachment ID or wp-image class in paragraphs, lists and classic content of older posts (src as it stands in the content, with or without the host of this site). The alt text check applies. ai_generated marks the image in the media library as made with AI, or takes the mark off with false.', 'leitvia-studio' ),
+			__( 'Sets the alt text of an image: without post and block on the attachment in the media library, with post and block on one image or cover block, with post and src on every image with that address in the post. Many images go in items, one call and package. leitvia/get-page-outline returns the hashes. The alt text check applies; ai_generated sets or removes the AI mark.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -320,12 +323,13 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_set_alt_text' ),
-			false
+			false,
+			details: __( 'Sets the alt text of an image: without post and block on the attachment in the media library (base_hash of the attachment), with post and block on one image or cover block that shows it (base_hash of the post). leitvia/get-page-outline returns both hashes, for the attachment with its ID as post. Many images: items, one call and package. With post and src instead of image and block it sets the alt text of every image with that address in the post, in any block: images without an attachment ID or wp-image class in paragraphs, lists and classic content of older posts (src as it stands in the content, with or without the host of this site). The alt text check applies. ai_generated marks the image in the media library as made with AI, or takes the mark off with false.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/fix-button-colors',
 			__( 'Fix button colors', 'leitvia-studio' ),
-			__( 'Gives the buttons of many posts the colors of the theme again: every core/button with fixed colors (style.color, such as a hex value from older content or another editor) loses them in the block comment and in the inline style of its link, so it takes the button colors of the token set, which pass the contrast checks in every palette. Other attributes, texts and links stay. leitvia/audit-site reports such posts (leitvia/button-color); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline. With a package key every change waits in that change package, where leitvia/get-package shows the diff per post before a person applies it. One button gets its colors back with leitvia/update-block and attributes {"style": {"color": null}}, or a pair of roles with backgroundColor and textColor.', 'leitvia-studio' ),
+			__( 'Gives the buttons of many posts the colors of the theme again: every core/button with fixed colors loses them, so it takes the button colors of the token set. Other attributes, texts and links stay. leitvia/audit-site reports such posts (leitvia/button-color); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline. One button: leitvia/update-block.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -353,12 +357,13 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_fix_button_colors' ),
-			false
+			false,
+			details: __( 'Gives the buttons of many posts the colors of the theme again: every core/button with fixed colors (style.color, such as a hex value from older content or another editor) loses them in the block comment and in the inline style of its link, so it takes the button colors of the token set, which pass the contrast checks in every palette. Other attributes, texts and links stay. leitvia/audit-site reports such posts (leitvia/button-color); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline. With a package key every change waits in that change package, where leitvia/get-package shows the diff per post before a person applies it. One button gets its colors back with leitvia/update-block and attributes {"style": {"color": null}}, or a pair of roles with backgroundColor and textColor.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/fix-cover-colors',
 			__( 'Fix cover colors', 'leitvia-studio' ),
-			__( 'Gives the covers of many posts a color role for their overlay again: every core/cover with a fixed overlay color (customOverlayColor, such as a hex value from older content or another editor) takes the ground of the palette nearest to that color (accent, ink, surface, surface-alt or an extra surface) on which its texts and links pass 4.5:1, else the nearest one, and the notice names the grounds whose texts miss it; the cover follows the token set from then on. Images, dim, texts and links stay. leitvia/audit-site reports such posts (leitvia/cover-color); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline, a post without such a cover is refused with nothing_to_fix. With a package key every change waits in that change package, where leitvia/get-package shows the diff per post. One cover takes a ground with leitvia/update-block and attributes {"overlayColor": "<role>"}.', 'leitvia-studio' ),
+			__( 'Gives the covers of many posts a color role for their overlay again: every core/cover with a fixed overlay color takes the nearest ground of the palette on which its texts pass 4.5:1. Images, texts and links stay. leitvia/audit-site reports such posts (leitvia/cover-color); items take each post with its hash; a post without such a cover is refused with nothing_to_fix. One cover: leitvia/update-block.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -386,12 +391,13 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_fix_cover_colors' ),
-			false
+			false,
+			details: __( 'Gives the covers of many posts a color role for their overlay again: every core/cover with a fixed overlay color (customOverlayColor, such as a hex value from older content or another editor) takes the ground of the palette nearest to that color (accent, ink, surface, surface-alt or an extra surface) on which its texts and links pass 4.5:1, else the nearest one, and the notice names the grounds whose texts miss it; the cover follows the token set from then on. Images, dim, texts and links stay. leitvia/audit-site reports such posts (leitvia/cover-color); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline, a post without such a cover is refused with nothing_to_fix. With a package key every change waits in that change package, where leitvia/get-package shows the diff per post. One cover takes a ground with leitvia/update-block and attributes {"overlayColor": "<role>"}.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/fix-presets',
 			__( 'Fix presets', 'leitvia-studio' ),
-			__( 'Removes presets the active theme lacks from many posts, such as the colors and font sizes of an earlier theme (textColor, backgroundColor, borderColor, fontSize and fontFamily with an unknown slug, and var:preset or var(--wp--preset--...) references in style): the attributes go with their classes and inline declarations in the markup, so the blocks take the colors and sizes of the theme. A font size or spacing whose slug names a size, such as 28px, takes the nearest step of the theme instead. Texts, links and other attributes stay. leitvia/audit-site reports such posts (leitvia/token-drift); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline, a post without such a preset is refused with nothing_to_fix, and the notice names the presets per post. With a package key every change waits in that change package. A preset of the theme on one block takes its role with leitvia/update-block instead.', 'leitvia-studio' ),
+			__( 'Removes presets the active theme lacks from many posts, such as colors and font sizes of an earlier theme, so the blocks take the colors and sizes of the theme; a size slug such as 28px takes the nearest step. Texts and links stay. leitvia/audit-site reports such posts (leitvia/token-drift); items take each post with its hash; a post without such a preset is refused with nothing_to_fix.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -419,12 +425,13 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_fix_presets' ),
-			false
+			false,
+			details: __( 'Removes presets the active theme lacks from many posts, such as the colors and font sizes of an earlier theme (textColor, backgroundColor, borderColor, fontSize and fontFamily with an unknown slug, and var:preset or var(--wp--preset--...) references in style): the attributes go with their classes and inline declarations in the markup, so the blocks take the colors and sizes of the theme. A font size or spacing whose slug names a size, such as 28px, takes the nearest step of the theme instead. Texts, links and other attributes stay. leitvia/audit-site reports such posts (leitvia/token-drift); items take each post with its hash from leitvia/list-content or leitvia/get-page-outline, a post without such a preset is refused with nothing_to_fix, and the notice names the presets per post. With a package key every change waits in that change package. A preset of the theme on one block takes its role with leitvia/update-block instead.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/add-read-more',
 			__( 'Add read more', 'leitvia-studio' ),
-			__( 'Gives the post teasers of many posts their call to action: every query loop built as cards (a featured image, an excerpt or one group as the card) whose post template has no core/read-more gets one as the last block of its card (the one group of the post template, else the post template itself), as the teaser patterns of the theme have it. Lists of titles, such as title and date only or a block with the attribute display list, stay as they are; block in an item names one loop of that post (ID or path ID of the core/query from leitvia/get-page-outline), which then gets the link even as a list. core renders it as a link with the post title for screen readers; text sets its words for all of them, such as "Visit the exhibition", without it the words of core. Loops that have one stay as they are. items take each post with its hash from leitvia/list-content or leitvia/get-page-outline; a post without such a loop is refused with nothing_to_fix, the others go on. With a package key every change waits in that change package, where leitvia/get-package shows the diff per post. One loop gets it with the edit insert of leitvia/update-block.', 'leitvia-studio' ),
+			__( 'Gives the post teasers of many posts their call to action: every query loop built as cards without a core/read-more gets one as the last block of its card; lists of titles and loops that have one stay. text sets the words for all of them. items take each post with its hash from leitvia/list-content or leitvia/get-page-outline; a post without such a loop is refused with nothing_to_fix.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -459,12 +466,13 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_add_read_more' ),
-			false
+			false,
+			details: __( 'Gives the post teasers of many posts their call to action: every query loop built as cards (a featured image, an excerpt or one group as the card) whose post template has no core/read-more gets one as the last block of its card (the one group of the post template, else the post template itself), as the teaser patterns of the theme have it. Lists of titles, such as title and date only or a block with the attribute display list, stay as they are; block in an item names one loop of that post (ID or path ID of the core/query from leitvia/get-page-outline), which then gets the link even as a list. core renders it as a link with the post title for screen readers; text sets its words for all of them, such as "Visit the exhibition", without it the words of core. Loops that have one stay as they are. items take each post with its hash from leitvia/list-content or leitvia/get-page-outline; a post without such a loop is refused with nothing_to_fix, the others go on. With a package key every change waits in that change package, where leitvia/get-package shows the diff per post. One loop gets it with the edit insert of leitvia/update-block.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/replace-pattern',
 			__( 'Replace pattern', 'leitvia-studio' ),
-			__( 'Replaces top-level sections of one post with another pattern. Without pattern the sections that use a deprecated pattern (metadata.patternName) get the replacement the contract names, all of them or the one given by block; the one given by block also gets the successor of an older pattern (successor in leitvia/list-patterns, such as leitvia-studio/teaser-icon-areas for leitvia/teaser-services); leitvia/audit-site reports such posts, and a section without replacement is rejected with leitvia_no_replacement. With pattern the one section given by block gets that pattern, any approved one of leitvia/list-patterns, with edits at block IDs of its outline as in leitvia/compose-page (text, link, image, caption, catalog attributes such as the level of a heading, anchor, columns of a grid, remove, repeat and insert; they apply in order, and after a remove the later blocks of the same parent move up one place): so a section of an existing page changes its pattern. Texts and button links of the old section move over in order per block type (carry false keeps the texts of the pattern); a section of entries such as services or steps moves over entry by entry, with as many entries as before, headings, eyebrows, texts, links and icons by role (an eyebrow without a heading becomes the heading, labels count the steps), and texts and sample links of the pattern without a counterpart are removed, a group whose blocks all go as a whole. The edits name the path IDs of the pattern (outline of leitvia/get-pattern) and apply first; carry leaves the blocks they change, so they win and stay without a counterpart, such as a key figure the old section lacked. The HTML anchor of the old section does not move over, set it again with an anchor edit. The base hash is the hash of the post from leitvia/get-page-outline.', 'leitvia-studio' ),
+			__( 'Replaces top-level sections of one post with another pattern. Without pattern the sections of a deprecated pattern get the replacement the contract names; with pattern the section given by block gets that pattern, with edits as in leitvia/compose-page. Texts, links and entries of the old section move over by block type and role. The base hash is the hash of the post from leitvia/get-page-outline.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -490,7 +498,8 @@ final class Maintain {
 				'required'             => array( 'post' ),
 				'additionalProperties' => false,
 			),
-			array( self::class, 'describe_replace_pattern' )
+			array( self::class, 'describe_replace_pattern' ),
+			details: __( 'Replaces top-level sections of one post with another pattern. Without pattern the sections that use a deprecated pattern (metadata.patternName) get the replacement the contract names, all of them or the one given by block; the one given by block also gets the successor of an older pattern (successor in leitvia/list-patterns, such as leitvia-studio/teaser-icon-areas for leitvia/teaser-services); leitvia/audit-site reports such posts, and a section without replacement is rejected with leitvia_no_replacement. With pattern the one section given by block gets that pattern, any approved one of leitvia/list-patterns, with edits at block IDs of its outline as in leitvia/compose-page (text, link, image, caption, catalog attributes such as the level of a heading, anchor, columns of a grid, remove, repeat and insert; they apply in order, and after a remove the later blocks of the same parent move up one place): so a section of an existing page changes its pattern. Texts and button links of the old section move over in order per block type (carry false keeps the texts of the pattern); a section of entries such as services or steps moves over entry by entry, with as many entries as before, headings, eyebrows, texts, links and icons by role (an eyebrow without a heading becomes the heading, labels count the steps), and texts and sample links of the pattern without a counterpart are removed, a group whose blocks all go as a whole. The edits name the path IDs of the pattern (outline of leitvia/get-pattern) and apply first; carry leaves the blocks they change, so they win and stay without a counterpart, such as a key figure the old section lacked. The HTML anchor of the old section does not move over, set it again with an anchor edit. The base hash is the hash of the post from leitvia/get-page-outline.', 'leitvia-studio' )
 		);
 		$insert = array(
 			'destructive' => false,
@@ -505,7 +514,7 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/insert-section',
 			__( 'Insert section', 'leitvia-studio' ),
-			__( 'Inserts sections into the content of an existing post, page or entry, or moves one of its top-level sections; the rest of the content stays as it is. sections takes patterns with edits as in leitvia/compose-page, with the same checks; move takes the ID of a top-level section of the post instead. The place is after or before a top-level section (block ID or path ID from the outline) or position start or end; without a place the sections go to the end. wrap takes the ID of a top-level block instead, for example a shortcode or a block of another plugin, and puts it unchanged into a new section at its place: full width with the spacing of a section, the ground surface, surface-alt or inverse, and with heading an h2 above it. faq turns a range of top-level blocks (from and to, IDs from the outline) into one section of leitvia/content-faq at its place: each question is a heading, a paragraph that starts with a bold question (the rest of the paragraph starts the answer) or a short paragraph of its own that ends with a question mark, and the blocks up to the next question are its answer. The answers keep their blocks with code, bold, italics and links; the summary keeps the formatting of the question without links, and the id of a heading moves to its question. heading is the h2 of the section, intro the text below it (empty for none). template switches the post to another template of the contract in the same operation, so a page with the template page gets a hero with its h1 and page-landing, which prints no title, at once and keeps its other blocks as they are. An anchor of a new section must be unique on the whole page. Read the post with leitvia/get-page-outline first and send its hash as base_hash. leitvia/remove-section takes a section out, leitvia/replace-pattern gives one another pattern.', 'leitvia-studio' ),
+			__( 'Inserts sections of patterns with edits, as in leitvia/compose-page, into an existing post, or moves one of its top-level sections; the rest stays. The place is after or before a top-level section or start or end. wrap puts a top-level block into a new section, faq turns a range of blocks into one FAQ section. Read the post with leitvia/get-page-outline first and send its hash as base_hash.', 'leitvia-studio' ),
 			'maintain',
 			$insert,
 			array(
@@ -569,7 +578,8 @@ final class Maintain {
 				'required'             => array( 'post' ),
 				'additionalProperties' => false,
 			),
-			array( self::class, 'describe_insert_section' )
+			array( self::class, 'describe_insert_section' ),
+			details: __( 'Inserts sections into the content of an existing post, page or entry, or moves one of its top-level sections; the rest of the content stays as it is. sections takes patterns with edits as in leitvia/compose-page, with the same checks; move takes the ID of a top-level section of the post instead. The place is after or before a top-level section (block ID or path ID from the outline) or position start or end; without a place the sections go to the end. wrap takes the ID of a top-level block instead, for example a shortcode or a block of another plugin, and puts it unchanged into a new section at its place: full width with the spacing of a section, the ground surface, surface-alt or inverse, and with heading an h2 above it. faq turns a range of top-level blocks (from and to, IDs from the outline) into one section of leitvia/content-faq at its place: each question is a heading, a paragraph that starts with a bold question (the rest of the paragraph starts the answer) or a short paragraph of its own that ends with a question mark, and the blocks up to the next question are its answer. The answers keep their blocks with code, bold, italics and links; the summary keeps the formatting of the question without links, and the id of a heading moves to its question. heading is the h2 of the section, intro the text below it (empty for none). template switches the post to another template of the contract in the same operation, so a page with the template page gets a hero with its h1 and page-landing, which prints no title, at once and keeps its other blocks as they are. An anchor of a new section must be unique on the whole page. Read the post with leitvia/get-page-outline first and send its hash as base_hash. leitvia/remove-section takes a section out, leitvia/replace-pattern gives one another pattern.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/remove-section',
@@ -590,7 +600,7 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/update-term',
 			__( 'Update term', 'leitvia-studio' ),
-			__( 'Changes name and description of a category, a tag or a term of a taxonomy of the content model, such as the intro of a topic archive. The archive of the term shows its description below its title, the h1 of the page, so the description takes paragraphs, lists, links and headings from h2 down, never an h1. IDs, current descriptions and hashes come from terms_of of leitvia/list-content; send the hash of the term as base_hash. The slug stays, so the address of the archive stays. Product categories and tags change with leitvia/update-product-category. Visitors see the change, so where the area content is not autonomous it waits in a change package; leitvia/rollback undoes it.', 'leitvia-studio' ),
+			__( 'Changes name and description of a category, tag or term of the content model, such as the intro of a topic archive; the description takes paragraphs, lists, links and headings from h2 down. IDs and hashes come from terms_of of leitvia/list-content; send the hash of the term as base_hash. The slug stays. Product categories change with leitvia/update-product-category.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -614,7 +624,8 @@ final class Maintain {
 				'required'             => array( 'term' ),
 				'additionalProperties' => false,
 			),
-			array( self::class, 'describe_update_term' )
+			array( self::class, 'describe_update_term' ),
+			details: __( 'Changes name and description of a category, a tag or a term of a taxonomy of the content model, such as the intro of a topic archive. The archive of the term shows its description below its title, the h1 of the page, so the description takes paragraphs, lists, links and headings from h2 down, never an h1. IDs, current descriptions and hashes come from terms_of of leitvia/list-content; send the hash of the term as base_hash. The slug stays, so the address of the archive stays. Product categories and tags change with leitvia/update-product-category. Visitors see the change, so where the area content is not autonomous it waits in a change package; leitvia/rollback undoes it.', 'leitvia-studio' )
 		);
 		$remove = array(
 			'destructive' => true,
@@ -623,7 +634,7 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/trash-content',
 			__( 'Trash content', 'leitvia-studio' ),
-			__( 'Moves a post, page or entry to the trash. It stays restorable with its address: leitvia/rollback of the applied package or Restore in the trash of the admin bring it back, until WordPress empties the trash (after 30 days unless the site changed that). Removing content is the decision of a person: the change always waits in a change package, and applying it needs the right to delete the post. Read the post with leitvia/get-page-outline first and send its hash as base_hash. Refused for the front page, the posts page and the privacy policy page (point the setting to another page first) and for a page with subpages (move them with parent of leitvia/update-content, or trash them first). notice and report.links name the posts whose links lead nowhere afterwards. Files go with leitvia/delete-media.', 'leitvia-studio' ),
+			__( 'Moves a post, page or entry to the trash, restorable with leitvia/rollback or in the admin. The change always waits in a change package for a person. Read the post with leitvia/get-page-outline first and send its hash as base_hash. Refused for the front page, the posts page, the privacy policy page and pages with subpages. Files go with leitvia/delete-media.', 'leitvia-studio' ),
 			'maintain',
 			$remove,
 			array(
@@ -633,12 +644,13 @@ final class Maintain {
 				'required'             => array( 'post' ),
 				'additionalProperties' => false,
 			),
-			array( self::class, 'describe_trash_content' )
+			array( self::class, 'describe_trash_content' ),
+			details: __( 'Moves a post, page or entry to the trash. It stays restorable with its address: leitvia/rollback of the applied package or Restore in the trash of the admin bring it back, until WordPress empties the trash (after 30 days unless the site changed that). Removing content is the decision of a person: the change always waits in a change package, and applying it needs the right to delete the post. Read the post with leitvia/get-page-outline first and send its hash as base_hash. Refused for the front page, the posts page and the privacy policy page (point the setting to another page first) and for a page with subpages (move them with parent of leitvia/update-content, or trash them first). notice and report.links name the posts whose links lead nowhere afterwards. Files go with leitvia/delete-media.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/delete-media',
 			__( 'Delete media', 'leitvia-studio' ),
-			__( 'Deletes a file of the media library for good, with all its sizes; there is no way back. First it looks where the file is used: in blocks and links of content, templates, patterns and navigation, as featured image, as site logo or site icon. While published content or the site uses it, the call is refused with leitvia_media_in_use and the places in data.usage: replace the image there with leitvia/update-block, or send force to delete it anyway, and those places show no image. Places in drafts come as notice and report.usage. Removing content is the decision of a person: the change always waits in a change package, and applying it needs the right to delete the file. base_hash is the hash of the attachment from leitvia/get-page-outline with its ID as post.', 'leitvia-studio' ),
+			__( 'Deletes a file of the media library for good, with all its sizes. While published content or the site uses it, the call is refused with leitvia_media_in_use and the places in data.usage: replace the file there first, or send force. The change always waits in a change package for a person. base_hash is the hash of the attachment from leitvia/get-page-outline with its ID as post.', 'leitvia-studio' ),
 			'maintain',
 			$remove,
 			array(
@@ -656,7 +668,8 @@ final class Maintain {
 				'required'             => array( 'id' ),
 				'additionalProperties' => false,
 			),
-			array( self::class, 'describe_delete_media' )
+			array( self::class, 'describe_delete_media' ),
+			details: __( 'Deletes a file of the media library for good, with all its sizes; there is no way back. First it looks where the file is used: in blocks and links of content, templates, patterns and navigation, as featured image, as site logo or site icon. While published content or the site uses it, the call is refused with leitvia_media_in_use and the places in data.usage: replace the image there with leitvia/update-block, or send force to delete it anyway, and those places show no image. Places in drafts come as notice and report.usage. Removing content is the decision of a person: the change always waits in a change package, and applying it needs the right to delete the file. base_hash is the hash of the attachment from leitvia/get-page-outline with its ID as post.', 'leitvia-studio' )
 		);
 	}
 

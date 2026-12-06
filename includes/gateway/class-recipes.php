@@ -113,6 +113,14 @@ final class Recipes {
 	private static bool $dry = false;
 
 	/**
+	 * The recipe run under way: registry name, "#" and a UUID of the run, '' for none. Packages::add() notes it on the
+	 * packages it makes, so two runs of the same recipe stay apart in the Inbox.
+	 *
+	 * @var string
+	 */
+	private static string $running = '';
+
+	/**
 	 * Registers the base recipes in the registry recipes. Runs on leitvia_studio_init.
 	 *
 	 * @param \LeitviaStudio\Extension\Studio $studio Studio.
@@ -125,13 +133,20 @@ final class Recipes {
 			'publication'   => __( 'Publication', 'leitvia-studio' ),
 			'shop'          => __( 'Shop', 'leitvia-studio' ),
 		);
+		// Live demos built from the base recipes; company has none.
+		$demos = array(
+			'blog'          => 'travel-blog',
+			'documentation' => 'docs',
+			'publication'   => 'news',
+			'shop'          => 'shop',
+		);
 		foreach ( self::BASE as $name ) {
 			$studio->registry( 'recipes' )->register(
 				'leitvia/' . $name,
 				array(
 					'label' => $labels[ $name ],
 					'path'  => dirname( LEITVIA_STUDIO_FILE ) . '/recipes/' . $name . '/recipe.json',
-				),
+				) + ( isset( $demos[ $name ] ) ? array( 'demo' => leitvia_studio_brand()['demo_url'] . $demos[ $name ] . '/' ) : array() ),
 				'leitvia-studio'
 			);
 		}
@@ -410,7 +425,9 @@ final class Recipes {
 	 *                                        their status (live, draft, package, unchanged, exists, waiting,
 	 *                                        unavailable or rejected) and part. A dry run reports new, replace,
 	 *                                        exists, package or waiting, with dryRun and the parts it replaces. A
-	 *                                        settled run adds applied and partial, see outcome().
+	 *                                        settled run adds applied and partial, see outcome(). A run that writes
+	 *                                        adds front: url of the site and edit, the editor of its static front
+	 *                                        page ('' for none).
 	 */
 	public static function apply( string $name, string $package = '', array $selection = array(), bool $settle = false ) {
 		$entry = leitvia_studio()->registry( 'recipes' )->get( $name );
@@ -455,7 +472,13 @@ final class Recipes {
 		}
 		// One run counts once against the rate limit, as a batch does: its steps are many writes of one call, which
 		// do not count, and the run leaves one entry that does.
-		$result = Abilities::as_one( '' !== $package ? $run : static fn() => self::collecting( $key, $run, $settle ) );
+		$previous      = self::$running;
+		self::$running = $name . '#' . wp_generate_uuid4();
+		try {
+			$result = Abilities::as_one( '' !== $package ? $run : static fn() => self::collecting( $key, $run, $settle ) );
+		} finally {
+			self::$running = $previous;
+		}
 		if ( ! is_wp_error( $result ) ) {
 			Store::audit(
 				array(
@@ -467,6 +490,13 @@ final class Recipes {
 			);
 		}
 		return $result;
+	}
+
+	/**
+	 * The recipe run under way: registry name, "#" and a UUID of the run, '' for none, see apply().
+	 */
+	public static function running(): string {
+		return self::$running;
 	}
 
 	/**
@@ -506,12 +536,11 @@ final class Recipes {
 	}
 
 	/**
-	 * Whether a run may apply its package at once: a person (Gateway::is_person()) in the admin, neither signed in with
-	 * an application password nor calling through an MCP server. Agents, scripts and MCP clients of an administrator
-	 * get the autonomy, and what may not go live waits for a person in the Inbox.
+	 * Whether a run may apply its package at once: a person decides (Gateway::person_decides()). Agents, scripts and MCP
+	 * clients of an administrator get the autonomy, and what may not go live waits for a person in the Inbox.
 	 */
 	public static function may_settle(): bool {
-		return Gateway::is_person() && ! rest_get_authenticated_app_password() && ! Mcp::serving();
+		return Gateway::person_decides();
 	}
 
 	/**
@@ -989,6 +1018,14 @@ final class Recipes {
 			$settle();
 		}
 		$steps = array_map( static fn( $step ): array => (array) $step + array( 'part' => self::part_of( (array) $step ) ), $steps );
+		// A page that went live with the package of a settled run gets its ID in its step, found by its slug above: the
+		// setup assistant and the done dialog link it from there.
+		foreach ( $dry ? array() : $steps as $index => $step ) {
+			$slug = (string) ( $step['target']['slug'] ?? '' );
+			if ( 'pages' === ( $step['step'] ?? '' ) && 'live' === ( $step['status'] ?? '' ) && empty( $step['target']['post'] ) && ! empty( $pages[ $slug ] ) ) {
+				$steps[ $index ]['target']['post'] = (int) $pages[ $slug ];
+			}
+		}
 		// The package of the run, without the proposal of the defaults, which waits apart.
 		$ids = array_filter( array_column( wp_list_filter( $steps, array( 'step' => 'defaults' ), 'NOT' ), 'package' ) );
 		// The Inbox shows the post title of a package, which is the key: recipe-leitvia-shop says little to a person. A key from the caller stays.
@@ -1019,8 +1056,70 @@ final class Recipes {
 			// The end state in one field: nothing waits in a package and no step waits or was rejected. With package 0
 			// and complete false another run changes nothing; a person has to act on the steps that wait or were rejected.
 			$out['complete'] = 0 === (int) $out['package'] && ! array_filter( $steps, static fn( array $step ): bool => in_array( $step['status'] ?? '', array( 'waiting', 'rejected' ), true ) );
+			// Where the site starts now: its address, and the editor of the static front page ('' while it shows posts).
+			$front          = 'page' === get_option( 'show_on_front' ) ? (int) get_option( 'page_on_front' ) : 0;
+			$out['front']   = array(
+				'url'  => home_url( '/' ),
+				'edit' => $front ? (string) get_edit_post_link( $front, 'raw' ) : '',
+			);
+			$out['run']     = self::$running;
+			$out['created'] = self::created( $steps );
 		}
 		return $out;
+	}
+
+	/**
+	 * What a run created and is on the site now, once each: post, title, url (only while public) and edit. Pages of a
+	 * settled run carry their ID in the step (see apply()).
+	 *
+	 * @param list<array<string, mixed>> $steps Steps of the run.
+	 * @return list<array{post: int, title: string, url: string, edit: string}>
+	 */
+	private static function created( array $steps ): array {
+		$out = array();
+		foreach ( $steps as $step ) {
+			$id   = in_array( $step['status'] ?? '', array( 'live', 'draft' ), true ) ? (int) ( $step['target']['post'] ?? 0 ) : 0;
+			$post = $id && ! isset( $out[ $id ] ) ? get_post( $id ) : null;
+			if ( ! $post || ! current_user_can( 'edit_post', $id ) ) {
+				continue;
+			}
+			$type       = get_post_type_object( $post->post_type );
+			$out[ $id ] = array(
+				'post'  => $id,
+				'title' => html_entity_decode( get_the_title( $post ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'url'   => 'publish' === $post->post_status && $type && $type->public ? (string) get_permalink( $post ) : '',
+				'edit'  => (string) get_edit_post_link( $id, 'raw' ),
+			);
+		}
+		return array_values( $out );
+	}
+
+	/**
+	 * Whether the site is still as WordPress installed it: the theme Leitvia itself (no child or other theme), no static
+	 * front page, no published page or post of its own (the sample page and Hello world of the install do not count) and
+	 * no global styles of the user. The Recipes screen then ticks every part of a recipe, else only the content, so
+	 * design, header, footer, navigation and front page of a running site stay.
+	 */
+	public static function fresh_site(): bool {
+		if ( 'leitvia' !== get_stylesheet() || ( 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) ) ) {
+			return false;
+		}
+		// At most one page and one post are samples of the install, so two of each are enough to find one of the site's own.
+		$posts = get_posts(
+			array(
+				'post_type'   => array( 'page', 'post' ),
+				'post_status' => 'publish',
+				'numberposts' => 3,
+			)
+		);
+		foreach ( $posts as $post ) {
+			if ( ! self::install_sample( $post ) ) {
+				return false;
+			}
+		}
+		// A wp_global_styles post exists once the Site Editor was opened; only styles or settings in it count.
+		$user = \WP_Theme_JSON_Resolver::get_user_data()->get_raw_data();
+		return ! array_filter( array_diff_key( $user, array_flip( array( 'version', 'isGlobalStylesUserThemeJSON' ) ) ) );
 	}
 
 	/**

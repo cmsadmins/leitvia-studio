@@ -355,6 +355,7 @@ class Test_Mcp_OAuth extends WP_UnitTestCase {
 	 * OAuth path of an issuer without path; nothing without OAuth.
 	 */
 	public function test_discovery_documents_name_resource_issuer_and_pkce(): void {
+		self::settings( array( 'oauth_dcr' => true ) );
 		$resource = OAuth::protected_resource();
 		$this->assertSame( OAuth::resource(), $resource['resource'] );
 		$this->assertSame( array( OAuth::issuer() ), $resource['authorization_servers'] );
@@ -617,6 +618,7 @@ class Test_Mcp_OAuth extends WP_UnitTestCase {
 	 * route.
 	 */
 	public function test_metadata_and_registration_routes(): void {
+		self::settings( array( 'oauth_dcr' => true ) );
 		$resource = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/leitvia-studio/v1/oauth/protected-resource' ) );
 		$this->assertSame( OAuth::protected_resource(), $resource->get_data() );
 		$server = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/leitvia-studio/v1/oauth/authorization-server' ) );
@@ -656,6 +658,7 @@ class Test_Mcp_OAuth extends WP_UnitTestCase {
 	 * OAuth form, another address still passes, the filter sets or lifts the limit per route.
 	 */
 	public function test_anonymous_routes_are_throttled_per_address(): void {
+		self::settings( array( 'oauth_dcr' => true ) );
 		$routes = array();
 		add_filter(
 			'leitvia_studio_oauth_throttle',
@@ -703,6 +706,63 @@ class Test_Mcp_OAuth extends WP_UnitTestCase {
 		remove_all_filters( 'leitvia_studio_oauth_throttle' );
 		add_filter( 'leitvia_studio_oauth_throttle', '__return_zero' );
 		$this->assertSame( 400, self::token( array( 'grant_type' => 'password' ) )->get_status(), '0 lifts the limit' );
+	}
+
+	/**
+	 * Without a saved setting DCR is off: no registration endpoint in the metadata, the route answers 404.
+	 */
+	public function test_dcr_is_off_by_default(): void {
+		delete_option( Gateway::OPTION );
+		$GLOBALS['wp_rest_server'] = null;
+		$this->assertFalse( Gateway::settings()['oauth_dcr'] );
+		$this->assertFalse( OAuth::dcr_enabled() );
+		$this->assertArrayNotHasKey( 'registration_endpoint', OAuth::authorization_server() );
+		$register = new WP_REST_Request( 'POST', '/leitvia-studio/v1/oauth/register' );
+		$register->set_header( 'Content-Type', 'application/json' );
+		$register->set_body( (string) wp_json_encode( array( 'redirect_uris' => array( 'http://localhost:6274/cb' ) ) ) );
+		$this->assertSame( 404, rest_get_server()->dispatch( $register )->get_status() );
+	}
+
+	/**
+	 * A site that saved oauth_dcr = true keeps it; only the default changed.
+	 */
+	public function test_saved_dcr_true_stays_on(): void {
+		update_option( Gateway::OPTION, array( 'oauth_dcr' => true ) );
+		$this->assertTrue( Gateway::settings()['oauth_dcr'] );
+		$this->assertTrue( OAuth::dcr_enabled() );
+		$this->assertArrayHasKey( 'registration_endpoint', OAuth::authorization_server() );
+	}
+
+	/**
+	 * The throttle counts the address the filter returns, not REMOTE_ADDR (a site behind a proxy).
+	 */
+	public function test_throttle_uses_client_ip_filter(): void {
+		self::settings( array( 'oauth_dcr' => true ) );
+		add_filter( 'leitvia_studio_oauth_throttle', static fn(): int => 1 );
+		$forwarded = '198.51.100.9';
+		add_filter(
+			'leitvia_studio_client_ip',
+			static function () use ( &$forwarded ): string {
+				return $forwarded;
+			}
+		);
+		$register = new WP_REST_Request( 'POST', '/leitvia-studio/v1/oauth/register' );
+		$register->set_header( 'Content-Type', 'application/json' );
+		$register->set_body(
+			(string) wp_json_encode(
+				array(
+					'client_name'   => 'Proxy',
+					'redirect_uris' => array( 'http://localhost:6274/cb' ),
+				)
+			)
+		);
+		$_SERVER['REMOTE_ADDR'] = '10.0.0.1';
+		$this->assertSame( 201, rest_get_server()->dispatch( $register )->get_status() );
+		$this->assertSame( 429, rest_get_server()->dispatch( $register )->get_status(), 'the same forwarded address counts again' );
+		$forwarded = '203.0.113.50';
+		$this->assertSame( 201, rest_get_server()->dispatch( $register )->get_status(), 'another forwarded address passes behind the same proxy' );
+		remove_all_filters( 'leitvia_studio_client_ip' );
+		remove_all_filters( 'leitvia_studio_oauth_throttle' );
 	}
 
 	/**
@@ -1323,7 +1383,7 @@ class Test_Mcp_OAuth extends WP_UnitTestCase {
 		$this->assertTrue( $ok['ok'] );
 		$this->assertSame( array( array( OAuth::issuer() . '/.well-known/oauth-authorization-server', 3 ) ), $asked );
 		$this->assertStringContainsString( 'location ^~ /.well-known/oauth-authorization-server { try_files $uri /index.php?$args; }', $ok['directives'] );
-		$this->assertSame( OAuth::HELP, $ok['help'], 'the screen links the troubleshooting from the answer' );
+		$this->assertSame( \LeitviaStudio\Settings\Docs::url( OAuth::HELP ), $ok['help'], 'the screen links the troubleshooting from the answer' );
 		$discovery();
 		$this->assertCount( 1, $asked, 'the answer is kept' );
 		delete_transient( OAuth::DISCOVERY_CACHE );

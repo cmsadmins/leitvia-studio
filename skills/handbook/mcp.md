@@ -1,6 +1,6 @@
 # MCP server leitvia
 
-Generated from Leitvia Studio 1.3.69. Do not edit. Hashes, autonomy and rejections: [agent handbook](README.md).
+Generated from Leitvia Studio 1.3.70. Do not edit. Hashes, autonomy and rejections: [agent handbook](README.md).
 
 The MCP server `leitvia` is part of Leitvia Studio. It answers at `POST <address of the site>/wp-json/leitvia-studio/v1/mcp` over streamable HTTP and speaks the revisions `2026-07-28` and `2025-11-25` of MCP. Its tools are the abilities of the [handbook](README.md#abilities), with the same checks, autonomy levels and change packages as over REST.
 
@@ -23,7 +23,9 @@ The server is the whole route `<address of the site>/wp-json/leitvia-studio/v1/m
 
 ## Tools
 
-`tools/list` returns the tools in a fixed order with `inputSchema`, `outputSchema` and annotations. A result carries `structuredContent`. Tools whose `_meta.ui.visibility` holds only `app` belong to a view, not to the model; they appear only for a client that shows views.
+`tools/list` returns the tools in a fixed order with `inputSchema`, `outputSchema` and annotations, each description under 600 characters; the full rules of an ability are on its page of the [handbook](README.md#abilities). A result carries `structuredContent`, except `leitvia-get-contract`, whose large result comes as text only. Tools whose `_meta.ui.visibility` holds only `app` belong to a view, not to the model; they appear only for a client that shows views.
+
+**Tool groups.** The parameter `group` of the server address limits the tools to a task: `<address of the site>/wp-json/leitvia-studio/v1/mcp?group=build` lists the read tools and those that build pages, `setup` and `maintain` work alike and combine with a comma (`?group=setup,build`), `read` lists the read tools alone. The groups only shorten the list: a call of a tool outside them still runs, and a client that shows views also gets the tools of its views. Without the parameter every tool is listed. The groups are those of the [handbook](README.md#abilities).
 
 ## Resources
 
@@ -51,7 +53,7 @@ Every skill and workflow of Leitvia except `new-site-operator` (steps of a perso
 
 ## Views in the chat
 
-An add-on can attach a view to a tool (MCP Apps, `_meta.ui.resourceUri`, extension `io.modelcontextprotocol/ui`). A client without views gets the same result as text and `structuredContent`. With Leitvia Pro: [pro.md](https://leitvia.com/docs/pro/).
+An add-on can attach a view to a tool (MCP Apps, `_meta.ui.resourceUri`, extension `io.modelcontextprotocol/ui`). A client without views gets the same result as text and `structuredContent`. With Leitvia Pro: [pro.md](links.md#pro).
 
 ## MCP Adapter
 

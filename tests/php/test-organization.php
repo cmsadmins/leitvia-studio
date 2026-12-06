@@ -471,7 +471,7 @@ class Test_Organization extends WP_UnitTestCase {
 		);
 		// The theme of the test stack is Leitvia; its binding prints the line.
 		if ( function_exists( 'Leitvia\site_meta_value' ) ) {
-			$this->assertSame( '© 2009–' . wp_date( 'Y' ) . ' Example &amp; Sons', \Leitvia\site_meta_value( array( 'key' => 'copyright' ) ) );
+			$this->assertSame( '© 2009-' . wp_date( 'Y' ) . ' Example &amp; Sons', \Leitvia\site_meta_value( array( 'key' => 'copyright' ) ) );
 		}
 		self::save( array( 'organization_copyright_since' => '09' ) );
 		$this->assertSame( '', Organization::details()['copyright_since'] );

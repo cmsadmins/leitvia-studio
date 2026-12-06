@@ -143,7 +143,7 @@ final class Routes {
 		if ( $limit <= 0 ) {
 			return null;
 		}
-		$ip   = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) wp_privacy_anonymize_ip( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) ) : '';
+		$ip   = OAuth::client_ip();
 		$key  = 'leitvia_oauth_throttle_' . md5( $route . '|' . $ip );
 		$now  = time();
 		$seen = get_transient( $key );

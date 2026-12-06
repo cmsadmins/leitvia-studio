@@ -105,4 +105,29 @@ class Test_Gateway_Packages extends WP_UnitTestCase {
 		$this->assertSame( '', Packages::state( self::factory()->post->create() ) );
 		$this->assertNotSame( $id, Packages::add( 'task-1', self::entry() ), 'a closed package takes no more operations' );
 	}
+
+	/**
+	 * When WP_Filesystem() does not work directly (FTP without credentials), the direct file system of the private
+	 * area writes files and folders without a mode given and without defining constants of core.
+	 */
+	public function test_direct_filesystem_writes_without_a_mode(): void {
+		global $wp_filesystem;
+		$before        = $wp_filesystem;
+		$wp_filesystem = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored below.
+		$ftp           = static fn(): string => 'ftpext';
+		add_filter( 'filesystem_method', $ftp );
+		$files         = Packages::filesystem();
+		remove_filter( 'filesystem_method', $ftp );
+
+		$wp_filesystem = $before; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored.
+		$this->assertInstanceOf( WP_Filesystem_Direct::class, $files );
+		$this->assertNotSame( WP_Filesystem_Direct::class, get_class( $files ), 'the own direct class, not the connected one' );
+		$dir = trailingslashit( wp_upload_dir()['basedir'] ) . 'leitvia-fs-test-' . wp_generate_password( 6, false );
+		$this->assertTrue( $files->mkdir( $dir ) );
+		$this->assertTrue( $files->put_contents( $dir . '/a.txt', 'x' ) );
+		$this->assertTrue( $files->move( $dir . '/a.txt', $dir . '/b.txt' ) );
+		$this->assertSame( 'x', $files->get_contents( $dir . '/b.txt' ) );
+		$this->assertTrue( $files->chmod( $dir . '/b.txt' ) );
+		$files->delete( $dir, true );
+	}
 }

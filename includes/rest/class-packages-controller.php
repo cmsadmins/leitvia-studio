@@ -23,22 +23,26 @@ final class Packages_Controller extends \WP_REST_Controller {
 	 */
 	public function register_routes(): void {
 		// Agents have edit_theme_options for their own work; deciding on packages belongs to people.
-		$can  = static fn(): bool => current_user_can( 'edit_theme_options' ) && ! Gateway::is_agent();
-		$id   = array(
+		$can = static fn(): bool => current_user_can( 'edit_theme_options' ) && ! Gateway::is_agent();
+		// An administrator's account over an application password or MCP may carry an agent; it decides nothing here.
+		$decide = static fn(): bool => Gateway::person_decides();
+		$id     = array(
 			'id' => array(
 				'type'     => 'integer',
 				'minimum'  => 1,
 				'required' => true,
 			),
 		);
-		$base = 'leitvia-studio/v1';
+		$base   = 'leitvia-studio/v1';
+		// A decision answers with the number of open packages, for the count in the menu.
+		$decided = static fn( $report ) => rest_ensure_response( is_array( $report ) ? $report + array( 'open' => Packages::count_open() ) : $report );
 		register_rest_route(
 			$base,
 			'/packages',
 			array(
 				array(
 					'methods'             => \WP_REST_Server::READABLE,
-					'callback'            => static fn( \WP_REST_Request $request ) => rest_ensure_response( Packages::all( 0, (string) $request['state'] ) ),
+					'callback'            => static fn( \WP_REST_Request $request ) => rest_ensure_response( Packages::recipes( Packages::all( 0, (string) $request['state'] ) ) ),
 					'permission_callback' => $can,
 					'args'                => array(
 						'state' => array(
@@ -69,8 +73,8 @@ final class Packages_Controller extends \WP_REST_Controller {
 			array(
 				array(
 					'methods'             => \WP_REST_Server::CREATABLE,
-					'callback'            => static fn( \WP_REST_Request $request ) => rest_ensure_response( Packages::apply( (int) $request['id'], array_map( 'intval', (array) $request['operations'] ) ) ),
-					'permission_callback' => $can,
+					'callback'            => static fn( \WP_REST_Request $request ) => $decided( Packages::apply( (int) $request['id'], array_map( 'intval', (array) $request['operations'] ) ) ),
+					'permission_callback' => $decide,
 					'args'                => $id + array(
 						'operations' => array(
 							'type'    => 'array',
@@ -92,8 +96,8 @@ final class Packages_Controller extends \WP_REST_Controller {
 				array(
 					array(
 						'methods'             => \WP_REST_Server::CREATABLE,
-						'callback'            => static fn( \WP_REST_Request $request ) => rest_ensure_response( Packages::$action( (int) $request['id'] ) ),
-						'permission_callback' => $can,
+						'callback'            => static fn( \WP_REST_Request $request ) => $decided( Packages::$action( (int) $request['id'] ) ),
+						'permission_callback' => $decide,
 						'args'                => $id,
 					),
 					'schema' => array( self::class, 'decision_schema' ),
@@ -137,6 +141,11 @@ final class Packages_Controller extends \WP_REST_Controller {
 				'conflicts'   => array( 'description' => __( 'Operations whose target changed since the package was made, with both hashes, after apply.', 'leitvia-studio' ) ) + $list,
 				'errors'      => array( 'description' => __( 'Operations the pipeline refused, with code, message and findings, after apply.', 'leitvia-studio' ) ) + $list,
 				'rolled_back' => array( 'description' => __( 'IDs of the operations rolled back, after rollback.', 'leitvia-studio' ) ) + $ids,
+				'open'        => array(
+					'description' => __( 'Number of open packages after the decision.', 'leitvia-studio' ),
+					'type'        => 'integer',
+					'readonly'    => true,
+				),
 			),
 		);
 	}
@@ -163,6 +172,12 @@ final class Packages_Controller extends \WP_REST_Controller {
 				'properties' => array(
 					'id'         => $integer,
 					'title'      => $string,
+					'label'      => array( 'description' => __( 'What the package changes, in words.', 'leitvia-studio' ) ) + $string,
+					'recipe'     => array(
+						'description' => __( 'The recipe run the package belongs to, with slug, title, step and steps; null for none. In the list only.', 'leitvia-studio' ),
+						'type'        => array( 'object', 'null' ),
+						'readonly'    => true,
+					),
 					'key'        => array( 'description' => __( 'Key the agent gave the package, empty without one.', 'leitvia-studio' ) ) + $string,
 					'author'     => $integer,
 					'agent'      => $string,
@@ -174,6 +189,11 @@ final class Packages_Controller extends \WP_REST_Controller {
 						'readonly'    => true,
 					),
 					'preview'    => $string,
+					'previews'   => array(
+						'description' => __( 'Live address (before, null without one) and preview with the open operations (after). In the detail view only.', 'leitvia-studio' ),
+						'type'        => 'object',
+						'readonly'    => true,
+					),
 					'checks'     => array(
 						'description' => __( 'Number of findings and the lowest composition score, null without one.', 'leitvia-studio' ),
 						'type'        => 'object',

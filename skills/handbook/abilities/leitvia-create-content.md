@@ -1,6 +1,6 @@
 # leitvia/create-content
 
-Generated from Leitvia Studio 1.3.69. Do not edit. Group: Build. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.70. Do not edit. Group: Build. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Create content.** Creates a post, a page or an entry of the content model from block markup or patterns; base_hash is empty. Post types come from leitvia/get-content-model, sections work as in leitvia/compose-page. The content runs through the same checks as leitvia/update-content. Terms take IDs, names or slugs; a name no term has yet creates the term with the content, in categories at the top level and only for a user who may manage them, and in a change package it stays a name until the package is applied. Fields follow the content model; required fields must be set before publishing. rows fill the repeaters of an entry. The featured image needs alt text (leitvia/set-alt-text) or the decorative mark, or names the file of an image that waits in the same package from leitvia/add-media. The status is capped by the autonomy level. ai_generated adds a visible note to the text.
 
@@ -31,6 +31,6 @@ MCP tool `leitvia-create-content`, REST POST. Annotations: readonly false, destr
 | `sources` | array of string, max length `2000`, format `uri`, max items `20` |  | URLs of the sources of the text, stored with it. |
 | `seo` | object { title, description } |  | SEO title and meta description, checked and written as by leitvia/update-seo. With an unsupported SEO plugin they are left out and notice says so. |
 | `base_hash` | string | yes | Hash of the target as last read; empty for a new object. |
-| `package` | string, max length `64` |  | Key of the task: a write with a key always goes into the change package of that key, even where the autonomy would allow it live, and operations with the same key share that package. |
+| `package` | string, max length `64` |  | Key of the task: every write with the same key waits in one change package, even where it could go live. |
 
 Output: the write result. Its fields: [Write results](../README.md#write-results).

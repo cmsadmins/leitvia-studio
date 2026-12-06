@@ -1,11 +1,9 @@
-// Pattern Lab: the label of new patterns. Its text says "New", the frame only sets it apart from the title.
-.leitvia-studio-new {
-	display: inline-block;
-	margin-inline-start: 8px;
-	padding: 0 6px;
-	border: 1px solid currentColor;
-	font-size: 12px;
-	font-weight: 600;
-	line-height: 1.6;
-	white-space: nowrap;
+// Pattern Lab: the grid puts the status into the badge of DataViews, which has its own round tinted box. The StatusBadge
+// inside carries the one label style of Studio (admin/style.scss), so the box of DataViews steps back.
+// Written against @wordpress/dataviews 20.0.0 (composite-grid.mjs wraps badge fields in Badge of @wordpress/ui); check
+// the class names again when DataViews changes, e2e lab-tokens-look.spec.mjs asserts the radius 0.
+.leitvia-studio .dataviews-view-grid__badge-fields > .dataviews-view-grid__field-value {
+	padding: 0;
+	border-radius: 0;
+	background: none;
 }

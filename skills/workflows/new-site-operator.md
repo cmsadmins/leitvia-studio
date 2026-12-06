@@ -4,7 +4,7 @@ Details for the operator of [new-site](new-site.md): what happens on the server 
 
 ## MCP server
 
-The MCP server `leitvia` (`/wp-json/leitvia-studio/v1/mcp`) comes with Leitvia Studio; there is nothing to install. `leitvia/get-site-health` shows it under `mcp`: the address in `url`, the revisions in `protocols` and, with MCP Adapter active, its version in `version`. When a client cannot connect, the agent works over the REST API at `/wp-json/wp-abilities/v1/abilities/<name>/run` with the same application password, which does everything MCP does.
+The MCP server `leitvia` (`/wp-json/leitvia-studio/v1/mcp`) comes with Leitvia Studio; there is nothing to install. `leitvia/get-site-health` shows it under `mcp`: the address in `url`, the revisions in `protocols` and, with MCP Adapter active, its version in `version`. When a client cannot connect, the agent works over the REST API at `/wp-json/wp-abilities/v1/abilities/<name>/run` with the same application password, which does everything MCP does. For setting up a new site the address `/wp-json/leitvia-studio/v1/mcp?group=setup,build` lists only the read tools and those that set up and build, which keeps the context of the agent small.
 
 Optional: for agents that use the default server of the plugin MCP Adapter, install it in the tested version:
 

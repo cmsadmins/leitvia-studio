@@ -1,6 +1,6 @@
 # leitvia/update-product
 
-Generated from Leitvia Studio 1.3.69. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.70. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Update product.** Updates texts, status, images, categories and tags of one product or variation, and its prices, tax and shipping class. Read the product with leitvia/get-product first and send its hash as base_hash. Images need alt text (set it with leitvia/set-alt-text first). Changes to prices, taxes or shipping land at most as a suggestion unless a person unlocked them.
 
@@ -23,6 +23,6 @@ MCP tool `leitvia-update-product`, REST POST. Annotations: readonly false, destr
 | `tax_class` | string, max length `200` |  |  |
 | `shipping_class` | integer, min `0` |  | Term ID of the shipping class, 0 for none. |
 | `base_hash` | string | yes | Hash of the target as last read; empty for a new object. |
-| `package` | string, max length `64` |  | Key of the task: a write with a key always goes into the change package of that key, even where the autonomy would allow it live, and operations with the same key share that package. |
+| `package` | string, max length `64` |  | Key of the task: every write with the same key waits in one change package, even where it could go live. |
 
 Output: the write result. Its fields: [Write results](../README.md#write-results).

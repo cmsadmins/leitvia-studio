@@ -1,8 +1,9 @@
 // Icon set and picker of the icon blocks (leitvia/icon, leitvia/icon-list, leitvia/icon-list-item). The set is the
 // same file the server draws from (assets/icons/lucide.json, Icon::svg()) plus the icons of the filter
-// leitvia_studio_icons, which the server hands over as window.leitviaStudioIcons (Icon::editor_data()); a bundled name
-// always wins. The picker is a radio group, so it takes one Tab stop, the arrow keys move through the icons and each
-// icon has its name as label.
+// leitvia_studio_icons, which the server cleans (Icon::clean(), a wp_kses allowlist of shapes) and hands over as
+// window.leitviaStudioIcons (Icon::editor_data()), so Svg prints only cleaned markup; a bundled name always wins. The
+// picker is a radio group, so it takes one Tab stop, the arrow keys move through the icons and each icon has its name
+// as label.
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useState } from '@wordpress/element';
 import { useInstanceId } from '@wordpress/compose';

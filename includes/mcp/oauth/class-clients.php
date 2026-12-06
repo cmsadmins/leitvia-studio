@@ -30,6 +30,11 @@ final class Clients {
 	public const MAX_REGISTERED = 100;
 
 	/**
+	 * A registration younger than this many seconds is never pushed out by a newer one.
+	 */
+	public const YOUNG_SECONDS = 600;
+
+	/**
 	 * Largest stored registration in bytes. Registration is anonymous: with MAX_REGISTERED this keeps the option small.
 	 */
 	public const MAX_REGISTRATION_BYTES = 4096;
@@ -389,15 +394,26 @@ final class Clients {
 			'created'   => time(),
 		) + $client;
 		$connected  = array_flip( Tokens::clients() );
+		$young      = false;
 		foreach ( array_keys( $all ) as $key ) {
 			if ( count( $all ) <= self::MAX_REGISTERED ) {
 				break;
 			}
-			if ( ! isset( $connected[ $key ] ) ) {
-				unset( $all[ $key ] );
+			if ( isset( $connected[ $key ] ) || $key === $id ) {
+				continue;
 			}
+			// A fresh registration may still be on its way to the consent page; never push it out.
+			if ( (int) ( $all[ $key ]['created'] ?? 0 ) > time() - self::YOUNG_SECONDS ) {
+				$young = true;
+				continue;
+			}
+			unset( $all[ $key ] );
 		}
-		if ( ! isset( $all[ $id ] ) ) {
+		// 429 (try again) when only young registrations block, 400 when every one is connected: the first passes with time.
+		if ( count( $all ) > self::MAX_REGISTERED && $young ) {
+			return new \WP_Error( 'temporarily_unavailable', 'Too many registrations in the last minutes. Try again later.', array( 'status' => 429 ) );
+		}
+		if ( ! isset( $all[ $id ] ) || count( $all ) > self::MAX_REGISTERED ) {
 			return self::error( 'invalid_client_metadata', 'This site keeps no more registrations; use a client document.' );
 		}
 		update_option( self::OPTION, $all, false );

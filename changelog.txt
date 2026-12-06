@@ -1,6 +1,18 @@
-== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.64 ==
+== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.65 ==
 
 Newer versions are listed in readme.txt.
+
+= 1.3.65 =
+* New: Inbox is the first item of the Leitvia Studio menu, with a counter of the change packages that wait; a click on Leitvia Studio opens it.
+* New: Settings in four tabs (General, Privacy, Business and SEO, Effects) with one Save button and a note on unsaved changes.
+* New: Copy address beside the MCP address. After Create agent the screen shows the ready command for Claude Code, with a note that it holds the password, and the way for Codex with an environment variable.
+* New: A token set can start from the source Current site, the theme with your changes from the Site Editor. The token editor has its own Activate button.
+* New: The Pattern Lab explains status and approval for agents and filters by source: Theme, Leitvia Studio, Leitvia Pro, Other plugins and core, My patterns. leitvia/list-patterns takes the source addon:<slug>.
+* New: Filter leitvia_studio_menu_icon sets the menu icon, for example the logo of an agency under white label.
+* Change: Clearer words: JSON (for experts) instead of Declaration, Steps instead of Operations, Check the page after each change, Minimum composition score, Temporary change instead of overlay. Empty lists say what to do next.
+* Change: Reject asks before it rejects a change package, and Reject is the one word for it in the Inbox, the abilities and the handbook.
+* Fix: The form Approval for agents in the Pattern Lab no longer overlaps, and the recipe list wraps long descriptions cleanly.
+* Change: Recipe names are translatable, the block is called Consent settings, the note on a blocked sign-in names no single hosting panel, and every filter and action has a docblock with its parameters.
 
 = 1.3.64 =
 * New: leitvia/get-pattern returns slots by default, one line per block with path ID, block, text, links and image, a fraction of the tokens of markup and outline. detail full returns markup and outline as before.

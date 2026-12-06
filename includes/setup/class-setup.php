@@ -316,7 +316,7 @@ final class Setup {
 	 * @param string[] $requires Slugs of the required plugins.
 	 * @return array{label: string, url: string}|null
 	 */
-	private static function plugin_action( array $requires ): ?array {
+	public static function plugin_action( array $requires ): ?array {
 		if ( ! function_exists( 'get_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}

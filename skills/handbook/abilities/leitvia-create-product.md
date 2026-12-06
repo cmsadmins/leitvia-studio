@@ -1,6 +1,6 @@
 # leitvia/create-product
 
-Generated from Leitvia Studio 1.3.69. Do not edit. Group: Build. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.70. Do not edit. Group: Build. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Create product.** Creates a simple product. It takes title, slug, texts as block markup or plain text (a long description in plain text becomes paragraph blocks, one per block of text between blank lines), prices, SKU, stock, categories and an image of the media library; base_hash is empty. Categories take IDs, slugs or names; a name no category has yet creates that category. The image needs alt text (leitvia/set-alt-text). The status is capped by the autonomy level, and a product with a price lands at most as a suggestion unless a person unlocked prices.
 
@@ -20,6 +20,6 @@ MCP tool `leitvia-create-product`, REST POST. Annotations: readonly false, destr
 | `categories` | array of integer or string, min length `1`, max length `200`, max items `20` |  | Product categories as IDs (numbers), slugs or names (text). A name no category has yet creates the category. |
 | `image` | integer, min `1` |  | Attachment ID of an image with alt text. |
 | `base_hash` | string | yes | Hash of the target as last read; empty for a new object. |
-| `package` | string, max length `64` |  | Key of the task: a write with a key always goes into the change package of that key, even where the autonomy would allow it live, and operations with the same key share that package. |
+| `package` | string, max length `64` |  | Key of the task: every write with the same key waits in one change package, even where it could go live. |
 
 Output: the write result. Its fields: [Write results](../README.md#write-results).

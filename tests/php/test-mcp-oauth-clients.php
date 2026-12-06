@@ -324,6 +324,32 @@ class Test_Mcp_OAuth_Clients extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Makes every registration older than the protection of young clients.
+	 */
+	private static function age(): void {
+		$all = (array) get_option( Clients::OPTION );
+		foreach ( $all as $key => $client ) {
+			$all[ $key ] = array( 'created' => time() - Clients::YOUNG_SECONDS - 100 ) + $client;
+		}
+		update_option( Clients::OPTION, $all, false );
+	}
+
+	/**
+	 * Registers a client with a name.
+	 *
+	 * @param string $name Name.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function dcr( string $name ) {
+		return Clients::register(
+			array(
+				'client_name'   => $name,
+				'redirect_uris' => array( 'https://x.example/cb' ),
+			)
+		);
+	}
+
+	/**
 	 * An open connection of a registered client, as a refresh token valid for a day.
 	 *
 	 * @param string $client_id client_id.
@@ -382,6 +408,7 @@ class Test_Mcp_OAuth_Clients extends WP_UnitTestCase {
 		$this->assertSame( 'invalid_client_metadata', $large->get_error_code(), 'an anonymous registration stays small' );
 		$this->assertSame( 'invalid_client', Clients::find( 'lv-' . str_repeat( '0', 32 ) )->get_error_code() );
 		$this->assertSame( array(), $this->requests, 'registration fetches nothing' );
+		self::age();
 		self::connect( $client['client_id'] );
 		$spare = Clients::register(
 			array(
@@ -389,6 +416,7 @@ class Test_Mcp_OAuth_Clients extends WP_UnitTestCase {
 				'redirect_uris' => array( 'https://x.example/cb' ),
 			)
 		);
+		self::age();
 		for ( $i = 0; $i < Clients::MAX_REGISTERED; $i++ ) {
 			Clients::register(
 				array(
@@ -396,6 +424,7 @@ class Test_Mcp_OAuth_Clients extends WP_UnitTestCase {
 					'redirect_uris' => array( 'https://x.example/cb' ),
 				)
 			);
+			self::age();
 		}
 		$this->assertCount( Clients::MAX_REGISTERED, get_option( Clients::OPTION ) );
 		$this->assertIsArray( Clients::find( $client['client_id'] ), 'a client with a connection stays' );
@@ -409,5 +438,42 @@ class Test_Mcp_OAuth_Clients extends WP_UnitTestCase {
 		);
 		$this->assertSame( 'invalid_client_metadata', $full->get_error_code(), 'no connected client is pushed out' );
 		$this->assertCount( Clients::MAX_REGISTERED, get_option( Clients::OPTION ) );
+	}
+
+	/**
+	 * A registration younger than YOUNG_SECONDS stays while older ones go out first.
+	 */
+	public function test_young_client_is_not_evicted(): void {
+		$young = self::dcr( 'Young' );
+		$this->assertIsArray( $young );
+		for ( $i = 0; $i < Clients::MAX_REGISTERED; $i++ ) {
+			self::dcr( 'Old' . $i );
+		}
+		// Only the 100 later ones grow old; Young is the oldest entry but still young.
+		$all = (array) get_option( Clients::OPTION );
+		foreach ( $all as $key => $client ) {
+			if ( $key !== $young['client_id'] ) {
+				$all[ $key ]['created'] = time() - Clients::YOUNG_SECONDS - 100;
+			}
+		}
+		update_option( Clients::OPTION, $all, false );
+		$this->assertIsArray( self::dcr( 'Next' ) );
+		$this->assertIsArray( Clients::find( $young['client_id'] ), 'the young client stays although it is the oldest' );
+		$this->assertCount( Clients::MAX_REGISTERED, get_option( Clients::OPTION ) );
+	}
+
+	/**
+	 * With every registration younger than YOUNG_SECONDS the next one gets 429 and nothing is dropped.
+	 */
+	public function test_registration_rejected_when_all_clients_are_young(): void {
+		for ( $i = 0; $i < Clients::MAX_REGISTERED; $i++ ) {
+			self::dcr( 'C' . $i );
+		}
+		$before = array_keys( (array) get_option( Clients::OPTION ) );
+		$full   = self::dcr( 'One Too Many' );
+		$this->assertWPError( $full );
+		$this->assertSame( 'temporarily_unavailable', $full->get_error_code() );
+		$this->assertSame( 429, $full->get_error_data()['status'] );
+		$this->assertSame( $before, array_keys( (array) get_option( Clients::OPTION ) ) );
 	}
 }

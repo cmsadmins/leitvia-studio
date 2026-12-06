@@ -47,6 +47,20 @@ final class Admin {
 	);
 
 	/**
+	 * Doc page of each screen (path below /docs/, Docs::url()), linked as "How does it work?" after its intro sentence.
+	 */
+	public const DOCS = array(
+		'leitvia-studio'          => 'design/patterns',
+		'leitvia-studio-inbox'    => 'agents/inbox',
+		'leitvia-studio-tokens'   => 'design/tokens',
+		'leitvia-studio-model'    => 'content/model',
+		'leitvia-studio-recipes'  => 'content/recipes',
+		'leitvia-studio-agents'   => 'agents/connect',
+		'leitvia-studio-settings' => 'settings',
+		'leitvia-studio-start'    => 'setup',
+	);
+
+	/**
 	 * Pages of the menu without tabs: each is one screen of its own name, shown with the capability of SCREENS.
 	 */
 	public const PAGES = array( 'leitvia-studio-start', 'leitvia-studio-settings' );
@@ -401,21 +415,15 @@ final class Admin {
 	}
 
 	/**
-	 * Product line above the screen title: the Leitvia mark, "Leitvia Studio" and "by CMS ADMINS" as a link to the
-	 * maker. The mark is decorative (the text names the product), inlined from assets/ so no request leaves the site.
-	 * Another brand (filter leitvia_studio_brand) shows its name, its logo as a decorative image and its support link
-	 * instead; the maker link stays only under the default brand.
+	 * Product line above the screen title: the Leitvia mark and "Leitvia Studio", nothing else. The mark is decorative
+	 * (the text names the product), inlined from assets/ so no request leaves the site. Another brand (filter
+	 * leitvia_studio_brand) shows its name and its logo as a decorative image. The maker or support link sits in the
+	 * Help tab (help_tab()).
 	 */
 	private static function render_brand(): void {
 		$brand = leitvia_studio_brand();
 		$logo  = '' === $brand['logo_url'] ? self::mark() : '<img src="' . esc_url( $brand['logo_url'] ) . '" alt="" class="leitvia-studio-brand__logo">';
-		$link  = '';
-		if ( '' !== $brand['support_url'] ) {
-			$link = ' <a class="leitvia-studio-brand__by" href="' . esc_url( $brand['support_url'] ) . '">' . esc_html__( 'Support', 'leitvia-studio' ) . '</a>';
-		} elseif ( '' === $brand['logo_url'] && __( 'Leitvia Studio', 'leitvia-studio' ) === $brand['name'] ) {
-			$link = ' <a class="leitvia-studio-brand__by" href="' . esc_url( 'https://www.cms-admins.de/' ) . '">' . esc_html__( 'by CMS ADMINS', 'leitvia-studio' ) . '</a>';
-		}
-		$svg = array(
+		$svg   = array(
 			'img'  => array(
 				'src'   => true,
 				'alt'   => true,
@@ -437,17 +445,35 @@ final class Admin {
 			),
 		);
 		printf(
-			'<p class="leitvia-studio-brand">%1$s<span class="leitvia-studio-brand__name">%2$s</span>%3$s</p>',
+			'<p class="leitvia-studio-brand">%1$s<span class="leitvia-studio-brand__name">%2$s</span></p>',
 			wp_kses( $logo, $svg ),
-			esc_html( $brand['name'] ),
-			wp_kses(
-				$link,
-				array(
-					'a' => array(
-						'class' => true,
-						'href'  => true,
-					),
-				)
+			esc_html( $brand['name'] )
+		);
+	}
+
+	/**
+	 * Help tab of the Studio screens with the link the product line had: the support link of another brand, else
+	 * "Leitvia Studio by <maker>" with the link to the maker under the default brand. No tab for a brand without
+	 * a support link. Runs from enqueue(), before WordPress prints the screen meta.
+	 */
+	public static function help_tab(): void {
+		$screen = get_current_screen();
+		$brand  = leitvia_studio_brand();
+		$link   = '';
+		if ( '' !== $brand['support_url'] ) {
+			$link = '<a href="' . esc_url( $brand['support_url'] ) . '">' . esc_html__( 'Support', 'leitvia-studio' ) . '</a>';
+		} elseif ( '' === $brand['logo_url'] && __( 'Leitvia Studio', 'leitvia-studio' ) === $brand['name'] ) {
+			/* translators: %s: name of the maker, such as CMS ADMINS. */
+			$link = esc_html( $brand['name'] ) . ' <a href="' . esc_url( $brand['vendor_url'] ) . '">' . esc_html( sprintf( __( 'by %s', 'leitvia-studio' ), $brand['vendor'] ) ) . '</a>';
+		}
+		if ( ! $screen || '' === $link ) {
+			return;
+		}
+		$screen->add_help_tab(
+			array(
+				'id'      => 'leitvia-studio-about',
+				'title'   => $brand['name'],
+				'content' => '<p>' . $link . '</p>',
 			)
 		);
 	}
@@ -472,7 +498,7 @@ final class Admin {
 	 * @param string $locale Locale, such as de_DE.
 	 */
 	public static function pro_url( string $locale ): string {
-		return 'https://leitvia.com/' . ( str_starts_with( $locale, 'de' ) ? 'de/preise/' : 'pricing/' );
+		return leitvia_studio_brand()['product_url'] . ( str_starts_with( $locale, 'de' ) ? 'de/preise/' : 'pricing/' );
 	}
 
 	/**
@@ -593,7 +619,12 @@ final class Admin {
 		$screen_id  = self::current_screen();
 		$framed     = '' === $screen_id && in_array( (string) ( $GLOBALS['plugin_page'] ?? '' ), self::framed_pages(), true );
 		$asset_file = dirname( LEITVIA_STUDIO_FILE ) . '/build/admin.asset.php';
-		if ( ( '' === $screen_id && ! $framed ) || ! is_readable( $asset_file ) ) {
+		if ( '' === $screen_id && ! $framed ) {
+			return;
+		}
+		// The Help tab does not need the build.
+		self::help_tab();
+		if ( ! is_readable( $asset_file ) ) {
 			return;
 		}
 		$asset = require $asset_file;
@@ -649,6 +680,8 @@ final class Admin {
 			// Values the Lab offers when a person approves a pattern outside the contract (Foreign_Patterns::save()).
 			'patternReview'  => \LeitviaStudio\Lab\Foreign_Patterns::choices(),
 			'canReview'      => current_user_can( 'edit_theme_options' ),
+			// Start value of the count bubble next to the Inbox in the menu (src/admin/inbox/store.js).
+			'inboxOpen'      => current_user_can( 'edit_theme_options' ) ? \LeitviaStudio\Gateway\Packages::count_open() : 0,
 			// Leitvia add-ons with patterns, each its own entry in the source filter of the Lab.
 			'patternSources' => \LeitviaStudio\Rest\Lab_Controller::addon_sources(),
 			// Exports of add-ons in the token list; Studio's own download is the action "Export".
@@ -665,6 +698,8 @@ final class Admin {
 			'brand'          => leitvia_studio_brand()['name'],
 			'agentRole'      => (string) ( wp_roles()->role_names[ \LeitviaStudio\Gateway\Gateway::ROLE ] ?? '' ),
 			'canManage'      => current_user_can( 'manage_options' ),
+			// Help link "How does it work?" after the intro of each screen (src/admin/intro.js), by screen module.
+			'docs'           => array_map( array( \LeitviaStudio\Settings\Docs::class, 'url' ), self::DOCS ),
 			// Names of the steps and codes add-ons add to recipe runs, shown on the Recipes screen.
 			'recipeLabels'   => array_map( static fn( array $labels ): object => (object) $labels, \LeitviaStudio\Gateway\Recipes::labels() ),
 		);
@@ -680,6 +715,10 @@ final class Admin {
 			$data['settings'] = \LeitviaStudio\Settings\Registry::client_data( get_current_user_id() );
 			// The media modal for fields of the type media (src/admin/settings/controls/media.js).
 			wp_enqueue_media();
+		}
+		if ( 'leitvia-studio-ai' === $screen_id ) {
+			// What the apply dialog of the Recipes screen ticks at first: every part on a fresh site, else the content.
+			$data['recipesFresh'] = \LeitviaStudio\Gateway\Recipes::fresh_site();
 		}
 		if ( self::START_SLUG === $screen_id ) {
 			$data['start'] = \LeitviaStudio\Setup\Setup::start_data();

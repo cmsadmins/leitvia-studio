@@ -20,7 +20,8 @@ defined( 'ABSPATH' ) || exit;
  * leitvia/rollback. Agents see and
  * change their own packages (users with manage_options every package) and apply or roll back only operations whose
  * autonomy level is "autonomous" now; anything else is leitvia_needs_human with a link to the inbox. A person with
- * manage_options who is no agent decides like in the inbox, whatever the level (Gateway::is_person()). Applying and
+ * manage_options who is no agent and calls neither with an application password nor over MCP decides like in the inbox,
+ * whatever the level (Gateway::person_decides()). Applying and
  * rolling back replay each operation through Pipeline::run(). Discarding writes nothing, so it asks for no level.
  */
 final class Packages {
@@ -39,6 +40,10 @@ final class Packages {
 			'properties' => array(
 				'id'         => array( 'type' => 'integer' ),
 				'title'      => array( 'type' => 'string' ),
+				'label'      => array(
+					'type'        => 'string',
+					'description' => __( 'What the package changes, in words.', 'leitvia-studio' ),
+				),
 				'key'        => array( 'type' => 'string' ),
 				'state'      => array(
 					'type'        => 'string',
@@ -98,7 +103,7 @@ final class Packages {
 		Abilities::read(
 			'leitvia/get-package',
 			__( 'Get change package', 'leitvia-studio' ),
-			__( 'Returns a change package with its operations: status, the post each applied operation wrote, conflicts and, for open operations, a block diff against the current state (per block added, removed, moved or changed with text before and after, for a block without text its label, address or image, and the changed attributes with their values in attrs; a value with keys such as the content model one entry per changed key, whole). applied.post is the ID a new post got, applied.hash its hash after the write. A large package reads in two steps: summary true gives each operation with target, status, level, findings and the number of changes (changes) instead of the diff, operations with IDs gives the full diff of those only. preview is the link to the changed page with the open operations applied: it shows them only to a person logged in who may edit that page, a visitor without login goes to the login first; send the diff to anyone else.', 'leitvia-studio' ),
+			__( 'Returns a change package with its operations: status, the post each applied operation wrote (applied.post, applied.hash), conflicts and, for open operations, a block diff against the current state. summary true gives the operations without the diff, operations with IDs the full diff of those only. preview links to the changed page for a person who may edit it.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -129,7 +134,8 @@ final class Packages {
 					),
 				),
 			) + $object,
-			static fn( $input ) => self::own( (int) ( $input['id'] ?? 0 ) ) ?? self::detail( (int) $input['id'], ! empty( $input['summary'] ), array_map( 'intval', (array) ( $input['operations'] ?? array() ) ) )
+			static fn( $input ) => self::own( (int) ( $input['id'] ?? 0 ) ) ?? self::detail( (int) $input['id'], ! empty( $input['summary'] ), array_map( 'intval', (array) ( $input['operations'] ?? array() ) ) ),
+			details: __( 'Returns a change package with its operations: status, the post each applied operation wrote, conflicts and, for open operations, a block diff against the current state (per block added, removed, moved or changed with text before and after, for a block without text its label, address or image, and the changed attributes with their values in attrs; a value with keys such as the content model one entry per changed key, whole). applied.post is the ID a new post got, applied.hash its hash after the write. A large package reads in two steps: summary true gives each operation with target, status, level, findings and the number of changes (changes) instead of the diff, operations with IDs gives the full diff of those only. preview is the link to the changed page with the open operations applied: it shows them only to a person logged in who may edit that page, a visitor without login goes to the login first; send the diff to anyone else.', 'leitvia-studio' )
 		);
 		self::write(
 			'leitvia/apply-package',
@@ -139,8 +145,9 @@ final class Packages {
 			$id,
 			static function ( array $input ) {
 				$only = array_map( 'intval', (array) ( $input['operations'] ?? array() ) );
+				// A rolled back package or step comes back only by a person; Packages::apply() checks it again under its lock.
 				return self::guard( (int) $input['id'], static fn( array $entry ): bool => ! isset( $entry['applied'] ) && ( ! $only || in_array( (int) $entry['id'], $only, true ) ) )
-					?? Store::apply( (int) $input['id'], $only );
+					?? Store::apply( (int) $input['id'], $only, Gateway::person_decides() );
 			}
 		);
 		self::write(
@@ -265,7 +272,7 @@ final class Packages {
 			}
 			if ( $summary && isset( $item['diff'] ) ) {
 				$item['changes'] = count( $item['diff'] );
-				unset( $item['diff'], $item['styles'] );
+				unset( $item['diff'], $item['fields'], $item['styles'] );
 			}
 			// A post the operation creates has no ID yet: its title and slug say which one it is.
 			$state = (array) ( $states[ $item['id'] ] ?? array() );
@@ -312,7 +319,7 @@ final class Packages {
 	}
 
 	/**
-	 * Rejection when the package is not the user's own or, for anyone but a person (Gateway::is_person()), one of the
+	 * Rejection when the package is not the user's own or, for anyone but a person who decides (Gateway::person_decides()), one of the
 	 * chosen operations is not autonomous; else null.
 	 *
 	 * @param int      $id     Package ID.
@@ -320,12 +327,13 @@ final class Packages {
 	 */
 	private static function guard( int $id, callable $chosen ): ?\WP_Error {
 		$denied = self::own( $id );
-		if ( $denied || Gateway::is_person() ) {
+		if ( $denied || Gateway::person_decides() ) {
 			return $denied;
 		}
 		$human = array();
 		foreach ( Store::operations( $id ) as $entry ) {
-			if ( $chosen( $entry ) && 'autonomous' !== Autonomy::level( (string) $entry['area'], (array) $entry['kinds'], (array) ( $entry['target'] ?? array() ) ) ) {
+			// A rolled back step is a person's decision at any autonomy level.
+			if ( $chosen( $entry ) && ( isset( $entry['rolled_back'] ) || 'autonomous' !== Autonomy::level( (string) $entry['area'], (array) $entry['kinds'], (array) ( $entry['target'] ?? array() ) ) ) ) {
 				$human[] = (int) $entry['id'];
 			}
 		}

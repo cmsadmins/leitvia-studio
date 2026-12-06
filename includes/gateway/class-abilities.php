@@ -38,10 +38,11 @@ final class Abilities {
 	 *                                            answers yes or no like can_use().
 	 * @param bool                 $long_running  Whether MCP clients with the tasks extension get a task for a call
 	 *                                            (see Mcp\Tasks).
+	 * @param string               $details       Rules beyond the description, see with_details().
 	 * @return bool Whether the registry accepted the ability.
 	 * @phpstan-param lowercase-string&non-falsy-string $name
 	 */
-	public static function read( string $name, string $label, string $description, array $input_schema, array $output_schema, callable $callback, bool $open_world = false, ?callable $permission = null, bool $long_running = false ): bool {
+	public static function read( string $name, string $label, string $description, array $input_schema, array $output_schema, callable $callback, bool $open_world = false, ?callable $permission = null, bool $long_running = false, string $details = '' ): bool {
 		$args = array(
 			'label'               => $label,
 			'description'         => $description,
@@ -62,6 +63,7 @@ final class Abilities {
 		if ( $long_running ) {
 			$args['meta']['long_running'] = true;
 		}
+		$args = self::with_details( $args, $details );
 		if ( $input_schema ) {
 			// Without a required input a call without any (GET with no query arguments) reads with the defaults. An empty
 			// object, not an empty array: core validates the default against type object, and [] encodes as a list.
@@ -99,10 +101,11 @@ final class Abilities {
 	 * @param callable             $describe     Describes the operation.
 	 * @param bool                 $hash_needed  Whether base_hash is required; false for an ability whose list of items
 	 *                                           carries a hash per item.
+	 * @param string               $details      Rules beyond the description, see with_details().
 	 * @return bool Whether the registry accepted the ability.
 	 * @phpstan-param lowercase-string&non-falsy-string $name
 	 */
-	public static function write( string $name, string $label, string $description, string $group, array $annotations, array $input_schema, callable $describe, bool $hash_needed = true ): bool {
+	public static function write( string $name, string $label, string $description, string $group, array $annotations, array $input_schema, callable $describe, bool $hash_needed = true, string $details = '' ): bool {
 		$schema                            = $input_schema + array(
 			'type'       => 'object',
 			'properties' => array(),
@@ -114,28 +117,47 @@ final class Abilities {
 		$schema['properties']['package']   = array(
 			'type'        => 'string',
 			'maxLength'   => 64,
-			'description' => __( 'Key of the task: a write with a key always goes into the change package of that key, even where the autonomy would allow it live, and operations with the same key share that package.', 'leitvia-studio' ),
+			'description' => __( 'Key of the task: every write with the same key waits in one change package, even where it could go live.', 'leitvia-studio' ),
 		);
 		$schema['required']                = array_values( array_unique( array_merge( (array) ( $schema['required'] ?? array() ), $hash_needed ? array( 'base_hash' ) : array() ) ) );
 		return leitvia_studio()->registry( 'abilities' )->register(
 			$name,
 			array(
-				'args'  => array(
-					'label'               => $label,
-					'description'         => $description,
-					'input_schema'        => $schema,
-					'output_schema'       => self::write_output(),
-					'permission_callback' => array( self::class, 'can_use' ),
-					'execute_callback'    => static fn( $input = null ) => self::execute_write( $name, $describe, is_array( $input ) ? $input : array() ),
-					'meta'                => array(
-						'annotations'  => array( 'readonly' => false ) + $annotations + array( 'openWorldHint' => false ),
-						'show_in_rest' => true,
+				'args'  => self::with_details(
+					array(
+						'label'               => $label,
+						'description'         => $description,
+						'input_schema'        => $schema,
+						'output_schema'       => self::write_output(),
+						'permission_callback' => array( self::class, 'can_use' ),
+						'execute_callback'    => static fn( $input = null ) => self::execute_write( $name, $describe, is_array( $input ) ? $input : array() ),
+						'meta'                => array(
+							'annotations'  => array( 'readonly' => false ) + $annotations + array( 'openWorldHint' => false ),
+							'show_in_rest' => true,
+						),
 					),
+					$details
 				),
 				'group' => $group,
 			),
 			'leitvia-studio'
 		);
+	}
+
+	/**
+	 * Arguments of an ability with its details as meta details. The description stays under 600 characters, as every
+	 * MCP client loads it with the tool list; the full rules, the description included, go to meta details, which REST
+	 * shows with the ability and the agent handbook prints on the page of the ability.
+	 *
+	 * @param array<string, mixed> $args    Arguments of the ability.
+	 * @param string               $details Full rules, '' for none.
+	 * @return array<string, mixed>
+	 */
+	public static function with_details( array $args, string $details ): array {
+		if ( '' !== $details ) {
+			$args['meta']['details'] = $details;
+		}
+		return $args;
 	}
 
 	/**
@@ -339,7 +361,7 @@ final class Abilities {
 				'mode'         => array(
 					'type'        => 'string',
 					'enum'        => array( 'live', 'draft', 'package', 'unchanged' ),
-					'description' => __( 'What happened: live (written and visible), draft (written as a draft), package (nothing written yet: the change waits in a change package until a person applies it in the inbox; leitvia/get-package shows it), unchanged (the target already had this state).', 'leitvia-studio' ),
+					'description' => __( 'What happened: live, draft, package (waits in a change package for a person; leitvia/get-package shows it) or unchanged.', 'leitvia-studio' ),
 				),
 				'level'        => array(
 					'type'        => 'string',
@@ -350,7 +372,7 @@ final class Abilities {
 				'target'       => array( 'type' => 'object' ),
 				'hash'         => array(
 					'type'        => 'string',
-					'description' => __( 'Hash of the target after the call, the base_hash of the next change on it. A change that waits in a package writes nothing, so the hash is the one the target already had, and the next change of the same package sends it too; empty only for a new post that waits in a package.', 'leitvia-studio' ),
+					'description' => __( 'Hash of the target after the call, the base_hash of its next change; in a package the hash the target already had.', 'leitvia-studio' ),
 				),
 				'package'      => array(
 					'type'        => 'integer',
@@ -369,7 +391,7 @@ final class Abilities {
 				'notices'      => array(
 					'type'        => 'array',
 					'items'       => array( 'type' => 'object' ),
-					'description' => __( 'The notice as data: code, message and what it concerns, such as setting_shadowed_by_organization with the setting, the fields of the business details and the ability that changes them.', 'leitvia-studio' ),
+					'description' => __( 'The notice as data: code, message and what it concerns.', 'leitvia-studio' ),
 				),
 				'slug_changed' => array(
 					'type'        => 'object',

@@ -26,6 +26,13 @@ final class Contract_Controller extends \WP_REST_Controller {
 					'methods'             => \WP_REST_Server::READABLE,
 					'callback'            => array( $this, 'get_item' ),
 					'permission_callback' => array( $this, 'get_item_permissions_check' ),
+					'args'                => array(
+						'tokens' => array(
+							'type'        => 'boolean',
+							'default'     => false,
+							'description' => __( 'Only what the token screens show: the color roles, the contrast pairs and the patterns with slug, title and area.', 'leitvia-studio' ),
+						),
+					),
 				),
 				'schema' => array( $this, 'get_public_item_schema' ),
 			)
@@ -60,15 +67,24 @@ final class Contract_Controller extends \WP_REST_Controller {
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response
 	 */
-	public function get_item( $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Signature of WP_REST_Controller.
+	public function get_item( $request ) {
 		$contract = leitvia_studio_contract();
+		$data     = $contract->is_valid() ? $contract->data() : null;
+		if ( $data && $request['tokens'] ) {
+			// The whole contract is some 300 KB, mostly patterns; the token screens need a small part of it.
+			$data = array(
+				'roles'    => $data['roles'] ?? array(),
+				'pairs'    => $data['pairs'] ?? array(),
+				'patterns' => array_map( static fn( $pattern ): array => array_intersect_key( (array) $pattern, array_flip( array( 'slug', 'title', 'area' ) ) ), (array) ( $data['patterns'] ?? array() ) ),
+			);
+		}
 		return rest_ensure_response(
 			array(
 				'exists'   => $contract->exists(),
 				'valid'    => $contract->is_valid(),
 				'error'    => $contract->error(),
 				'version'  => $contract->version(),
-				'contract' => $contract->is_valid() ? $contract->data() : null,
+				'contract' => $data,
 				'active'   => (int) get_option( \LeitviaStudio\Tokens\Compiler::ACTIVE_OPTION, 0 ),
 				'drift'    => \LeitviaStudio\Tokens\Compiler::drift(),
 				'blocks'   => rest_url( 'leitvia-studio/v1/blocks' ),

@@ -1,0 +1,37 @@
+name: Build
+
+# Runs in the mirror cmsadmins/leitvia-studio, not in the monorepo (its Actions are off). Builds the plugin the way
+# the readme tells users: npm ci from the package-lock.json the snapshot carries (dev/bin/split.sh), then npm run
+# build, whose last step (bin/guard-blocks-manifest.mjs) stops on source maps in build/. The PHPUnit suite needs the
+# WordPress test library and the wp-env stack of the monorepo, so it runs there, in the gate, not here.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - run: npm run build
+
+      - name: No source maps in build/
+        run: |
+          if grep -rl sourceMappingURL build/ || find build -name '*.map' | grep .; then
+            echo "::error::build/ holds source maps."
+            exit 1
+          fi

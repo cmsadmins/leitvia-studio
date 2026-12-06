@@ -100,7 +100,7 @@ final class Content {
 		Abilities::write(
 			'leitvia/create-content',
 			__( 'Create content', 'leitvia-studio' ),
-			__( 'Creates a post, a page or an entry of the content model from block markup or patterns; base_hash is empty. Post types come from leitvia/get-content-model, sections work as in leitvia/compose-page. The content runs through the same checks as leitvia/update-content. Terms take IDs, names or slugs; a name no term has yet creates the term with the content, in categories at the top level and only for a user who may manage them, and in a change package it stays a name until the package is applied. Fields follow the content model; required fields must be set before publishing. rows fill the repeaters of an entry. The featured image needs alt text (leitvia/set-alt-text) or the decorative mark, or names the file of an image that waits in the same package from leitvia/add-media. The status is capped by the autonomy level. ai_generated adds a visible note to the text.', 'leitvia-studio' ),
+			__( 'Creates a post, a page or an entry of the content model from block markup or from sections of patterns as in leitvia/compose-page; base_hash is empty. Post types come from leitvia/get-content-model. Takes title, terms, fields, rows of repeaters and a featured image with alt text; the content runs through the checks of leitvia/update-content, and the status is capped by the autonomy level.', 'leitvia-studio' ),
 			'build',
 			array(
 				'destructive' => false,
@@ -192,12 +192,13 @@ final class Content {
 				'required'             => array( 'post_type', 'title' ),
 				'additionalProperties' => false,
 			),
-			array( self::class, 'describe_create' )
+			array( self::class, 'describe_create' ),
+			details: __( 'Creates a post, a page or an entry of the content model from block markup or patterns; base_hash is empty. Post types come from leitvia/get-content-model, sections work as in leitvia/compose-page. The content runs through the same checks as leitvia/update-content. Terms take IDs, names or slugs; a name no term has yet creates the term with the content, in categories at the top level and only for a user who may manage them, and in a change package it stays a name until the package is applied. Fields follow the content model; required fields must be set before publishing. rows fill the repeaters of an entry. The featured image needs alt text (leitvia/set-alt-text) or the decorative mark, or names the file of an image that waits in the same package from leitvia/add-media. The status is capped by the autonomy level. ai_generated adds a visible note to the text.', 'leitvia-studio' )
 		);
 		Abilities::read(
 			'leitvia/list-content',
 			__( 'List content', 'leitvia-studio' ),
-			__( 'Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. Per item: ID, type, status, title, slug, date, modified, author (ID) and author_name as visitors see it, excerpt, terms, fields, rows of repeaters, link, hash and package. Filter by type, status, search text, modified since and published after a date. terms_of adds the terms of one taxonomy with their IDs (term_list), such as the categories for taxQuery of a query loop, 500 per page (terms_page, term_list_next), found by part of their name or slug (terms_search) or by their slugs (terms_slugs). Only content agents may read; no comments, users or form entries.', 'leitvia-studio' ),
+			__( 'Lists posts, pages and entries of the content model, newest first, with ID, type, status, title, slug, dates, author, excerpt, terms, fields, rows, link, hash and the open package that waits for each. Filter by type, status, search text and dates. terms_of adds the terms of one taxonomy with their IDs, 500 per page. Only content agents may read.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -281,12 +282,13 @@ final class Content {
 					),
 				)
 			),
-			static fn( $input ) => self::list( is_array( $input ) ? $input : array() )
+			static fn( $input ) => self::list( is_array( $input ) ? $input : array() ),
+			details: __( 'Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. Per item: ID, type, status, title, slug, date, modified, author (ID) and author_name as visitors see it, excerpt, terms, fields, rows of repeaters, link, hash and package. Filter by type, status, search text, modified since and published after a date. terms_of adds the terms of one taxonomy with their IDs (term_list), such as the categories for taxQuery of a query loop, 500 per page (terms_page, term_list_next), found by part of their name or slug (terms_search) or by their slugs (terms_slugs). Only content agents may read; no comments, users or form entries.', 'leitvia-studio' )
 		);
 		Abilities::read(
 			'leitvia/list-media',
 			__( 'List media', 'leitvia-studio' ),
-			__( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size in bytes, alt text, whether it was made with AI (ai, see ai_generated of leitvia/add-media), width, height, sizes (every file of the image with its size name for sizeSlug, width, height, MIME type, file size in bytes and URL, lightest first; a heavy PNG has full-webp, the whole image as WebP) and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order, for example the images of a gallery), by search text in title, caption and file name, MIME type (image, image/png or application/pdf) and uploaded after a date.', 'leitvia-studio' ),
+			__( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size, alt text, whether it was made with AI, width, height, every size of the image and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order), search text, MIME type and upload date.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -312,13 +314,17 @@ final class Content {
 				'additionalProperties' => false,
 			),
 			$list,
-			static fn( $input ) => self::media( is_array( $input ) ? $input : array() )
+			static fn( $input ) => self::media( is_array( $input ) ? $input : array() ),
+			details: __( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size in bytes, alt text, whether it was made with AI (ai, see ai_generated of leitvia/add-media), width, height, sizes (every file of the image with its size name for sizeSlug, width, height, MIME type, file size in bytes and URL, lightest first; a heavy PNG has full-webp, the whole image as WebP) and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order, for example the images of a gallery), by search text in title, caption and file name, MIME type (image, image/png or application/pdf) and uploaded after a date.', 'leitvia-studio' )
 		);
 		Abilities::read(
 			'leitvia/get-site-health',
 			__( 'Get site health', 'leitvia-studio' ),
 			__( 'Returns the versions of WordPress, PHP, the theme and the plugins and the updates WordPress knows of, read from its last update check; nothing is requested. mcp gives the address of the MCP server of Leitvia Studio (url), its protocol revisions (protocols) and the version of an active MCP Adapter (version, empty without one); the server answers without the adapter. addons holds what add-ons report about themselves by their slug, such as whether they are set up. Needs a user who may view the Site Health checks, usually an administrator, or the agent role.', 'leitvia-studio' ),
-			array(),
+			array(
+				'type'                 => 'object',
+				'additionalProperties' => false,
+			),
 			array( 'type' => 'object' ),
 			static fn() => self::health(),
 			false,
