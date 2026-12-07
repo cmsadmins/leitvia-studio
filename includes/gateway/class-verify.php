@@ -19,7 +19,8 @@ defined( 'ABSPATH' ) || exit;
  *
  * Result in the audit log: ok, failed or unverifiable (loopback blocked, timeout, no report). A failed write of an
  * agent at the level "autonomous" is rolled back through a change package (Packages::rollback(), with its conflict
- * check); otherwise, and when the rollback is refused, the package carries the result as a note for the inbox.
+ * check); otherwise, and when the rollback is refused, the package carries the result as a note for the inbox. A
+ * rollback refused because another request holds the package (leitvia_package_busy) plans the check once more.
  * Unverifiable never rolls back.
  *
  * Only findings the write brought count. Contrast pairs that failed on the palette before the write (remember(), called
@@ -151,6 +152,10 @@ final class Verify {
 				$action = is_wp_error( $rolled ) ? 'inbox' : 'rolled_back';
 				if ( is_wp_error( $rolled ) ) {
 					$report['rollback_error'] = $rolled->get_error_code();
+				}
+				// Another request holds the package; check once more after it (package() finds the same package again).
+				if ( is_wp_error( $rolled ) && 'leitvia_package_busy' === $rolled->get_error_code() && empty( $job['retry'] ) ) {
+					wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CRON, array( array( 'retry' => true ) + $job ) );
 				}
 			}
 			if ( $package ) {

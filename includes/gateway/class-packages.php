@@ -53,7 +53,7 @@ final class Packages {
 	public const LOCK_PREFIX = 'leitvia_studio_package_lock_';
 
 	/**
-	 * Seconds after which a lock counts as left behind by a request that died.
+	 * Seconds after which a lock counts as left behind by a request that died, at the least; see lock_ttl().
 	 */
 	private const LOCK_TTL = 300;
 
@@ -1517,7 +1517,7 @@ final class Packages {
 	}
 
 	/**
-	 * Takes the lock of a package for apply, rollback or reject; a lock older than LOCK_TTL seconds counts as left
+	 * Takes the lock of a package for apply, rollback or reject; a lock older than lock_ttl() seconds counts as left
 	 * behind and is taken over. INSERT IGNORE on the unique option_name is atomic, unlike add_option(), which reads
 	 * first. The value is "time:token", so unlock() deletes only the lock this request holds.
 	 *
@@ -1528,7 +1528,7 @@ final class Packages {
 		global $wpdb;
 		$name = self::LOCK_PREFIX . $id;
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- The lock must bypass the options API and its cache to be atomic.
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) < %d", $name, time() - self::LOCK_TTL ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) < %d", $name, time() - self::lock_ttl() ) );
 		$value = time() . ':' . wp_generate_password( 8, false );
 		$taken = (bool) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", $name, $value ) );
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery
@@ -1537,6 +1537,15 @@ final class Packages {
 			self::$locks[ $id ] = $value;
 		}
 		return $taken;
+	}
+
+	/**
+	 * Age after which a lock counts as left behind: longer than PHP lets a request run (max_execution_time plus a
+	 * minute), at least LOCK_TTL; without a limit (0, as in CLI and cron runners) one hour.
+	 */
+	private static function lock_ttl(): int {
+		$max = (int) ini_get( 'max_execution_time' );
+		return $max > 0 ? min( HOUR_IN_SECONDS, max( self::LOCK_TTL, $max + MINUTE_IN_SECONDS ) ) : HOUR_IN_SECONDS;
 	}
 
 	/**

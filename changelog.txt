@@ -1,6 +1,11 @@
-== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.66 ==
+== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.67 ==
 
 Newer versions are listed in readme.txt.
+
+= 1.3.67 =
+* New: A recipe sets attributes in the edits of a page section too, such as a block style or the height of a cover, checked as in leitvia/update-block.
+* Fix: The column headers of the Inbox list wrap as well; 1.3.66 reached only the detail view.
+* Change: A change that waits in a package for a person tells the agent so in notice: leitvia/apply-package refuses it for agents.
 
 = 1.3.66 =
 * New: Change packages of a recipe carry the name of the recipe in the Inbox, for example Recipe SaaS and software, instead of the key of the recipe.

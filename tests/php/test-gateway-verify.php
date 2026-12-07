@@ -375,6 +375,50 @@ class Test_Gateway_Verify extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A rollback refused because another request holds the package plans the check once more, with the same package;
+	 * the second check rolls back, a second busy plans nothing.
+	 */
+	public function test_busy_rollback_retries_once(): void {
+		list( $post, $job ) = $this->live_write();
+		_set_cron_array( array() );
+		$this->respond( '<main></main>' );
+		$hold = static function ( int $package ): void {
+			global $wpdb;
+			$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Test.
+				$wpdb->options,
+				array(
+					'option_name'  => Packages::LOCK_PREFIX . $package,
+					'option_value' => (string) time(),
+					'autoload'     => 'off',
+				)
+			);
+		};
+		add_action( 'leitvia_studio_package_created', $hold );
+		$report = Verify::verify( $job );
+		remove_action( 'leitvia_studio_package_created', $hold );
+		$this->assertSame( 'inbox', $report['action'] );
+		$this->assertSame( 'leitvia_package_busy', $report['rollback_error'] );
+		$package = (int) self::audit()['package_id'];
+		$retry   = $this->job();
+		$this->assertIsArray( $retry, 'The check is planned once more.' );
+		$this->assertTrue( $retry['retry'] );
+		$this->assertSame( 0, $retry['package'] );
+
+		_set_cron_array( array() );
+		$hold( $package );
+		$again = Verify::verify( $retry );
+		$this->assertSame( 'leitvia_package_busy', $again['rollback_error'] );
+		$this->assertNull( $this->job(), 'Only one more try.' );
+		$this->assertSame( $package, (int) self::audit()['package_id'], 'The same package, no second one.' );
+
+		delete_option( Packages::LOCK_PREFIX . $package );
+		$done = Verify::verify( $retry );
+		$this->assertSame( 'rolled_back', $done['action'] );
+		$this->assertSame( 'rolled_back', Packages::state( $package ) );
+		$this->assertStringContainsString( '<p>Old</p>', get_post_field( 'post_content', $post, 'raw' ) );
+	}
+
+	/**
 	 * A failed check of a package a person applied only notes the result on that package.
 	 */
 	public function test_failed_package_write_is_noted(): void {

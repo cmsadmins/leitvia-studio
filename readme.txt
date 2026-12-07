@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.71
+Stable tag: 1.3.72
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,10 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.72 =
+* Fix: The lock of a change package lasts as long as a request may run (max_execution_time plus 60 seconds, 5 minutes to 1 hour), so a long apply is not taken over by a second request.
+* Fix: When the rollback after a failed check finds the package busy, the check runs once more a minute later instead of leaving the change as it is.
+
 = 1.3.71 =
 * Fix: The Inbox keeps a title given to a change package, such as "Design system Harbour, version 2" from Leitvia Pro, instead of naming its first change.
 * Change: The cards of the kits Events and Salon under Recipes and in the setup assistant show the photos of their front pages.
@@ -363,9 +367,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * Change: leitvia/update-block changes attributes that the block catalog of an add-on marks with comment on blocks with saved markup as well, since only the block comment changes.
 * Fix: leitvia/replace-pattern with carry moves an eyebrow only into an eyebrow; a lead no longer lands in the eyebrow of a pattern whose old section had none, and a pattern with a kind of text the old section lacks, such as buttons, no longer fails.
 * Fix: Points of a spotlight that would cover each other on the image at the current width, such as on a map at 768 px, show as the numbered list below the image until it is wide enough, so every marker stays a target of 24 px.
-
-= 1.3.67 =
-* New: A recipe sets attributes in the edits of a page section too, such as a block style or the height of a cover, checked as in leitvia/update-block.
-* Fix: The column headers of the Inbox list wrap as well; 1.3.66 reached only the detail view.
-* Change: A change that waits in a package for a person tells the agent so in notice: leitvia/apply-package refuses it for agents.
-

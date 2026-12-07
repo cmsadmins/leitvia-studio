@@ -188,16 +188,51 @@ class Test_Packages_Lock extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A lock older than five minutes was left behind by a request that died; apply() takes it over and runs.
+	 * A lock older than an hour was left behind by a request that died; apply() takes it over and runs.
 	 */
 	public function test_stale_lock_is_taken_over(): void {
 		$package = $this->package( 'Stale page' );
-		self::hold( $package, time() - 10 * MINUTE_IN_SECONDS );
+		self::hold( $package, time() - 2 * HOUR_IN_SECONDS );
 		$result = Packages::apply( $package );
 		$this->assertIsArray( $result, is_wp_error( $result ) ? wp_json_encode( $result->get_error_data() ) : '' );
 		$this->assertSame( 'applied', $result['state'] );
 		$this->assertSame( 1, self::pages( 'Stale page' ) );
 		$this->assertFalse( self::locked( $package ) );
+	}
+
+	/**
+	 * A lock counts as left behind only after PHP would have ended its request: max_execution_time plus a minute, at
+	 * least five minutes, an hour without a limit.
+	 */
+	public function test_lock_lives_as_long_as_a_request_may_run(): void {
+		$limit = ini_get( 'max_execution_time' );
+		$cases = array(
+			// max_execution_time, age of the lock, whether apply() takes it over.
+			array( 30, 6 * MINUTE_IN_SECONDS, true ),
+			array( 30, 4 * MINUTE_IN_SECONDS, false ),
+			array( 900, 10 * MINUTE_IN_SECONDS, false ),
+			array( 900, 17 * MINUTE_IN_SECONDS, true ),
+			array( 0, 50 * MINUTE_IN_SECONDS, false ),
+			array( 0, 61 * MINUTE_IN_SECONDS, true ),
+		);
+		try {
+			foreach ( $cases as $i => list( $max, $age, $taken ) ) {
+				set_time_limit( $max );
+				$package = $this->package( 'Limit page ' . $i );
+				self::hold( $package, time() - $age );
+				$result = Packages::apply( $package );
+				$label  = "max_execution_time {$max}, lock {$age} s old";
+				if ( $taken ) {
+					$this->assertIsArray( $result, $label );
+					$this->assertSame( 'applied', $result['state'], $label );
+				} else {
+					$this->assertWPError( $result, $label );
+					$this->assertSame( 'leitvia_package_busy', $result->get_error_code(), $label );
+				}
+			}
+		} finally {
+			set_time_limit( (int) $limit );
+		}
 	}
 
 	/**

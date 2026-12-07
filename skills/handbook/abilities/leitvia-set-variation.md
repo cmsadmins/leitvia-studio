@@ -1,6 +1,6 @@
 # leitvia/set-variation
 
-Generated from Leitvia Studio 1.3.70. Do not edit. Group: Set up. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.72. Do not edit. Group: Set up. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Set style variation.** Applies a style variation of the contract to the global styles of the active theme: a full variation replaces them, a colors or typography variation replaces only its part. Names come from the style variations of leitvia/get-contract. heading and body set fonts of leitvia/list-fonts for headings and text over that. It replaces the presets of an active token set, which notice then names: set the variation first and the token set after it. The base hash is the hash of the global styles. leitvia/get-tokens returns it as hash.
 
