@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.3.70
+Stable tag: 1.3.71
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,10 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.71 =
+* Fix: The Inbox keeps a title given to a change package, such as "Design system Harbour, version 2" from Leitvia Pro, instead of naming its first change.
+* Change: The cards of the kits Events and Salon under Recipes and in the setup assistant show the photos of their front pages.
+
 = 1.3.70 =
 * New: The Inbox names each change by what it does, such as "Create page Services", with the task key in grey below. View, Apply and Reject sit in the row, and the packages of one recipe run share one row, "Recipe Company: 6 steps", that opens to show each step. `?run=<id>` shows only that run.
 * New: The detail of a change package shows the page before and after (side by side from 1200 px), field names in plain words, readable metadata, and hides empty and unchanged fields; the raw diff is folded under Technical details.
@@ -365,7 +369,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * Fix: The column headers of the Inbox list wrap as well; 1.3.66 reached only the detail view.
 * Change: A change that waits in a package for a person tells the agent so in notice: leitvia/apply-package refuses it for agents.
 
-= 1.3.66 =
-* New: Change packages of a recipe carry the name of the recipe in the Inbox, for example Recipe SaaS and software, instead of the key of the recipe.
-* New: A deleted pattern that a page or template still names shows its successor instead of an empty spot. Add-ons name their own deleted patterns with the filter leitvia_studio_retired_patterns.
-* Fix: Column headers of the tables in Inbox, Agents and Recipes wrap instead of being cut off on narrow screens.

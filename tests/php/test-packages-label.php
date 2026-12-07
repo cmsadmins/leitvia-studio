@@ -156,6 +156,28 @@ class Test_Packages_Label extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A title given to the package after add() (Leitvia Pro names the package of a design system) stays its label;
+	 * the key or the ability name as title does not.
+	 */
+	public function test_given_title_wins(): void {
+		$new = array(
+			'post_type'  => 'page',
+			'post_title' => 'Neu',
+		);
+		$id  = Packages::add( 'design-system', self::entry( array(), $new ) );
+		$this->assertSame( 'Create Page “Neu”', Packages::label( $id ) );
+		wp_update_post(
+			array(
+				'ID'         => $id,
+				'post_title' => 'Design system Harbour, version 2',
+			)
+		);
+		$this->assertSame( 'Design system Harbour, version 2', Packages::label( $id ) );
+		$own = Packages::add( '', self::entry( array(), $new ) );
+		$this->assertSame( 'Create Page “Neu”', Packages::label( $own ), 'the ability name as title is no given title' );
+	}
+
+	/**
 	 * Packages of one recipe run (the key recipe-<name>) get the recipe with their run (user and key for packages
 	 * without RECIPE_META) and step, oldest first; other packages get null.
 	 */

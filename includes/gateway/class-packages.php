@@ -471,8 +471,14 @@ final class Packages {
 		if ( ! $operations ) {
 			return '';
 		}
+		$first = $operations[0];
+		// A title someone gave the package (such as "Design system Harbour, version 2" of Leitvia Pro) says more than
+		// its first change; the title add() writes is the key or the ability name.
+		$named = (string) get_post_field( 'post_title', $id, 'raw' );
+		if ( '' !== $named && ! in_array( $named, array( (string) get_post_meta( $id, self::KEY_META, true ), (string) ( $first['ability'] ?? '' ) ), true ) ) {
+			return $named;
+		}
 		$counts = array_filter( (array) get_post_meta( $id, self::CHANGES_META, true ), 'is_int' );
-		$first  = $operations[0];
 		$key    = (int) ( $first['id'] ?? 0 );
 		// A package from before the count was stored: count once and keep it.
 		if ( ! isset( $counts[ $key ] ) ) {
