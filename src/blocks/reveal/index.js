@@ -8,6 +8,7 @@ import {
 import { PanelBody, SelectControl } from '@wordpress/components';
 import metadata from './block.json';
 import './style.scss';
+import { innerTemplate } from '../../lib/inner-template';
 
 const effects = () => [
 	{ value: 'fade', label: __( 'Appear', 'leitvia-studio' ) },
@@ -15,9 +16,12 @@ const effects = () => [
 	{ value: 'stagger', label: __( 'One after another', 'leitvia-studio' ) },
 ];
 
+const TEMPLATE = [ [ 'core/paragraph' ] ];
+
 const className = ( effect ) => `is-effect-${ effect }`;
 
 registerBlockType( metadata.name, {
+	template: TEMPLATE,
 	edit: function Edit( { attributes: { effect }, setAttributes } ) {
 		return (
 			<>
@@ -41,7 +45,7 @@ registerBlockType( metadata.name, {
 				<div
 					{ ...useInnerBlocksProps(
 						useBlockProps( { className: className( effect ) } ),
-						{ template: [ [ 'core/paragraph' ] ] }
+						innerTemplate( TEMPLATE )
 					) }
 				/>
 			</>

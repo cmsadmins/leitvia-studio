@@ -1,6 +1,6 @@
 # leitvia/reject-package
 
-Generated from Leitvia Studio 1.3.72. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.75. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Reject change package.** Rejects an open or partly applied change package. Its open operations stay unwritten and their waiting files are deleted, operations already applied stay. Use it for your own package when a run took a wrong turn; users with manage_options may reject any package. The package stays with the state rejected and the audit log keeps the call. It cannot be undone, so build the change again with a new package key.
 

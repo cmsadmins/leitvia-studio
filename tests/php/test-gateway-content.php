@@ -388,6 +388,23 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 		$this->assertIsArray( $update );
 		$this->assertSame( array( 'Second thoughts' ), wp_get_post_categories( $post, array( 'fields' => 'names' ) ) );
 
+		// A new term as an object keeps its name, slug and description, also for a flat taxonomy; a second call finds it by its slug.
+		$named = array(
+			'name'        => 'Garden design',
+			'slug'        => 'garden',
+			'description' => '<p>Plans for small gardens.</p>',
+		);
+		foreach ( array( 'category', 'post_tag' ) as $taxonomy ) {
+			$this->assertIsArray( self::call( 'leitvia/create-content', array( 'terms' => array( $taxonomy => array( $named ) ) ) + $input ) );
+			$made = get_term_by( 'slug', 'garden', $taxonomy );
+			$this->assertInstanceOf( WP_Term::class, $made, $taxonomy );
+			$this->assertSame( 'Garden design', $made->name, 'the name is not the slug' );
+			$this->assertSame( '<p>Plans for small gardens.</p>', $made->description );
+		}
+		$again = self::call( 'leitvia/create-content', array( 'terms' => array( 'category' => array( array( 'name' => 'Other name', 'slug' => 'garden' ) ) ) ) + $input ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Short input.
+		$this->assertSame( array( get_term_by( 'slug', 'garden', 'category' )->term_id ), wp_get_post_categories( $again['target']['post'] ) );
+		$this->assertWPError( self::call( 'leitvia/create-content', array( 'terms' => array( 'category' => array( array( 'slug' => 'nameless' ) ) ) ) + $input ), 'a new term needs a name' ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Short input.
+
 		$deny = static fn( array $caps ): array => in_array( 'manage_categories', $caps, true ) ? array( 'do_not_allow' ) : $caps;
 		add_filter( 'map_meta_cap', $deny );
 		$this->assert_rejected( 'leitvia_forbidden', self::call( 'leitvia/create-content', array( 'terms' => array( 'category' => array( 'Not allowed' ) ) ) + $input ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Short input.
@@ -700,6 +717,79 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'open', get_post( $post )->comment_status );
+	}
+
+	/**
+	 * The order (menu_order) on create and update; publish without a date takes the time of the site, a date after it is refused
+	 * with that time in the message; a published page of the kind privacy becomes the privacy policy page while the
+	 * draft of the install is set, never over another published one.
+	 */
+	public function test_menu_order_date_and_privacy_page(): void {
+		$result = self::call(
+			'leitvia/create-content',
+			array(
+				'post_type'  => 'page',
+				'title'      => 'Espresso',
+				'content'    => self::TEXT,
+				'status'     => 'publish',
+				'menu_order' => 20,
+			)
+		);
+		$this->assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		$page = $result['target']['post'];
+		$this->assertSame( 20, get_post( $page )->menu_order );
+		$this->assertSame( 'publish', get_post_status( $page ) );
+		$update = self::call(
+			'leitvia/update-content',
+			array(
+				'post'       => $page,
+				'base_hash'  => $result['hash'],
+				'menu_order' => 10,
+			)
+		);
+		$this->assertIsArray( $update, $update instanceof WP_Error ? $update->get_error_message() : '' );
+		$this->assertSame( 10, get_post( $page )->menu_order );
+
+		$later = self::call(
+			'leitvia/create-content',
+			array(
+				'post_type' => 'post',
+				'title'     => 'Too early',
+				'content'   => self::TEXT,
+				'status'    => 'publish',
+				'date'      => gmdate( 'Y-m-d', time() + 3 * DAY_IN_SECONDS ),
+			)
+		);
+		$this->assert_rejected( 'leitvia_invalid_input', $later );
+		$this->assertStringContainsString( substr( current_time( 'mysql' ), 0, 10 ), $later->get_error_message() );
+
+		$draft = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			)
+		);
+		update_option( 'wp_page_for_privacy_policy', $draft );
+		// A legal text waits in a package for a person; applying it publishes the page as wp_insert_post() does here.
+		$privacy = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'meta_input'  => array( '_leitvia_page_kind' => 'privacy' ),
+			)
+		);
+		$this->assertSame( $draft, (int) get_option( 'wp_page_for_privacy_policy' ), 'not before the end of the request' );
+		\LeitviaStudio\Gateway\Abilities\Setup::settle_privacy_page();
+		$this->assertSame( $privacy, (int) get_option( 'wp_page_for_privacy_policy' ) );
+		$second = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'meta_input'  => array( '_leitvia_page_kind' => 'privacy' ),
+			)
+		);
+		\LeitviaStudio\Gateway\Abilities\Setup::settle_privacy_page();
+		$this->assertSame( $privacy, (int) get_option( 'wp_page_for_privacy_policy' ) );
 	}
 
 	/**

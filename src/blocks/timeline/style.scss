@@ -3,3 +3,38 @@
 	list-style: none;
 	padding-inline-start: 0;
 }
+
+// Style horizontal: the year large in the heading font above heading and text; from tablet width the entries stand
+// side by side, as many as fit at 12rem, with the line along the top through the dots. Phones keep the vertical line.
+.wp-block-leitvia-timeline.is-style-horizontal {
+	--leitvia-timeline-gap: var(--wp--preset--spacing--m, 1.5rem);
+
+	.wp-block-leitvia-timeline-item__date {
+		font-family: var(--wp--preset--font-family--heading, inherit);
+		font-size: var(--wp--preset--font-size--heading-l, 2rem);
+		font-weight: 400;
+		line-height: 1.1;
+	}
+
+	@media (min-width: 48.875rem) {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+		gap: var(--wp--preset--spacing--l, 2rem) var(--leitvia-timeline-gap);
+
+		> .wp-block-leitvia-timeline-item {
+			padding-inline-start: 0;
+			padding-block: var(--wp--preset--spacing--m, 1.5rem) 0;
+
+			&::before {
+				inset-block: calc(0.5rem - 1px) auto;
+				inset-inline: 0 calc(-1 * var(--leitvia-timeline-gap));
+				inline-size: auto;
+				block-size: 2px;
+			}
+
+			&:last-child::before {
+				inset-inline-end: 0;
+			}
+		}
+	}
+}

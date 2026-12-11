@@ -27,6 +27,8 @@ class Test_Form_Errors extends WP_UnitTestCase {
 		$this->assertSame( 'There are %d problems', $titles[1] );
 		$this->assertTrue( $tags->get_attribute( 'hidden' ) );
 		$this->assertStringContainsString( '<form><input required></form>', do_blocks( self::BLOCK ) );
+		// No empty h2 on the page while there is no error.
+		$this->assertStringContainsString( '<h2 class="wp-block-leitvia-form-errors__title">There is a problem</h2>', do_blocks( self::BLOCK ) );
 	}
 
 	/**

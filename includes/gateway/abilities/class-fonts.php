@@ -8,6 +8,8 @@
 namespace LeitviaStudio\Gateway\Abilities;
 
 use LeitviaStudio\Gateway\Abilities;
+use LeitviaStudio\Gateway\Gateway;
+use LeitviaStudio\Gateway\Hashes;
 use LeitviaStudio\Tokens\Fonts as Library;
 
 defined( 'ABSPATH' ) || exit;
@@ -16,13 +18,23 @@ defined( 'ABSPATH' ) || exit;
  * Abilities leitvia/list-fonts and leitvia/install-font on Tokens\Fonts. leitvia/set-variation sets a listed font for
  * headings (heading) or text (body). A font comes only through the font library of WordPress, never from a CDN link:
  * the site downloads the files once and serves them itself.
+ *
+ * An agent never installs a font itself: install-font queues the font in a change package (option REQUESTS), and the
+ * person who applies it in the inbox installs it, see check_requests(). Rolling the package back leaves the font in
+ * the library; it shows on the site only once set-variation chooses it.
  */
 final class Fonts {
+
+	/**
+	 * Option with the slugs of fonts agents asked for; writing it through a package installs them.
+	 */
+	public const REQUESTS = 'leitvia_studio_font_requests';
 
 	/**
 	 * Registers the abilities. Runs on leitvia_studio_init.
 	 */
 	public static function register(): void {
+		add_filter( 'leitvia_studio_gateway_options', static fn( array $options ): array => $options + array( self::REQUESTS => array( self::class, 'check_requests' ) ) );
 		$string = array( 'type' => 'string' );
 		Abilities::read(
 			'leitvia/list-fonts',
@@ -84,32 +96,42 @@ final class Fonts {
 			array(
 				'args'  => array(
 					'label'               => __( 'Install font', 'leitvia-studio' ),
-					'description'         => __( 'Adds a family of the collection google-fonts (slug from leitvia/list-fonts with search) to the font library of the site: regular, semibold, bold and italic where the family has them. The site downloads the files and serves them itself, so visitors never contact Google. A family the site has already comes back as it is. Then set it with heading or body of leitvia/set-variation. Needs a user who may change the design of the site.', 'leitvia-studio' ),
+					'description'         => __( 'Adds a family of the collection google-fonts (slug from leitvia/list-fonts with search) to the font library of the site: regular, semibold, bold and italic where the family has them. The site downloads the files and serves them itself, so visitors never contact Google. A family the site has already comes back as it is. Then set it with heading or body of leitvia/set-variation. Needs a user who may change the design of the site. For an agent the font waits in a change package (mode package) until a person applies it in the inbox.', 'leitvia-studio' ),
 					'input_schema'        => array(
 						'type'                 => 'object',
 						'properties'           => array(
-							'slug' => array(
+							'slug'    => array(
 								'type'        => 'string',
 								'pattern'     => '^[a-z0-9-]+$',
 								'maxLength'   => 100,
 								'description' => __( 'Slug of the family in the collection google-fonts.', 'leitvia-studio' ),
 							),
+							'package' => array(
+								'type'        => 'string',
+								'maxLength'   => 64,
+								'description' => __( 'Key of the task: an agent proposes the font in this change package.', 'leitvia-studio' ),
+							),
 						),
 						'required'             => array( 'slug' ),
 						'additionalProperties' => false,
 					),
+					// The font for a person or a font the site has, the result of the pipeline for an agent's proposal.
 					'output_schema'       => array(
 						'type'       => 'object',
-						'required'   => array( 'slug', 'name', 'family', 'source' ),
 						'properties' => array(
 							'slug'   => $string,
 							'name'   => $string,
 							'family' => $string,
 							'source' => $string,
-						),
+						) + array_intersect_key( Abilities::write_output()['properties'], array_flip( array( 'mode', 'level', 'package', 'notice' ) ) ),
 					),
 					'permission_callback' => static fn(): bool => Abilities::can_use() && current_user_can( 'edit_theme_options' ),
-					'execute_callback'    => static fn( $input = null ) => Abilities::run( 'leitvia/install-font', array( self::class, 'install_font' ), is_array( $input ) ? $input : array() ),
+					'execute_callback'    => static function ( $input = null ) {
+						$input = is_array( $input ) ? $input : array();
+						return Gateway::is_agent() && ! Library::get( sanitize_title( (string) ( $input['slug'] ?? '' ) ) )
+							? Abilities::execute_write( 'leitvia/install-font', array( self::class, 'describe_request' ), $input )
+							: Abilities::run( 'leitvia/install-font', array( self::class, 'install_font' ), $input );
+					},
 					'meta'                => array(
 						'annotations'  => array(
 							'readonly'      => false,
@@ -163,5 +185,55 @@ final class Fonts {
 	public static function install_font( $input ): array|\WP_Error {
 		$font = Library::install( (string) ( $input['slug'] ?? '' ) );
 		return is_wp_error( $font ) ? $font : array_intersect_key( $font, array_flip( array( 'slug', 'name', 'family', 'source' ) ) );
+	}
+
+	/**
+	 * Operation of an agent's install-font: the slug joins the option REQUESTS, which waits in a change package (a
+	 * person decides on options, see Autonomy::person_decides()). A slug the collection does not have is refused now.
+	 *
+	 * @param array<string, mixed> $input Input.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function describe_request( array $input ) {
+		$slug  = sanitize_title( (string) ( $input['slug'] ?? '' ) );
+		$found = Library::search( str_replace( '-', ' ', $slug ) );
+		if ( is_wp_error( $found ) ) {
+			return $found;
+		}
+		if ( ! in_array( $slug, array_column( $found, 'slug' ), true ) ) {
+			/* translators: %s: slug of a font. */
+			return new \WP_Error( 'leitvia_font_unknown', sprintf( __( 'The font library has no font "%s".', 'leitvia-studio' ), $slug ), array( 'status' => 404 ) );
+		}
+		return array(
+			'area'      => 'design',
+			'target'    => array( 'option' => self::REQUESTS ),
+			'base_hash' => Hashes::of( (string) wp_json_encode( get_option( self::REQUESTS ) ) ),
+			'notice'    => __( 'The font is installed when a person applies the change package in the inbox. Put leitvia/set-variation with heading or body after that, or into the same package.', 'leitvia-studio' ),
+			'change'    => static fn( array $state ): array => array( 'value' => array_values( array_unique( array_merge( is_array( $state['value'] ?? null ) ? $state['value'] : array(), array( $slug ) ) ) ) ),
+		);
+	}
+
+	/**
+	 * Check of a new value of REQUESTS: a list of at most 50 font slugs. When a person applies the package, the check
+	 * installs the fonts, so a font that cannot be installed (offline, gone from the collection) refuses the apply
+	 * with its reason instead of a write that installs nothing. Runs on every write of the option but a rollback.
+	 *
+	 * @param mixed $value New value.
+	 * @return true|\WP_Error
+	 */
+	public static function check_requests( $value ) {
+		if ( ! is_array( $value ) || ! array_is_list( $value ) || count( $value ) > 50 || array_filter( $value, static fn( $slug ): bool => ! is_string( $slug ) || ! preg_match( '/^[a-z0-9-]+$/', $slug ) ) ) {
+			return new \WP_Error( 'leitvia_invalid_input', __( 'The value is a list of font slugs.', 'leitvia-studio' ) );
+		}
+		if ( Gateway::is_agent() && ! Gateway::agent_decides() ) {
+			return true;
+		}
+		foreach ( $value as $slug ) {
+			$font = Library::install( $slug );
+			if ( is_wp_error( $font ) ) {
+				return $font;
+			}
+		}
+		return true;
 	}
 }

@@ -77,6 +77,10 @@ final class Compiler {
 		}
 		$findings = array();
 		foreach ( $settings['typography']['fontFamilies']['theme'] ?? array() as $family ) {
+			// A role that names another preset (accent as var(--wp--preset--font-family--heading)) has its faces there.
+			if ( str_starts_with( trim( (string) ( $family['fontFamily'] ?? '' ) ), 'var(' ) ) {
+				continue;
+			}
 			if ( ! isset( $family['fontFace'] ) ) {
 				// A family name close to a bundled one is most likely that one misspelled or shortened (Fraunces for
 				// Fraunces Soft); data.suggestion names it.

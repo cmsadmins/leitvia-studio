@@ -474,7 +474,7 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'open to search engines', (string) ( $result['notice'] ?? '' ), wp_json_encode( $result ) );
 		$llms = wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $this->page( 'About' ) ) ) )['llms'];
 		$this->assertTrue( $llms['requested'] );
-		$this->assertSame( \LeitviaStudio\Gateway\Hashes::of( (string) wp_json_encode( get_option( \LeitviaStudio\Admin\Settings::OPTION ) ) ), $llms['hash'], 'the base_hash of set-llms' );
+		$this->assertSame( \LeitviaStudio\Gateway\Abilities\Setup::settings_hash_of( \LeitviaStudio\Gateway\Abilities\Setup::LLMS_KEYS ), $llms['hash'], 'the base_hash of set-llms' );
 		$this->assertFalse( $llms['enabled'] );
 		$this->assertStringContainsString( 'open to search engines', $llms['held_back'] );
 		update_option( 'blog_public', '1' );
@@ -704,6 +704,35 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 			wp_get_ability( 'leitvia/set-permalinks' )->execute(
 				array(
 					'structure' => '/%year%/',
+					'base_hash' => '',
+				)
+			)
+		);
+		// A base of several levels, as Settings, Permalinks takes it: /wissen/thema/<slug>/.
+		$this->apply(
+			wp_get_ability( 'leitvia/set-permalinks' )->execute(
+				array(
+					'category_base' => '/wissen/thema/',
+					'base_hash'     => '',
+				)
+			)
+		);
+		$this->assertSame( 'wissen/thema', get_option( 'category_base' ) );
+		$this->assertFalse( get_option( 'rewrite_rules' ), 'the rules are rebuilt on the next request' );
+		$this->assertWPError(
+			wp_get_ability( 'leitvia/set-permalinks' )->execute(
+				array(
+					'category_base' => 'wissen//thema',
+					'base_hash'     => '',
+				)
+			),
+			'an empty level is refused'
+		);
+		$this->assert_rejected(
+			'category_base',
+			wp_get_ability( 'leitvia/set-permalinks' )->execute(
+				array(
+					'tag_base'  => 'wissen/thema',
 					'base_hash' => '',
 				)
 			)

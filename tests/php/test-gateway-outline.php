@@ -296,6 +296,8 @@ class Test_Gateway_Outline extends WP_UnitTestCase {
 		);
 		$this->assertSame( 'core/freeform', $outline['blocks'][0]['name'] );
 		$this->assertSame( 'core/freeform', $block['name'] );
+		// As stored: KSES of WordPress 7.2 sorts the attributes and drops the slash of <img />.
+		$content = (string) get_post_field( 'post_content', $page, 'raw' );
 		$this->assertSame( $content, $block['inner_html'] );
 		$this->assertSame( $content, $block['markup'] );
 		$this->assertSame(

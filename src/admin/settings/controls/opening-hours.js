@@ -4,7 +4,7 @@ import { CheckboxControl, TextControl } from '@wordpress/components';
 import Rows from './rows';
 
 // Days of opening hours as schema.org names them (Organization::DAYS), with their labels.
-const DAYS = [
+export const DAYS = [
 	[ 'Monday', __( 'Monday', 'leitvia-studio' ) ],
 	[ 'Tuesday', __( 'Tuesday', 'leitvia-studio' ) ],
 	[ 'Wednesday', __( 'Wednesday', 'leitvia-studio' ) ],

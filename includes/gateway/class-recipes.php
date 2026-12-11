@@ -536,11 +536,12 @@ final class Recipes {
 	}
 
 	/**
-	 * Whether a run may apply its package at once: a person decides (Gateway::person_decides()). Agents, scripts and MCP
-	 * clients of an administrator get the autonomy, and what may not go live waits for a person in the Inbox.
+	 * Whether a run may apply its package at once: a person decides (Gateway::person_decides()), or an agent on a host
+	 * that lets it decide (Gateway::agent_decides()). Other agents, scripts and MCP clients of an administrator get the
+	 * autonomy, and what may not go live waits for a person in the Inbox.
 	 */
 	public static function may_settle(): bool {
-		return Gateway::person_decides();
+		return Gateway::person_decides() || Gateway::agent_decides();
 	}
 
 	/**
@@ -721,6 +722,8 @@ final class Recipes {
 		};
 		foreach ( (array) $recipe['pages'] as $index => $entry ) {
 			$recipe['pages'][ $index ]['slug'] = $page( $entry['slug'] );
+			// Add-ons find their own plan of the page by the slug of the recipe.
+			$recipe['pages'][ $index ]['recipeSlug'] = (string) $entry['slug'];
 			if ( isset( $entry['parent'] ) ) {
 				$recipe['pages'][ $index ]['parent'] = $page( $entry['parent'] );
 			}

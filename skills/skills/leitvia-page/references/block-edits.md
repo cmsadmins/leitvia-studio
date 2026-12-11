@@ -6,5 +6,5 @@ Details for `leitvia-page`, `leitvia-maintain` and `leitvia-a11y`. Read only the
 - [Layout blocks](block-edits-layout.md): columns, covers, buttons, images in sections, lists, tables, quotes, galleries, how-to parts.
 - [Navigation and small blocks](block-edits-navigation.md): menus, social links, announcement bar, sliders, labels.
 - [Sections and pages](block-edits-sections.md): insert, move, replace or remove a section, hero, wrap, FAQ, map, bindings, page parent.
-- [Images and video](block-edits-media.md): library images, captions, video captions (WCAG 1.2.2).
+- [Images, video and audio](block-edits-media.md): library images, captions, video captions (WCAG 1.2.2), audio files with a player.
 - [Attributes](block-edits-attributes.md): what `attributes` of an edit takes per block type, and `null` for the default.

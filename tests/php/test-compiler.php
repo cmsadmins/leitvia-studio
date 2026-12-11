@@ -417,6 +417,21 @@ class Test_Compiler extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A token set without an accent font is not warned about: the accent role takes the heading font with its faces, and
+	 * a family that names another preset by its variable has its faces there.
+	 */
+	public function test_accent_role_without_a_font_is_no_warning(): void {
+		$doc = json_decode( get_post_meta( self::set_with_accent( '#123456' ), Token_Sets::META, true ), true );
+		unset( $doc['fontFamily']['accent'] );
+		$this->assertSame( array(), wp_list_filter( Compiler::check( $doc ), array( 'code' => 'font_not_bundled' ) ) );
+		$doc['fontFamily']['accent'] = array(
+			'$type'  => 'fontFamily',
+			'$value' => 'var(--wp--preset--font-family--heading)',
+		);
+		$this->assertSame( array(), wp_list_filter( Compiler::check( $doc ), array( 'code' => 'font_not_bundled' ) ) );
+	}
+
+	/**
 	 * A check with an error blocks activation; warnings do not.
 	 */
 	public function test_checks_block_activation(): void {

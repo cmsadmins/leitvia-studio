@@ -44,6 +44,22 @@ function nameOf( field ) {
 	);
 }
 
+// A select with data-preset (the topic of leitvia/contact-form) takes the value of that URL parameter when it equals one
+// of its options exactly and nothing is chosen yet; here and not on the server, so a cached page keeps no choice.
+const params = new URLSearchParams( window.location.search );
+for ( const select of document.querySelectorAll(
+	`.${ B } select[data-preset]`
+) ) {
+	const value = params.get( select.dataset.preset );
+	if (
+		value &&
+		! select.value &&
+		[ ...select.options ].some( ( option ) => option.value === value )
+	) {
+		select.value = value;
+	}
+}
+
 for ( const block of document.querySelectorAll( `.${ B }` ) ) {
 	const summary = block.querySelector( `:scope > .${ B }__summary` );
 	if ( ! summary ) {

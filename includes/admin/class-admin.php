@@ -332,8 +332,9 @@ final class Admin {
 
 	/**
 	 * Forwards an earlier address of a screen that is a tab now (MOVED) to its group page. Runs on
-	 * admin_page_access_denied, when menu.php refuses the page it no longer knows, and on admin_init (after menu.php)
-	 * when it lets the request through, before admin.php stops at the unknown page.
+	 * admin_page_access_denied, when menu.php refuses the page it no longer knows, on wp_admin_page_not_found, when
+	 * menu.php of WordPress 7.2 stops it with 404, and on admin_init (after menu.php) when it lets the request through,
+	 * before admin.php stops at the unknown page.
 	 */
 	public static function forward(): void {
 		$url = self::forward_url();

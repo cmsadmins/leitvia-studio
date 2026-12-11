@@ -47,6 +47,10 @@
 			"default": [],
 			"items": { "type": "string" }
 		},
+		"subjectParam": {
+			"type": "string",
+			"default": "topic"
+		},
 		"subjectsLabel": {
 			"type": "string",
 			"default": ""

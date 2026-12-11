@@ -106,6 +106,7 @@ final class Plugin {
 		add_action( 'leitvia_studio_init', array( Admin\Admin::class, 'register_panels' ) );
 		add_action( 'admin_menu', array( Admin\Admin::class, 'register_menu' ) );
 		add_action( 'admin_page_access_denied', array( Admin\Admin::class, 'forward' ) );
+		add_action( 'wp_admin_page_not_found', array( Admin\Admin::class, 'forward' ) );
 		add_action( 'admin_init', array( Admin\Admin::class, 'forward' ) );
 		add_action( 'admin_enqueue_scripts', array( Admin\Admin::class, 'enqueue' ), 20 );
 		add_action( 'leitvia_studio_register_settings', array( Admin\Settings::class, 'register_sections' ) );
@@ -226,6 +227,7 @@ final class Plugin {
 		add_filter( 'leitvia_post_end', array( News\Aside::class, 'post_end' ) );
 		add_filter( 'leitvia_post_details', array( Gateway\Abilities\Setup::class, 'post_details' ) );
 		add_filter( 'leitvia_featured_image_place', array( Gateway\Abilities\Setup::class, 'featured_image_place' ), 10, 2 );
+		add_action( 'wp_after_insert_post', array( Gateway\Abilities\Setup::class, 'privacy_page' ), 10, 2 );
 		add_action( 'init', array( Date_Formats::class, 'maybe_apply' ) );
 		add_action( 'leitvia_studio_init', array( Blocks\Blocks::class, 'register' ) );
 		add_filter( 'block_categories_all', array( Blocks\Blocks::class, 'category' ) );
@@ -246,6 +248,11 @@ final class Plugin {
 		add_filter( 'image_editor_output_format', array( Media_Formats::class, 'webp' ), 10, 2 );
 		add_filter( 'wp_generate_attachment_metadata', array( Media_Formats::class, 'full_webp' ), 10, 2 );
 		add_filter( 'image_size_names_choose', array( Media_Formats::class, 'size_names' ) );
+		add_action( 'init', array( Media_Focal::class, 'register' ) );
+		add_filter( 'wp_content_img_tag', array( Media_Focal::class, 'content_img' ), 10, 3 );
+		add_filter( 'wp_get_attachment_image_attributes', array( Media_Focal::class, 'image_attributes' ), 10, 2 );
+		add_filter( 'attachment_fields_to_edit', array( Media_Focal::class, 'fields' ), 10, 2 );
+		add_filter( 'attachment_fields_to_save', array( Media_Focal::class, 'save' ), 10, 2 );
 		add_filter( 'wp_kses_allowed_html', array( Blocks\Blocks::class, 'allow_inputs' ), 10, 2 );
 		add_filter( 'render_block_leitvia/pricing', array( Blocks\Blocks::class, 'unique_pricing_group' ) );
 		add_filter( 'render_block_leitvia/spotlight', array( Blocks\Blocks::class, 'spotlight_group' ) );
@@ -299,6 +306,8 @@ final class Plugin {
 		add_action( 'init', array( Blocks\Video_Loop::class, 'register_module' ) );
 		add_filter( 'render_block_core/video', array( Blocks\Video_Loop::class, 'render' ) );
 		add_filter( 'render_block_core/group', array( Blocks\Blocks::class, 'list_group' ), 10, 2 );
+		add_filter( 'render_block_data', array( Blocks\Social_Profiles::class, 'fill' ) );
+		add_filter( 'render_block_core/social-links', array( Blocks\Social_Profiles::class, 'drop_empty' ) );
 		add_action( 'init', array( Blocks\Lightbox_Focus::class, 'register_module' ) );
 		add_filter( 'render_block_core/image', array( Blocks\Lightbox_Focus::class, 'render' ), 20 );
 		add_action( 'init', array( Blocks\Sticky_Header::class, 'register_module' ) );

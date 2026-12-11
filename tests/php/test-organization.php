@@ -56,6 +56,29 @@ class Test_Organization extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Phones in structured data and tel: links dial internationally: a national number gets the calling code of the
+	 * country, + and 00 stay, a trunk zero in brackets goes; anything else gives '' and stays as written.
+	 */
+	public function test_dial_gives_e164(): void {
+		$this->assertSame( '+498913941116', Organization::dial( '089 13941116', 'DE' ) );
+		$this->assertSame( '+4315123', Organization::dial( '01 5123', 'at' ) );
+		$this->assertSame( '+49891234', Organization::dial( '+49 (0)89 12 34', '' ) );
+		$this->assertSame( '+41446681800', Organization::dial( '0041 44 668 18 00', 'DE' ) );
+		$this->assertSame( '', Organization::dial( '089 13941116', '' ) );
+		$this->assertSame( '', Organization::dial( 'on request', 'DE' ) );
+		self::save(
+			array(
+				'organization_type'    => 'CafeOrCoffeeShop',
+				'organization_country' => 'DE',
+				'organization_phone'   => '089 13941116',
+			)
+		);
+		$node = Organization::node();
+		$this->assertSame( 'CafeOrCoffeeShop', $node['@type'] );
+		$this->assertSame( '+498913941116', $node['telephone'] );
+	}
+
+	/**
 	 * Rows keep known days in the order of the week and times as HH:MM; a row without days or with a wrong time goes.
 	 */
 	public function test_opening_hours_are_cleaned(): void {
@@ -111,6 +134,7 @@ class Test_Organization extends WP_UnitTestCase {
 				'contact_type'     => 'customer service',
 				'founding_date'    => '',
 				'founder'          => '',
+				'geo'              => array(),
 				'copyright_since'  => '',
 				'copyright_holder' => '',
 				'area_served'      => array(),
@@ -240,6 +264,41 @@ class Test_Organization extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Weekdays limit a row of special hours to those days of its period (a summer season with other hours on the
+	 * weekend): known days in the order of the week, printed as dayOfWeek; a row without days holds every day.
+	 */
+	public function test_special_hours_with_weekdays(): void {
+		self::save(
+			array(
+				'organization_type'          => 'Restaurant',
+				'organization_special_hours' => array(
+					array(
+						'from'   => '2027-05-01',
+						'to'     => '2027-09-30',
+						'days'   => array( 'Sunday', 'Saturday', 'Someday', 3 ),
+						'opens'  => '10:00',
+						'closes' => '22:00',
+						'label'  => 'Summer',
+					),
+				),
+			)
+		);
+		$this->assertSame( array( 'Saturday', 'Sunday' ), Organization::special_hours( leitvia_studio_setting( 'organization_special_hours' ) )[0]['days'] );
+		$this->assertSame(
+			array(
+				'@type'        => 'OpeningHoursSpecification',
+				'name'         => 'Summer',
+				'validFrom'    => '2027-05-01',
+				'validThrough' => '2027-09-30',
+				'dayOfWeek'    => array( 'Saturday', 'Sunday' ),
+				'opens'        => '10:00',
+				'closes'       => '22:00',
+			),
+			Organization::node()['specialOpeningHoursSpecification'][0]
+		);
+	}
+
+	/**
 	 * Opening hours belong to a local business; an Organization never carries them.
 	 */
 	public function test_organization_has_no_opening_hours(): void {
@@ -283,7 +342,7 @@ class Test_Organization extends WP_UnitTestCase {
 		$this->assertSame(
 			array(
 				'@type'          => 'ContactPoint',
-				'telephone'      => '+49 30 000',
+				'telephone'      => '+4930000',
 				'email'          => 'help@example.org',
 				'contactType'    => 'customer service',
 				'hoursAvailable' => array(

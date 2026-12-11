@@ -105,7 +105,7 @@ class Test_Gateway_Composition extends WP_UnitTestCase {
 			'proseBlocks'   => $fixture['proseBlocks'] ?? array(),
 			'addonPatterns' => $fixture['addonPatterns'] ?? array(),
 		) + self::contract();
-		$result   = Composition::score( $fixture['sections'], $contract, (string) ( $fixture['template'] ?? '' ), (array) ( $fixture['tones'] ?? array() ), (array) ( $fixture['mirrored'] ?? array() ), (string) ( $fixture['frame'] ?? '' ) );
+		$result   = Composition::score( $fixture['sections'], $contract, (string) ( $fixture['template'] ?? '' ), (array) ( $fixture['tones'] ?? array() ), (array) ( $fixture['mirrored'] ?? array() ), (string) ( $fixture['frame'] ?? '' ), (array) ( $fixture['continued'] ?? array() ) );
 		$this->assertSame( $fixture['issues'], array_map( static fn( array $issue ): array => array( $issue['rule'], $issue['index'] ), $result['issues'] ) );
 		$this->assertSame( $fixture['score'], $result['score'] );
 	}
@@ -185,7 +185,22 @@ class Test_Gateway_Composition extends WP_UnitTestCase {
 			)
 		);
 		$this->assertIsArray( $outline, is_wp_error( $outline ) ? $outline->get_error_message() : '' );
-		$this->assertSame( array( array( 'noAdjacentRepeat', 1 ), array( 'maxDensityRun', 2 ) ), array_map( static fn( array $issue ): array => array( $issue['rule'], $issue['index'] ), $outline['issues'] ) );
+		// The third section repeats the pattern on another ground with its media on the other side: it starts the density run anew.
+		$this->assertSame( array( array( 'noAdjacentRepeat', 1 ) ), array_map( static fn( array $issue ): array => array( $issue['rule'], $issue['index'] ), $outline['issues'] ) );
+		// An empty tone is the tone of the pattern, so it scores as if it were not sent.
+		$same = $ability->execute(
+			array(
+				'slugs'    => $slugs,
+				'template' => 'page',
+				'tones'    => array(
+					'0' => '',
+					'2' => 'surface-alt',
+				),
+				'mirrored' => array( 2 ),
+			)
+		);
+		$this->assertIsArray( $same, is_wp_error( $same ) ? $same->get_error_message() : '' );
+		$this->assertSame( $outline['score'], $same['score'] );
 
 		$plain    = array_map( static fn( int $n ): string => $section( $figures, 'bbbb000' . $n, ',"backgroundColor":"surface"' ), range( 1, 6 ) );
 		$monotone = $ability->execute( array( 'post' => $create( implode( '', $plain ) ) ) );
@@ -210,6 +225,15 @@ class Test_Gateway_Composition extends WP_UnitTestCase {
 		$hand = '<!-- wp:group --><div class="wp-block-group"><!-- wp:columns --><div class="wp-block-columns"></div><!-- /wp:columns --></div><!-- /wp:group -->';
 		$this->assertSame( array( $figures, 'core/columns' ), Composition::sections( $section( $figures, 'cccc0001' ) . $hand ) );
 		$this->assertSame( array( 'unknownPattern' ), array_column( Composition::check( array( $figures, 'core/columns' ), self::contract(), 'page' ), 'rule' ) );
+
+		// Tiles below a section with only the h3 of their entries continue it: no repeat next to it.
+		$h2     = '<!-- wp:heading --><h2 class="wp-block-heading">Offers</h2><!-- /wp:heading -->';
+		$h3     = '<!-- wp:heading {"level":3} --><h3 class="wp-block-heading">Coffee</h3><!-- /wp:heading -->';
+		$joined = $section( $figures, 'dddd0001', '', $h2 ) . $section( $figures, 'dddd0002', '', $h3 ) . $section( $figures, 'dddd0003', '', $h2 );
+		$this->assertSame( array( 1 ), Composition::continued( $joined ) );
+		$found = array_map( static fn( array $issue ): array => array( $issue['rule'], $issue['index'] ), $ability->execute( array( 'post' => $create( $joined ) ) )['issues'] );
+		$this->assertNotContains( array( 'noAdjacentRepeat', 1 ), $found );
+		$this->assertContains( array( 'noAdjacentRepeat', 2 ), $found );
 	}
 
 	/**

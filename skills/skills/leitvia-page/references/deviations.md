@@ -5,7 +5,7 @@ A design file, a Figma frame or the brand rules of a site often differ from the 
 ## Decision path
 
 1. **The site can do it already.** A pattern, a block style of `blockStyles`, an attribute or an edit ([text edits](block-edits-text.md), [layout edits](block-edits-layout.md), [composition](composition.md#edits)) gives the result: use it. Look in `leitvia/list-patterns` (with `role`, `tone`, `layout`) and in the block styles of `leitvia/get-contract` before you call anything missing.
-2. **Only the look differs.** The pattern fits in structure and content, and the difference is a matter of look alone: a line or border, a color from a role, spacing, a size, a hover or focus state, the arrangement of blocks inside the pattern. That is a **site style** for the child theme Leitvia Child. Build the page with the pattern as it is and write the site style as a finding (below). You never write CSS, a file or a theme yourself; the operator adds the rule to `assets/css/site.css` of the child theme ([operator steps](../../../workflows/new-site-operator.md#site-styles-in-the-child-theme)).
+2. **Only the look differs.** The pattern fits in structure and content, and the difference is a matter of look alone: a line or border, a color from a role, spacing, a size, a hover or focus state, the arrangement of blocks inside the pattern. That is a **site style** for the child theme Leitvia Child. Build the page with the pattern as it is. When the site has `write-custom-code` (an add-on that brings it names it in its own skill), write the site style through it ([match a design](#match-a-design-one-to-one)). Without it you never write CSS, a file or a theme yourself; the operator adds the rule to `assets/css/site.css` of the child theme ([operator steps](../../../workflows/new-site-operator.md#site-styles-in-the-child-theme)).
 3. **Function or structure is missing, or every site would want it.** A block, a setting, a field, an interaction, a layout no pattern has, or a look that would suit every site of the theme: a finding for Leitvia, the product. Until it exists, take the closest pattern and name the gap in your report.
 
 A new pattern of your own (skill `leitvia-pattern`) comes only after step 2 failed: the structure differs, not the look.
@@ -30,8 +30,17 @@ Examples:
 | Heading a size between `heading-l` and `display` | `.wp-block-group.is-style-inverse h2`: `font-size: calc((var(--wp--preset--font-size--heading-l) + var(--wp--preset--font-size--display)) / 2)` |
 | Marquee statements in the muted ink | `.wp-block-leitvia-marquee`: `color: var(--wp--preset--color--ink-muted)` |
 
+## Match a design one to one
+
+For a design the person brings (canvas, HTML, image, Figma) on a site with `write-custom-code`. The design is the target, and a difference nobody asked for is a fault, not a finding.
+
+1. **Structure from patterns.** Per section the pattern with the same columns, order and place of the image. Remove, repeat, insert and move blocks until the parts are those of the design; an element no pattern has (a small box, a row of icons, a mosaic) is a group of core blocks inserted next to its neighbor.
+2. **Values from the token set:** colors, fonts, sizes, corners, spacing.
+3. **The rest is a site style.** Blocks take no class of their own (`className` takes block styles only) and many take no `style`, so capitals, weights, widths and overlaps of one section hang on an `anchor`: set it on the outer block of the section (edit or `leitvia/update-block` with `anchor`, such as `acme-hero`) and write `#acme-hero h1 { text-transform: uppercase; }` into `assets/css/site.css`. For these rules the anchor and fixed values are allowed; what repeats on every page stays on a block style.
+4. **Compare and fix,** at 1440 and 390 px, until nothing is left. The score of the composition and the order of tones do not count against the design; contrast, focus and alt texts do.
+
 ## Before the first site style
 
-Site styles need Leitvia Child as the active theme. `leitvia/get-site-health` shows it: `theme.slug` is `leitvia-child` and `theme.parent` is `Leitvia`. With `theme.slug` `leitvia`, add to the finding that the operator installs and activates Leitvia Child first; Leitvia Studio carries global styles, the token set and edited templates and parts over. That is a step of the person, never yours.
+Site styles need Leitvia Child as the active theme; `activate-custom-code` with `target` `theme` switches it on where the site has it. `leitvia/get-site-health` shows it: `theme.slug` is `leitvia-child` and `theme.parent` is `Leitvia`. With `theme.slug` `leitvia`, add to the finding that the operator installs and activates Leitvia Child first; Leitvia Studio carries global styles, the token set and edited templates and parts over. That is a step of the person, unless an ability of an add-on switches to the child theme.
 
 Collect the site style findings of a run in one list in your report (or in the findings file of the project) and go on with the page; they block nothing.

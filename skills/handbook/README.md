@@ -1,6 +1,6 @@
 # Leitvia agent handbook
 
-Generated from Leitvia Studio 1.3.72. Do not edit.
+Generated from Leitvia Studio 1.3.75. Do not edit.
 
 What an agent needs on a WordPress site with Leitvia Studio through its 84 abilities. Read this file before the first call, with Leitvia Pro also [pro.md](links.md#pro).
 
@@ -10,6 +10,7 @@ What an agent needs on a WordPress site with Leitvia Studio through its 84 abili
 - **Abilities only:** no SQL, no WP-CLI, no REST routes of WordPress core (`/wp-json/wp/v2/...`), not even to read; public pages are fine. On a Leitvia site the abilities come before the WordPress skills `wp-patterns`, `wp-block-themes` and `wp-wpcli-and-ops`. Never write files in the theme `leitvia`; files no ability can replace go only into the child theme `leitvia-child`, whose patterns follow the contract; a person switches to it (Studio carries the design over).
 - **WP-Cron:** the checks after a write (links, contrast) run as a WP-Cron event. Where WP-Cron does not run by itself (WordPress Playground), call `GET /wp-cron.php` after writes.
 - **Retry:** follow the [retry rule](#rejections) of every rejection. A second rejection of the same call, or `retry: never`, stops that part of the task (a page, post, fix or source): report code and message, and ask the person when one is present.
+- **Markup:** KSES of WordPress 7.2 sorts HTML attributes; never compare markup as a string.
 - **Facts are never guessed.** Organization data, prices, legal texts, figures, quotes and people come only from a source you can name: the person (in an unattended run the briefing), a page of the site or a read ability, with the source in your report. Without one, stop at a checkpoint; never write a placeholder that looks like a fact.
 - **Unattended:** when no person answers (a scheduled or hosted run), do not wait at a checkpoint; the section Unattended of the skill answers each one. Send the `package` key on every write, even when the briefing says nobody visits the site (mode `direct` needs a person who is present); never apply, roll back or publish anything. A fact without a source stays out and becomes an open question. End with the package ID, what it holds and the open questions; a skill that writes nothing ends with its report.
 - **Approval:** what waits for a person is applied or rolled back by a person, in the inbox (`wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox`; one change: add `&package=<ID>`) or, with Leitvia Pro, in a chat view as themselves ([pro.md](links.md#pro)). The agent applies (`leitvia/apply-package`) or rolls back (`leitvia/rollback`) only `autonomous` operations, everything else is `leitvia_needs_human`, and discards only its own package with `leitvia/reject-package`. Over MCP a call that deletes, removes, rejects or rolls back without a `package` key may first ask the person; a no ends with `leitvia_cancelled`: stop and ask.
@@ -35,7 +36,7 @@ Patterns with `status` `unreviewed` (sources `site`, `plugin`) and Lab patterns 
 Every write ability requires `base_hash`: the hash of the target as you last read it, 16 hex characters. When the target changed since, the write is rejected with `leitvia_stale_hash`, which carries `current_hash`. Read the target again and repeat the change on the current state, once.
 
 - A new object (a new page, pattern, token set or image) has no hash: send an empty `base_hash`.
-- A post, page, attachment, navigation menu or template part: `hash` of `leitvia/get-page-outline`, which is also `document_hash` of `leitvia/get-block`. Block hashes are for comparing blocks; `base_hash` is always the hash of the whole document.
+- A post, page, attachment, navigation menu or template part: `hash` of `leitvia/get-page-outline`, which is also `document_hash` of `leitvia/get-block`. Never a block hash, also not in `leitvia/update-block`.
 - A product, product category or tag: its `hash` from `leitvia/get-product` or `leitvia/list-products`; an attribute: from `leitvia/list-product-attributes`.
 - Global styles (`leitvia/activate-token-set`, `leitvia/set-variation`): `hash` of `leitvia/get-tokens`, empty while the theme has none saved.
 - Targets no read ability returns a hash for (a menu, template part or template whose ID you do not know): send an empty `base_hash`, take `current_hash` from the rejection `leitvia_stale_hash` and repeat the call once with it.
@@ -221,7 +222,7 @@ Texts, links, alt text, patterns of sections, trash, media deletion, products an
 | [`leitvia/set-page-structure`](abilities/leitvia-set-page-structure.md) | Sets what a page is within the site, for breadcrumbs, structured data, llms.txt and the composition check. |
 | [`leitvia/trash-content`](abilities/leitvia-trash-content.md) | Moves a post, page or entry to the trash, restorable with leitvia/rollback or in the admin. |
 | [`leitvia/update-content`](abilities/leitvia-update-content.md) | Updates title, excerpt, slug, date, status, author, terms, fields, rows, featured image, template, parent and the blocks of one post in one operation, blocks found by their ID with the edits of leitvia/update-block; the first edit that fails rejects the call. |
-| [`leitvia/update-product`](abilities/leitvia-update-product.md) | Updates texts, status, images, categories and tags of one product or variation, and its prices, tax and shipping class. |
+| [`leitvia/update-product`](abilities/leitvia-update-product.md) | Updates texts, status, images, categories and tags of one product or variation, and its prices, sale dates, stock status, tax and shipping class. |
 | [`leitvia/update-product-attribute`](abilities/leitvia-update-product-attribute.md) | Renames a global product attribute and its values and sorts the values, in one operation. |
 | [`leitvia/update-product-category`](abilities/leitvia-update-product-category.md) | Updates name, description, parent and image of a product category, or name and description of a product tag. |
 | [`leitvia/update-product-review`](abilities/leitvia-update-product-review.md) | Sets rating, verified flag or status of a product review. |

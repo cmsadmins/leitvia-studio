@@ -55,6 +55,24 @@ class Test_Icon_Svg extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A two-tone icon stored while KSES of WordPress 7.2 dropped the slashes (shapes as open tags, sorted attributes,
+	 * gradient names in lowercase) comes out with every shape closed again, so the lines draw next to the accent.
+	 */
+	public function test_icon_stored_without_slashes_is_repaired(): void {
+		$broken = '<g transform="translate(2 2)"><path d="M4 4h16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" fill="var(--leitvia-icon-accent)" r="3"><rect height="4" width="4" x="1" y="1"></rect></g><defs><lineargradient id="g"><stop offset="0"></lineargradient></defs>';
+		$this->assertSame(
+			'<g transform="translate(2 2)"><path d="M4 4h16" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" fill="var(--leitvia-icon-accent)" r="3"/><rect height="4" width="4" x="1" y="1"/></g><defs><linearGradient id="g"><stop offset="0"/></linearGradient></defs>',
+			Icon::clean( $broken )
+		);
+		$processor = new WP_HTML_Tag_Processor( '<svg>' . Icon::clean( $broken ) . '</svg>' );
+		$closed    = 0;
+		while ( $processor->next_tag() ) {
+			$closed += in_array( $processor->get_tag(), array( 'PATH', 'CIRCLE', 'RECT', 'STOP' ), true ) && $processor->has_self_closing_flag() ? 1 : 0;
+		}
+		$this->assertSame( 4, $closed );
+	}
+
+	/**
 	 * Gradients, clip paths, masks and symbols stay with their local references; url() to another file goes.
 	 */
 	public function test_gradient_icon_keeps_its_parts(): void {

@@ -41,7 +41,7 @@ final class Pipeline {
 	 * written and rolled back like the post fields. The DTCG document is the content of a token set.
 	 */
 	public const META = array(
-		'attachment'     => array( '_wp_attachment_image_alt', Content::AI_META ),
+		'attachment'     => array( '_wp_attachment_image_alt', Content::AI_META, \LeitviaStudio\Media_Focal::META ),
 		'leitvia_tokens' => array( Token_Sets::META ),
 	);
 
@@ -322,6 +322,17 @@ final class Pipeline {
 			// KSES would cut) stays byte for byte, see stored_unsafe().
 			default                    => self::unsafe( (string) ( $after['post_content'] ?? '' ), self::classic( $before ) && empty( $op->target['replace'] ), (string) ( $before['post_content'] ?? '' ) ),
 		};
+		// The theme prints title and excerpt as HTML. KSES of core covers them only for a user without unfiltered_html,
+		// and a package is applied as the owner, so a script in a title would run on the site.
+		foreach ( $unsafe || $rollback ? array() : array( 'post_title', 'post_excerpt' ) as $field ) {
+			$text = $after[ $field ] ?? '';
+			if ( ! $unsafe && is_string( $text ) && ( $before[ $field ] ?? '' ) !== $text && ! self::kses_safe( $text ) ) {
+				$unsafe = array(
+					'block'  => '',
+					'reason' => 'markup',
+				);
+			}
+		}
 		if ( $unsafe ) {
 			return Rejection::make(
 				'leitvia_unsafe_content',
@@ -355,8 +366,8 @@ final class Pipeline {
 		}
 		// Settings, the content model and the global styles reach the site only when a person applies them; an agent
 		// never replays such an operation, whatever path it takes (apply-package, rollback).
-		if ( $package && Gateway::is_agent() && Autonomy::person_decides( $op->target ) ) {
-			return Rejection::make( 'leitvia_needs_human', __( 'A person has to decide on these operations in the inbox. Apply only operations whose area is autonomous for you.', 'leitvia-studio' ), 403, 'autonomy', $target, '', 'never', array( 'kinds' => $kinds ) );
+		if ( $package && Gateway::is_agent() && ! Gateway::agent_decides() && Autonomy::person_decides( $op->target ) ) {
+			return Rejection::make( 'leitvia_needs_human', __( 'A person has to decide on these operations: open the link in inbox and apply them in the WordPress admin. A call with an application password or over MCP never counts as a person, also for an administrator. Apply only operations whose area is autonomous for you.', 'leitvia-studio' ), 403, 'autonomy', $target, '', 'never', array( 'kinds' => $kinds ) );
 		}
 		// A change that leaves the target as it is (a recipe or task run again) writes nothing and queues nothing.
 		if ( ! $package && ! $op->creates() && self::same( $before, $after ) ) {
@@ -390,9 +401,9 @@ final class Pipeline {
 		$mode   = match ( true ) {
 			$package > 0            => 'live',
 			$follows > 0 || $strict => 'package',
-			// Sample text left from a pattern is reported but holds nothing back: recipe pages carry it on purpose until
-			// the person replaces it.
-			default                 => self::mode( $op, $level, $before, $after, (bool) array_filter( $findings, static fn( array $finding ): bool => 'leitvia/sample-text' !== ( $finding['check'] ?? '' ) ) ),
+			// Sample text and placeholders left from a pattern or kit are reported but hold nothing back: recipe pages carry
+			// them on purpose until the person replaces them.
+			default                 => self::mode( $op, $level, $before, $after, (bool) array_filter( $findings, static fn( array $finding ): bool => ! in_array( $finding['check'] ?? '', array( 'leitvia/sample-text', 'leitvia/placeholders', 'leitvia/foreign-media', 'leitvia/hidden-section' ), true ) ) ),
 		};
 		// The warnings of a token set come after the mode: they are reported but hold nothing back, since the set has to
 		// exist before a person uploads its fonts and activates it again.
@@ -628,7 +639,7 @@ final class Pipeline {
 		// Trashing and deleting need delete_post. An agent holds no delete capability and only proposes (the change
 		// waits for a person, Autonomy::person_decides()); whoever applies or rolls it back needs it.
 		if ( isset( $op->target['remove'] ) && ! current_user_can( 'delete_post', $op->post_id() ) && ( $package || ! Gateway::is_agent() ) ) {
-			return $forbidden;
+			return Gateway::is_agent() ? Rejection::make( 'leitvia_needs_human', __( 'A person has to bring this back: roll the package back in the inbox, or restore the entry from the trash in the WordPress admin.', 'leitvia-studio' ), 403, 'capability', $target, '', 'never' ) : $forbidden;
 		}
 		return self::state( $op->post_id() );
 	}
@@ -1194,21 +1205,62 @@ final class Pipeline {
 	}
 
 	/**
-	 * Whether wp_kses_post() keeps the markup, apart from how entities, self-closing tags and space before the end of
-	 * a tag are spelled.
+	 * Whether wp_kses_post() keeps the markup, apart from how it is spelled: see same_markup().
 	 *
 	 * @param string $html Markup.
 	 */
 	private static function kses_safe( string $html ): bool {
-		// Space before the end of a tag counts as spelling too: KSES drops it, and the HTML API leaves it where it
-		// removed the last attribute (<a class="x" > after an href goes). So do runs of space between attributes, which
-		// KSES joins to one: the HTML API leaves two where it removed an attribute in the middle (a style between href
-		// and target), which refused every button with target and rel once its fixed colors went.
-		$normal = static fn( string $markup ): string => (string) preg_replace( array( '#\s+#', '#\s?/?>#' ), array( ' ', '>' ), html_entity_decode( $markup, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 		add_filter( 'safecss_filter_attr_allow_css', array( self::class, 'allow_colors' ), 10, 2 );
-		$kept   = wp_kses_post( $html );
+		$kept = wp_kses_post( $html );
 		remove_filter( 'safecss_filter_attr_allow_css', array( self::class, 'allow_colors' ), 10 );
-		return $normal( $kept ) === $normal( $html );
+		return self::same_markup( $kept, $html );
+	}
+
+	/**
+	 * Whether two pieces of markup hold the same tags, attributes, values and text, read as the HTML API reads them:
+	 * the order of attributes, entities, quotes, self-closing slashes and runs of white space do not count. Since
+	 * WordPress 7.2 KSES writes URL attributes (href, src) after all others; a check of the markup as a string refused
+	 * every image and every button whose URL came first, as core and the HTML API write them. Markup the HTML API
+	 * cannot read to the end (an unclosed tag) never equals other markup.
+	 *
+	 * @param string $a Markup.
+	 * @param string $b Markup.
+	 */
+	public static function same_markup( string $a, string $b ): bool {
+		return self::canonical_markup( $a, true ) === self::canonical_markup( $b, true );
+	}
+
+	/**
+	 * Markup as the HTML API reads it, for comparisons and hashes: tokens with tag names, attributes sorted by name,
+	 * decoded values and text. Since WordPress 7.2 KSES sorts the attributes it keeps, so stored markup and the same
+	 * markup as core or a pattern writes it differ as strings; compare or hash this instead, never the string.
+	 * Markup the HTML API cannot read to the end (an unclosed tag) keeps its whole string, so it equals only itself.
+	 *
+	 * @param string $html  Markup.
+	 * @param bool   $loose Also runs of white space in text and values count as one space (spelling KSES may change).
+	 * @return list<array{0: string, 1: string|array<string, string>}>
+	 */
+	public static function canonical_markup( string $html, bool $loose = false ): array {
+		$space  = static fn( string $text ): string => $loose ? (string) preg_replace( '/\s+/u', ' ', $text ) : $text;
+		$tokens = new \WP_HTML_Tag_Processor( $html );
+		$out    = array();
+		while ( $tokens->next_token() ) {
+			if ( '#tag' !== $tokens->get_token_type() ) {
+				$out[] = array( (string) $tokens->get_token_type(), $space( (string) $tokens->get_modifiable_text() ) );
+				continue;
+			}
+			$attrs = array();
+			foreach ( (array) $tokens->get_attribute_names_with_prefix( '' ) as $name ) {
+				$value          = $tokens->get_attribute( $name );
+				$attrs[ $name ] = is_string( $value ) ? $space( $value ) : '';
+			}
+			ksort( $attrs );
+			$out[] = array( ( $tokens->is_tag_closer() ? '/' : '' ) . $tokens->get_tag(), $attrs );
+		}
+		if ( $tokens->paused_at_incomplete_token() ) {
+			$out[] = array( 'incomplete', $html );
+		}
+		return $out;
 	}
 
 	/**
@@ -1251,7 +1303,7 @@ final class Pipeline {
 		if ( isset( $after['meta_input'][ Composition::FRAME_META ] ) ) {
 			$context['frame'] = (string) $after['meta_input'][ Composition::FRAME_META ];
 		}
-		return Content_Checks::run( (string) $after['post_content'], $context );
+		return array_merge( Content_Checks::run( (string) $after['post_content'], $context ), Abilities\Read_Audit::foreign_images( (string) $after['post_content'] ) );
 	}
 
 	/**
@@ -1453,6 +1505,11 @@ final class Pipeline {
 		if ( $html ) {
 			add_filter( 'safecss_filter_attr_allow_css', array( self::class, 'allow_colors' ), 10, 2 );
 		}
+		$styles = has_filter( 'content_save_pre', 'wp_filter_global_styles_post' );
+		if ( false !== $styles ) {
+			remove_filter( 'content_save_pre', 'wp_filter_global_styles_post', $styles );
+			add_filter( 'content_save_pre', array( self::class, 'filter_global_styles' ), $styles );
+		}
 		add_action( 'clean_post_cache', $capture, 1 );
 		try {
 			if ( self::MODEL_OPTION === $option ) {
@@ -1489,6 +1546,10 @@ final class Pipeline {
 		}
 		remove_action( 'clean_post_cache', $capture, 1 );
 		remove_filter( 'safecss_filter_attr_allow_css', array( self::class, 'allow_colors' ), 10 );
+		if ( false !== $styles ) {
+			remove_filter( 'content_save_pre', array( self::class, 'filter_global_styles' ), $styles );
+			add_filter( 'content_save_pre', 'wp_filter_global_styles_post', $styles );
+		}
 		// A save that drops block attributes (core's KSES parses JSON that lost its backslashes as no attributes at
 		// all) never passes silently: the write fails and names what got lost.
 		$lost = $failed || $snapshot || $op->no_post() || self::json( $after ) || ! is_string( $after['post_content'] ?? null ) ? array() : self::lost_attributes( (string) $after['post_content'], (string) get_post_field( 'post_content', $id, 'raw' ) );
@@ -1635,6 +1696,30 @@ final class Pipeline {
 	}
 
 	/**
+	 * Runs a write of a term (wp_insert_term(), wp_update_term()) with the description kept as HTML. A description is
+	 * the intro of an archive with paragraphs, headings and lists. Core cuts it to the short list of comment tags; it
+	 * gets the list of post content instead, which the caller checked it against before.
+	 *
+	 * @param callable $write Write of the term.
+	 * @return mixed What the write returns.
+	 */
+	public static function write_term( callable $write ) {
+		$kses = has_filter( 'pre_term_description', 'wp_filter_kses' );
+		if ( false !== $kses ) {
+			remove_filter( 'pre_term_description', 'wp_filter_kses', $kses );
+			add_filter( 'pre_term_description', 'wp_filter_post_kses', $kses );
+		}
+		try {
+			return $write();
+		} finally {
+			if ( false !== $kses ) {
+				remove_filter( 'pre_term_description', 'wp_filter_post_kses', $kses );
+				add_filter( 'pre_term_description', 'wp_filter_kses', $kses );
+			}
+		}
+	}
+
+	/**
 	 * Writes the fields of a term and the meta keys of TERM_META for its taxonomy.
 	 *
 	 * @param int                  $id     Term ID.
@@ -1645,23 +1730,8 @@ final class Pipeline {
 		if ( ! $term instanceof \WP_Term ) {
 			return false;
 		}
-		$args = array_intersect_key( $fields, array_flip( self::TERM_FIELDS ) );
-		// A description is the intro of an archive with paragraphs, headings and lists. For a user without unfiltered_html
-		// core cuts it to the short list of comment tags; it gets the list of post content instead, which unsafe()
-		// checked it against before.
-		$kses = has_filter( 'pre_term_description', 'wp_filter_kses' );
-		if ( false !== $kses ) {
-			remove_filter( 'pre_term_description', 'wp_filter_kses', $kses );
-			add_filter( 'pre_term_description', 'wp_filter_post_kses', $kses );
-		}
-		try {
-			$updated = wp_update_term( $id, $term->taxonomy, wp_slash( $args ) );
-		} finally {
-			if ( false !== $kses ) {
-				remove_filter( 'pre_term_description', 'wp_filter_post_kses', $kses );
-				add_filter( 'pre_term_description', 'wp_filter_kses', $kses );
-			}
-		}
+		$args    = array_intersect_key( $fields, array_flip( self::TERM_FIELDS ) );
+		$updated = self::write_term( static fn() => wp_update_term( $id, $term->taxonomy, wp_slash( $args ) ) );
 		if ( is_wp_error( $updated ) ) {
 			return false;
 		}
@@ -1731,6 +1801,38 @@ final class Pipeline {
 	}
 
 	/**
+	 * Core's filter of global styles for users without unfiltered_html, which also drops settings.custom: the font
+	 * weights and the icon line width of a token set, the inverse colors of a dark variation. Those come back when they
+	 * are plain values, which core prints as CSS custom properties.
+	 *
+	 * @param string $content Slashed content.
+	 */
+	public static function filter_global_styles( $content ): string {
+		$filtered = wp_filter_global_styles_post( $content );
+		$custom   = json_decode( wp_unslash( (string) $content ), true )['settings']['custom'] ?? null;
+		$data     = json_decode( wp_unslash( (string) $filtered ), true );
+		if ( ! is_array( $custom ) || ! is_array( $data ) || empty( $data['isGlobalStylesUserThemeJSON'] ) ) {
+			return $filtered;
+		}
+		$plain  = static function ( array $values ) use ( &$plain ): array {
+			$kept = array();
+			foreach ( $values as $key => $value ) {
+				$value = is_array( $value ) ? $plain( $value ) : $value;
+				$safe  = is_array( $value ) ? array() !== $value : ( is_int( $value ) || is_float( $value ) || ( is_string( $value ) && preg_match( '/^[^<>{};\\\\]*$/', $value ) && ! preg_match( '/url\s*\(|expression\s*\(/i', $value ) ) );
+				if ( $safe && preg_match( '/^[\w-]+$/', (string) $key ) ) {
+					$kept[ $key ] = $value;
+				}
+			}
+			return $kept;
+		};
+		$custom = $plain( $custom );
+		if ( $custom ) {
+			$data['settings']['custom'] = $custom;
+		}
+		return wp_slash( (string) wp_json_encode( $data ) );
+	}
+
+	/**
 	 * Whether the state is theme.json data, see JSON_TYPES.
 	 *
 	 * @param array<string, mixed> $state State of a post.
@@ -1786,8 +1888,9 @@ final class Pipeline {
 	}
 
 	/**
-	 * Whether two states are equal regardless of key order, of JSON spelling and of the block IDs core adds on save
-	 * (Block_Ids); types count, so a doubtful case is a change.
+	 * Whether two states are equal regardless of key order, of JSON spelling, of the block IDs core adds on save
+	 * (Block_Ids) and of the order of HTML attributes in block markup (canonical_markup(), KSES of WordPress 7.2 sorts
+	 * them); types count, so a doubtful case is a change.
 	 *
 	 * @param array<mixed> $a State.
 	 * @param array<mixed> $b State.
@@ -1803,7 +1906,9 @@ final class Pipeline {
 				if ( array() === ( $block['attrs']['metadata'] ?? null ) ) {
 					unset( $block['attrs']['metadata'] );
 				}
-				$block['innerBlocks'] = $strip( (array) $block['innerBlocks'] );
+				$block['innerHTML']    = self::canonical_markup( (string) $block['innerHTML'] );
+				$block['innerContent'] = array_map( static fn( $piece ) => is_string( $piece ) ? self::canonical_markup( $piece ) : $piece, (array) $block['innerContent'] );
+				$block['innerBlocks']  = $strip( (array) $block['innerBlocks'] );
 			}
 			return $blocks;
 		};
@@ -1813,7 +1918,7 @@ final class Pipeline {
 			// (shadow presets, block style variations), so both sides go through that filter before they compare.
 			$json = self::json( $state ) && is_string( $state['post_content'] ?? null ) ? $state['post_content'] : null;
 			if ( null !== $json && false !== has_filter( 'content_save_pre', 'wp_filter_global_styles_post' ) ) {
-				$json = wp_unslash( wp_filter_global_styles_post( wp_slash( $json ) ) );
+				$json = wp_unslash( self::filter_global_styles( wp_slash( $json ) ) );
 			}
 			$json = null === $json ? null : json_decode( $json, true );
 			if ( is_array( $json ) ) {

@@ -9,8 +9,9 @@ import {
 import { PanelBody, TextControl, ToggleControl } from '@wordpress/components';
 import { prices } from '../pricing/savings.mjs';
 import useSiteLocale from '../pricing/locale';
+import { innerTemplate } from '../../lib/inner-template';
 
-const TEMPLATE = [
+export const TEMPLATE = [
 	[ 'core/list', {}, [ [ 'core/list-item' ], [ 'core/list-item' ] ] ],
 	[ 'core/buttons', {}, [ [ 'core/button' ] ] ],
 ];
@@ -154,7 +155,7 @@ export default function Edit( { attributes, setAttributes } ) {
 				<div
 					{ ...useInnerBlocksProps(
 						{ className: 'wp-block-leitvia-pricing-plan__content' },
-						{ template: TEMPLATE }
+						innerTemplate( TEMPLATE )
 					) }
 				/>
 			</article>

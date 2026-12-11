@@ -147,7 +147,7 @@ final class Packages {
 				$only = array_map( 'intval', (array) ( $input['operations'] ?? array() ) );
 				// A rolled back package or step comes back only by a person; Packages::apply() checks it again under its lock.
 				return self::guard( (int) $input['id'], static fn( array $entry ): bool => ! isset( $entry['applied'] ) && ( ! $only || in_array( (int) $entry['id'], $only, true ) ) )
-					?? Store::apply( (int) $input['id'], $only, Gateway::person_decides() );
+					?? Store::apply( (int) $input['id'], $only, Gateway::person_decides() || Gateway::agent_decides() );
 			}
 		);
 		self::write(
@@ -327,7 +327,8 @@ final class Packages {
 	 */
 	private static function guard( int $id, callable $chosen ): ?\WP_Error {
 		$denied = self::own( $id );
-		if ( $denied || Gateway::person_decides() ) {
+		// A host that lets the agent decide (Gateway::agent_decides()) lets it apply and roll back its own packages.
+		if ( $denied || Gateway::person_decides() || Gateway::agent_decides() ) {
 			return $denied;
 		}
 		$human = array();
@@ -342,7 +343,7 @@ final class Packages {
 		}
 		return Rejection::make(
 			'leitvia_needs_human',
-			__( 'A person has to decide on these operations in the inbox. Apply only operations whose area is autonomous for you.', 'leitvia-studio' ),
+			__( 'A person has to decide on these operations: open the link in inbox and apply them in the WordPress admin. A call with an application password or over MCP never counts as a person, also for an administrator. Apply only operations whose area is autonomous for you.', 'leitvia-studio' ),
 			403,
 			'autonomy',
 			array( 'package' => $id ),

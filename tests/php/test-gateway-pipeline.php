@@ -283,12 +283,46 @@ class Test_Gateway_Pipeline extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The plain values of settings.custom (font weights, icon stroke) stay in global styles an agent writes, unsafe ones go.
+	 */
+	public function test_global_styles_keep_plain_custom_settings(): void {
+		kses_init_filters();
+		$content = static fn( $custom ): string => wp_slash(
+			(string) wp_json_encode(
+				array(
+					'version'                     => WP_Theme_JSON::LATEST_SCHEMA,
+					'isGlobalStylesUserThemeJSON' => true,
+					'settings'                    => array( 'custom' => $custom ),
+				)
+			)
+		);
+		$custom  = array(
+			'fontWeight' => array( 'heading' => '700' ),
+			'iconStroke' => 1.5,
+		);
+		$bad     = array(
+			'a' => 'red;}body{color:red',
+			'b' => 'url(https://example.com/x)',
+			'c' => '</style>',
+		);
+		$result  = json_decode( wp_unslash( Pipeline::filter_global_styles( $content( $custom + $bad ) ) ), true );
+		$this->assertSame( $custom, $result['settings']['custom'] );
+		kses_remove_filters();
+	}
+
+	/**
 	 * 4. Scripts, Custom HTML, Base64 and event attributes are rejected with the block; allowed markup arrives as the
 	 * KSES of core leaves it, with the same meaning: entities and self-closing tags in its spelling, special characters
 	 * in attributes as entities, backslashes and quotes intact.
 	 */
 	public function test_content_safety(): void {
-		$page  = $this->page();
+		$page = $this->page();
+		// A package is applied as the owner, whose titles KSES leaves alone, and the theme prints title and excerpt as HTML.
+		foreach ( array( 'post_title', 'post_excerpt' ) as $field ) {
+			$data = $this->assert_rejected( 'leitvia_unsafe_content', Pipeline::run( self::op( array( 'post' => $page ), self::set( array( $field => '<script>alert(1)</script>Title' ) ), 'corrections' ) ) );
+			$this->assertSame( 'markup', $data['reason'], $field );
+		}
+		$this->assertIsArray( Pipeline::run( self::op( array( 'post' => $page ), self::set( array( 'post_title' => 'Q&A: 5 < 6 <em>and</em> more' ) ), 'corrections' ) ) );
 		$cases = array(
 			'markup'        => '<!-- wp:paragraph --><p>Hi<script>alert(1)</script></p><!-- /wp:paragraph -->',
 			'html_block'    => '<!-- wp:html --><p>Raw</p><!-- /wp:html -->',
@@ -336,6 +370,44 @@ class Test_Gateway_Pipeline extends WP_UnitTestCase {
 		$this->assertSame( 'a < b "quoted" -- back\\slash \\" & more', html_entity_decode( parse_blocks( get_post_field( 'post_content', $page, 'raw' ) )[0]['attrs']['metadata']['name'], ENT_QUOTES | ENT_HTML5 ) );
 		$this->assertSame( Hashes::document( $page ), $result['hash'] );
 		$this->assertSame( 10, has_filter( 'content_save_pre', 'wp_filter_post_kses' ), 'KSES is back after the write' );
+	}
+
+	/**
+	 * Images and buttons from the media library and from URL edits pass whatever order KSES writes the attributes in:
+	 * since WordPress 7.2 it sorts them (href and src after class), which refused every image and button before. The
+	 * comparison ignores order and spelling only; a dropped attribute or tag still counts.
+	 */
+	public function test_content_safety_ignores_attribute_order(): void {
+		$this->assertTrue( Pipeline::same_markup( '<a href="/x?a=1&amp;b=2" class="y" target="_blank">L</a>', '<a class="y" href="/x?a=1&#038;b=2" target="_blank" >L</a>' ) );
+		$this->assertTrue( Pipeline::same_markup( '<img src="/a.jpg" alt="A" class="wp-image-12"/>', '<img alt="A" class="wp-image-12" src="/a.jpg">' ) );
+		$this->assertFalse( Pipeline::same_markup( '<a href="/x" onclick="y()">L</a>', '<a href="/x">L</a>' ), 'a dropped attribute' );
+		$this->assertFalse( Pipeline::same_markup( '<p>a<script>x</script></p>', '<p>a</p>' ), 'a dropped tag' );
+		$this->assertFalse( Pipeline::same_markup( '<a href="javascript:x()">L</a>', '<a href="x()">L</a>' ), 'a changed value' );
+		$this->assertFalse( Pipeline::same_markup( '<p>a</p><img src="x" onerror="y"', '<p>a</p>' ), 'an unclosed tag' );
+
+		$image  = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		$url    = (string) wp_get_attachment_image_url( $image, 'full' );
+		$markup = '<!-- wp:image {"id":' . $image . ',"sizeSlug":"full"} --><figure class="wp-block-image size-full"><img src="' . esc_url( $url ) . '" alt="Portrait of a smiling person" class="wp-image-' . $image . '"/></figure><!-- /wp:image -->'
+			. '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a href="https://example.com/kontakt" class="wp-block-button__link wp-element-button">Kontakt</a></div><!-- /wp:button --></div><!-- /wp:buttons -->';
+		// WordPress 7.2 and later sanitize with the HTML API, which writes the attributes in another order.
+		$html_api = function_exists( 'wp_sanitize_html_kses' );
+		foreach ( $html_api ? array( true, false ) : array( true ) as $legacy ) {
+			$force  = static fn(): bool => $legacy;
+			add_filter( 'wp_kses_force_legacy_parser', $force, 99 );
+			$result = Pipeline::run( self::op( array( 'post' => $this->page() ), self::set( array( 'post_content' => $markup ) ), 'corrections' ) );
+			remove_filter( 'wp_kses_force_legacy_parser', $force, 99 );
+			$this->assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		}
+
+		// Stored markup with sorted attributes is the same content as the markup of core: no write, no diff entry, no
+		// new block for the findings.
+		$core   = '<!-- wp:image {"id":5} --><figure class="wp-block-image"><img src="/a.jpg" alt="A" class="wp-image-5"/></figure><!-- /wp:image -->';
+		$sorted = '<!-- wp:image {"id":5} --><figure class="wp-block-image"><img alt="A" class="wp-image-5" src="/a.jpg"></figure><!-- /wp:image -->';
+		$this->assertSame( \LeitviaStudio\Gateway\Content_Checks::block_keys( $core ), \LeitviaStudio\Gateway\Content_Checks::block_keys( $sorted ) );
+		$this->assertSame( array(), \LeitviaStudio\Gateway\Diff::states( array( 'post_content' => $sorted ), array( 'post_content' => $core ) ) );
+		$this->assertNotSame( array(), \LeitviaStudio\Gateway\Diff::states( array( 'post_content' => $sorted ), array( 'post_content' => str_replace( 'alt="A"', 'alt="B"', $core ) ) ) );
+		$result = Pipeline::run( self::op( array( 'post' => $this->page( $sorted ) ), self::set( array( 'post_content' => $core ) ), 'corrections' ) );
+		$this->assertSame( 'unchanged', is_array( $result ) ? $result['mode'] : $result->get_error_message() );
 	}
 
 	/**
@@ -547,7 +619,8 @@ class Test_Gateway_Pipeline extends WP_UnitTestCase {
 		$this->assertIsArray( $written, $written instanceof WP_Error ? $written->get_error_message() : '' );
 		$this->assertSame( 'live', $written['mode'] );
 		$stored = (string) get_post_field( 'post_content', $page, 'raw' );
-		$this->assertStringContainsString( '<p>Line<br />break</p>', $stored, 'KSES ran and normalized the tag' );
+		$this->assertMatchesRegularExpression( '#<p>Line<br ?/?>break</p>#', $stored );
+		$this->assertStringNotContainsString( '<br/>', $stored, 'KSES ran and normalized the tag' );
 		$this->assertSame( Hashes::document( $page ), $written['hash'], 'the hash is the one of the stored content' );
 		$this->assertNotFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
 		$this->assertFalse( has_filter( 'safecss_filter_attr_allow_css', array( Pipeline::class, 'allow_colors' ) ) );

@@ -29,7 +29,10 @@ defined( 'ABSPATH' ) || exit;
  * change of pace, whatever its padding, layout and ground.
  *
  * A pattern may name in continues the patterns it continues as one section (price cards after the row of their parts):
- * next to one of them it repeats nothing. With a frame (type of a page frame) the page also needs a section for every
+ * next to one of them it repeats nothing. A saved section without a heading of its own, only headings of its entries
+ * (h3 and below, see continued()), continues the one before it in the same way, such as tiles below a row of offers. The same pattern again on another
+ * ground with its media on the other side, see mirrored(), starts the density run anew: alternating bands of text and
+ * image are a change of pace. With a frame (type of a page frame) the page also needs a section for every
  * kind of its requires (missingSection) and gets a finding without points for every kind of its recommends it lacks
  * (recommendedSection); a section fills the kinds of provides of its pattern and the kind that is its role. Both carry
  * the index count( $slugs ), the end of the page, and the kind. A saved page names its frame in FRAME_META.
@@ -92,15 +95,16 @@ final class Composition {
 	/**
 	 * Findings of the rules, like checkComposition() in Node: rule, index (position in slugs) and message.
 	 *
-	 * @param string[]             $slugs    Pattern slugs in page order.
-	 * @param array<string, mixed> $contract Contract data.
-	 * @param string               $template Template slug, '' to skip the hero template rule.
-	 * @param array<int, string>   $tones    Tone per index in slugs from the blocks, see tones().
-	 * @param int[]                $mirrored Indexes in slugs of the sections with the media on the other side.
-	 * @param string               $frame    Type of a page frame whose required and recommended kinds count, '' for none.
+	 * @param string[]             $slugs     Pattern slugs in page order.
+	 * @param array<string, mixed> $contract  Contract data.
+	 * @param string               $template  Template slug, '' to skip the hero template rule.
+	 * @param array<int, string>   $tones     Tone per index in slugs from the blocks, see tones().
+	 * @param int[]                $mirrored  Indexes in slugs of the sections with the media on the other side.
+	 * @param string               $frame     Type of a page frame whose required and recommended kinds count, '' for none.
+	 * @param int[]                $continued Indexes in slugs of the sections that continue the one before, see continued().
 	 * @return list<array{rule: string, index: int, message: string, kind?: string}>
 	 */
-	public static function check( array $slugs, array $contract, string $template = '', array $tones = array(), array $mirrored = array(), string $frame = '' ): array {
+	public static function check( array $slugs, array $contract, string $template = '', array $tones = array(), array $mirrored = array(), string $frame = '', array $continued = array() ): array {
 		$rules   = (array) ( $contract['compositionRules'] ?? array() );
 		$by_slug = array();
 		foreach ( array_merge( (array) ( $contract['patterns'] ?? array() ), (array) ( $contract['studioPatterns'] ?? array() ), (array) ( $contract['addonPatterns'] ?? array() ), (array) ( $contract['labPatterns'] ?? array() ) ) as $pattern ) {
@@ -154,11 +158,12 @@ final class Composition {
 					$pattern['composition']['layout'] = ( $pattern['composition']['layout'] ?? '' ) . '-mirrored';
 				}
 				$sections[] = $pattern + array(
-					'index'  => $index,
-					'n'      => $index + 1,
-					'fresh'  => $fresh,
-					'relief' => $relief,
-					'media'  => self::media( (string) $slug, $contract ),
+					'index'    => $index,
+					'n'        => $index + 1,
+					'fresh'    => $fresh,
+					'relief'   => $relief,
+					'media'    => self::media( (string) $slug, $contract ),
+					'headless' => in_array( $index, $continued, true ),
 				);
 				$fresh      = false;
 				$relief     = false;
@@ -216,8 +221,8 @@ final class Composition {
 				$numbered = $s['n'];
 			}
 
-			$continued = $prev && in_array( $prev['slug'], (array) ( $s['continues'] ?? array() ), true );
-			if ( $prev && ! $continued && $prev['media'] === $s['media'] && $repeat && array_filter( $repeat, static fn( string $key ): bool => ( $prev['composition'][ $key ] ?? null ) !== ( $c[ $key ] ?? null ) ) === array() ) {
+			$joined = $prev && ( $s['headless'] || in_array( $prev['slug'], (array) ( $s['continues'] ?? array() ), true ) );
+			if ( $prev && ! $joined && $prev['media'] === $s['media'] && $repeat && array_filter( $repeat, static fn( string $key ): bool => ( $prev['composition'][ $key ] ?? null ) !== ( $c[ $key ] ?? null ) ) === array() ) {
 				$what = implode( '/', array_map( static fn( string $key ): string => (string) $c[ $key ], $repeat ) );
 				/* translators: 1: section number, 2: next section number, 3: layout/tone. */
 				$add( 'noAdjacentRepeat', $s['index'], sprintf( __( 'Sections %1$d and %2$d are both %3$s; give one of them another ground (backgroundColor surface or surface-alt on its outer block, or the block style Inverse), put its media on the other side (block style Media right), or move another section between them.', 'leitvia-studio' ), $prev['n'], $s['n'], $what ) );
@@ -248,7 +253,8 @@ final class Composition {
 				$density_run = 0;
 				continue;
 			}
-			$density_run = $prev && ! $prev['media'] && $prev['composition']['density'] === $c['density'] ? $density_run + 1 : 1;
+			$alternates  = $prev && $prev['slug'] === $s['slug'] && ( $prev['composition']['tone'] ?? null ) !== ( $c['tone'] ?? null ) && ( $prev['composition']['layout'] ?? null ) !== ( $c['layout'] ?? null );
+			$density_run = $prev && ! $prev['media'] && ! $alternates && $prev['composition']['density'] === $c['density'] ? $density_run + 1 : 1;
 			if ( isset( $rules['maxDensityRun'] ) && $density_run === (int) $rules['maxDensityRun'] + 1 ) {
 				/* translators: 1: section number, 2: number of sections, 3: density. */
 				$add( 'maxDensityRun', $s['index'], sprintf( __( 'Section %1$d makes %2$d %3$s sections in a row; move a section of another density or a media section (video, gallery or wide image) between them.', 'leitvia-studio' ), $s['n'], $density_run, $c['density'] ) );
@@ -288,7 +294,7 @@ final class Composition {
 	 * The page frame of a type, null for '' or a type the contract does not list.
 	 *
 	 * @param string               $type     Page frame type.
-	 * @param array<string, mixed> $contract Contract data.
+	 * @param array<string, mixed> $contract  Contract data.
 	 * @return array<string, mixed>|null
 	 */
 	public static function frame( string $type, array $contract ): ?array {
@@ -303,16 +309,17 @@ final class Composition {
 	/**
 	 * Findings and score, like scoreComposition() in Node: 100 minus compositionRules.scoring per finding, at least 0.
 	 *
-	 * @param string[]             $slugs    Pattern slugs in page order.
-	 * @param array<string, mixed> $contract Contract data.
-	 * @param string               $template Template slug or ''.
-	 * @param array<int, string>   $tones    Tone per index in slugs, see tones().
-	 * @param int[]                $mirrored Indexes in slugs of the sections with the media on the other side.
-	 * @param string               $frame    Type of a page frame, '' for none, see check().
+	 * @param string[]             $slugs     Pattern slugs in page order.
+	 * @param array<string, mixed> $contract  Contract data.
+	 * @param string               $template  Template slug or ''.
+	 * @param array<int, string>   $tones     Tone per index in slugs, see tones().
+	 * @param int[]                $mirrored  Indexes in slugs of the sections with the media on the other side.
+	 * @param string               $frame     Type of a page frame, '' for none, see check().
+	 * @param int[]                $continued Indexes in slugs of the sections that continue the one before, see continued().
 	 * @return array{issues: list<array{rule: string, index: int, message: string, kind?: string}>, score: int}
 	 */
-	public static function score( array $slugs, array $contract, string $template = '', array $tones = array(), array $mirrored = array(), string $frame = '' ): array {
-		$issues  = self::check( $slugs, $contract, $template, $tones, $mirrored, $frame );
+	public static function score( array $slugs, array $contract, string $template = '', array $tones = array(), array $mirrored = array(), string $frame = '', array $continued = array() ): array {
+		$issues  = self::check( $slugs, $contract, $template, $tones, $mirrored, $frame, $continued );
 		$scoring = (array) ( $contract['compositionRules']['scoring'] ?? array() );
 		$score   = 100;
 		foreach ( $issues as $issue ) {
@@ -329,17 +336,18 @@ final class Composition {
 	 * deprecated, that remove the finding and raise the score when they replace that section; per kind a page frame
 	 * needs or recommends, up to three patterns that provide it, to add (add).
 	 *
-	 * @param string[]             $slugs    Pattern slugs in page order.
-	 * @param array<string, mixed> $contract Contract data.
-	 * @param string               $template Template slug or ''.
-	 * @param array<int, string>   $tones    Tone per index in slugs, see tones(); a replaced section loses its own.
-	 * @param int[]                $mirrored Indexes of the mirrored sections; a replaced section is not mirrored.
-	 * @param string               $frame    Type of a page frame, '' for none, see check().
+	 * @param string[]             $slugs     Pattern slugs in page order.
+	 * @param array<string, mixed> $contract  Contract data.
+	 * @param string               $template  Template slug or ''.
+	 * @param array<int, string>   $tones     Tone per index in slugs, see tones(); a replaced section loses its own.
+	 * @param int[]                $mirrored  Indexes of the mirrored sections; a replaced section is not mirrored.
+	 * @param string               $frame     Type of a page frame, '' for none, see check().
+	 * @param int[]                $continued Indexes of the sections that continue the one before, see continued().
 	 * @return array{issues: list<array<string, mixed>>, score: int, suggestions: list<array<string, mixed>>}
 	 */
-	public static function report( array $slugs, array $contract, string $template = '', array $tones = array(), array $mirrored = array(), string $frame = '' ): array {
+	public static function report( array $slugs, array $contract, string $template = '', array $tones = array(), array $mirrored = array(), string $frame = '', array $continued = array() ): array {
 		$slugs                 = array_values( $slugs );
-		$result                = self::score( $slugs, $contract, $template, $tones, $mirrored, $frame );
+		$result                = self::score( $slugs, $contract, $template, $tones, $mirrored, $frame, $continued );
 		$patterns              = array_merge( (array) ( $contract['patterns'] ?? array() ), (array) ( $contract['studioPatterns'] ?? array() ), (array) ( $contract['addonPatterns'] ?? array() ) );
 		$roles                 = array_combine( array_column( $patterns, 'slug' ), array_column( array_column( $patterns, 'composition' ), 'role' ) );
 		$replaced              = array_filter( array_combine( array_column( $patterns, 'slug' ), array_map( static fn( array $pattern ): bool => ! empty( $pattern['docs']['replacedBy'] ), $patterns ) ) );
@@ -367,7 +375,7 @@ final class Composition {
 				}
 				$try                    = $slugs;
 				$try[ $issue['index'] ] = $slug;
-				$new                    = self::score( $try, $contract, $template, array_diff_key( $tones, array( $issue['index'] => true ) ), array_diff( $mirrored, array( $issue['index'] ) ), $frame );
+				$new                    = self::score( $try, $contract, $template, array_diff_key( $tones, array( $issue['index'] => true ) ), array_diff( $mirrored, array( $issue['index'] ) ), $frame, $continued );
 				$same                   = array_filter( $new['issues'], static fn( array $found ): bool => $found['rule'] === $issue['rule'] && $found['index'] === $issue['index'] );
 				if ( ! $same && $new['score'] > $result['score'] ) {
 					$candidates[ $slug ] = $new['score'];
@@ -500,6 +508,24 @@ final class Composition {
 	public static function mirrored( string $content ): array {
 		$test = static fn( array $block ): bool => self::has_class( $block, 'is-style-media-right' ) || ( 'core/media-text' === ( $block['blockName'] ?? '' ) && 'right' === ( $block['attrs']['mediaPosition'] ?? '' ) );
 		return array_keys( array_filter( self::roots( $content ), static fn( array $block ): bool => null !== self::find( array( $block ), $test ) ) );
+	}
+
+	/**
+	 * Indexes, as in sections(), of the sections without a heading of their own: headings of their entries (h3 and
+	 * below) but no h1 or h2, such as tiles below the heading of the section before. They continue that section and
+	 * repeat nothing next to it.
+	 *
+	 * @param string $content Block markup.
+	 * @return list<int>
+	 */
+	public static function continued( string $content ): array {
+		$level = static fn( array $block ): int => 'core/post-title' === ( $block['blockName'] ?? '' ) ? 1 : ( 'core/heading' === ( $block['blockName'] ?? '' ) ? (int) ( $block['attrs']['level'] ?? 2 ) : 0 );
+		return array_keys(
+			array_filter(
+				self::roots( $content ),
+				static fn( array $block ): bool => null === self::find( array( $block ), static fn( array $inner ): bool => in_array( $level( $inner ), array( 1, 2 ), true ) ) && null !== self::find( array( $block ), static fn( array $inner ): bool => $level( $inner ) > 2 )
+			)
+		);
 	}
 
 	/**
@@ -723,10 +749,10 @@ final class Composition {
 		$compare = $post && 'leitvia/audit-site' !== ( $context['ability'] ?? '' );
 		$saved   = $compare ? self::sections( (string) get_post_field( 'post_content', $post, 'raw' ) ) : array();
 		$data    = self::lab( array_merge( $slugs, $saved ), $contract->data() );
-		$report  = self::report( $slugs, $data, $template, self::tones( $content ), self::mirrored( $content ), $frame );
+		$report  = self::report( $slugs, $data, $template, self::tones( $content ), self::mirrored( $content ), $frame, self::continued( $content ) );
 		$min     = (int) Gateway::settings()['min_composition_score'];
 		$raw     = $compare ? (string) get_post_field( 'post_content', $post, 'raw' ) : '';
-		$before  = $compare ? self::score( $saved, $data, $template, self::tones( $raw ), self::mirrored( $raw ), $frame )['score'] : 101;
+		$before  = $compare ? self::score( $saved, $data, $template, self::tones( $raw ), self::mirrored( $raw ), $frame, self::continued( $raw ) )['score'] : 101;
 		if ( $report['score'] >= $min || $report['score'] >= $before ) {
 			return array();
 		}

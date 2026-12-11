@@ -82,7 +82,7 @@ final class Envelope {
 			if ( ! is_string( $name ) ) {
 				throw new Protocol_Error( -32602, 'name, uri or taskId must be a string.' );
 			}
-			self::same( 'Mcp-Name', $name, $request );
+			self::same( 'Mcp-Name', $name, $request, true );
 			if ( 'tools/call' === $method ) {
 				$tool = Tools::abilities()[ $name ] ?? null;
 				self::params( null === $tool ? array() : Tools::param_headers( $tool->get_input_schema() ), is_array( $params['arguments'] ?? null ) ? $params['arguments'] : array(), $request );
@@ -119,16 +119,19 @@ final class Envelope {
 	}
 
 	/**
-	 * A header must repeat the body exactly. Names are case-insensitive, values are not.
+	 * A header must repeat the body exactly. Names are case-insensitive, values are not. Mcp-Name may carry its value
+	 * as =?base64?…?= (a name or URI a header cannot carry), decoded before the comparison as 2026-07-28 asks.
 	 *
 	 * @param string           $header   Header name.
 	 * @param string           $expected Value from the body.
 	 * @param \WP_REST_Request $request  REST request.
+	 * @param bool             $encoded  Whether the header may come Base64 encoded.
 	 * @phpstan-param \WP_REST_Request<array<string, mixed>> $request
 	 * @throws Protocol_Error When it is missing or differs.
 	 */
-	private static function same( string $header, string $expected, \WP_REST_Request $request ): void {
-		if ( (string) $request->get_header( $header ) !== $expected ) {
+	private static function same( string $header, string $expected, \WP_REST_Request $request, bool $encoded = false ): void {
+		$raw = (string) $request->get_header( $header );
+		if ( ( $encoded ? self::decode( $raw ) : $raw ) !== $expected ) {
 			throw new Protocol_Error( Server::HEADER_MISMATCH, sprintf( '%s does not match the request body.', $header ), 400, array( 'header' => $header ) );
 		}
 	}

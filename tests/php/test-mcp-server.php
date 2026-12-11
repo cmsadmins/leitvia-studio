@@ -189,6 +189,11 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 		$read = self::message( 'resources/read', array( 'uri' => 'leitvia://contract' ) );
 		$this->assertTrue( Envelope::read( json_decode( (string) wp_json_encode( $read ), true ), self::modern( $read ) )->modern );
 		$this->assertSame( -32020, self::envelope_error( $read, self::modern( $read, array( 'Mcp-Name' => 'leitvia://other' ) ) )?->rpc_code );
+		// Mcp-Name in Base64 (2026-07-28): decoded before the comparison; invalid Base64 or another value is a mismatch.
+		$umlaut = self::message( 'resources/read', array( 'uri' => 'leitvia://seite/über-uns' ) );
+		$this->assertTrue( Envelope::read( json_decode( (string) wp_json_encode( $umlaut ), true ), self::modern( $umlaut, array( 'Mcp-Name' => '=?base64?' . base64_encode( 'leitvia://seite/über-uns' ) . '?=' ) ) )->modern ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Header encoding of MCP 2026-07-28.
+		$this->assertSame( -32020, self::envelope_error( $umlaut, self::modern( $umlaut, array( 'Mcp-Name' => '=?base64?***?=' ) ) )?->rpc_code );
+		$this->assertSame( -32020, self::envelope_error( $read, self::modern( $read, array( 'Mcp-Name' => '=?base64?' . base64_encode( 'leitvia://other' ) . '?=' ) ) )?->rpc_code ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Header encoding of MCP 2026-07-28.
 		$badname = self::message( 'tools/call', array( 'name' => array( 'x' ) ) );
 		$this->assertSame( -32602, self::envelope_error( $badname, self::modern( $badname, array( 'Mcp-Name' => 'x' ) ) )?->rpc_code );
 	}
@@ -275,6 +280,15 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 		$this->assertFalse( array_is_list( $result['structuredContent'] ) );
 		$this->expectException( Protocol_Error::class );
 		Tools::call( array( 'name' => array( 'x' ) ), $legacy );
+	}
+
+	/**
+	 * A list goes out as text only, under every revision: clients refuse a list as structuredContent.
+	 */
+	public function test_tools_call_list_stays_in_the_text(): void {
+		$result = Tools::call( array( 'name' => 'leitvia-list-recipes' ), new Context( '2026-07-28', true ) );
+		$this->assertArrayNotHasKey( 'structuredContent', $result );
+		$this->assertTrue( array_is_list( json_decode( $result['content'][0]['text'], true ) ) );
 	}
 
 	/**

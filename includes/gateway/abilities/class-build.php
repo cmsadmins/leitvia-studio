@@ -48,6 +48,12 @@ final class Build {
 	public const PAGE_KINDS = array( 'imprint', 'privacy', 'terms', 'withdrawal', 'accessibility', 'editorial', 'contact', 'authors', 'about' );
 
 	/**
+	 * Page kinds that take the template page-legal of the contract while the call names no template: legal texts with
+	 * a table of contents beside the text.
+	 */
+	public const LEGAL_TEMPLATE_KINDS = array( 'imprint', 'privacy', 'terms', 'withdrawal' );
+
+	/**
 	 * Post types whose changes belong to the area structure.
 	 */
 	private const STRUCTURE_TYPES = array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation' );
@@ -111,12 +117,18 @@ final class Build {
 						'enum'        => array( 'post', 'page' ),
 						'description' => __( 'For the frame article only: page makes a guide or long read under a page address (template page-article: title, byline with author and dates, author box, and an Article in the structured data), post (the default) a post.', 'leitvia-studio' ),
 					),
+					'seo'      => Seo::page_schema(),
+					'status'   => array(
+						'type'        => 'string',
+						'enum'        => array( 'draft' ),
+						'description' => __( 'draft keeps a new page unpublished, whatever the autonomy allows; the result then holds preview_url, an address the person can open without a login. Publish it later with leitvia/update-content and status publish.', 'leitvia-studio' ),
+					),
 				),
 				'required'             => array( 'title', 'frame', 'sections' ),
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_compose' ),
-			details: __( 'Creates a page from patterns in the order of a page frame of the contract, or rebuilds an existing page (post). With post all its sections are replaced in one step, and the checks (one h1, structure, composition) see only the finished page, never a state in between. Plan it with leitvia/plan-page first; base_hash is empty for a new page and the hash of leitvia/get-page-outline for post. The page remembers its frame, so check-composition counts the sections the frame requires (hub, topic, audience) or recommends (service, topic). Per section texts (also quote citations and details summaries), links, images, captions, catalog attributes, an HTML anchor and the columns of a grid at block IDs of the pattern outline can change, remove and repeat take blocks from a parent or add copies, for fewer or more entries than the pattern, and insert adds a block of leitvia/list-blocks after a block, given as name with attributes, anchor and inner blocks, never as markup (text with link_text and url for a link inside it, table for the cells of a table, any number of list items as inner); table fills the head, rows and foot of a core/table or leitvia/comparison-table accessibly; a text that would drop a link is refused. Edits apply in order. Each section keeps metadata.patternName (core/block/<ID> for a Lab pattern). Unknown patterns are rejected with a pointer to leitvia/list-patterns, deprecated ones with their replacement, Lab patterns that are not approved (also through a part) and patterns of the sources site and plugin before their approval in the Lab with leitvia_pattern_not_approved. Later changes go through leitvia/update-content and leitvia/update-block, further sections through leitvia/insert-section.', 'leitvia-studio' )
+			details: __( 'Creates a page from patterns in the order of a page frame of the contract, or rebuilds an existing page (post). With post all its sections are replaced in one step, and the checks (one h1, structure, composition) see only the finished page, never a state in between. Plan it with leitvia/plan-page first; base_hash is empty for a new page and the hash of leitvia/get-page-outline for post. The page remembers its frame, so check-composition counts the sections the frame requires (hub, topic, audience) or recommends (service, topic). Per section texts (also quote citations and details summaries), links, images, captions, catalog attributes, an HTML anchor and the columns of a grid at block IDs of the pattern outline can change, remove and repeat take blocks from a parent or add copies, for fewer or more entries than the pattern, and insert adds a block of leitvia/list-blocks after a block, given as name with attributes, anchor and inner blocks, never as markup (text with link_text and url for a link inside it, table for the cells of a table, any number of list items as inner); table fills the head, rows and foot of a core/table or leitvia/comparison-table accessibly; a text that would drop a link is refused. Edits apply in order. Each section keeps metadata.patternName (core/block/<ID> for a Lab pattern). Unknown patterns are rejected with a pointer to leitvia/list-patterns, deprecated ones with their replacement, Lab patterns that are not approved (also through a part) and patterns of the sources site and plugin before their approval in the Lab with leitvia_pattern_not_approved. seo sets SEO title, meta description, noindex and schema type in the same step, checked as by leitvia/update-seo. kind imprint, privacy, terms or withdrawal gives the page the template page-legal (title, table of contents beside the text) unless template names another; kind privacy makes the page the privacy policy page of the site once it is published, unless another published page is that already (leitvia/set-privacy-page changes it). Later changes go through leitvia/update-content and leitvia/update-block, further sections through leitvia/insert-section.', 'leitvia-studio' )
 		);
 		$edit = self::edit_schema();
 		unset( $edit['required'] );
@@ -195,7 +207,7 @@ final class Build {
 		Abilities::write(
 			'leitvia/add-media',
 			__( 'Add media', 'leitvia-studio' ),
-			__( 'Adds a file to the media library from a URL or as Base64 data: an image with alt text or marked as decorative, a video of this site, a WebVTT caption file or a PDF with a title. An image of another host is fetched once by the server. base_hash is empty; replace swaps the file of an attachment under the same ID. Use the ID in leitvia/compose-page and leitvia/update-block.', 'leitvia-studio' ),
+			__( 'Adds a file to the media library from a URL or as Base64 data: an image with alt text or marked as decorative, a video of this site, an audio file (MP3, M4A or WAV, up to the video limit), a WebVTT caption file or a PDF with a title. An image of another host is fetched once by the server. base_hash is empty; replace swaps the file of an attachment under the same ID. Use the ID in leitvia/compose-page and leitvia/update-block.', 'leitvia-studio' ),
 			'build',
 			$create,
 			array(
@@ -250,7 +262,7 @@ final class Build {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_add_media' ),
-			details: __( 'Adds an image to the media library from a URL of this site or as Base64 data up to 5 MB, with alt text or marked as decorative. It also takes a WebVTT file with captions for a video (.vtt, UTF-8, starts with WEBVTT, no alt text) and a video hosted on this site, MP4 (H.264) or WebM up to 50 MB, with poster and caption instead of alt text (poster_file names a poster image that still waits in the same package), and a PDF up to 5 MB (.pdf, with the PDF signature at its start) with a title that says what the document is, without alt text; no other document type. It needs the right to upload files. An image of another host (https, up to 5 MB) is fetched once by the server, so the content can load it from this site with leitvia/localize-media; other files of other hosts are rejected. base_hash is empty. With replace the file takes the place of the file of an attachment under the same ID and address, for a new cut of a video or a corrected PDF; a person applies that. Images already in the library are used by their ID in compose-page and update-block, a WebVTT file by its ID in tracks of update-block, a video by its ID in the field video of update-block, a PDF by its URL from the result or leitvia/list-media in url or add_link of update-block.', 'leitvia-studio' )
+			details: __( 'Adds an image to the media library from a URL of this site or as Base64 data up to 5 MB, with alt text or marked as decorative. It also takes a WebVTT file with captions for a video (.vtt, UTF-8, starts with WEBVTT, no alt text) and a video hosted on this site, MP4 (H.264) or WebM up to 50 MB, with poster and caption instead of alt text (poster_file names a poster image that still waits in the same package), an audio file hosted on this site, MP3, M4A or WAV up to the limit of a video, with a title and no alt text, and a PDF up to 5 MB (.pdf, with the PDF signature at its start) with a title that says what the document is, without alt text; no other document type. It needs the right to upload files. An image of another host (https, up to 5 MB) is fetched once by the server, so the content can load it from this site with leitvia/localize-media; other files of other hosts are rejected. base_hash is empty. With replace the file takes the place of the file of an attachment under the same ID and address, for a new cut of a video or a corrected PDF; a person applies that. Images already in the library are used by their ID in compose-page and update-block, a WebVTT file by its ID in tracks of update-block, a video by its ID in the field video of update-block, an audio file by its ID in the field video of a core/audio (insert one with block core/audio and video), a PDF by its URL from the result or leitvia/list-media in url or add_link of update-block.', 'leitvia-studio' )
 		);
 		$percent = static fn( string $description ): array => array(
 			'type'        => 'number',
@@ -352,7 +364,7 @@ final class Build {
 				'block'      => array(
 					'type'        => 'string',
 					'pattern'     => '^[a-z0-9-]+/[a-z0-9-]+$',
-					'description' => __( 'Name of a block from leitvia/list-blocks, such as core/paragraph, core/heading, core/image (image with id and alt), core/buttons with core/button, core/list with core/list-item, core/table, core/code, core/group with a notice style, core/details or leitvia/consent-embed; inner blocks may also be blocks that render on the server, such as gravityforms/form.', 'leitvia-studio' ),
+					'description' => __( 'Name of a block from leitvia/list-blocks, such as core/paragraph, core/heading, core/image (image with id and alt), core/audio (video with the id of an audio file), core/buttons with core/button, core/list with core/list-item, core/table, core/code, core/group with a notice style, core/details or leitvia/consent-embed; inner blocks may also be blocks that render on the server, such as gravityforms/form.', 'leitvia-studio' ),
 				),
 				'text'       => array(
 					'type'        => 'string',
@@ -372,6 +384,13 @@ final class Build {
 				),
 				'table'      => self::table_schema(),
 				'caption'    => self::caption_schema(),
+				'columns'    => self::columns_schema(),
+				'links'      => array(
+					'type'        => 'array',
+					'maxItems'    => 20,
+					'items'       => self::add_link_schema(),
+					'description' => __( 'Several links in the text of a new paragraph, heading or list item, each with the exact words of text and its url, set in order as add_link sets one; for a line of links in one call.', 'leitvia-studio' ),
+				),
 				'attributes' => array(
 					'type'        => 'object',
 					'description' => __( 'Attributes from leitvia/list-blocks, checked as in leitvia/update-block; null keeps the default of an attribute.', 'leitvia-studio' ),
@@ -382,6 +401,7 @@ final class Build {
 				'nowrap'     => self::nowrap_schema(),
 				'mark'       => self::mark_schema(),
 				'image'      => self::image_schema(),
+				'video'      => self::video_schema(),
 				'bind'       => self::bind_schema(),
 			),
 			'required'             => array( 'block' ),
@@ -398,6 +418,32 @@ final class Build {
 			);
 		}
 		return $schema;
+	}
+
+	/**
+	 * Schema of the file of a core/video or core/audio, shared by the block edits and the blocks of insert.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function video_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'description'          => __( 'Video of a core/video from the media library: sets src, poster, controls and preload none, also on a video block that is still empty. caption and attributes with tracks or align go in the same edit. Text tracks the block has stay; send tracks when the new video has other captions. On a core/audio it sets the audio file (id only, MP3, M4A or WAV), also on a new core/audio of insert.', 'leitvia-studio' ),
+			'properties'           => array(
+				'id'     => array(
+					'type'        => 'integer',
+					'minimum'     => 1,
+					'description' => __( 'Attachment ID of the video, from leitvia/list-media or leitvia/add-media.', 'leitvia-studio' ),
+				),
+				'poster' => array(
+					'type'        => 'integer',
+					'minimum'     => 1,
+					'description' => __( 'Attachment ID of the image that shows before the video plays. Left out, the poster the video got in leitvia/add-media.', 'leitvia-studio' ),
+				),
+			),
+			'required'             => array( 'id' ),
+			'additionalProperties' => false,
+		);
 	}
 
 	/**
@@ -431,11 +477,11 @@ final class Build {
 	}
 
 	/**
-	 * Schema of an HTML anchor, shared by the block edits and the blocks of insert.
+	 * Schema of an HTML anchor, shared by the block edits, the blocks of insert and update-content.
 	 *
 	 * @return array<string, mixed>
 	 */
-	private static function anchor_schema(): array {
+	public static function anchor_schema(): array {
 		return array(
 			'type'        => array( 'string', 'null' ),
 			'maxLength'   => 100,
@@ -472,7 +518,7 @@ final class Build {
 				'enum'        => array( 'after', 'before' ),
 				'description' => __( 'With insert or move only: after (the default) or before the block of the edit, or of move.', 'leitvia-studio' ),
 			),
-			'insert'   => array( 'description' => __( 'A new block right after the block (or before it with position before), in the same parent; a static block starts from the example of the catalog. Later edits reach it and its inner blocks by the IDs they get. To replace a block, insert the new one first, check it, then remove the old one.', 'leitvia-studio' ) ) + self::block_schema( 2 ),
+			'insert'   => self::insert_schema(),
 			'replace'  => array(
 				'description' => __( 'A new block in place of the block, as insert and then remove, with the rules of both, such as leitvia/consent-embed with url and title in place of a video, audio file or player of another host, or a core/paragraph in place of a classic block. Works on the top level of older content as well. It takes the same block as insert.', 'leitvia-studio' ),
 				'type'        => 'object',
@@ -501,6 +547,21 @@ final class Build {
 				'description' => __( 'Replaces a core/group, such as a notice box, by its blocks, unchanged; the reverse of wrap. The blocks take the place and the ID of the group and of the blocks after it.', 'leitvia-studio' ),
 			),
 		);
+	}
+
+	/**
+	 * Schema of insert: a block of block_schema() that also takes position, so a position sent inside insert reaches
+	 * edit() and gets a rejection that says where it belongs, not a bare schema error.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function insert_schema(): array {
+		$schema                           = array( 'description' => __( 'A new block right after the block (or before it with position before, next to insert, not inside it), in the same parent; a static block starts from the example of the catalog. Later edits reach it and its inner blocks by the IDs they get. To replace a block, insert the new one first, check it, then remove the old one.', 'leitvia-studio' ) ) + self::block_schema( 2 );
+		$schema['properties']['position'] = array(
+			'type'        => 'string',
+			'description' => __( 'Not here: position stands next to insert in the edit, such as {"block": "p:0.1", "insert": {…}, "position": "before"}.', 'leitvia-studio' ),
+		);
+		return $schema;
 	}
 
 	/**
@@ -545,31 +606,9 @@ final class Build {
 				'anchor'       => self::anchor_schema(),
 				'bind'         => self::bind_schema(),
 				'table'        => self::table_schema(),
-				'columns'      => array(
-					'type'        => 'integer',
-					'minimum'     => 1,
-					'maximum'     => 6,
-					'description' => __( 'Column count of a grid or a gallery: a group or post template with the layout grid, such as the cards of a teaser pattern, or a gallery block. Four cards take 2: with 4 a narrower window still wraps to 3 + 1.', 'leitvia-studio' ),
-				),
+				'columns'      => self::columns_schema(),
 				'image'        => self::image_schema(),
-				'video'        => array(
-					'type'                 => 'object',
-					'description'          => __( 'Video of a core/video from the media library: sets src, poster, controls and preload none, also on a video block that is still empty. caption and attributes with tracks or align go in the same edit. Text tracks the block has stay; send tracks when the new video has other captions.', 'leitvia-studio' ),
-					'properties'           => array(
-						'id'     => array(
-							'type'        => 'integer',
-							'minimum'     => 1,
-							'description' => __( 'Attachment ID of the video, from leitvia/list-media or leitvia/add-media.', 'leitvia-studio' ),
-						),
-						'poster' => array(
-							'type'        => 'integer',
-							'minimum'     => 1,
-							'description' => __( 'Attachment ID of the image that shows before the video plays. Left out, the poster the video got in leitvia/add-media.', 'leitvia-studio' ),
-						),
-					),
-					'required'             => array( 'id' ),
-					'additionalProperties' => false,
-				),
+				'video'        => self::video_schema(),
 			),
 			'required'             => array( 'block' ),
 			'additionalProperties' => false,
@@ -811,6 +850,20 @@ final class Build {
 	}
 
 	/**
+	 * Schema of the column count of a grid or a gallery, shared by the block edits and update-content.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function columns_schema(): array {
+		return array(
+			'type'        => 'integer',
+			'minimum'     => 1,
+			'maximum'     => 6,
+			'description' => __( 'Column count of a grid or a gallery: a group or post template with the layout grid, such as the cards of a teaser pattern, or a gallery block. Four cards take 2: with 4 a narrower window still wraps to 3 + 1.', 'leitvia-studio' ),
+		);
+	}
+
+	/**
 	 * Schema of a caption, shared by the block edits and update-content.
 	 *
 	 * @return array<string, mixed>
@@ -853,10 +906,16 @@ final class Build {
 			$frame['template'] = in_array( 'page-article', $known, true ) ? 'page-article' : 'page';
 		}
 		$template = (string) ( $input['template'] ?? $frame['template'] ?? 'page' );
+		if ( ! isset( $input['template'] ) && 'page' === $type && in_array( (string) ( $input['kind'] ?? '' ), self::LEGAL_TEMPLATE_KINDS, true ) && in_array( 'page-legal', $known, true ) ) {
+			$template = 'page-legal';
+		}
 		if ( isset( $input['template'] ) && ( 'page' !== $type || ! str_starts_with( $template, 'page' ) || ! in_array( $template, $known, true ) ) ) {
 			return Block_Edit::invalid( 'template', __( 'Use a page template of the contract, for example page-docs.', 'leitvia-studio' ), array(), 'leitvia/get-contract' );
 		}
 		$post = (int) ( $input['post'] ?? 0 );
+		if ( $post && isset( $input['status'] ) ) {
+			return Block_Edit::invalid( 'status', __( 'status draft is for a new page. Change the status of an existing one with leitvia/update-content.', 'leitvia-studio' ), array( 'post' => $post ), 'leitvia/update-content' );
+		}
 		if ( $post && ( get_post_type( $post ) !== $type || ! Scope::readable( $post ) ) ) {
 			/* translators: %s: post type. */
 			return Block_Edit::invalid( 'post', sprintf( __( 'Rebuild a %s that agents can read; this frame makes one of that type.', 'leitvia-studio' ), $type ), array( 'post' => $post ), 'leitvia/list-content' );
@@ -879,6 +938,11 @@ final class Build {
 			$meta['_wp_page_template'] = 'page' !== $template ? $template : '';
 		}
 		$legal = in_array( $kind, Autonomy::LEGAL_PAGES, true ) || ( $post && in_array( get_post_meta( $post, '_leitvia_page_kind', true ), Autonomy::LEGAL_PAGES, true ) );
+		$notes = array();
+		$seo   = Seo::page_seo( (array) ( $input['seo'] ?? array() ), array( 'post' => $post ), $notes );
+		if ( is_wp_error( $seo ) ) {
+			return $seo;
+		}
 		return array(
 			'area'   => 'content',
 			'target' => array(
@@ -886,7 +950,8 @@ final class Build {
 				'post_type' => $type,
 			),
 			'kinds'  => $legal ? array( 'legal' ) : array(),
-			'change' => static function ( array $state ) use ( $sections, $input, $meta, $parent, $post ) {
+			'notice' => implode( ' ', $notes ),
+			'change' => static function ( array $state ) use ( $sections, $input, $meta, $parent, $post, $seo ) {
 				$content = self::compose( $sections );
 				if ( is_wp_error( $content ) ) {
 					return $content;
@@ -898,11 +963,14 @@ final class Build {
 				if ( ! $post || isset( $input['slug'] ) ) {
 					$fields['post_name'] = (string) ( $input['slug'] ?? '' );
 				}
+				if ( isset( $input['status'] ) ) {
+					$fields['post_status'] = 'draft';
+				}
 				if ( ! $post || $parent ) {
 					$fields['post_parent'] = $parent;
 				}
 				$fields['meta_input'] = $meta + (array) ( $state['meta_input'] ?? array() );
-				return $fields + $state;
+				return Seo::write_page( $fields + $state, $seo, array( 'post' => $post ) );
 			},
 		);
 	}
@@ -924,7 +992,9 @@ final class Build {
 			// The Lab status goes as lab_status: status is the HTTP status of the rejection.
 			$checked = $pattern['id'] || Foreign_Patterns::is_foreign( $pattern['ref'] );
 			$status  = $checked ? Status::effective( $pattern['id'] ? 'block:' . $pattern['id'] : 'pattern:' . $pattern['ref'] ) : 'approved';
-			if ( 'approved' !== $status ) {
+			// Where the host lets the agent decide, its own Lab drafts need no person: the host keeps a restore point.
+			$own = $pattern['id'] && in_array( $status, array( 'draft', 'review' ), true ) && \LeitviaStudio\Gateway\Gateway::agent_decides();
+			if ( 'approved' !== $status && ! $own ) {
 				return Rejection::make( 'leitvia_pattern_not_approved', __( 'This pattern is not approved yet. Use an approved pattern, or ask a person to approve this one in the Lab.', 'leitvia-studio' ), 422, 'lab_status', array( 'pattern' => $pattern['ref'] ), 'leitvia/list-patterns', 'once', array( 'lab_status' => $status ) );
 			}
 			$found[] = $pattern + array( 'edits' => (array) ( $section['edits'] ?? array() ) );
@@ -1083,19 +1153,27 @@ final class Build {
 		$size = strlen( $file );
 		$most = self::max_video_bytes();
 		if ( $size > max( self::MAX_MEDIA_BYTES, $most ) ) {
-			/* translators: %d: largest video in MB */
-			return Block_Edit::invalid( 'size', sprintf( __( 'The file is too large: images, captions and PDF files up to 5 MB, videos up to %d MB.', 'leitvia-studio' ), (int) floor( $most / MB_IN_BYTES ) ) );
+			/* translators: %d: largest video or audio file in MB */
+			return Block_Edit::invalid( 'size', sprintf( __( 'The file is too large: images, captions and PDF files up to 5 MB, videos and audio files up to %d MB.', 'leitvia-studio' ), (int) floor( $most / MB_IN_BYTES ) ) );
 		}
 		$video = Packages::video_type( $file, $name );
-		if ( ! $video && $size > self::MAX_MEDIA_BYTES ) {
+		// Audio (MP3, M4A, WAV) takes the limit of a video: an episode or a recorded talk is larger than 5 MB.
+		$audio = $video ? null : Packages::audio_type( $file, $name );
+		if ( ! $video && ! $audio && $size > self::MAX_MEDIA_BYTES ) {
 			return Block_Edit::invalid( 'size', __( 'The file is larger than 5 MB.', 'leitvia-studio' ) );
 		}
-		if ( $video && $size > $most ) {
-			/* translators: %d: largest video in MB */
-			return Block_Edit::invalid( 'size', sprintf( __( 'The video is larger than %d MB.', 'leitvia-studio' ), (int) floor( $most / MB_IN_BYTES ) ) );
+		if ( ( $video || $audio ) && $size > $most ) {
+			return Block_Edit::invalid(
+				'size',
+				$video
+					/* translators: %d: largest video in MB */
+					? sprintf( __( 'The video is larger than %d MB.', 'leitvia-studio' ), (int) floor( $most / MB_IN_BYTES ) )
+					/* translators: %d: largest audio file in MB */
+					: sprintf( __( 'The audio file is larger than %d MB.', 'leitvia-studio' ), (int) floor( $most / MB_IN_BYTES ) )
+			);
 		}
 		$track = null;
-		$type  = $video ?? Packages::image_type( $file, $name );
+		$type  = $video ?? $audio ?? Packages::image_type( $file, $name );
 		if ( ! $type ) {
 			// A captions file and a PDF show no picture: neither takes alt text.
 			$track = Packages::track_type( $file, $name ) ?? Packages::document_type( $file, $name );
@@ -1107,7 +1185,7 @@ final class Build {
 			return Block_Edit::invalid( 'type', __( 'SVG files are not added: they can hold scripts that run in the browser of a visitor. Render the SVG as a PNG or WebP with a transparent background at twice the width it shows at (720 px for a logo 360 px wide) and add that file; the site logo then takes its ID with leitvia/set-site-identity.', 'leitvia-studio' ), array(), 'leitvia/set-site-identity' );
 		}
 		if ( ! $type ) {
-			return Block_Edit::invalid( 'type', __( 'Only images of a type this site allows can be added, JPEG, PNG, GIF, WebP or AVIF, WebVTT files that start with WEBVTT in UTF-8, videos as MP4 with H.264 or WebM, and PDF files.', 'leitvia-studio' ) );
+			return Block_Edit::invalid( 'type', __( 'Only images of a type this site allows can be added, JPEG, PNG, GIF, WebP or AVIF, WebVTT files that start with WEBVTT in UTF-8, videos as MP4 with H.264 or WebM, audio as MP3, M4A or WAV, and PDF files.', 'leitvia-studio' ) );
 		}
 		if ( isset( $input['replace'] ) ) {
 			return self::replace_media( (int) $input['replace'], $input, $file, $type );
@@ -1135,11 +1213,11 @@ final class Build {
 			);
 		}
 		$name     = $type['name'];
-		$findings = $track || $video ? array() : Content_Checks::alt_text( self::image_markup( $name, $decorative ? '' : $alt, $decorative ), array( 'post_type' => 'page' ) );
+		$findings = $track || $video || $audio ? array() : Content_Checks::alt_text( self::image_markup( $name, $decorative ? '' : $alt, $decorative ), array( 'post_type' => 'page' ) );
 		if ( $findings ) {
 			return Rejection::make( 'leitvia_check_failed', __( 'The image needs alt text that describes it, or mark it as decorative.', 'leitvia-studio' ), 422, 'checks', array(), '', 'once', array( 'findings' => $findings ) );
 		}
-		$alt   = $video || 'application/pdf' === $type['type'] ? '' : $alt;
+		$alt   = $video || $audio || 'application/pdf' === $type['type'] ? '' : $alt;
 		$title = (string) ( $input['title'] ?? '' );
 		if ( ! empty( $input['ai_generated'] ) ) {
 			if ( $track ) {
@@ -1220,8 +1298,8 @@ final class Build {
 	}
 
 	/**
-	 * Largest video add-media takes, in bytes: 50 MB unless the filter leitvia_studio_max_video_bytes changes it.
-	 * Images and captions keep 5 MB. The server limits of uploads and request size apply as well.
+	 * Largest video or audio file add-media takes, in bytes: 50 MB unless the filter leitvia_studio_max_video_bytes
+	 * changes it. Images, captions and PDF files keep 5 MB. The server limits of uploads and request size apply as well.
 	 */
 	public static function max_video_bytes(): int {
 		/**
@@ -1415,9 +1493,11 @@ final class Build {
 	 * @return string|\WP_Error
 	 */
 	public static function edit( string $content, array $edits, array $target ) {
+		$anchors = array();
 		foreach ( array_values( $edits ) as $index => $edit ) {
-			$block  = (string) ( $edit['block'] ?? '' );
-			$change = array_intersect_key( (array) $edit, array_flip( self::CHANGES ) );
+			$block   = (string) ( $edit['block'] ?? '' );
+			$anchors = array_merge( $anchors, Block_Edit::anchors( (array) $edit ), Block_Edit::anchors( (array) ( $edit['insert'] ?? array() ) ), Block_Edit::anchors( (array) ( $edit['replace'] ?? array() ) ) );
+			$change  = array_intersect_key( (array) $edit, array_flip( self::CHANGES ) );
 			// New cells in a pattern section: the caption of the pattern is sample text about its sample table (source,
 			// date), so it goes unless the edit names one.
 			if ( ( isset( $target['pattern'] ) || isset( $target['block'] ) ) && isset( $change['table'] ) && ! array_key_exists( 'caption', $change ) && ! isset( $change['table']['caption'] ) ) {
@@ -1427,16 +1507,20 @@ final class Build {
 			if ( $structure && ( $change || count( $structure ) > 1 ) ) {
 				return Block_Edit::invalid( 'structure', __( 'An edit with remove, repeat, insert, move, replace, wrap or unwrap changes nothing else. Send them and text changes as edits of their own.', 'leitvia-studio' ), $target + array( 'block' => $block ) );
 			}
+			if ( isset( $edit['insert']['position'] ) || isset( $edit['replace']['position'] ) ) {
+				return Block_Edit::invalid( 'structure', __( 'position stands next to insert, not inside it: {"block": "<ID>", "insert": {"block": "core/paragraph", "text": "…"}, "position": "before"}. A list takes its entries as inner, one core/list-item with text each.', 'leitvia-studio' ), $target + array( 'block' => $block ) );
+			}
 			if ( isset( $edit['position'] ) && ! isset( $structure['insert'] ) && ! isset( $structure['move'] ) ) {
 				return Block_Edit::invalid( 'structure', __( 'position goes with insert or move only.', 'leitvia-studio' ), $target + array( 'block' => $block ) );
 			}
 			// replace is an insert right after the block and its removal, so both rules apply.
+			// Anchors count on the result of all edits (below), so one moves from a block to another in any order.
 			$content = match ( true ) {
-				isset( $structure['replace'] ) => Block_Edit::structure( $content, $block, array( 'insert' => $structure['replace'] ), $target ),
-				(bool) $structure              => Block_Edit::structure( $content, $block, $structure + array_intersect_key( (array) $edit, array( 'position' => true ) ), $target ),
-				default                        => Block_Edit::apply( $content, $block, $change, $target ),
+				isset( $structure['replace'] ) => Block_Edit::structure( $content, $block, array( 'insert' => $structure['replace'] ), $target, false ),
+				(bool) $structure              => Block_Edit::structure( $content, $block, $structure + array_intersect_key( (array) $edit, array( 'position' => true ) ), $target, false ),
+				default                        => Block_Edit::apply( $content, $block, $change, $target, false ),
 			};
-			$content = isset( $structure['replace'] ) && ! is_wp_error( $content ) ? Block_Edit::structure( $content, $block, array( 'remove' => true ), $target ) : $content;
+			$content = isset( $structure['replace'] ) && ! is_wp_error( $content ) ? Block_Edit::structure( $content, $block, array( 'remove' => true ), $target, false ) : $content;
 			if ( is_wp_error( $content ) ) {
 				// The edits of one call are one write: the first that fails stops all of them, and the rejection names it.
 				$data = (array) $content->get_error_data();
@@ -1444,7 +1528,7 @@ final class Build {
 				return $content;
 			}
 		}
-		return $content;
+		return $anchors ? Block_Edit::unique_anchors( $content, $anchors, $target ) : $content;
 	}
 
 	/**

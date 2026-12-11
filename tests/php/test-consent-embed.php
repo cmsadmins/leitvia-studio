@@ -52,6 +52,15 @@ class Test_Consent_Embed extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A YouTube page address plays as the player of YouTube without cookies, with the origin it asks for.
+	 */
+	public function test_youtube_page_address_becomes_the_player(): void {
+		foreach ( array( 'https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=3s', 'https://youtu.be/aqz-KE-bpKQ?si=x', 'https://www.youtube.com/shorts/aqz-KE-bpKQ' ) as $url ) {
+			$this->assertStringContainsString( '<iframe src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ" title="Video" loading="lazy" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="strict-origin-when-cross-origin">', self::render( array( 'url' => $url, 'title' => 'Video' ) ), $url ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Test.
+		}
+	}
+
+	/**
 	 * The page without the content of <template> elements.
 	 *
 	 * @param string $html Rendered HTML.

@@ -200,6 +200,21 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$this->assertSame( array( 'warning:p:0.0.0' ), $found( $cite ), 'empty citation' );
 		$this->assertSame( array(), $found( str_replace( ',"patternName":"leitvia/content-quote"', '', $content ) ), 'no pattern' );
 
+		// The quote text sent once more word for word is meant as it stands.
+		$plain = trim( wp_strip_all_tags( parse_blocks( $content )[0]['innerBlocks'][0]['innerBlocks'][0]['innerHTML'] ) );
+		$kept  = Block_Edit::apply( $cite, 'p:0.0.0', array( 'text' => $plain ) );
+		$this->assertIsString( $kept );
+		$this->assertSame( array(), $found( $kept ), 'own text' );
+
+		// The fixed headings of the accessibility statement stay, its sample paragraphs not.
+		$statement = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'leitvia/page-accessibility-statement' );
+		$this->assertNotNull( $statement );
+		$wrap = static fn( string $inner ): string => '<!-- wp:group {"metadata":{"patternName":"leitvia/page-accessibility-statement"}} --><div class="wp-block-group">' . $inner . '</div><!-- /wp:group -->';
+		$this->assertNotSame( array(), $found( $wrap( (string) $statement['content'] ) ), 'sample paragraphs' );
+		preg_match_all( '#<!-- wp:heading.*?<!-- /wp:heading -->#s', (string) $statement['content'], $headings );
+		$this->assertNotSame( array(), $headings[0] );
+		$this->assertSame( array(), $found( $wrap( implode( '', $headings[0] ) ) ), 'fixed headings' );
+
 		// The heading of a pattern that lists posts of the site is its standard label, not a sample.
 		$news = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'leitvia/teaser-related-news' );
 		$this->assertNotNull( $news );
@@ -244,11 +259,23 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 	public function test_registry(): void {
 		$checks = leitvia_studio()->registry( 'checks' );
 		$this->assertSame(
-			array( 'leitvia/headings', 'leitvia/alt-text', 'leitvia/link-text', 'leitvia/block-validity', 'leitvia/unregistered', 'leitvia/shortcodes', 'leitvia/image-height', 'leitvia/anchors', 'leitvia/content-tokens', 'leitvia/content-contrast', 'leitvia/query-context', 'leitvia/bindings', 'leitvia/template-parts', 'leitvia/repeated-icons', 'leitvia/sample-text' ),
+			array( 'leitvia/headings', 'leitvia/alt-text', 'leitvia/link-text', 'leitvia/block-validity', 'leitvia/unregistered', 'leitvia/shortcodes', 'leitvia/image-height', 'leitvia/anchors', 'leitvia/content-tokens', 'leitvia/content-contrast', 'leitvia/query-context', 'leitvia/bindings', 'leitvia/template-parts', 'leitvia/repeated-icons', 'leitvia/sample-text', 'leitvia/placeholders' ),
 			array_keys( $checks->all( array( 'scope' => 'content' ) ) )
 		);
 		$this->assertSame( array( 'leitvia/page-structure', 'leitvia/composition' ), array_keys( $checks->all( array( 'scope' => 'page' ) ) ) );
 		$this->assertSame( array(), Content_Checks::run( self::fixture( 'block-validity-bad' ), array( 'post_type' => 'leitvia_tokens' ) ) );
+	}
+
+	/**
+	 * A text in square brackets with a capital letter is a placeholder the person still fills in (kit settings such as
+	 * [IBAN], Patrick's test 09.12.2026); shortcodes, [[escaped]] and code are not.
+	 */
+	public function test_placeholders(): void {
+		$context  = array( 'post_type' => 'page' );
+		$findings = Content_Checks::placeholders( "<!-- wp:paragraph -->\n<p>Account: [IBAN], [BIC] and [gallery] or [[Name]]</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>[Example]</code></pre>\n<!-- /wp:code -->", $context );
+		$this->assertSame( array( 'A placeholder is still on the page: [IBAN], [BIC].' ), array_column( $findings, 'message' ) );
+		$this->assertSame( array( 'warning' ), array_column( $findings, 'severity' ) );
+		$this->assertSame( array(), Content_Checks::placeholders( "<!-- wp:paragraph -->\n<p>No placeholder here.</p>\n<!-- /wp:paragraph -->", $context ) );
 	}
 
 	/**
@@ -1409,6 +1436,15 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$this->assertSame( array( 'p:1', 'p:2' ), array_column( $found, 'block' ) );
 		$this->assertSame( array( 'warning', 'warning' ), array_column( $found, 'severity' ) );
 		$this->assertStringContainsString( (string) $target, $found[0]['fix'] );
+
+		// A link to the address of the post being written finds the anchors of its new content, not of the saved one.
+		$own     = $link( $path . '#parking-new' ) . '<!-- wp:heading --><h2 class="wp-block-heading" id="parking-new">Parking</h2><!-- /wp:heading -->';
+		$context = array(
+			'post_type' => 'page',
+			'post'      => $target,
+		);
+		$this->assertSame( array(), Content_Checks::anchors( $own, $context ), 'the new content of the post counts' );
+		$this->assertCount( 1, Content_Checks::anchors( $link( $path . '#parking-new' ), $context ), 'an anchor the new content lacks still warns' );
 
 		$post  = self::factory()->post->create( array( 'post_content' => $content ) );
 		$items = wp_get_ability( 'leitvia/audit-site' )->execute( array( 'after' => $post - 1 ) )['items'];

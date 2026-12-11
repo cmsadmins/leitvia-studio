@@ -2,6 +2,7 @@ import { registerBlockType } from '@wordpress/blocks';
 import { useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
 import metadata from './block.json';
 import './style.scss';
+import { innerTemplate } from '../../lib/inner-template';
 
 const TEMPLATE = [
 	[ 'core/image' ],
@@ -10,11 +11,12 @@ const TEMPLATE = [
 ];
 
 registerBlockType( metadata.name, {
+	template: TEMPLATE,
 	edit: function Edit() {
 		return (
 			<div
 				{ ...useInnerBlocksProps( useBlockProps(), {
-					template: TEMPLATE,
+					...innerTemplate( TEMPLATE ),
 				} ) }
 			/>
 		);

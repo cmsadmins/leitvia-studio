@@ -14,6 +14,10 @@ wp plugin install https://downloads.wordpress.org/plugin/mcp-adapter.0.7.2.zip -
 
 Leave the experiment MCP Access of the AI plugin off on such a site: it installs the newest MCP Adapter from WordPress.org.
 
+## Split large briefs
+
+An agent that reads a whole design, concept and SEO brief and every photo before it builds runs out of context and restarts without building a page. Give it the briefing and the site wide steps (setup, brand) as the first task, then one task per page with only the part of the design, concept and SEO brief for that page, and the accessibility check as the last task. Each task starts from the contract and the package key, so nothing has to stay in the context in between.
+
 ## Test license of Pro
 
 A test or demo site on your own machine (WordPress Playground or wp-env, both with `WP_ENVIRONMENT_TYPE` `local`) has no license key. How the operator unlocks Pro there before the agent starts is in the skills of Pro (references of the skill for industry recipes, section "Test and demo sites"); it works only on such a local site. Check it before the first run: `leitvia/list-recipes` reports the recipe of the briefing as `available: true`.

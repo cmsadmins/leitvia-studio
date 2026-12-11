@@ -313,9 +313,10 @@ final class Clients {
 		if ( 'none' !== ( $meta['token_endpoint_auth_method'] ?? 'none' ) ) {
 			return self::error( 'invalid_client_metadata', 'Only public clients connect: token_endpoint_auth_method none.' );
 		}
+		// Grants unknown here do no harm: the token endpoint serves its own two only (RFC 7591, section 2). Claude lists jwt-bearer.
 		$grants = $meta['grant_types'] ?? array( 'authorization_code' );
-		if ( ! is_array( $grants ) || array_filter( $grants, 'is_string' ) !== $grants || ! in_array( 'authorization_code', $grants, true ) || array_diff( $grants, array( 'authorization_code', 'refresh_token' ) ) ) {
-			return self::error( 'invalid_client_metadata', 'grant_types holds authorization_code and at most refresh_token.' );
+		if ( ! is_array( $grants ) || array_filter( $grants, 'is_string' ) !== $grants || ! in_array( 'authorization_code', $grants, true ) ) {
+			return self::error( 'invalid_client_metadata', 'grant_types must hold authorization_code.' );
 		}
 		return array(
 			'client_name'   => $name,

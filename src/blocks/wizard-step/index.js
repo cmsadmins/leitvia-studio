@@ -15,6 +15,7 @@ import {
 } from '@wordpress/components';
 import metadata from './block.json';
 import save from './save';
+import { innerTemplate } from '../../lib/inner-template';
 
 const TEMPLATE = [ [ 'core/paragraph' ] ];
 
@@ -38,7 +39,7 @@ const fromLines = ( text ) =>
 function Edit( { attributes, setAttributes } ) {
 	const { legend, name, type, required, options } = attributes;
 	const { children, ...props } = useInnerBlocksProps( useBlockProps(), {
-		template: TEMPLATE,
+		...innerTemplate( TEMPLATE ),
 	} );
 	return (
 		<>
@@ -126,4 +127,4 @@ function Edit( { attributes, setAttributes } ) {
 	);
 }
 
-registerBlockType( metadata.name, { edit: Edit, save } );
+registerBlockType( metadata.name, { edit: Edit, save, template: TEMPLATE } );

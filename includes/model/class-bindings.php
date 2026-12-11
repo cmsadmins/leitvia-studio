@@ -143,7 +143,8 @@ final class Bindings {
 		}
 		$value = self::organization( $key ) ?? get_option( Registrar::SETTING_PREFIX . $key, null );
 		$text  = self::format( $field, $value, $block, $attribute, 'address' === $key, $args );
-		// Phone and email a visitor reads in a paragraph or heading are links, so a phone dials them. A button is a link already.
+		// Phone and email a visitor reads in a paragraph or heading are links, so a phone dials them (phone and every
+		// setting <name>_phone of a kit, such as catering_phone). A button is a link already.
 		if ( '' === $text || 'content' !== $attribute || ! in_array( $block->name, array( 'core/paragraph', 'core/heading' ), true ) ) {
 			return $text;
 		}
@@ -151,10 +152,15 @@ final class Bindings {
 		$href  = '';
 		if ( 'email' === $key && is_email( $value ) ) {
 			$href = 'mailto:' . $value;
-		} elseif ( 'phone' === $key && preg_match( '/^\+?[\d\s()\/.-]+$/', $value ) && preg_match_all( '/\d/', $value ) >= 3 ) {
-			// The trunk zero in brackets of an international number is not dialled: +49 (0)89 becomes +4989.
-			$dial = (string) preg_replace( '/\(0\)/', '', $value );
-			$href = 'tel:' . ( str_starts_with( $dial, '+' ) ? '+' : '' ) . preg_replace( '/\D/', '', $dial );
+		} elseif ( ( 'phone' === $key || str_ends_with( $key, '_phone' ) ) && preg_match( '/^\+?[\d\s()\/.-]+$/', $value ) && preg_match_all( '/\d/', $value ) >= 3 ) {
+			// International where the country of the business details tells the calling code (089 … becomes +4989 …).
+			$dial = \LeitviaStudio\Organization\Organization::dial( $value, (string) leitvia_studio_setting( 'organization_country' ) );
+			if ( '' === $dial ) {
+				// The trunk zero in brackets of an international number is not dialled: +49 (0)89 becomes +4989.
+				$dial = (string) preg_replace( '/\(0\)/', '', $value );
+				$dial = ( str_starts_with( $dial, '+' ) ? '+' : '' ) . preg_replace( '/\D/', '', $dial );
+			}
+			$href = 'tel:' . $dial;
 		}
 		return '' === $href ? $text : sprintf( '<a href="%1$s">%2$s</a>', esc_url( $href ), $text );
 	}

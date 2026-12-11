@@ -219,6 +219,7 @@ class Test_Admin extends WP_UnitTestCase {
 		}
 		$_GET = array();
 		$this->assertSame( 10, has_action( 'admin_page_access_denied', array( Admin::class, 'forward' ) ) );
+		$this->assertSame( 10, has_action( 'wp_admin_page_not_found', array( Admin::class, 'forward' ) ) );
 		$this->assertSame( 10, has_action( 'admin_init', array( Admin::class, 'forward' ) ) );
 	}
 

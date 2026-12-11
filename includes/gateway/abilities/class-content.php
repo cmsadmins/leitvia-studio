@@ -13,6 +13,7 @@ use LeitviaStudio\Gateway\Content_Checks;
 use LeitviaStudio\Gateway\Gateway;
 use LeitviaStudio\Gateway\Hashes;
 use LeitviaStudio\Gateway\Packages;
+use LeitviaStudio\Gateway\Pipeline;
 use LeitviaStudio\Gateway\Recipes;
 use LeitviaStudio\Gateway\Rejection;
 use LeitviaStudio\Gateway\Scope;
@@ -138,6 +139,7 @@ final class Content {
 						'description' => __( 'ID of the parent entry of the same hierarchical post type.', 'leitvia-studio' ),
 					),
 					'date'           => $date,
+					'menu_order'     => self::menu_order_schema(),
 					'template'       => array(
 						'type'        => 'string',
 						'description' => __( 'Template of the contract: page templates such as page-docs for pages, single templates for the other types.', 'leitvia-studio' ),
@@ -173,21 +175,7 @@ final class Content {
 						),
 						'description' => __( 'URLs of the sources of the text, stored with it.', 'leitvia-studio' ),
 					),
-					'seo'            => array(
-						'type'                 => 'object',
-						'properties'           => array(
-							'title'       => array(
-								'type'      => 'string',
-								'maxLength' => 200,
-							),
-							'description' => array(
-								'type'      => 'string',
-								'maxLength' => 500,
-							),
-						),
-						'additionalProperties' => false,
-						'description'          => __( 'SEO title and meta description, checked and written as by leitvia/update-seo. With an unsupported SEO plugin they are left out and notice says so.', 'leitvia-studio' ),
-					),
+					'seo'            => Seo::page_schema(),
 				),
 				'required'             => array( 'post_type', 'title' ),
 				'additionalProperties' => false,
@@ -211,8 +199,8 @@ final class Content {
 						'enum' => array_merge( self::LIST_STATUSES, array( 'any' ) ),
 					),
 					'search'       => $search,
-					'since'        => $date + array( 'description' => __( 'Only content modified after this date.', 'leitvia-studio' ) ),
-					'after'        => $date + array( 'description' => __( 'Only content dated after this date.', 'leitvia-studio' ) ),
+					'since'        => array( 'description' => __( 'Only content modified after this date.', 'leitvia-studio' ) ) + $date,
+					'after'        => array( 'description' => __( 'Only content dated after this date.', 'leitvia-studio' ) ) + $date,
 					'limit'        => $limit,
 					'page'         => $page,
 					'terms_of'     => array(
@@ -288,7 +276,7 @@ final class Content {
 		Abilities::read(
 			'leitvia/list-media',
 			__( 'List media', 'leitvia-studio' ),
-			__( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size, alt text, whether it was made with AI, width, height, every size of the image and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order), search text, MIME type and upload date.', 'leitvia-studio' ),
+			__( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size, alt text, whether it was made with AI, focal point, width, height, every size of the image and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order), search text, MIME type and upload date.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -315,7 +303,7 @@ final class Content {
 			),
 			$list,
 			static fn( $input ) => self::media( is_array( $input ) ? $input : array() ),
-			details: __( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size in bytes, alt text, whether it was made with AI (ai, see ai_generated of leitvia/add-media), width, height, sizes (every file of the image with its size name for sizeSlug, width, height, MIME type, file size in bytes and URL, lightest first; a heavy PNG has full-webp, the whole image as WebP) and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order, for example the images of a gallery), by search text in title, caption and file name, MIME type (image, image/png or application/pdf) and uploaded after a date.', 'leitvia-studio' )
+			details: __( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size in bytes, alt text, whether it was made with AI (ai, see ai_generated of leitvia/add-media), focal (the focal point as "x y" from focal of leitvia/set-alt-text, empty for the middle), width, height, sizes (every file of the image with its size name for sizeSlug, width, height, MIME type, file size in bytes and URL, lightest first; a heavy PNG has full-webp, the whole image as WebP) and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order, for example the images of a gallery), by search text in title, caption and file name, MIME type (image, image/png or application/pdf) and uploaded after a date.', 'leitvia-studio' )
 		);
 		Abilities::read(
 			'leitvia/get-site-health',
@@ -341,8 +329,34 @@ final class Content {
 		return array(
 			'type'        => 'string',
 			'pattern'     => '^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$',
-			'description' => __( 'Date in the time zone of the site, YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS.', 'leitvia-studio' ),
+			'description' => __( 'Date in the time zone of the site, YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS. Leave it out to publish now: status publish without a date takes the time of the site.', 'leitvia-studio' ),
 		);
+	}
+
+	/**
+	 * Schema of menu_order, shared by create-content and update-content.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function menu_order_schema(): array {
+		return array(
+			'type'        => 'integer',
+			'minimum'     => -1000000,
+			'maximum'     => 1000000,
+			'description' => __( 'Order of the post among its siblings, lower first (menu_order), such as 10, 20, 30 for espresso before cappuccino in a menu. Lists sorted by order follow it; 0 by default.', 'leitvia-studio' ),
+		);
+	}
+
+	/**
+	 * Rejection of a date that does not fit the status, with the time of the site, so a clock that differs from the one
+	 * of the caller shows. Shared by create-content and update-content.
+	 *
+	 * @param string               $now    Time of the site, Y-m-d H:i:s.
+	 * @param array<string, mixed> $target Target for the rejection.
+	 */
+	public static function invalid_date( string $now, array $target ): \WP_Error {
+		/* translators: %s: date and time of the site, YYYY-MM-DD HH:MM:SS. */
+		return Block_Edit::invalid( 'date', sprintf( __( 'Use a valid date. Status future needs a date in the future, a date in the future needs status future. The time of the site is %s; to publish now, leave the date out.', 'leitvia-studio' ), $now ), $target );
 	}
 
 	/**
@@ -405,14 +419,33 @@ final class Content {
 	public static function terms_schema(): array {
 		return array(
 			'type'                 => 'object',
-			'description'          => __( 'Terms by taxonomy, such as {"category": ["News"], "post_tag": ["events", 12]}: IDs as numbers, names or slugs as text. They replace the terms of that taxonomy.', 'leitvia-studio' ),
+			'description'          => __( 'Terms by taxonomy, such as {"category": ["News"], "post_tag": ["events", 12]}: IDs as numbers, names or slugs as text. A new term with its own slug or description goes as an object, such as {"name": "Garden design", "slug": "garden", "description": "<p>…</p>"}; text makes a term named after the text. They replace the terms of that taxonomy.', 'leitvia-studio' ),
 			'additionalProperties' => array(
 				'type'     => 'array',
 				'maxItems' => 20,
 				'items'    => array(
-					'type'      => array( 'integer', 'string' ),
-					'minLength' => 1,
-					'maxLength' => 200,
+					'type'                 => array( 'integer', 'string', 'object' ),
+					'minLength'            => 1,
+					'maxLength'            => 200,
+					'properties'           => array(
+						'name'        => array(
+							'type'        => 'string',
+							'description' => __( 'Name of the new term.', 'leitvia-studio' ),
+							'minLength'   => 1,
+							'maxLength'   => 200,
+						),
+						'slug'        => array(
+							'type'      => 'string',
+							'maxLength' => 200,
+							'pattern'   => '^[a-z0-9-]*$',
+						),
+						'description' => array(
+							'type'      => 'string',
+							'maxLength' => 10000,
+						),
+					),
+					'required'             => array( 'name' ),
+					'additionalProperties' => false,
 				),
 			),
 		);
@@ -839,20 +872,21 @@ final class Content {
 	/**
 	 * IDs of the terms of a state: a name stays a name until the write, so it finds the term a person added while the
 	 * package waited, else it adds the term. A term with name and slug (a sample term of a building block) is found by
-	 * its slug, then by its name, and added with its slug. Null when a term cannot be added.
+	 * its slug, then by its name, and added with its slug and description. Null when a term cannot be added.
 	 *
-	 * @param array<mixed> $terms    IDs, names and terms with name and slug.
+	 * @param array<mixed> $terms    IDs, names and terms with name, slug and description.
 	 * @param string       $taxonomy Taxonomy.
 	 * @return list<int>|null
 	 */
 	private static function term_ids( array $terms, string $taxonomy ): ?array {
 		$ids = array();
 		foreach ( $terms as $term ) {
-			$slug  = is_array( $term ) ? (string) ( $term['slug'] ?? '' ) : '';
+			$args  = is_array( $term ) ? array_filter( array_intersect_key( $term, array_flip( array( 'slug', 'description' ) ) ), 'is_string' ) : array();
+			$slug  = (string) ( $args['slug'] ?? '' );
 			$term  = is_array( $term ) ? (string) ( $term['name'] ?? $slug ) : $term;
 			$found = '' !== $slug ? get_term_by( 'slug', $slug, $taxonomy ) : false;
 			$found = $found ? $found : ( is_string( $term ) ? get_term_by( 'name', $term, $taxonomy ) : false );
-			$made  = is_string( $term ) && ! $found ? wp_insert_term( wp_slash( $term ), $taxonomy, '' !== $slug ? array( 'slug' => $slug ) : array() ) : null;
+			$made  = is_string( $term ) && ! $found ? Pipeline::write_term( static fn() => wp_insert_term( wp_slash( $term ), $taxonomy, wp_slash( $args ) ) ) : null;
 			if ( is_wp_error( $made ) ) {
 				return null;
 			}
@@ -952,7 +986,7 @@ final class Content {
 		$now  = current_time( 'mysql' );
 		$date = (string) $state['post_date'];
 		if ( ( 'future' === $status && $date <= $now ) || ( 'publish' === $status && $dated && $date > $now ) ) {
-			return Block_Edit::invalid( 'date', __( 'Use a valid date. Status future needs a date in the future, a date in the future needs status future.', 'leitvia-studio' ), $target );
+			return self::invalid_date( $now, $target );
 		}
 		if ( 'publish' === $status && ! $dated && 'publish' !== $state['post_status'] ) {
 			$state['post_date'] = $now;
@@ -1008,7 +1042,7 @@ final class Content {
 		$date   = isset( $input['date'] ) ? self::date( (string) $input['date'] ) : '';
 		$now    = current_time( 'mysql' );
 		if ( null === $date || ( 'future' === $status && ( '' === $date || $date <= $now ) ) || ( 'publish' === $status && $date > $now ) ) {
-			return Block_Edit::invalid( 'date', __( 'Use a valid date. Status future needs a date in the future, a date in the future needs status future.', 'leitvia-studio' ), $target );
+			return self::invalid_date( $now, $target );
 		}
 		$parent = (int) ( $input['parent'] ?? 0 );
 		if ( $parent && ( ! is_post_type_hierarchical( $type ) || get_post_type( $parent ) !== $type || ! Scope::readable( $parent ) ) ) {
@@ -1019,6 +1053,9 @@ final class Content {
 			return Block_Edit::invalid( 'kind', __( 'Only pages have a kind.', 'leitvia-studio' ), $target );
 		}
 		$template = (string) ( $input['template'] ?? '' );
+		// A legal text takes the template page-legal of the contract unless the call names one, as in compose-page.
+		$legal    = array_column( (array) ( leitvia_studio_contract()->data()['templates'] ?? array() ), 'slug' );
+		$template = '' === $template && in_array( $kind, Build::LEGAL_TEMPLATE_KINDS, true ) && in_array( 'page-legal', $legal, true ) ? 'page-legal' : $template;
 		$invalid  = '' === $template ? null : self::invalid_template( $type, $template, $target );
 		if ( $invalid ) {
 			return $invalid;
@@ -1035,14 +1072,12 @@ final class Content {
 		if ( is_wp_error( $media ) ) {
 			return $media;
 		}
-		$none  = null;
 		$notes = array();
-		$seo   = isset( $input['seo'] ) ? Seo::texts( (array) $input['seo'], $target, $none, $notes ) : array();
+		$seo   = Seo::page_seo( (array) ( $input['seo'] ?? array() ), $target, $notes );
 		if ( is_wp_error( $seo ) ) {
 			return $seo;
 		}
-		$notice  = $seo && ! Seo::writable() ? __( 'No SEO plugin Leitvia Studio can write to is active, so the SEO title and description were left out.', 'leitvia-studio' ) : implode( ' ', (array) $notes );
-		$seo     = '' === $notice ? $seo : array();
+		$notice  = implode( ' ', $notes );
 		$meta    = array_filter(
 			array(
 				'_wp_page_template'  => $template,
@@ -1068,6 +1103,7 @@ final class Content {
 					'post_excerpt' => (string) ( $input['excerpt'] ?? '' ),
 					'post_name'    => (string) ( $input['slug'] ?? '' ),
 					'post_parent'  => $parent,
+					'menu_order'   => (int) ( $input['menu_order'] ?? 0 ),
 					'post_status'  => $status,
 					'post_date'    => (string) $date,
 					'terms'        => array_fill_keys( self::taxonomies( $type ), array() ),
@@ -1083,7 +1119,7 @@ final class Content {
 					/* translators: %s: field labels */
 					return Block_Edit::invalid( 'required', sprintf( __( 'Set these required fields before publishing, or create a draft: %s.', 'leitvia-studio' ), implode( ', ', $missing ) ), array( 'post' => 0 ), 'leitvia/get-content-model' );
 				}
-				$state = Seo::write_texts( $state, $seo, array( 'post' => 0 ) );
+				$state = Seo::write_page( $state, $seo, array( 'post' => 0 ) );
 				if ( is_wp_error( $state ) ) {
 					return $state;
 				}
@@ -1165,10 +1201,10 @@ final class Content {
 	 * as in core; they are added when the post is written, see set_terms(), so a change package shows them by name.
 	 *
 	 * @param string               $taxonomy Taxonomy.
-	 * @param array<mixed>         $values   IDs, names or slugs.
+	 * @param array<mixed>         $values   IDs, names or slugs, or new terms as name, slug and description.
 	 * @param array<string, mixed> $state    State.
 	 * @param array<string, mixed> $target   Target for rejections.
-	 * @return list<int|string>|\WP_Error
+	 * @return list<int|string|array<string, string>>|\WP_Error
 	 */
 	private static function terms( string $taxonomy, array $values, array $state, array $target ) {
 		$object = get_taxonomy( $taxonomy );
@@ -1181,6 +1217,30 @@ final class Content {
 		$ids = array();
 		$new = array();
 		foreach ( $values as $value ) {
+			if ( is_array( $value ) ) {
+				// A new term with its own name, slug and description: found by its slug, else by its name, else added
+				// with all three when the post is written (term_ids()), so the term never takes its slug as its name.
+				$named = array_filter(
+					array(
+						'name'        => trim( sanitize_text_field( (string) ( $value['name'] ?? '' ) ) ),
+						'slug'        => sanitize_title( (string) ( $value['slug'] ?? '' ) ),
+						'description' => wp_kses_post( (string) ( $value['description'] ?? '' ) ),
+					)
+				);
+				$term  = '' !== ( $named['slug'] ?? '' ) ? get_term_by( 'slug', $named['slug'], $taxonomy ) : false;
+				$term  = $term instanceof \WP_Term ? $term : get_term_by( 'name', (string) ( $named['name'] ?? '' ), $taxonomy );
+				if ( $term instanceof \WP_Term ) {
+					$ids[] = $term->term_id;
+				} elseif ( ! isset( $named['name'] ) ) {
+					return Block_Edit::invalid( 'term', __( 'A new term needs a name.', 'leitvia-studio' ), $target + array( 'taxonomy' => $taxonomy ) );
+				} elseif ( ! current_user_can( $object->cap->edit_terms ) ) {
+					/* translators: %s: term as sent */
+					return Rejection::make( 'leitvia_forbidden', sprintf( __( 'Your user may not create the term %s. Use an existing term.', 'leitvia-studio' ), $named['name'] ), 403, 'capability', $target + array( 'taxonomy' => $taxonomy ), '', 'never' );
+				} else {
+					$new[ 'n:' . $named['name'] ] = $named;
+				}
+				continue;
+			}
 			$term = is_int( $value ) ? get_term( $value, $taxonomy ) : get_term_by( 'name', (string) $value, $taxonomy );
 			$term = $term instanceof \WP_Term || is_int( $value ) ? $term : get_term_by( 'slug', sanitize_title( (string) $value ), $taxonomy );
 			if ( $term instanceof \WP_Term ) {
@@ -1191,13 +1251,13 @@ final class Content {
 			} elseif ( $object->hierarchical && ! current_user_can( $object->cap->edit_terms ) ) {
 				/* translators: %s: term as sent */
 				return Rejection::make( 'leitvia_forbidden', sprintf( __( 'Your user may not create the term %s. Use an existing term.', 'leitvia-studio' ), (string) $value ), 403, 'capability', $target + array( 'taxonomy' => $taxonomy ), '', 'never' );
-			} else {
-				$new[] = trim( (string) $value );
+			} elseif ( '' !== trim( (string) $value ) ) {
+				$new[ 'n:' . trim( (string) $value ) ] ??= trim( (string) $value );
 			}
 		}
 		$ids = array_values( array_unique( $ids ) );
 		sort( $ids );
-		return array_merge( $ids, array_values( array_unique( array_filter( $new ) ) ) );
+		return array_merge( $ids, array_values( $new ) );
 	}
 
 	/**
@@ -1428,6 +1488,7 @@ final class Content {
 				'filesize' => (int) ( $meta['filesize'] ?? wp_filesize( (string) get_attached_file( $post->ID ) ) ),
 				'alt'      => (string) get_post_meta( $post->ID, '_wp_attachment_image_alt', true ),
 				'ai'       => (bool) get_post_meta( $post->ID, self::AI_META, true ),
+				'focal'    => (string) get_post_meta( $post->ID, \LeitviaStudio\Media_Focal::META, true ),
 				'width'    => (int) ( $meta['width'] ?? 0 ),
 				'height'   => (int) ( $meta['height'] ?? 0 ),
 				'sizes'    => \LeitviaStudio\Media_Formats::sizes( $post->ID ),

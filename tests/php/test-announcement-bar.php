@@ -87,7 +87,7 @@ class Test_Announcement_Bar extends WP_UnitTestCase {
 	 */
 	public function test_post_kses_keeps_inputs_without_handlers(): void {
 		$html = wp_kses_post( '<label><input type="radio" name="leitvia-pricing-a" value="yearly" checked onclick="x()"></label>' );
-		$this->assertStringContainsString( '<input type="radio" name="leitvia-pricing-a" value="yearly" checked>', $html );
+		$this->assertTrue( \LeitviaStudio\Gateway\Pipeline::same_markup( '<label><input type="radio" name="leitvia-pricing-a" value="yearly" checked></label>', $html ), $html );
 		$this->assertStringNotContainsString( 'onclick', $html );
 	}
 }

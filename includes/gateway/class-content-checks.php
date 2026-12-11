@@ -70,12 +70,19 @@ final class Content_Checks {
 		'leitvia/template-parts'   => array( 'content', 'template_parts' ),
 		'leitvia/repeated-icons'   => array( 'content', 'repeated_icons' ),
 		'leitvia/sample-text'      => array( 'content', 'sample_text' ),
+		'leitvia/placeholders'     => array( 'content', 'placeholders' ),
 	);
 
 	/**
 	 * Shortest sample text sample_text() reports: shorter texts such as "Contact" or "Learn more" may stay on purpose.
 	 */
 	private const SAMPLE_MIN = 20;
+
+	/**
+	 * Patterns whose headings are the fixed outline of a legal text, such as the parts BITV 2.0 asks of an
+	 * accessibility statement: sample_text() leaves their headings alone, their sample paragraphs not.
+	 */
+	public const FIXED_HEADINGS = array( 'leitvia/page-accessibility-statement' );
 
 	/**
 	 * Registers the checks. Runs on leitvia_studio_init.
@@ -100,6 +107,7 @@ final class Content_Checks {
 			'leitvia/template-parts'   => __( 'Header, main and footer of a template', 'leitvia-studio' ),
 			'leitvia/repeated-icons'   => __( 'The same icon twice in a section', 'leitvia-studio' ),
 			'leitvia/sample-text'      => __( 'Sample text of a pattern left on the page', 'leitvia-studio' ),
+			'leitvia/placeholders'     => __( 'Placeholders in square brackets', 'leitvia-studio' ),
 		);
 		foreach ( self::CHECKS as $name => [ $scope, $method ] ) {
 			$studio->registry( 'checks' )->register(
@@ -455,23 +463,33 @@ final class Content_Checks {
 		if ( ! self::applies( $context ) || ! self::content_type( $context ) ) {
 			return array();
 		}
+		$findings = array();
+		foreach ( self::walk( $content ) as [ $block, $id ] ) {
+			if ( \LeitviaStudio\Model\Building_Block_Views::unmet( $block ) ) {
+				/* translators: %s: pattern name. */
+				$findings[] = array( 'code' => 'leitvia_hidden_section' ) + self::finding( 'leitvia/hidden-section', 'warning', (string) $id, sprintf( __( 'Visitors do not see this section: the content the pattern %s shows is not on the site.', 'leitvia-studio' ), (string) $block['attrs']['metadata']['patternName'] ), __( 'Set up its building block (leitvia/list-building-blocks), set postType of its lists to content the site has, or use another pattern.', 'leitvia-studio' ) );
+			}
+		}
 		[ $types, $first ] = self::scan_unregistered( $content, true );
 		if ( ! $types ) {
-			return array();
+			return $findings;
 		}
 		$list = implode( ', ', array_map( static fn( string $name, int $count ): string => $name . ' (' . $count . ')', array_keys( $types ), $types ) );
-		return array(
+		return array_merge(
+			$findings,
 			array(
-				'code'  => 'leitvia_unregistered_block',
-				'types' => $types,
-			) + self::finding(
-				'leitvia/unregistered',
-				'warning',
-				$first,
-				/* translators: %s: block types with their count, for example acf/hero (2). */
-				sprintf( __( 'Blocks of types that are not registered render nothing: %s.', 'leitvia-studio' ), $list ),
-				__( 'Activate the plugin that provides them, or rebuild their content with blocks from leitvia/list-blocks; the text is in their saved HTML.', 'leitvia-studio' )
-			),
+				array(
+					'code'  => 'leitvia_unregistered_block',
+					'types' => $types,
+				) + self::finding(
+					'leitvia/unregistered',
+					'warning',
+					$first,
+					/* translators: %s: block types with their count, for example acf/hero (2). */
+					sprintf( __( 'Blocks of types that are not registered render nothing: %s.', 'leitvia-studio' ), $list ),
+					__( 'Activate the plugin that provides them, or rebuild their content with blocks from leitvia/list-blocks; the text is in their saved HTML.', 'leitvia-studio' )
+				),
+			)
 		);
 	}
 
@@ -558,6 +576,77 @@ final class Content_Checks {
 				/* translators: %s: shortcodes with the ID of their block, for example [vc_row] (p:0). */
 				sprintf( __( 'Shortcodes that no plugin handles show as text: %s.', 'leitvia-studio' ), $list ),
 				__( 'Rebuild their content with blocks from leitvia/list-blocks and remove the shortcodes, or activate the plugin that provides them.', 'leitvia-studio' )
+			),
+		);
+	}
+
+	/**
+	 * Text in square brackets that starts with a capital letter, such as [IBAN] or [Register court and number]: kits and
+	 * patterns mark with it what the person still has to fill in. A block bound to a site setting counts with the value
+	 * it shows. Code and preformatted blocks are skipped, so are shortcodes (lower case) and escaped [[name]]. A warning
+	 * per block.
+	 *
+	 * @param string               $content Block markup.
+	 * @param array<string, mixed> $context Context.
+	 * @return list<array<string, mixed>>
+	 */
+	public static function placeholders( string $content, array $context ): array {
+		$findings = self::field_placeholders( $context );
+		if ( ! self::applies( $context ) || ( ! str_contains( $content, '[' ) && ! str_contains( $content, '"leitvia/setting"' ) ) ) {
+			return $findings;
+		}
+		foreach ( self::walk( $content ) as [ $block, $id ] ) {
+			if ( in_array( $block['blockName'], array( 'core/code', 'core/preformatted' ), true ) ) {
+				continue;
+			}
+			$html = str_contains( (string) wp_json_encode( $block['attrs']['metadata']['bindings'] ?? array() ), '"leitvia/setting"' ) ? render_block( $block ) : self::html( $block );
+			$text = html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			if ( preg_match_all( '/(?<!\[)\[(\p{Lu}[^\[\]\n]{0,60})\](?!\])/u', $text, $matches ) ) {
+				$findings[] = self::finding(
+					'leitvia/placeholders',
+					'warning',
+					(string) $id,
+					/* translators: %s: list of placeholders such as [IBAN] */
+					sprintf( __( 'A placeholder is still on the page: %s.', 'leitvia-studio' ), '[' . implode( '], [', array_unique( $matches[1] ) ) . ']' ),
+					__( 'Write the real value: a placeholder from a site setting with leitvia/update-site-values, any other with leitvia/update-block.', 'leitvia-studio' )
+				);
+			}
+		}
+		return $findings;
+	}
+
+	/**
+	 * Placeholders in the text fields of an entry of the content model (such as the short text of a dish that a menu
+	 * shows), one warning per entry with the field keys; '' as block, since they live outside the content.
+	 *
+	 * @param array<string, mixed> $context Context with post and post_type.
+	 * @return list<array<string, mixed>>
+	 */
+	private static function field_placeholders( array $context ): array {
+		$post   = (int) ( $context['post'] ?? 0 );
+		$fields = (array) ( Model::current()['postTypes'][ (string) ( $context['post_type'] ?? '' ) ]['fields'] ?? array() );
+		$found  = array();
+		$keys   = array();
+		foreach ( $post ? $fields : array() as $key => $field ) {
+			if ( ! in_array( $field['type'] ?? '', array( 'text', 'textarea' ), true ) ) {
+				continue;
+			}
+			if ( preg_match_all( '/(?<!\[)\[(\p{Lu}[^\[\]\n]{0,60})\](?!\])/u', (string) get_post_meta( $post, (string) $key, true ), $matches ) ) {
+				$found  = array_merge( $found, $matches[1] );
+				$keys[] = (string) $key;
+			}
+		}
+		if ( ! $found ) {
+			return array();
+		}
+		return array(
+			array( 'fields' => $keys ) + self::finding(
+				'leitvia/placeholders',
+				'warning',
+				'',
+				/* translators: 1: list of placeholders such as [IBAN], 2: field keys such as summary. */
+				sprintf( __( 'A placeholder is still in the fields of this entry: %1$s (%2$s).', 'leitvia-studio' ), '[' . implode( '], [', array_unique( $found ) ) . ']', implode( ', ', $keys ) ),
+				__( 'Write the real value into the field with leitvia/update-content (fields).', 'leitvia-studio' )
 			),
 		);
 	}
@@ -667,7 +756,9 @@ final class Content_Checks {
 	 * Check leitvia/sample-text: a section composed from a pattern (metadata.patternName of its root block) still holds a
 	 * text of that pattern word for word, such as the sample name below a quote (its citation) or a sample sentence an
 	 * edit left out. Each block counts with its own text, without its inner blocks, from SAMPLE_MIN characters; texts a
-	 * binding fills do not count, nor a text with a link whose target is not the one of the pattern. A warning per block: the
+	 * binding fills do not count, nor a text with a link whose target is not the one of the pattern, nor a text an edit
+	 * sent word for word as it stood (metadata.leitviaOwnText, see Block_Edit::apply()), nor the headings of the patterns of
+	 * FIXED_HEADINGS. A warning per block: the
 	 * page may keep a sample text on purpose. Patterns that show
 	 * posts of the site (a query, such as the related news of the theme) are left out: their heading is the standard
 	 * label of what they list, not a sample to replace. So are patterns whose texts are the content of the site rather
@@ -711,7 +802,8 @@ final class Content_Checks {
 				}
 			}
 			foreach ( $samples ? self::walk_blocks( array( $section ), 'p:' ) : array() as [ $block, $id ] ) {
-				if ( ! empty( $block['attrs']['metadata']['bindings'] ) || ! isset( $samples[ $plain( $block ) ][ $target( $block ) ] ) ) {
+				$fixed = 'core/heading' === $block['blockName'] && in_array( (string) $pattern['name'], self::FIXED_HEADINGS, true );
+				if ( $fixed || ! empty( $block['attrs']['metadata']['bindings'] ) || ! empty( $block['attrs']['metadata']['leitviaOwnText'] ) || ! isset( $samples[ $plain( $block ) ][ $target( $block ) ] ) ) {
 					continue;
 				}
 				$id         = str_starts_with( (string) $id, 'p:0' ) ? 'p:' . $index . substr( (string) $id, 3 ) : (string) $id;
@@ -722,7 +814,7 @@ final class Content_Checks {
 					'core/quote' === $block['blockName']
 						? __( 'The citation below this quote is still the sample of the pattern.', 'leitvia-studio' )
 						: __( 'This text is still the sample text of the pattern.', 'leitvia-studio' ),
-					__( 'Write the real text with leitvia/update-block (text, for a quote its citation), or send text "" to empty a citation.', 'leitvia-studio' )
+					__( 'Write the real text with leitvia/update-block (text, for a quote its citation), or send text "" to empty a citation. A text that is meant as it stands: send it once more as text, word for word, and the check leaves it.', 'leitvia-studio' )
 				);
 			}
 		}
@@ -751,9 +843,11 @@ final class Content_Checks {
 		if ( ! self::applies( $context ) || ! self::content_type( $context ) || ! str_contains( $content, '#' ) ) {
 			return array();
 		}
+		// The content being written, under the ID of its post: a link to the address of the post itself (/page/#part)
+		// is checked against the new content, not against the saved one (anchor_elsewhere()).
 		$post     = Normalize::parts_post( $content, (int) ( $context['post'] ?? 0 ) ) ?? new \WP_Post(
 			(object) array(
-				'ID'           => 0,
+				'ID'           => (int) ( $context['post'] ?? 0 ),
 				'post_content' => $content,
 				'filter'       => 'raw',
 			)
@@ -1420,8 +1514,15 @@ final class Content_Checks {
 		};
 		$skip    = static fn( $pre, array $block ) => 'core/navigation' === $block['blockName'] ? '' : $pre;
 		add_filter( 'pre_render_block', $skip, 10, 2 );
-		$html    = do_blocks( serialize_blocks( $replace( parse_blocks( (string) $template->content ) ) ) );
+		// The page as composed: a section whose building block still waits in a package (a recipe run) renders once it
+		// lands, so hiding it here would cost the page its h1.
+		$hide  = array( \LeitviaStudio\Model\Building_Block_Views::class, 'hide_unmet' );
+		$hides = remove_filter( 'render_block', $hide, 10 );
+		$html  = do_blocks( serialize_blocks( $replace( parse_blocks( (string) $template->content ) ) ) );
 		remove_filter( 'pre_render_block', $skip, 10 );
+		if ( $hides ) {
+			add_filter( 'render_block', $hide, 10, 2 );
+		}
 		return $html;
 	}
 
@@ -1624,7 +1725,8 @@ final class Content_Checks {
 
 	/**
 	 * Content key of each block by its ID, as findings name it: a hash of the block type, its attributes without the
-	 * leitviaId and its own markup without inner blocks. Blocks that did not change keep their key when a block above
+	 * leitviaId and its own markup without inner blocks, read by Pipeline::canonical_markup() (KSES of WordPress 7.2 sorts
+	 * attributes). Blocks that did not change keep their key when a block above
 	 * them shifts their path IDs or a write gives them a leitviaId, see Pipeline::introduced().
 	 *
 	 * @param string $content Block markup.
@@ -1639,7 +1741,7 @@ final class Content_Checks {
 				unset( $attrs['metadata'] );
 			}
 			// Trimmed: a classic block that moves on the top level only gains or loses the blank lines around it.
-			$keys[ $id ] = md5( (string) $block['blockName'] . wp_json_encode( $attrs ) . trim( self::html( $block ) ) );
+			$keys[ $id ] = md5( (string) $block['blockName'] . wp_json_encode( $attrs ) . wp_json_encode( Pipeline::canonical_markup( trim( self::html( $block ) ) ) ) );
 		}
 		return $keys;
 	}

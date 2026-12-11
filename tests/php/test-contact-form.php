@@ -135,8 +135,12 @@ class Test_Contact_Form extends WP_UnitTestCase {
 			'subjects'  => array( 'Offer', 'Press' ),
 		);
 		$html       = $this->html( $attributes );
-		$this->assertMatchesRegularExpression( '#<label for="[^"]+-topic">Topic</label><select id="[^"]+-topic" name="leitvia_contact_topic" required data-error="[^"]*"><option value="">Please choose</option><option value="Offer">Offer</option><option value="Press">Press</option></select>#', $html );
+		$this->assertMatchesRegularExpression( '#<label for="[^"]+-topic">Topic</label><select id="[^"]+-topic" name="leitvia_contact_topic" required data-error="[^"]*" data-preset="topic"><option value="">Please choose</option><option value="Offer">Offer</option><option value="Press">Press</option></select>#', $html );
 		$this->assertStringNotContainsString( '<select', $this->html( array( 'subjects' => array() ) ) );
+		// The URL parameter of the preset: another name, none, and never markup of a forged name.
+		$this->assertStringContainsString( 'data-preset="thema"', $this->html( $attributes + array( 'subjectParam' => 'thema' ) ) );
+		$this->assertStringNotContainsString( 'data-preset', $this->html( $attributes + array( 'subjectParam' => '' ) ) );
+		$this->assertStringNotContainsString( 'data-preset', $this->html( $attributes + array( 'subjectParam' => '"><script>' ) ) );
 
 		$this->submit( $attributes, array( 'topic' => 'Invented' ) );
 		$this->assertCount( 0, $this->mails );

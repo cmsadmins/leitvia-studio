@@ -851,8 +851,8 @@ final class Read_Audit {
 			}
 		}
 		// Text that says it is a placeholder, as the legal pages of the recipes do ("Placeholder: …", "This page is a
-		// placeholder …"): the sentence once.
-		preg_match_all( '/[^.!?:\n]*\bplaceholder\b[^.!?\n]*/iu', $text, $said );
+		// placeholder …") and those of the kits ("Open question: …"), in English and German: the sentence once.
+		preg_match_all( '/(?:\b(?:open question|offene frage):[^\n]*|[^.!?:\n]*\b(?:placeholder|platzhalter)\b[^.!?\n]*)/iu', $text, $said );
 		foreach ( $said[0] as $sentence ) {
 			$found[ mb_substr( trim( $sentence ), 0, 120 ) ] = true;
 		}
@@ -865,7 +865,10 @@ final class Read_Audit {
 	 * (zoom, slide, wipe, blur, mask and those add-ons mark striking); more than MOTION_SCROLL kinds of scroll effect
 	 * besides parallax; more than MOTION_STRIKING striking or MOTION_MAX animated blocks. The blocks of one section
 	 * with an effect an add-on marks grouped (the icons of a row that draw themselves) count as one. Stagger and
-	 * parallax are part of the motion of any site. Nothing while the site setting is off, since nothing moves then.
+	 * parallax are part of the motion of any site. A block with fade, rise or stagger inside a block whose entry effect
+	 * moves it already (rise on a card of a staggered grid a pattern brings) moves twice: one message names it with its
+	 * ID, the block around it and the section, and it counts no further. Nothing while the site setting is off, since
+	 * nothing moves then.
 	 *
 	 * @param string $content Block markup.
 	 * @return list<string>
@@ -879,18 +882,27 @@ final class Read_Audit {
 		$effects = array();
 		$other   = 0;
 		$grouped = array();
+		$twice   = array();
 		$blocks  = array();
-		foreach ( parse_blocks( $content ) as $section => $block ) {
-			$blocks[] = array( $block, $section );
+		foreach ( Gateway\Block_Ids::blocks( parse_blocks( $content ) ) as $section => $block ) {
+			$name     = (string) ( $block['attrs']['metadata']['patternName'] ?? $block['blockName'] ?? '' );
+			$blocks[] = array( $block, $section, 'p:' . $section, null, $name );
 		}
 		while ( $blocks ) {
-			list( $block, $section ) = array_shift( $blocks );
-			$blocks                  = array_merge( array_map( static fn( array $inner ): array => array( $inner, $section ), (array) ( $block['innerBlocks'] ?? array() ) ), $blocks );
-			$attrs                   = (array) ( $block['attrs'] ?? array() );
-			$name                    = (string) ( $block['blockName'] ?? '' );
+			list( $block, $section, $path, $around, $label ) = array_shift( $blocks );
+			$attrs = (array) ( $block['attrs'] ?? array() );
+			$name  = (string) ( $block['blockName'] ?? '' );
+			$id    = Gateway\Block_Ids::id( $block );
+			$id    = '' !== $id ? $id : $path;
 			// As Animation::render(): the reveal block by its own effect, excluded blocks never.
 			$effect = 'leitvia/reveal' === $name ? (string) ( $attrs['effect'] ?? 'rise' ) : ( in_array( $name, Animation::EXCLUDED, true ) ? '' : ( $attrs['leitviaAnimation'] ?? '' ) );
-			if ( ! is_string( $effect ) || ! isset( $known[ $effect ] ) ) {
+			$effect = is_string( $effect ) && isset( $known[ $effect ] ) ? $effect : '';
+			$inner  = array();
+			foreach ( Gateway\Block_Ids::blocks( (array) ( $block['innerBlocks'] ?? array() ) ) as $index => $child ) {
+				$inner[] = array( $child, $section, $path . '.' . $index, '' !== $effect && 'entry' === $known[ $effect ]['kind'] ? array( $id, $effect ) : $around, $label );
+			}
+			$blocks = array_merge( $inner, $blocks );
+			if ( '' === $effect ) {
 				continue;
 			}
 			$strength = $attrs['leitviaMotion'] ?? $site;
@@ -899,13 +911,18 @@ final class Read_Audit {
 			if ( $known[ $effect ]['grouped'] && ! empty( $grouped[ $section ] ) ) {
 				continue;
 			}
+			if ( $around && in_array( $effect, array( 'fade', 'rise', 'stagger' ), true ) ) {
+				/* translators: 1: block ID, 2: block name, 3: effect, 4: block ID of the block around it, 5: its effect, 6: pattern or block of the section. */
+				$twice[] = sprintf( __( 'Block %1$s (%2$s) has %3$s inside block %4$s, whose %5$s moves it already, so it moves twice (section %6$s). Remove the inner effect; patterns bring their effects.', 'leitvia-studio' ), $id, $name, $effect, $around[0], $around[1], $label );
+				continue;
+			}
 			$grouped[ $section ][ $effect ] = true;
 			$effects[]                      = $effect;
 		}
 		$striking = array_values( array_filter( $effects, static fn( string $effect ): bool => $known[ $effect ]['striking'] ) );
 		$kinds    = array_unique( $striking );
 		$scroll   = array_unique( array_filter( $effects, static fn( string $effect ): bool => 'scroll' === $known[ $effect ]['kind'] && 'parallax' !== $effect ) );
-		$messages = array();
+		$messages = $twice;
 		if ( $other ) {
 			/* translators: 1: number of blocks, 2: site setting motion. */
 			$messages[] = sprintf( _n( '%1$d animated block has a strength of its own (leitviaMotion) instead of the site setting %2$s, so its duration differs.', '%1$d animated blocks have a strength of their own (leitviaMotion) instead of the site setting %2$s, so their durations differ.', $other, 'leitvia-studio' ), $other, $site );
@@ -960,6 +977,28 @@ final class Read_Audit {
 			}
 		}
 		return array_keys( $missing );
+	}
+
+	/**
+	 * Images of other hosts as warnings of a write: the browser of every visitor asks that host before anyone agrees.
+	 *
+	 * @param string $content Block markup.
+	 * @return list<array<string, mixed>>
+	 */
+	public static function foreign_images( string $content ): array {
+		$findings = array();
+		foreach ( self::foreign_media( $content ) as $block => $media ) {
+			if ( isset( $media['image'] ) ) {
+				$findings[] = array( 'block' => $block ) + self::finding(
+					'leitvia/foreign-media',
+					/* translators: %s: host names. */
+					sprintf( __( 'The block loads an image from %s in the browser of every visitor before anyone agrees, which sends the IP address of the visitor there.', 'leitvia-studio' ), implode( ', ', array_unique( $media['image'] ) ) ),
+					__( 'Take the image into the media library with leitvia/add-media (url, alt text) and point the content to the new file with leitvia/localize-media.', 'leitvia-studio' ),
+					'warning'
+				);
+			}
+		}
+		return $findings;
 	}
 
 	/**

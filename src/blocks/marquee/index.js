@@ -3,6 +3,7 @@ import { registerBlockType } from '@wordpress/blocks';
 import { useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
 import metadata from './block.json';
 import './style.scss';
+import { innerTemplate } from '../../lib/inner-template';
 
 const TEMPLATE = [
 	[
@@ -61,6 +62,7 @@ function save() {
 }
 
 registerBlockType( metadata.name, {
+	template: TEMPLATE,
 	edit: function Edit() {
 		return (
 			<div { ...useBlockProps() }>
@@ -68,7 +70,7 @@ registerBlockType( metadata.name, {
 					<div
 						{ ...useInnerBlocksProps(
 							{ className: 'wp-block-leitvia-marquee__track' },
-							{ template: TEMPLATE }
+							innerTemplate( TEMPLATE )
 						) }
 					/>
 				</div>

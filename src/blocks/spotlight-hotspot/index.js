@@ -11,6 +11,7 @@ import { PanelBody, RangeControl } from '@wordpress/components';
 import { useSelect } from '@wordpress/data';
 import metadata from './block.json';
 import './style.scss';
+import { innerTemplate } from '../../lib/inner-template';
 
 const TEMPLATE = [
 	[
@@ -86,7 +87,7 @@ function Edit( { attributes, setAttributes, isSelected, clientId } ) {
 								'wp-block-leitvia-spotlight-hotspot__content',
 							hidden: ! open,
 						},
-						{ template: TEMPLATE }
+						innerTemplate( TEMPLATE )
 					) }
 				/>
 			</div>
@@ -132,4 +133,4 @@ function save( { attributes } ) {
 	);
 }
 
-registerBlockType( metadata.name, { edit: Edit, save } );
+registerBlockType( metadata.name, { edit: Edit, save, template: TEMPLATE } );

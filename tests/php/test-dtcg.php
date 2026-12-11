@@ -37,9 +37,10 @@ class Test_Dtcg extends WP_UnitTestCase {
 			wp_list_pluck( $settings['typography']['fontFamilies']['theme'], 'fontFamily', 'slug' ),
 			wp_list_pluck( $back['typography']['fontFamilies']['theme'], 'fontFamily', 'slug' )
 		);
+		// The accent role points at the heading family and has no font files of its own.
 		$this->assertSame(
-			wp_list_pluck( $settings['typography']['fontFamilies']['theme'], 'fontFace', 'slug' ),
-			wp_list_pluck( $back['typography']['fontFamilies']['theme'], 'fontFace', 'slug' )
+			wp_list_pluck( wp_list_filter( $settings['typography']['fontFamilies']['theme'], array( 'slug' => 'accent' ), 'NOT' ), 'fontFace', 'slug' ),
+			wp_list_pluck( wp_list_filter( $back['typography']['fontFamilies']['theme'], array( 'slug' => 'accent' ), 'NOT' ), 'fontFace', 'slug' )
 		);
 	}
 
@@ -297,6 +298,19 @@ class Test_Dtcg extends WP_UnitTestCase {
 
 		$doc['color']['button'] = $doc['color']['accent'];
 		$this->assertSame( array_merge( $plain, array( 'button' ) ), $slugs( Dtcg::to_settings( $doc, $c ) ) );
+
+		// highlight is decoration without a text contrast duty: a bright yellow on paper (1.26:1) passes the contrast check.
+		unset( $doc['color']['button'] );
+		$doc['color']['highlight'] = array(
+			'$type'  => 'color',
+			'$value' => array(
+				'colorSpace' => 'srgb',
+				'components' => array( 245 / 255, 225 / 255, 28 / 255 ),
+				'hex'        => '#f5e11c',
+			),
+		);
+		$this->assertContains( 'highlight', $slugs( Dtcg::to_settings( $doc, $c ) ) );
+		$this->assertSame( array(), array_filter( \LeitviaStudio\Tokens\Contrast::check_token_set( $doc ), static fn( array $f ): bool => in_array( 'highlight', array( $f['data']['fg'] ?? '', $f['data']['bg'] ?? '' ), true ) ) );
 	}
 
 	/**

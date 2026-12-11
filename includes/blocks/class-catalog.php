@@ -41,7 +41,8 @@ final class Catalog {
 	private const ATTRIBUTE_KEYS = array( 'type', 'enum', 'default', 'items', 'properties', 'source', 'description' );
 
 	/**
-	 * Core blocks whose behavior Studio changes, with the change and their usage rules.
+	 * Core blocks whose behavior Studio changes, with the change and their usage rules; attributes lists what an edit
+	 * sets on a core block whose markup Studio rebuilds only in part.
 	 */
 	private const CORE_EXTENSIONS = array(
 		'core/code'                => array(
@@ -90,6 +91,90 @@ final class Catalog {
 				'useWhen'   => 'Every query loop whose list can run empty, such as current events, the posts of one category or the entries of a type.',
 				'avoidWhen' => 'Outside a core/query, where it renders nothing; a loop that hides its whole section when empty, such as related posts.',
 				'a11y'      => 'Say in one plain sentence that there is nothing to show and, where it helps, where to look instead; no heading of its own.',
+			),
+		),
+		'core/group'               => array(
+			'extension'  => 'A box around other blocks. leitvia/update-block and the edits of compose-page take a block style as className (such as the notice styles note, tip, warning and success), backgroundColor with a light ground of the palette (surface, surface-alt or an extra surface; ink too in a header), align, layout and the gap between its blocks (style.spacing.blockGap); the edit insert and wrap add a new group around blocks, insert also a grid of cells (layout grid, className leitvia-grid-lines for lines between them). Other settings of a group, such as its tag or fixed colors, come from a pattern.',
+			'attributes' => array(
+				'className'       => array(
+					'type'        => 'string',
+					'description' => 'A block style of core/group as is-style-<name>, and leitvia-grid-lines for lines between the cells of a grid, which stays when the block style changes (leitvia-grid-lines is-style-unframed).',
+				),
+				'layout'          => array(
+					'type'                 => 'object',
+					'comment'              => true,
+					'description'          => 'How the group lays out its blocks: {"type": "grid", "columnCount": 4} for a row of cells, with minimumColumnWidth (such as 12rem) so it wraps on narrow screens; {"type": "flex"} for a row, {"type": "constrained"} or {"type": "default"} for blocks one below the other.',
+					'properties'           => array(
+						'type'               => array(
+							'type' => 'string',
+							'enum' => array( 'default', 'constrained', 'flex', 'grid' ),
+						),
+						'columnCount'        => array(
+							'type'    => array( 'integer', 'null' ),
+							'minimum' => 1,
+							'maximum' => 6,
+						),
+						'minimumColumnWidth' => array(
+							'type'    => array( 'string', 'null' ),
+							'pattern' => '^[0-9]{1,3}(\.[0-9]{1,2})?(rem|em|px)$',
+						),
+						'orientation'        => array(
+							'type' => 'string',
+							'enum' => array( 'horizontal', 'vertical' ),
+						),
+						'justifyContent'     => array(
+							'type' => 'string',
+							'enum' => array( 'left', 'center', 'right', 'space-between' ),
+						),
+						'flexWrap'           => array(
+							'type' => 'string',
+							'enum' => array( 'wrap', 'nowrap' ),
+						),
+					),
+					'required'             => array( 'type' ),
+					'additionalProperties' => false,
+				),
+				'style'           => array(
+					'type'                 => 'object',
+					'comment'              => true,
+					'description'          => 'Only the gap between the blocks of the group: {"spacing": {"blockGap": "var:preset|spacing|m"}} with a spacing step of the theme (xxs to xxxl) or "0", null for the gap of the theme. On a grid of cells with leitvia-grid-lines a gap turns the cells into single cards, each with its own line; the other fixed styles of the group stay.',
+					'properties'           => array(
+						'spacing' => array(
+							'type'                 => 'object',
+							'properties'           => array(
+								'blockGap' => array(
+									'type'    => array( 'string', 'null' ),
+									'pattern' => '^(0|var:preset\|spacing\|(xxs|xs|s|m|l|xl|xxl|xxxl))$',
+								),
+							),
+							'required'             => array( 'blockGap' ),
+							'additionalProperties' => false,
+						),
+					),
+					'required'             => array( 'spacing' ),
+					'additionalProperties' => false,
+				),
+				'backgroundColor' => array(
+					'type'        => 'string',
+					'description' => 'A light ground: surface, surface-alt or an extra surface of the token set (surface-extra-<name>); ink too in a header. Only on a group without a fixed or dark ground.',
+				),
+				'align'           => array(
+					'type' => 'string',
+					'enum' => array( 'wide', 'full' ),
+				),
+			),
+			'usage'      => array(
+				'useWhen'   => 'A notice box, or blocks that belong together inside a section.',
+				'avoidWhen' => 'A whole section of a page; compose it from a pattern.',
+				'a11y'      => 'A box that only looks different says nothing to screen readers: start it with a heading or a word such as Note when it matters.',
+			),
+		),
+		'core/search'              => array(
+			'extension' => 'leitvia/update-block and the edits of compose-page and update-template-part take label (the name screen readers announce, shown with showLabel true), placeholder, buttonText and buttonUseIcon; the edit insert adds a search field, such as in a header.',
+			'usage'     => array(
+				'useWhen'   => 'A site with many pages, posts or entries, where visitors look for something by word.',
+				'avoidWhen' => 'A small site whose menu reaches every page.',
+				'a11y'      => 'Give it a label that says what it searches, such as Search the site; a hidden label still names the field for screen readers.',
 			),
 		),
 		'core/tabs'                => array(
@@ -180,7 +265,7 @@ final class Catalog {
 				// A core block whose attributes change through a schema of their own lists that schema, so the catalog
 				// names what leitvia/update-block takes.
 				$core                              = \LeitviaStudio\Gateway\Block_Edit::core_attributes( $name );
-				$entry['attributes']['properties'] = $core ?? $entry['attributes']['properties'];
+				$entry['attributes']['properties'] = $core ?? $extension['attributes'] ?? $entry['attributes']['properties'];
 				$catalog[]                         = $entry;
 			}
 		}

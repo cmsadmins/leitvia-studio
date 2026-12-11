@@ -431,8 +431,10 @@ final class Consent {
 				'Without JavaScript, this site stores no consent: content from other providers stays a link.' => esc_html__( 'Without JavaScript, this site stores no consent: content from other providers stays a link.', 'leitvia-studio' ),
 				'You have not allowed any provider on this site in this browser.' => esc_html__( 'You have not allowed any provider on this site in this browser.', 'leitvia-studio' ),
 				/* translators: %s: provider name, for example YouTube. */
-				'%s is no longer allowed.' => esc_attr__( '%s is no longer allowed. This applies the next time a page loads.', 'leitvia-studio' ),
-				'>Revoke '                 => '>' . esc_html__( 'Revoke', 'leitvia-studio' ) . ' ',
+				'%s is no longer allowed.'      => esc_attr__( '%s is no longer allowed. This applies the next time a page loads.', 'leitvia-studio' ),
+				'>Revoke '                      => '>' . esc_html__( 'Revoke', 'leitvia-studio' ) . ' ',
+				// The intro of the example of the catalog, which agents insert as it is.
+				'>Providers you always allow:<' => '>' . esc_html__( 'Providers you always allow:', 'leitvia-studio' ) . '<',
 			)
 		);
 	}

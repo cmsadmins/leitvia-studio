@@ -527,7 +527,7 @@ class Test_Settings_Registry extends WP_UnitTestCase {
 		$admin   = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		$section = Registry::client_data( $admin )['sections'][0];
 		$this->assertSame( array( 'a', 'b' ), $section['fields'][0]['value'] );
-		$this->assertSame( "<p>First <strong>note</strong> with <a href=\"https://example.org/\">a link</a>.</p>\n<p>Second alert(1)note.</p>\n", $section['description'] );
+		$this->assertContains( $section['description'], array( "<p>First <strong>note</strong> with <a href=\"https://example.org/\">a link</a>.</p>\n<p>Second alert(1)note.</p>\n", "<p>First <strong>note</strong> with <a href=\"https://example.org/\">a link</a>.</p>\n<p>Second note.</p>\n" ), 'KSES before WordPress 7.2 keeps the text of a script, the HTML API drops it' );
 		$this->assertSame( '', Registry::description_html( '' ) );
 
 		// A save of the screen (leitvia_screen) and an action get the display, other clients the stored value.
@@ -1245,7 +1245,7 @@ class Test_Settings_Registry extends WP_UnitTestCase {
 		Registry::register_all();
 		$this->assertSame( array( 'list' ), array_keys( Registry::sections() ) );
 		$this->assertArrayNotHasKey( '', get_registered_settings() );
-		$this->assertSame( "<p>Entries: <strong>0</strong>x</p>\n", Registry::description( 'list' ) );
+		$this->assertContains( Registry::description( 'list' ), array( "<p>Entries: <strong>0</strong>x</p>\n", "<p>Entries: <strong>0</strong></p>\n" ), 'KSES before WordPress 7.2 keeps the text of a script, the HTML API drops it' );
 
 		$GLOBALS['wp_rest_server'] = null;
 		$admin                     = self::factory()->user->create( array( 'role' => 'administrator' ) );
@@ -1255,17 +1255,19 @@ class Test_Settings_Registry extends WP_UnitTestCase {
 		$request->set_body( (string) wp_json_encode( array( 'name' => 'Branches' ) ) );
 		$response = rest_do_request( $request );
 		$this->assertSame( 200, $response->get_status() );
+		// KSES before WordPress 7.2 keeps the text of a script, the HTML API drops it.
+		$x = str_contains( Registry::description( 'list' ), 'x</p>' ) ? 'x' : '';
 		$this->assertSame(
 			array(
 				'message'     => 'Added.',
 				'values'      => array(),
-				'description' => "<p>Entries: <strong>1</strong>x</p>\n",
+				'description' => "<p>Entries: <strong>1</strong>{$x}</p>\n",
 				'data'        => array( 'name' => 'Branches' ),
 			),
 			$response->get_data()
 		);
 		$this->assertSame( array(), Registry::client_data( $admin )['sections'][0]['fields'] );
-		$this->assertSame( "<p>Entries: <strong>1</strong>x</p>\n", Registry::client_data( $admin )['sections'][0]['description'] );
+		$this->assertSame( "<p>Entries: <strong>1</strong>{$x}</p>\n", Registry::client_data( $admin )['sections'][0]['description'] );
 		delete_option( 'leitvia_test_list' );
 	}
 

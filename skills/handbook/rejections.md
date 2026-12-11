@@ -1,6 +1,6 @@
 # Rejections
 
-Generated from Leitvia Studio 1.3.72. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
+Generated from Leitvia Studio 1.3.75. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
 
 Every rejection of Leitvia Studio with its retry rule and next ability. Messages with `%s` or `%d` get a value at run time; codes with several rows come from several places.
 
@@ -87,7 +87,8 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_media_missing` | 422 | `never` | `leitvia/add-media` | The file of a new image is not on this site any more. Add the image again with leitvia/add-media, then export. |
 | `leitvia_media_missing` | 409 | `never` | none | The image this content uses is not applied yet. Apply the image first. |
 | `leitvia_needs_approve` | 403 | `never` | none | Only a person who connected with the right to approve changes decides in a view. Decide in the Inbox. |
-| `leitvia_needs_human` | 403 | `never` | none | A person has to decide on these operations in the inbox. Apply only operations whose area is autonomous for you. |
+| `leitvia_needs_human` | 403 | `never` | none | A person has to bring this back: roll the package back in the inbox, or restore the entry from the trash in the WordPress admin. |
+| `leitvia_needs_human` | 403 | `never` | none | A person has to decide on these operations: open the link in inbox and apply them in the WordPress admin. A call with an application password or over MCP never counts as a person, also for an administrator. Apply only operations whose area is autonomous for you. |
 | `leitvia_needs_human` | 403 | `never` | none | This package was rolled back. Only a person can apply it again, in the inbox. |
 | `leitvia_no_contract` | 409 | `never` | none | The active theme has no valid Leitvia contract. Activate the Leitvia theme or fix its contract file. |
 | `leitvia_no_replacement` | 422 | `never` | `leitvia/list-patterns` | There is no deprecated pattern with an available replacement here. Choose a pattern and change the section by hand or with leitvia/compose-page. |
@@ -126,6 +127,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_stale_hash` | 409 | `once` | `leitvia/get-content-model` | The site settings changed since they were read. Read them with leitvia/get-content-model and repeat the change on the current values with base_hash %s. |
 | `leitvia_stale_hash` | 409 | `once` | none or `leitvia/get-page-outline` | The target changed since it was read. Read it again and repeat the change on the current state with base_hash %s. |
 | `leitvia_stale_hash` | 409 | `once` | none or `leitvia/get-page-outline` | The target changed since it was read. Read it again and repeat the change on the current state. |
+| `leitvia_stale_hash` | 409 | `once` | set at run time | These settings changed since they were read. Read them again with %2$s and repeat the change with base_hash %1$s, or send no base_hash to write over the current values. |
 | `leitvia_static_markup` | 422 | `once` | `leitvia/get-block` | The text holds more than one link, so text cannot keep them. Change words in it with replace_text (find and with), which keeps links and inline formatting, or set a new link on a passage with add_link. |
 | `leitvia_static_markup` | 422 | `once` | `leitvia/compose-page` | This change needs markup that cannot be rebuilt safely. Insert the pattern again with leitvia/compose-page, or change a block that supports it. |
 | `leitvia_too_large` | 413 | `once` | none | The change is too large to compare (more than %d KB). Split it into smaller changes. |

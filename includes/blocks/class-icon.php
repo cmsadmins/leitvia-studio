@@ -119,7 +119,20 @@ final class Icon {
 	 */
 	public static function clean( string $svg ): string {
 		// kses drops a tag but keeps its text; the code of script and style goes with them.
-		$svg = wp_kses( (string) preg_replace( '#<(script|style)\b[^>]*>.*?</\1\s*>#is', '', $svg ), self::allowed_svg() );
+		// The legacy parser: KSES of WordPress 7.2 (HTML API) reads SVG as HTML and writes <path …/> as <path …>, which a
+		// browser nests (the next shapes land inside the path and vanish, only some fills stay).
+		$legacy = static fn(): bool => true;
+		add_filter( 'wp_kses_force_legacy_parser', $legacy, 99 );
+		$svg    = wp_kses( (string) preg_replace( '#<(script|style)\b[^>]*>.*?</\1\s*>#is', '', $svg ), self::allowed_svg() );
+		remove_filter( 'wp_kses_force_legacy_parser', $legacy, 99 );
+		// Icons stored while that parser ran lost the slash: the shapes of allowed_svg() hold no children, so every one of
+		// them closes itself and a closing tag of one goes. SVG names in lowercase get their camelCase back.
+		$svg = (string) preg_replace(
+			array( '#<(stop|path|circle|ellipse|rect|line|polyline|polygon|use)\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*?)\s*/?>#i', '#</(?:stop|path|circle|ellipse|rect|line|polyline|polygon|use)\s*>#i' ),
+			array( '<$1$2/>', '' ),
+			$svg
+		);
+		$svg = str_replace( array( '<lineargradient', '</lineargradient>', '<radialgradient', '</radialgradient>', '<clippath', '</clippath>' ), array( '<linearGradient', '</linearGradient>', '<radialGradient', '</radialGradient>', '<clipPath', '</clipPath>' ), $svg );
 		// A use or gradient may only point at a part of the icon (#id), never at another file; url() in fill, stroke,
 		// clip-path or mask likewise.
 		$svg = (string) preg_replace( array( '/\s(?:xlink:)?href="(?!#)[^"]*"/i', '/\s[a-z:-]+="[^"]*url\(\s*[\'"]?(?!#)[^"]*"/i' ), '', $svg );

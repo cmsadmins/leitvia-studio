@@ -5,8 +5,13 @@ import {
 	useInnerBlocksProps,
 } from '@wordpress/block-editor';
 import { PanelBody, ToggleControl } from '@wordpress/components';
+import { innerTemplate } from '../../lib/inner-template';
 
-const TEMPLATE = [ [ 'core/details' ], [ 'core/details' ], [ 'core/details' ] ];
+export const TEMPLATE = [
+	[ 'core/details' ],
+	[ 'core/details' ],
+	[ 'core/details' ],
+];
 
 export default function Edit( {
 	attributes: { schema, exclusive },
@@ -47,7 +52,7 @@ export default function Edit( {
 			</InspectorControls>
 			<div
 				{ ...useInnerBlocksProps( useBlockProps(), {
-					template: TEMPLATE,
+					...innerTemplate( TEMPLATE ),
 				} ) }
 			/>
 		</>

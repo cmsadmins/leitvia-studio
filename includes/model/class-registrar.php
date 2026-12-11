@@ -235,7 +235,9 @@ final class Registrar {
 					'sanitize_callback' => static function ( $value ) use ( $schema, $name, $setting ) {
 						// Minutes only (as kit files give it) fails the date-time check, which would keep the old value.
 						$value = 'datetime' === $setting['type'] && is_string( $value ) ? self::datetime( $value ) : $value;
-						return is_wp_error( rest_validate_value_from_schema( $value, $schema, $name ) )
+						// Emptying a text is no wrong format, also for an email or a web address.
+						$empty = '' === $value && 'string' === ( $schema['type'] ?? '' ) && ! isset( $schema['enum'] );
+						return ! $empty && is_wp_error( rest_validate_value_from_schema( $value, $schema, $name ) )
 							? get_option( $name )
 							: self::sanitize( $setting, rest_sanitize_value_from_schema( $value, $schema, $name ) );
 					},

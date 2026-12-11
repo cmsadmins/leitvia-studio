@@ -69,7 +69,7 @@ final class Consent_Embed {
 		$kind = preg_match( '/\.(' . self::VIDEO . ')$/i', $path ) ? 'video' : ( preg_match( '/\.(' . self::AUDIO . ')$/i', $path ) ? 'audio' : '' );
 		$html = '' !== $kind
 			? sprintf( '<%1$s src="%2$s" aria-label="%3$s" controls preload="none"></%1$s>', $kind, esc_url( $url ), esc_attr( $title ) )
-			: sprintf( '<iframe src="%1$s" title="%2$s" loading="lazy" sandbox="%3$s" referrerpolicy="no-referrer"></iframe>', esc_url( $url ), esc_attr( $title ), self::SANDBOX );
+			: sprintf( '<iframe src="%1$s" title="%2$s" loading="lazy" sandbox="%3$s" referrerpolicy="%4$s"></iframe>', esc_url( self::player( $url ) ), esc_attr( $title ), self::SANDBOX, 'youtube' === $service ? 'strict-origin-when-cross-origin' : 'no-referrer' ); // YouTube plays nothing without the origin.
 
 		$ratio   = is_string( $attributes['aspectRatio'] ?? null ) ? $attributes['aspectRatio'] : '16/9';
 		$wrapper = array( 'class' => 'audio' === $kind ? 'is-audio' : 'is-ratio-' . ( self::RATIOS[ $ratio ] ?? '16-9' ) );
@@ -95,6 +95,16 @@ final class Consent_Embed {
 			$html    = Consent::placeholder( $service, $html, $url, $image );
 		}
 		return sprintf( '<div %1$s>%2$s</div>', get_block_wrapper_attributes( $wrapper ), $html );
+	}
+
+	/**
+	 * The player of a YouTube page address (watch, short link, Shorts), which shows nothing in an iframe; any other
+	 * address as it is.
+	 *
+	 * @param string $url Address from url().
+	 */
+	private static function player( string $url ): string {
+		return preg_match( '~^https://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/)|youtu\.be/)([\w-]{6,20})~', $url, $found ) ? 'https://www.youtube-nocookie.com/embed/' . $found[1] : $url;
 	}
 
 	/**

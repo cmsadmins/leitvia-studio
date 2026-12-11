@@ -79,7 +79,7 @@ A section that shows nothing on the public page may need a building block the si
 Every write of the run carries the same `package` key. After the last write:
 
 - `leitvia/get-package` with the `package` ID of your writes: the diff per operation. Check that every operation does what you meant.
-- Do not call `leitvia/apply-package` for operations of areas that are not `autonomous` for you; it answers `leitvia_needs_human`, whose `data.inbox` is the link for the person.
+- Do not call `leitvia/apply-package` for operations of areas that are not `autonomous` for you; it answers `leitvia_needs_human`, whose `data.inbox` is the link for the person. That holds over REST with the application password of an administrator too: a call with an application password or over MCP never counts as a person, so a person applies the package in the inbox of the WordPress admin. Where the host lets the agent decide, a write goes live at once: trust `mode` and `notice`.
 - A package that took a wrong turn: `leitvia/reject-package` with `id`, for your own package. Open operations stay unwritten, waiting files go, applied ones stay; the package and the audit log remain. Start again with a new `package` key.
 
 The person reviews the package in the inbox (handbook, Approval). Checkpoint **Package applied**.

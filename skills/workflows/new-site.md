@@ -4,6 +4,8 @@ From a briefing to a finished site with the Leitvia theme and Leitvia Studio: se
 
 Chain: [leitvia-setup](../skills/leitvia-setup/SKILL.md), then [leitvia-design](../skills/leitvia-design/SKILL.md), then [leitvia-page](../skills/leitvia-page/SKILL.md), then [leitvia-a11y](../skills/leitvia-a11y/SKILL.md).
 
+Save context: read the briefing, design file, concept and SEO brief page by page as you build, never all up front. Look at a photo only when you choose it; alt texts come from the design. Fetch patterns by slug (`leitvia/get-pattern`) or with a filtered `leitvia/list-patterns` (`search`, `role`, `area`, `fields: compact`), never page after page. Write large answers to a file and read only the part you need. Build one page per task; the operator splits a large brief into such tasks ([operator steps](new-site-operator.md#split-large-briefs)).
+
 ## Bootstrap (the operator or the runner, before the agent)
 
 An empty WordPress installation has neither the theme nor Leitvia Studio, and installing them is no ability: the area `admin` stays locked for agents. The operator, or the script that starts an unattended run, prepares the site once with WP-CLI on the server (WordPress 7.1 or later, PHP 8.2 or later, HTTPS):
@@ -39,7 +41,7 @@ Some steps belong to a person by design: the area `admin` is locked for agents, 
 | Apply the change package | Inbox `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=<id>`, or `leitvia/apply-package` called by an administrator | Everything after "Package applied": entries of new types, texts on recipe pages, token set activation, checks of the live site |
 | Shop settings (recipe `leitvia/shop`) | WooCommerce, Settings: payment method, store address with state (`DE:DE-SN`), currency, taxes, a shipping zone with a shipping method, store country and currency, visibility "Live" on a live site (on a dev site behind folder protection "Coming soon" stays off, or the shop cannot be tested), vouchers "Virtual" ([recipe details](../skills/leitvia-setup/references/recipe.md#shop-sites)) | The checkout |
 | Brand fonts that are not bundled (warning `font_not_bundled`) | Appearance, Editor, Styles, Typography, Fonts, tab Upload (WOFF2 files, license checked; not the tab with the font catalog), before the token set is activated. Operator: [commands](new-site-operator.md#brand-fonts) | The brand font; without it the site shows the system font |
-| Admin settings | Settings, General: site title and tagline (the agent proposes both from the briefing); logo (a PNG, [no SVG](../skills/leitvia-design/references/tokens.md#limits)) and site icon, avatars off (Gravatar is a third party), the sample post "Hello world!" and the "Sample Page" deleted. No ability changes them. | A finished site: header, footer and the browser tab show the site title |
+| Admin settings | Site title, tagline, logo (a PNG, [no SVG](../skills/leitvia-design/references/tokens.md#limits)) and site icon: the agent proposes them with `leitvia/set-site-identity`, the person applies. Avatars off (Gravatar is a third party) is an admin setting. | A finished site: header, footer and the browser tab show the site title |
 | Search visibility | Settings, Reading: untick "Discourage search engines" once the site is live | Being found; without it the report lists it as open, high |
 | Leitvia Child as active theme (design of its own) | Operator, [child theme from the start](new-site-operator.md#child-theme-from-the-start); site style findings go into `assets/css/site.css` of the child theme | Every site style; `theme.slug` of `leitvia/get-site-health` is `leitvia-child` |
 | Publish drafts (mode `direct`) | Pages, Publish | Pages of a run in mode `direct` |
@@ -72,9 +74,10 @@ A briefing that says the site is invented (a demo, a test, a fictional brand) is
 ### 3. Extra pages
 
 - **Skill:** leitvia-page.
+- **Ready-made pages too:** load leitvia-page before you change one, the front page included. Keep their sections, replace texts, links and images with block edits; never write a page anew as your own markup. A design the person brings decides on sections and look; build it from patterns and site styles ([match a design](../skills/leitvia-page/references/deviations.md#match-a-design-one-to-one)).
 - **Input:** pages the briefing asks for beyond the recipe, with goal and content points; the page frames and patterns of the contract.
-- **Writes:** `leitvia/compose-page` with the same key. Only approved patterns; a Lab pattern in draft or review is refused with `leitvia_pattern_not_approved`.
-- **Deviations from the design:** an existing pattern restyled by a site style for the child theme before a new pattern; the agent reports site styles as findings and writes no CSS ([deviations](../skills/leitvia-page/references/deviations.md)).
+- **Writes:** `leitvia/compose-page` with the same key. Only approved patterns, others are refused with `leitvia_pattern_not_approved`.
+- **Deviations from the design:** a site style on an existing pattern before a new one, written with `write-custom-code` where the site has it, else a finding ([deviations](../skills/leitvia-page/references/deviations.md)).
 - **Checkpoint:** "Outline confirmed": "This is the outline of <page>: <sections with pattern and content>. Shall I build it?"
 
 ### 4. Review of the package
@@ -99,7 +102,7 @@ A briefing that says the site is invented (a demo, a test, a fictional brand) is
 
 ### 7. Sources against the result
 
-- **Input:** the briefing and every other source the person named, read again from the file or link, not from your memory of them. They can change during a run.
+- **Input:** the briefing and every other source the person named, read again from the file or link, not from memory.
 - **Do:** compare them with the site: pages, texts, facts, brand values. Anything new or changed since you read it last is a task of its own: small corrections go into a package with the same key, the rest into the report.
 - **Writes:** fixes with the same key.
 - **Checkpoint:** "Package applied", only when there is anything to fix.
@@ -111,6 +114,8 @@ At most two passes per round: the changed pages after a step, then every page on
 ## Report
 
 Give the person, in their language: the packages with ID, state and inbox link; the pages with their public addresses; the findings of the accessibility check before and after; the site style findings for the child theme; what stays open (legal texts, links you could not resolve, tests only a person can do). Never call the site accessible or finished while a legal placeholder is visible.
+
+Never end with the report alone. Close with the next step (their texts and photos, legal texts, a test of the contact form, publishing) and offer to start it now.
 
 ## Checkpoints
 

@@ -7,8 +7,9 @@ import {
 	useInnerBlocksProps,
 } from '@wordpress/block-editor';
 import { PanelBody, TextControl } from '@wordpress/components';
+import { innerTemplate } from '../../lib/inner-template';
 
-const TEMPLATE = [ [ 'leitvia/language-switch' ] ];
+export const TEMPLATE = [ [ 'leitvia/language-switch' ] ];
 const LINKS = {
 	statementText: 'wp-block-leitvia-a11y-bar__statement',
 	signLanguageText: 'wp-block-leitvia-a11y-bar__sign-language',
@@ -34,7 +35,7 @@ export default function Edit( { attributes, setAttributes } ) {
 	const { children, ...innerBlocksProps } = useInnerBlocksProps(
 		useBlockProps( { 'aria-label': label || undefined } ),
 		{
-			template: TEMPLATE,
+			...innerTemplate( TEMPLATE ),
 			templateLock: 'all',
 			allowedBlocks: [ 'leitvia/language-switch' ],
 		}

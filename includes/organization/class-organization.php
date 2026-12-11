@@ -17,9 +17,10 @@ defined( 'ABSPATH' ) || exit;
 final class Organization {
 
 	/**
-	 * Kinds of business the settings offer: Organization, or LocalBusiness and some of its types on schema.org.
+	 * Kinds of business the settings offer: Organization, NGO for a club, an association or a charity, or LocalBusiness
+	 * and some of its types on schema.org.
 	 */
-	public const TYPES = array( 'Organization', 'LocalBusiness', 'HomeAndConstructionBusiness', 'GeneralContractor', 'Electrician', 'Plumber', 'HVACBusiness', 'RoofingContractor', 'HousePainter', 'AutoRepair', 'Restaurant', 'Store', 'HealthAndBeautyBusiness', 'LodgingBusiness', 'ProfessionalService', 'LegalService', 'AccountingService', 'FinancialService', 'RealEstateAgent' );
+	public const TYPES = array( 'Organization', 'NGO', 'LocalBusiness', 'HomeAndConstructionBusiness', 'GeneralContractor', 'Electrician', 'Plumber', 'HVACBusiness', 'RoofingContractor', 'HousePainter', 'AutoRepair', 'Restaurant', 'CafeOrCoffeeShop', 'Store', 'HealthAndBeautyBusiness', 'LodgingBusiness', 'ProfessionalService', 'LegalService', 'AccountingService', 'FinancialService', 'RealEstateAgent' );
 
 	/**
 	 * Days of opening hours, as schema.org names them, in the order of the week.
@@ -42,9 +43,15 @@ final class Organization {
 	public const YEAR = '^(\d{4})?$';
 
 	/**
+	 * Coordinates of the place: latitude and longitude in degrees, a comma between, or empty, as JSON Schema pattern
+	 * (no delimiters), such as 48.10933, 11.73288.
+	 */
+	public const GEO = '^(-?([0-8]?\d(\.\d{1,7})?|90(\.0{1,7})?), ?-?((1[0-7]\d|0?\d?\d)(\.\d{1,7})?|180(\.0{1,7})?))?$';
+
+	/**
 	 * Fields of leitvia/set-organization, each stored as the setting organization_<field>.
 	 */
-	public const FIELDS = array( 'type', 'description', 'logo', 'street', 'postal_code', 'city', 'country', 'phone', 'email', 'contact_type', 'founding_date', 'founder', 'copyright_since', 'copyright_holder', 'area_served', 'opening_hours', 'same_as', 'people' );
+	public const FIELDS = array( 'type', 'description', 'logo', 'street', 'postal_code', 'city', 'country', 'phone', 'email', 'contact_type', 'founding_date', 'founder', 'geo', 'copyright_since', 'copyright_holder', 'area_served', 'opening_hours', 'same_as', 'people' );
 
 	/**
 	 * Most characters of the description of the organization (field description of set-organization).
@@ -87,7 +94,7 @@ final class Organization {
 	 * copyright line, area served, opening hours, profiles, the people (people()) and the rating (rating()). Empty strings and lists where
 	 * nothing is set.
 	 *
-	 * @return array{type: string, name: string, url: string, description: string, logo: int, street: string, postal_code: string, city: string, country: string, phone: string, email: string, contact_type: string, founding_date: string, founder: string, copyright_since: string, copyright_holder: string, area_served: list<string>, opening_hours: list<array{days: list<string>, opens: string, closes: string}>, same_as: list<string>, people: list<array<string, mixed>>, aggregate_rating: array{value: string, count: int, source_url: string, confirmed: bool}|null}
+	 * @return array{type: string, name: string, url: string, description: string, logo: int, street: string, postal_code: string, city: string, country: string, phone: string, email: string, contact_type: string, founding_date: string, founder: string, geo: list<float>, copyright_since: string, copyright_holder: string, area_served: list<string>, opening_hours: list<array{days: list<string>, opens: string, closes: string}>, same_as: list<string>, people: list<array<string, mixed>>, aggregate_rating: array{value: string, count: int, source_url: string, confirmed: bool}|null}
 	 */
 	public static function details(): array {
 		$type    = leitvia_studio_setting( 'organization_type' );
@@ -108,6 +115,7 @@ final class Organization {
 			'contact_type'     => '' === $text( 'contact_type' ) ? 'customer service' : $text( 'contact_type' ),
 			'founding_date'    => $text( 'founding_date' ),
 			'founder'          => $text( 'founder' ),
+			'geo'              => self::geo( $text( 'geo' ) ),
 			'copyright_since'  => $text( 'copyright_since' ),
 			'copyright_holder' => $text( 'copyright_holder' ),
 			'area_served'      => $list( 'area_served' ),
@@ -205,7 +213,7 @@ final class Organization {
 		}
 		$node += array_filter(
 			array(
-				'telephone'    => $details['phone'],
+				'telephone'    => self::schema_phone( $details ),
 				'email'        => $details['email'],
 				'foundingDate' => $details['founding_date'],
 				'areaServed'   => $details['area_served'],
@@ -215,7 +223,20 @@ final class Organization {
 		if ( '' !== $details['founder'] ) {
 			$node['founder'] = self::person( $details['founder'] );
 		}
-		$local = 'Organization' !== $details['type'];
+		// The people of the settings (owner, team) as employees, so they stand in the graph without a page of their own.
+		$staff = array_values( array_filter( $details['people'], static fn( array $profile ): bool => mb_strtolower( $profile['name'] ) !== mb_strtolower( trim( $details['founder'] ) ) ) );
+		if ( $staff ) {
+			$node['employee'] = array_map( static fn( array $profile ): array => self::person( $profile['name'] ), $staff );
+		}
+		// Opening hours and place belong to a LocalBusiness; an Organization and an NGO name their service times only.
+		$local = ! in_array( $details['type'], array( 'Organization', 'NGO' ), true );
+		if ( $local && $details['geo'] ) {
+			$node['geo'] = array(
+				'@type'     => 'GeoCoordinates',
+				'latitude'  => $details['geo'][0],
+				'longitude' => $details['geo'][1],
+			);
+		}
 		if ( $local && $details['opening_hours'] ) {
 			$node['openingHoursSpecification'] = self::hours_specification( $details['opening_hours'] );
 		}
@@ -227,7 +248,7 @@ final class Organization {
 		if ( '' !== $details['phone'] || '' !== $details['email'] ) {
 			$node['contactPoint'] = array( '@type' => 'ContactPoint' ) + array_filter(
 				array(
-					'telephone'      => $details['phone'],
+					'telephone'      => self::schema_phone( $details ),
 					'email'          => $details['email'],
 					'contactType'    => $details['contact_type'],
 					'hoursAvailable' => self::hours_specification( $details['opening_hours'] ),
@@ -255,10 +276,10 @@ final class Organization {
 	}
 
 	/**
-	 * Special hours as schema.org OpeningHoursSpecification nodes with validFrom and validThrough; a closed day is
-	 * 00:00 to 00:00, as Google reads it.
+	 * Special hours as schema.org OpeningHoursSpecification nodes with validFrom and validThrough, and dayOfWeek when
+	 * the row holds only some weekdays; a closed day is 00:00 to 00:00, as Google reads it.
 	 *
-	 * @param list<array{from: string, to: string, closed: bool, opens: string, closes: string, label: string}> $rows Rows of special_hours().
+	 * @param list<array{from: string, to: string, days: list<string>, closed: bool, opens: string, closes: string, label: string}> $rows Rows of special_hours().
 	 * @return list<array<string, mixed>>
 	 */
 	private static function special_specification( array $rows ): array {
@@ -269,10 +290,11 @@ final class Organization {
 					'name'         => $row['label'],
 					'validFrom'    => $row['from'],
 					'validThrough' => $row['to'],
+					'dayOfWeek'    => $row['days'],
 					'opens'        => $row['closed'] ? '00:00' : $row['opens'],
 					'closes'       => $row['closed'] ? '00:00' : $row['closes'],
 				),
-				static fn( $value ) => '' !== $value
+				static fn( $value ) => '' !== $value && array() !== $value
 			),
 			$rows
 		);
@@ -501,10 +523,12 @@ final class Organization {
 	/**
 	 * Valid rows of special hours: from a real date YYYY-MM-DD, to the same or a later date (else the date from), and
 	 * either closed or opens and closes as HH:MM. A row without a real date, or open with a wrong time, is dropped; the
-	 * label is plain text of at most 100 characters. At most MAX_SPECIAL_HOURS stay, in the given order.
+	 * label is plain text of at most 100 characters. Days limit a row to those weekdays of its period (known days in
+	 * the order of the week, empty for every day), such as a summer season with other hours on the weekend. At most
+	 * MAX_SPECIAL_HOURS stay, in the given order.
 	 *
 	 * @param mixed $rows Submitted rows.
-	 * @return list<array{from: string, to: string, closed: bool, opens: string, closes: string, label: string}>
+	 * @return list<array{from: string, to: string, days: list<string>, closed: bool, opens: string, closes: string, label: string}>
 	 */
 	public static function special_hours( $rows ): array {
 		$date  = static fn( $value ): string => is_string( $value ) && preg_match( '#^\d{4}-\d{2}-\d{2}$#', $value ) && checkdate( (int) substr( $value, 5, 2 ), (int) substr( $value, 8, 2 ), (int) substr( $value, 0, 4 ) ) ? $value : '';
@@ -521,6 +545,7 @@ final class Organization {
 				$clean[] = array(
 					'from'   => $from,
 					'to'     => '' !== $to && $to >= $from ? $to : $from,
+					'days'   => array_values( array_intersect( self::DAYS, array_filter( (array) ( $row['days'] ?? array() ), 'is_string' ) ) ),
 					'closed' => $closed,
 					'opens'  => $closed ? '' : $opens,
 					'closes' => $closed ? '' : $closes,
@@ -529,5 +554,77 @@ final class Organization {
 			}
 		}
 		return array_slice( $clean, 0, self::MAX_SPECIAL_HOURS );
+	}
+
+	/**
+	 * The phone of the details for structured data: E.164 where dial() gets it, else as written.
+	 *
+	 * @param array<string, mixed> $details details().
+	 */
+	private static function schema_phone( array $details ): string {
+		$dial = self::dial( (string) $details['phone'], (string) $details['country'] );
+		return '' === $dial ? (string) $details['phone'] : $dial;
+	}
+
+	/**
+	 * Calling codes of the countries a site of Leitvia names most, for dial().
+	 */
+	private const CALLING_CODES = array(
+		'DE' => '49',
+		'AT' => '43',
+		'CH' => '41',
+		'LI' => '423',
+		'LU' => '352',
+		'NL' => '31',
+		'BE' => '32',
+		'FR' => '33',
+		'IT' => '39',
+		'ES' => '34',
+		'GB' => '44',
+		'IE' => '353',
+		'DK' => '45',
+		'PL' => '48',
+		'CZ' => '420',
+		'US' => '1',
+		'CA' => '1',
+	);
+
+	/**
+	 * A phone number in the international form E.164 (+498913941116) for structured data and tel: links: a leading +
+	 * or 00 stays international (a trunk zero in brackets, +49 (0)89, is dropped), a national number with its trunk
+	 * zero gets the calling code of the country. '' when the number is no phone number or the country has no code here.
+	 *
+	 * @param string $phone   Phone as written in the settings, such as 089 13941116.
+	 * @param string $country Country code of two letters, such as DE.
+	 */
+	public static function dial( string $phone, string $country ): string {
+		$phone = trim( $phone );
+		if ( ! preg_match( '/^\+?[\d\s()\/.-]+$/', $phone ) ) {
+			return '';
+		}
+		$digits = (string) preg_replace( '/\D/', '', (string) preg_replace( '/\(0\)/', '', $phone ) );
+		if ( str_starts_with( $phone, '+' ) ) {
+			$number = $digits;
+		} elseif ( str_starts_with( $digits, '00' ) ) {
+			$number = substr( $digits, 2 );
+		} elseif ( str_starts_with( $digits, '0' ) && isset( self::CALLING_CODES[ strtoupper( $country ) ] ) ) {
+			$number = self::CALLING_CODES[ strtoupper( $country ) ] . substr( $digits, 1 );
+		} else {
+			return '';
+		}
+		return strlen( $number ) >= 6 && strlen( $number ) <= 15 ? '+' . $number : '';
+	}
+
+	/**
+	 * Latitude and longitude of a setting organization_geo (GEO), an empty list when it is empty or no place on earth.
+	 *
+	 * @param string $geo Setting, such as 48.10933, 11.73288.
+	 * @return list<float>
+	 */
+	public static function geo( string $geo ): array {
+		if ( ! preg_match( '#' . self::GEO . '#D', $geo ) || '' === $geo ) {
+			return array();
+		}
+		return array_map( 'floatval', array_map( 'trim', explode( ',', $geo ) ) );
 	}
 }

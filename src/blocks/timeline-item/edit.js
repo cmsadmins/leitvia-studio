@@ -9,8 +9,9 @@ import {
 } from '@wordpress/block-editor';
 import { PanelBody, TextControl } from '@wordpress/components';
 import { DATE, dateTag } from './save';
+import { innerTemplate } from '../../lib/inner-template';
 
-const TEMPLATE = [
+export const TEMPLATE = [
 	[
 		'core/paragraph',
 		{ placeholder: __( 'What happened?', 'leitvia-studio' ) },
@@ -88,7 +89,7 @@ export default function Edit( {
 							className:
 								'wp-block-leitvia-timeline-item__content',
 						},
-						{ template: TEMPLATE }
+						innerTemplate( TEMPLATE )
 					) }
 				/>
 			</li>

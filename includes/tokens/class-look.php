@@ -73,7 +73,7 @@ final class Look {
 	 * Theme.json piece of a look: the full variation, over it colors and typography, over that the fonts for headings
 	 * and text (slugs of Fonts::all()) and the accent color.
 	 *
-	 * @param array{variation?: string, colors?: string, typography?: string, heading?: string, body?: string, accent?: string} $look Look.
+	 * @param array{variation?: string, colors?: string, typography?: string, heading?: string, body?: string, accent_font?: string, accent?: string} $look Look.
 	 * @return array{settings?: array<string, mixed>, styles?: array<string, mixed>}|WP_Error
 	 */
 	public static function theme_json( array $look ) {
@@ -175,6 +175,59 @@ final class Look {
 			return new WP_Error( 'leitvia_accent_contrast', sprintf( __( 'The accent color %s is too light or too weak for readable text on it. Pick a stronger or darker color, or a much lighter one.', 'leitvia-studio' ), $hex ) );
 		}
 		return (string) key( $ratios );
+	}
+
+	/**
+	 * The first contrast error an accent color causes in a palette, with the nearest tone of it that has none (towards
+	 * ink; '' when there is none). Null for a readable accent.
+	 *
+	 * @param list<array<string, mixed>> $palette Palette with accent and on-accent.
+	 * @return array{message: string, color: string}|null
+	 */
+	public static function weak_accent( array $palette ): ?array {
+		[ $full, $pairs ] = Contrast::with_optional( $palette, leitvia_studio_contract() );
+		$pairs            = array_values( array_filter( $pairs, static fn( array $pair ): bool => (bool) array_intersect( array( 'accent', 'on-accent' ), array( $pair['fg'], $pair['bg'] ) ) ) );
+		$colors           = array_column( $full, 'color', 'slug' );
+		$errors           = static fn( array $colors ): array => array_values(
+			array_filter(
+				Contrast::findings(
+					array_map(
+						static fn( string $slug, string $color ): array => array(
+							'slug'  => $slug,
+							'color' => $color,
+						),
+						array_keys( $colors ),
+						array_values( $colors )
+					),
+					$pairs
+				),
+				static fn( array $finding ): bool => 'error' === $finding['severity']
+			)
+		);
+		$found            = $errors( $colors );
+		if ( ! $found ) {
+			return null;
+		}
+		$ink  = strtolower( (string) ( $colors['ink'] ?? '#111111' ) );
+		$mix  = preg_match( '/^#[0-9a-f]{6}$/D', $ink ) ? sscanf( $ink, '#%2x%2x%2x' ) : array( 17, 17, 17 );
+		$from = (array) sscanf( (string) $colors['accent'], '#%2x%2x%2x' );
+		for ( $step = 1; $step < 20; $step++ ) {
+			$tone = vsprintf( '#%02x%02x%02x', array_map( static fn( $a, $b ): int => (int) round( $a + ( $b - $a ) * $step / 20 ), $from, (array) $mix ) );
+			$on   = self::on_accent( $tone, $ink );
+			if ( is_string( $on ) && ! $errors(
+				array(
+					'accent'    => $tone,
+					'on-accent' => $on,
+				) + $colors
+			) ) {
+				break;
+			}
+			$tone = '';
+		}
+		return array(
+			'message' => (string) $found[0]['message'],
+			'color'   => $tone,
+		);
 	}
 
 	/**

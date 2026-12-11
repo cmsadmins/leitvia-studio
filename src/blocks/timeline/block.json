@@ -10,6 +10,10 @@
 	"keywords": [ "history", "milestones", "chronology" ],
 	"textdomain": "leitvia-studio",
 	"allowedBlocks": [ "leitvia/timeline-item" ],
+	"styles": [
+		{ "name": "default", "label": "Vertical", "isDefault": true },
+		{ "name": "horizontal", "label": "Side by side" }
+	],
 	"supports": {
 		"anchor": true,
 		"align": [ "wide" ],

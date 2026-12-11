@@ -172,7 +172,7 @@ class Test_News_Schema extends WP_UnitTestCase {
 			),
 			$publisher['address']
 		);
-		$this->assertSame( '+49 561 000', $publisher['telephone'] );
+		$this->assertSame( '+49561000', $publisher['telephone'] );
 		$this->assertSame( 'post@example.org', $publisher['email'] );
 	}
 

@@ -487,9 +487,10 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 			self::call(
 				'leitvia/set-variation',
 				array(
-					'variation' => 'corporate-light',
-					'heading'   => 'newsreader',
-					'body'      => 'inter-tight',
+					'variation'   => 'corporate-light',
+					'heading'     => 'newsreader',
+					'body'        => 'inter-tight',
+					'accent_font' => 'ibm-plex-mono',
 				)
 			)
 		);
@@ -498,6 +499,7 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 			array(
 				'heading' => 'newsreader',
 				'body'    => 'inter-tight',
+				'accent'  => 'ibm-plex-mono',
 			),
 			\LeitviaStudio\Tokens\Fonts::current()
 		);
@@ -1578,6 +1580,41 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 	}
 
 	/**
+	 * One category gets a template of its own in the hierarchy of core (category-<slug>), a topic hub with its own
+	 * offer; any other slug the theme does not have stays refused.
+	 */
+	public function test_update_template_for_one_category(): void {
+		$this->sign_in( 'full' );
+		$content = '<!-- wp:template-part {"slug":"header"} /--><!-- wp:group {"tagName":"main"} --><main class="wp-block-group"><!-- wp:query-title {"type":"archive","level":1} /--><!-- wp:term-description /--></main><!-- /wp:group --><!-- wp:template-part {"slug":"footer"} /-->';
+		$result  = $this->assert_mode(
+			'live',
+			self::call(
+				'leitvia/update-template',
+				array(
+					'template'  => 'category-coaching',
+					'content'   => $content,
+					'base_hash' => '',
+				)
+			)
+		);
+		$this->assertSame( 'category-coaching', get_post_field( 'post_name', $result['target']['post'] ) );
+		$this->assertSame(
+			'template',
+			$this->assert_rejected(
+				'leitvia_invalid_input',
+				self::call(
+					'leitvia/update-template',
+					array(
+						'template'  => 'author-someone',
+						'content'   => $content,
+						'base_hash' => '',
+					)
+				)
+			)['reason']
+		);
+	}
+
+	/**
 	 * A product template pattern with blocks that take the product from their context, such as the add to cart form,
 	 * passes the block check without a product to render.
 	 *
@@ -1837,6 +1874,13 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 	public function test_update_site_values(): void {
 		self::settings_model();
 		update_option( Registrar::SETTING_PREFIX . 'company_phone', '+49 30 123456' );
+		// An email empties, though '' is no valid one; a wrong one keeps the old value.
+		$email = Registrar::SETTING_PREFIX . 'company_email';
+		update_option( $email, 'office@example.org' );
+		update_option( $email, 'no email' );
+		$this->assertSame( 'office@example.org', get_option( $email ) );
+		update_option( $email, '' );
+		$this->assertSame( '', get_option( $email ) );
 		$this->sign_in( 'standard' );
 		$hash   = static fn(): string => (string) wp_get_ability( 'leitvia/get-content-model' )->execute()['settings_hash'];
 		$values = array(

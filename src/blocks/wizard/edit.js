@@ -6,15 +6,19 @@ import {
 	useInnerBlocksProps,
 } from '@wordpress/block-editor';
 import { PanelBody, TextControl } from '@wordpress/components';
+import { innerTemplate } from '../../lib/inner-template';
 
-const TEMPLATE = [ [ 'leitvia/wizard-step' ], [ 'leitvia/wizard-step' ] ];
+export const TEMPLATE = [
+	[ 'leitvia/wizard-step' ],
+	[ 'leitvia/wizard-step' ],
+];
 
 export default function Edit( {
 	attributes: { action, submit },
 	setAttributes,
 } ) {
 	const { children, ...props } = useInnerBlocksProps( useBlockProps(), {
-		template: TEMPLATE,
+		...innerTemplate( TEMPLATE ),
 	} );
 	return (
 		<>

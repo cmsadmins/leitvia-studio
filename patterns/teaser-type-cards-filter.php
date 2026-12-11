@@ -18,7 +18,7 @@ ob_start();
 	<!-- wp:heading {"align":"wide","fontSize":"heading-l"} -->
 	<h2 class="wp-block-heading alignwide has-heading-l-font-size"><?php echo esc_html__( 'Find a course that fits', 'leitvia-studio' ); ?></h2>
 	<!-- /wp:heading -->
-	<!-- wp:query {"queryId":160,"query":{"perPage":6,"pages":0,"offset":0,"postType":"post","order":"desc","orderBy":"date","author":"","search":"","exclude":[],"sticky":"ignore","inherit":false},"align":"wide","style":{"spacing":{"margin":{"top":"var:preset|spacing|l"}}}} -->
+	<!-- wp:query {"queryId":160,"query":{"perPage":6,"pages":0,"offset":0,"postType":"post","order":"desc","orderBy":"date","author":"","search":"","exclude":[],"sticky":"ignore","inherit":false},"align":"wide"} -->
 	<div class="wp-block-query alignwide">
 		<!-- wp:leitvia/query-filter {"facets":[{"key":"category","control":"chips"}]} /-->
 		<!-- wp:post-template {"leitviaAnimation":"stagger","style":{"spacing":{"blockGap":"var:preset|spacing|l"}},"layout":{"type":"grid","columnCount":3,"minimumColumnWidth":"17rem"}} -->

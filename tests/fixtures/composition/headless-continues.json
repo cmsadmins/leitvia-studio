@@ -1,0 +1,15 @@
+{
+	"name": "headless-continues",
+	"template": "page-landing",
+	"sections": [
+		"leitvia/hero-centered",
+		"leitvia/content-text-media",
+		"leitvia/content-text-media",
+		"leitvia/cta-banner"
+	],
+	"continued": [
+		2
+	],
+	"issues": [],
+	"score": 100
+}

@@ -223,7 +223,32 @@ export default function Look( { draft, update, data } ) {
 				}
 				onFonts={ setFonts }
 			/>
-			{ [ 'heading', 'body' ].map(
+			{ 'expert' === draft.mode && (
+				<SelectControl
+					__next40pxDefaultSize
+					__nextHasNoMarginBottom
+					label={ __( 'Accent font', 'leitvia-studio' ) }
+					help={ __(
+						'For short lines only, such as a claim or the founding year; without it they take the font of the headings.',
+						'leitvia-studio'
+					) }
+					value={ look.accent_font ?? '' }
+					options={ [
+						{
+							value: '',
+							label: __( 'Like the headings', 'leitvia-studio' ),
+						},
+						...fonts.map( ( font ) => ( {
+							value: font.slug,
+							label: font.name,
+						} ) ),
+					] }
+					onChange={ ( accentFont ) =>
+						set( { accent_font: accentFont } )
+					}
+				/>
+			) }
+			{ [ 'heading', 'body', 'accent_font' ].map(
 				( key ) =>
 					errors[ key ] && (
 						<p

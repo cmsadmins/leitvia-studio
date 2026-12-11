@@ -25,13 +25,14 @@ You turn a goal and a few content points into a page that reads as designed: a c
 
 ## Ground rules
 
-- Custom blocks go into a plugin from `leitvia-block-starter` (WordPress skill `wp-block-development`), never into a theme.
+- No block in `leitvia/list-blocks`? Custom blocks go into a plugin from `leitvia-block-starter`, never into a theme.
 - Blocks that keep their content in HTML, steps, image sizes, rows, sections, a section under every post, marquee and leftover sample text: [page rules](references/page-rules.md); icon per entry: [icon sections](references/icon-sections.md). Edits per block type: [block edits](references/block-edits.md), read only your type.
 - Texts of about 1500 words or more: [long texts](references/long-texts.md).
-- **A design that differs from the pattern:** pattern, block style or edit first; a difference of look alone is a site style finding for the child theme, never CSS of yours: [deviations](references/deviations.md).
+- **A design that differs from the pattern:** pattern, block style or edit first; a difference of look alone is a site style, written with `write-custom-code` where the site has it, else a finding: [deviations](references/deviations.md). A design the person brings goes before the rules on order, score and tone below.
 - Every text you write passes the anti-AI gate and the SEO and GEO gate before you send it, and every page the layout rules of the anti-AI gate (never two sections of the same build in a row, numbers only for a real sequence): [text gates](references/text-gates.md).
 - Every teaser card ends in a call to action; keep it and give it a target ([links](references/content.md#links)).
 - Replace every sample text of every pattern you use, and never fill a slot with an assumption about the business ([content rules](references/content.md#texts)).
+- **Save context.** Read a design file, concept or SEO brief page by page, only the part of the page you build. Look at an image only when you choose it; alt text comes from the design. Fetch a pattern by slug with `leitvia/get-pattern`, or search with `leitvia/list-patterns` (`search`, `role`, `area`, `source`, `fields: compact`) instead of paging through all of them. Write large answers to a file. Several pages run as one task per page.
 
 ## Procedure
 
@@ -40,14 +41,14 @@ You turn a goal and a few content points into a page that reads as designed: a c
 Collect, before any call: the goal of the page (what should a visitor do), the content points, the audience, the language of the page, the links the buttons should lead to, and the images you may use. Facts you do not have stay open questions. Then read:
 
 - `leitvia/get-contract`: `contract.pageFrames` (frame types, their template, slots and the section kinds they require or recommend), `contract.sectionKinds`, `contract.compositionRules`, `contract.templates`, `contract.roles` and `contract.blockStyles`.
-- `leitvia/list-patterns`: filter by `role`, `tone`, `layout` or `provides` (a section kind such as `faq`); each item has `composition`, `images`, `useWhen`, `avoidWhen`, `provides`, `continues`, `status`, `replacedBy` and `successor` (the newer form of an older pattern that stays approved, [sections with icons](references/icon-sections.md)). Use only patterns with `status` `approved` ([why](../../handbook/README.md#read-before-write)); with the tool page up to `pages` (20 per page); over MCP the resource `leitvia://patterns` holds every page.
+- `leitvia/list-patterns`: filter by `search` (words in slug, title or description), `role`, `tone`, `layout`, `provides` (a section kind such as `faq`), `area` or `source`; `fields: compact` returns only slug, title, area and role, enough to choose. Each full item has `composition`, `images`, `useWhen`, `avoidWhen`, `provides`, `continues`, `status`, `replacedBy` and `successor` (the newer form of an older pattern that stays approved, [sections with icons](references/icon-sections.md)). Use only patterns with `status` `approved` ([why](../../handbook/README.md#read-before-write)); narrow the filter before you page up to `pages` (20 per page); the resource `leitvia://patterns` holds every page in full, read it only into a file.
 - [`leitvia/list-building-blocks`](../../handbook/abilities/leitvia-list-building-blocks.md): a pattern in `patterns` of a block with `installed: false` shows nothing until the block is on the site. Add just that block with [`leitvia/add-building-block`](../../handbook/abilities/leitvia-add-building-block.md) (`name`, your `package` key; sample entries come as drafts) once the person agreed, never a whole recipe: a recipe also replaces design, header and front page.
 
 ### 2. Plan the outline
 
 Call `leitvia/plan-page` with `goal`, `points` and `frame` (`home`, `service`, `hub`, `topic`, `audience`, `about`, `contact`, `article`). A hub is the overview of a topic with offers (prices and steps), a topic page the overview of a place or a topic without them, an audience page is for one group of people; all three have sections they require: [page frames with required sections](references/composition.md#page-frames-with-required-sections). Without an AI connector the plan comes from the rules of the contract (`source: rules`) and is the same for the same input; that is normal, not a fault. The rules leave out patterns that need images while the media library has none, post teasers below three posts, and proof or offer patterns, which carry facts of the person; on a shop the home plan uses the shop patterns. Leave `ai` false unless the person wants the goal and points sent to the AI provider the site owner set up.
 
-The plan gives per section the pattern, its role, its slot, text lengths (`length.heading`, `length.text` in characters) and the points it carries. Treat it as a first outline, not as the answer. Replace a planned section when:
+The plan gives per section the pattern, its role, its slot, text lengths (`length.heading`, `length.text` in characters) and the points it carries. Replace a planned section when:
 
 - it needs facts nobody gave you ([patterns that need facts](references/composition.md#patterns-that-need-facts));
 - it has texts you cannot replace, for example a caption;
@@ -60,7 +61,7 @@ Pick the replacement with the same `role` from `leitvia/list-patterns`, and pref
 
 Call `leitvia/check-composition` with the pattern slugs in page order, the `template` and the `frame`. The rules and the scoring: [composition details](references/composition.md#rules). `min_score` (80 by default) is the score below which a write is held for a person.
 
-Below `min_score`: revise the outline **once**. Use `suggestions`: each names the section index and up to three patterns of the same role that remove the finding (`replace_with`); take the first one whose needs you can meet (an image, facts). Score the revised outline again. Score two outlines, the first and the revision, not a series of variants in search of a higher score; a revision at or above `min_score` is the outline you show. Still below `min_score`: stop and show the person both outlines with their findings. Never pad a page with sections it does not need to raise the score.
+Below `min_score`: revise the outline **once**. Use `suggestions`: each names the section index and up to three patterns of the same role that remove the finding (`replace_with`); take the first one whose needs you can meet (an image, facts). Score the revised outline again. Score no further variants; a revision at or above `min_score` is the outline you show. Still below `min_score`: stop and show the person both outlines with their findings. Never pad a page with sections it does not need to raise the score.
 
 ### 4. Fill the sections
 
@@ -68,7 +69,7 @@ For each section call `leitvia/get-pattern` and read its `slots`: one line per b
 
 ### 5. Build the page
 
-Call `leitvia/compose-page` with `title`, `frame`, `sections` (`pattern` and `edits` each), `base_hash: ""`, an optional `slug`, and `package`. A page that exists and should get new sections throughout: the same call with `post` and the `hash` of `leitvia/get-page-outline` as `base_hash` replaces all its sections in one step, and the checks see only the finished page; never rebuild it with many `insert-section` and `remove-section` calls, the state in between (two h1) is refused. `template` only when the person asked for another page template of the contract (for example `page-docs`); `kind` only for legal, editorial, contact, authors or about pages. Each section keeps `metadata.patternName`, so the composition can be checked later. Exactly one h1 per page; which template prints the title: [templates and the h1](references/composition.md#templates-and-the-h1).
+Call `leitvia/compose-page` with `title`, `frame`, `sections` (`pattern` and `edits` each), `base_hash: ""`, an optional `slug`, and `package`. A page that exists and should get new sections throughout: the same call with `post` and the `hash` of `leitvia/get-page-outline` as `base_hash` replaces all its sections in one step, and the checks see only the finished page; never rebuild it with many `insert-section` and `remove-section` calls, the state in between (two h1) is refused. Drafts: [drafts](references/drafts.md). `template` only when the person asked for another page template of the contract (for example `page-docs`); `kind` only for legal, editorial, contact, authors or about pages. Each section keeps `metadata.patternName`, so the composition can be checked later. Exactly one h1 per page; which template prints the title: [templates and the h1](references/composition.md#templates-and-the-h1).
 
 A post or an entry of a post type of the content model is no page: `leitvia/compose-page` creates pages, and posts only with the frame `article` (`type` post, or page for the template `page-article`). For other entries, [`leitvia/create-content`](../../handbook/abilities/leitvia-create-content.md) takes `post_type`, the `sections` of the outline (or `content` as block markup), `terms` and `fields`, with the same `package` key. Entry pages with their fields and the overview page of a type: [entries](references/entries.md). Products come from `leitvia/create-product`.
 

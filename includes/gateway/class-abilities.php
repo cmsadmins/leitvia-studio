@@ -194,9 +194,24 @@ final class Abilities {
 		}
 		// A notice may also be a callable, read after the change ran (update-block, Block_Edit::notices()).
 		$notice = is_callable( $parts['notice'] ?? null ) ? (string) ( $parts['notice'] )() : (string) ( $parts['notice'] ?? '' );
+		// A host that lets the agent decide (Gateway::agent_decides()) gets the change at once, unless the caller collects
+		// it in a package of its own key; the package stays for leitvia/rollback.
+		if ( 'package' === $result['mode'] && $result['package'] && '' === (string) ( $input['package'] ?? '' ) && Gateway::agent_decides() ) {
+			$result = self::decided( $result );
+		}
 		// An agent that reads "package" alone may believe it can apply the change itself; leitvia/apply-package refuses it.
 		if ( 'package' === $result['mode'] && 'autonomous' !== $result['level'] && Gateway::is_agent() ) {
-			$notice = trim( $notice . ' ' . __( 'The change waits in the Inbox for a person to decide; leitvia/apply-package refuses it for agents.', 'leitvia-studio' ) );
+			$notice = trim(
+				$notice . ' ' . ( Gateway::agent_decides()
+					/* translators: %d: ID of a change package */
+					? sprintf( __( 'The change waits in change package %d. Apply it with leitvia/apply-package.', 'leitvia-studio' ), (int) $result['package'] )
+					: __( 'The change waits in the Inbox for a person to decide; leitvia/apply-package refuses it for agents.', 'leitvia-studio' ) )
+			);
+		}
+		if ( 'live' === $result['mode'] && ! empty( $result['decided'] ) ) {
+			unset( $result['decided'] );
+			/* translators: %d: ID of a change package */
+			$notice = trim( $notice . ' ' . sprintf( __( 'The change is on the site now. leitvia/rollback with package %d undoes it.', 'leitvia-studio' ), (int) $result['package'] ) );
 		}
 		if ( '' !== $notice ) {
 			$result['notice'] = $notice;
@@ -204,7 +219,44 @@ final class Abilities {
 		if ( isset( $parts['report'] ) ) {
 			$result['report'] = (array) ( $parts['report'] )();
 		}
+		// A post that is not published yet gets an address for people without a login, such as the customer.
+		$preview = in_array( $result['mode'], array( 'live', 'draft', 'unchanged' ), true ) && ! empty( $result['target']['post'] ) ? \LeitviaStudio\Tokens\Set_Preview::post_url( (int) $result['target']['post'] ) : null;
+		if ( $preview ) {
+			$result['preview_url'] = $preview['url'];
+		}
 		return $result;
+	}
+
+	/**
+	 * Result of a write that waits in a package, after the package was applied at once for an agent that decides (see
+	 * Gateway::agent_decides()): mode live with the hash the target has now, decided set for the notice. A package
+	 * applied in part or not at all stays as it is, with the errors of its operations in apply_errors.
+	 *
+	 * @param array<string, mixed> $result Result of the pipeline with mode package.
+	 * @return array<string, mixed>
+	 */
+	private static function decided( array $result ): array {
+		$report = Packages::apply( (int) $result['package'] );
+		if ( is_wp_error( $report ) || 'applied' !== $report['state'] ) {
+			$errors = is_wp_error( $report ) ? array(
+				array(
+					'code'    => $report->get_error_code(),
+					'message' => $report->get_error_message(),
+				),
+			) : array_merge( (array) $report['errors'], (array) $report['conflicts'] );
+			return $result + array( 'apply_errors' => $errors );
+		}
+		$entry = array_values( array_filter( Packages::operations( (int) $result['package'] ), static fn( array $op ): bool => isset( $op['applied'] ) ) );
+		$last  = $entry ? (array) end( $entry )['applied'] : array();
+		if ( ! empty( $last['post'] ) && empty( $result['target']['post'] ) && ! isset( $result['target']['option'] ) ) {
+			$result['target']['post'] = (int) $last['post'];
+		}
+		return array(
+			'mode'     => 'live',
+			'hash'     => (string) ( $last['hash'] ?? $result['hash'] ),
+			'snapshot' => (int) ( $last['snapshot'] ?? 0 ),
+			'decided'  => true,
+		) + $result;
 	}
 
 	/**
@@ -281,6 +333,15 @@ final class Abilities {
 				$failed->add_data( array( 'items' => $items ) + (array) $failed->get_error_data() );
 			}
 			return $failed;
+		}
+		// A host that lets the agent decide gets the collected package at once, as in execute_write().
+		if ( $collect && $queue && Gateway::agent_decides() ) {
+			$report = Packages::apply( $queue );
+			if ( ! is_wp_error( $report ) && 'applied' === $report['state'] ) {
+				$applied = $queue;
+				$queue   = 0;
+				$modes[] = 'live';
+			}
 		}
 		$notices = array_filter( array_map( static fn( $parts ): string => is_array( $parts ) ? (string) ( $parts['notice'] ?? '' ) : '', $batch ) );
 		$details = array_merge( ...array_map( static fn( $parts ): array => is_array( $parts ) ? array_values( (array) ( $parts['notices'] ?? array() ) ) : array(), $batch ) );
@@ -396,6 +457,15 @@ final class Abilities {
 				'slug_changed' => array(
 					'type'        => 'object',
 					'description' => __( 'The slug asked for (requested) is taken or reserved, so the address uses slug instead, on publishing at the latest.', 'leitvia-studio' ),
+				),
+				'apply_errors' => array(
+					'type'        => 'array',
+					'items'       => array( 'type' => 'object' ),
+					'description' => __( 'Where the site lets the agent decide: why the package could not be applied at once; it waits as package.', 'leitvia-studio' ),
+				),
+				'preview_url'  => array(
+					'type'        => 'string',
+					'description' => __( 'For a post that is not published: an address that shows it as visitors will see it, also without a login, for 24 hours. Send it to the person who decides; it publishes nothing.', 'leitvia-studio' ),
 				),
 				'applied'      => array(
 					'type'        => 'integer',

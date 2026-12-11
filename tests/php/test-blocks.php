@@ -174,17 +174,19 @@ class Test_Blocks extends WP_UnitTestCase {
 		wp_set_current_user( $author );
 		$this->assertFalse( current_user_can( 'unfiltered_html' ) );
 		$kept = '<input type="radio" name="leitvia-pricing-a" value="monthly" checked /><input type="checkbox" name="level[]" value="1" required />';
-		$this->assertSame( $kept, wp_kses_post( $kept ) );
-		$this->assertSame( '<input type="RADIO" name="a" />', wp_kses_post( '<input type="RADIO" name="a" />' ) );
+		// Compared as markup: since WordPress 7.2 KSES sorts the attributes and drops the self-closing slash.
+		$same = fn( string $expected, string $actual ) => $this->assertTrue( \LeitviaStudio\Gateway\Pipeline::same_markup( $expected, $actual ), $actual );
+		$same( $kept, wp_kses_post( $kept ) );
+		$same( '<input type="RADIO" name="a" />', wp_kses_post( '<input type="RADIO" name="a" />' ) );
 		foreach ( array( 'text', 'password', 'email', 'hidden', 'submit', 'image', 'file' ) as $type ) {
 			$this->assertSame( '', wp_kses_post( '<input type="' . $type . '" name="pwd" />' ), $type );
 		}
 		$this->assertSame( '', wp_kses_post( '<input name="pwd" />' ), 'an input without a type is a text field' );
-		$this->assertSame(
+		$same(
 			'<input type="radio" name="a" />',
 			wp_kses_post( '<input type="radio" name="a" onclick="alert(1)" onfocus="alert(1)" autofocus style="position:fixed" formaction="https://example.org" src="https://example.org/x.png" />' )
 		);
-		$this->assertSame( '<form><input type="checkbox" value="1" /></form>', wp_kses_post( '<form><input type="password" name="pwd" /><input type="checkbox" value="1" /></form>' ) );
+		$same( '<form><input type="checkbox" value="1" /></form>', wp_kses_post( '<form><input type="password" name="pwd" /><input type="checkbox" value="1" /></form>' ) );
 
 		// What an author saves through the post editor goes through the same filter.
 		$id = wp_insert_post(
@@ -195,7 +197,7 @@ class Test_Blocks extends WP_UnitTestCase {
 				)
 			)
 		);
-		$this->assertSame( '<input type="radio" name="a" value="1" />', get_post( $id )->post_content );
+		$same( '<input type="radio" name="a" value="1" />', get_post( $id )->post_content );
 	}
 
 	/**

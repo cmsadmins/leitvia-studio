@@ -142,3 +142,17 @@ function wc_get_attribute( int $id ): ?object {}
 function wc_update_attribute( int $id, array $args ) {}
 
 function wc_attribute_taxonomy_name( string $attribute_name ): string {}
+
+/**
+ * Date of a product.
+ */
+class WC_DateTime extends DateTime {
+	/**
+	 * Local time in a format.
+	 *
+	 * @param string $format Format.
+	 */
+	public function date( string $format ): string {
+		return '';
+	}
+}

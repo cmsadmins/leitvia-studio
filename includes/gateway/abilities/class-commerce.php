@@ -38,12 +38,12 @@ final class Commerce {
 	/**
 	 * Props of a product in the state of the pipeline, read and written through WC_Product getters and setters.
 	 */
-	public const PROPS = array( 'image_id', 'gallery_image_ids', 'category_ids', 'tag_ids', 'regular_price', 'sale_price', 'tax_status', 'tax_class', 'shipping_class_id', 'featured', 'upsell_ids', 'cross_sell_ids' );
+	public const PROPS = array( 'image_id', 'gallery_image_ids', 'category_ids', 'tag_ids', 'regular_price', 'sale_price', 'date_on_sale_from', 'date_on_sale_to', 'stock_status', 'tax_status', 'tax_class', 'shipping_class_id', 'featured', 'upsell_ids', 'cross_sell_ids' );
 
 	/**
 	 * Props of a variation; the others belong to its parent.
 	 */
-	public const VARIATION_PROPS = array( 'image_id', 'regular_price', 'sale_price', 'tax_class', 'shipping_class_id' );
+	public const VARIATION_PROPS = array( 'image_id', 'regular_price', 'sale_price', 'date_on_sale_from', 'date_on_sale_to', 'stock_status', 'tax_class', 'shipping_class_id' );
 
 	/**
 	 * Props of a new product: PROPS plus SKU and stock, which only create-product sets.
@@ -54,7 +54,7 @@ final class Commerce {
 	 * Content kinds by the props that make them.
 	 */
 	public const KINDS = array(
-		'prices'   => array( 'regular_price', 'sale_price' ),
+		'prices'   => array( 'regular_price', 'sale_price', 'date_on_sale_from', 'date_on_sale_to' ),
 		'tax'      => array( 'tax_status', 'tax_class' ),
 		'shipping' => array( 'shipping_class_id' ),
 	);
@@ -106,6 +106,10 @@ final class Commerce {
 			'pattern'     => '^([0-9]+([.][0-9]+)?)?$',
 			'maxLength'   => 20,
 			'description' => __( 'Price as a decimal number with a dot, empty for none. A price change lands at most as a suggestion.', 'leitvia-studio' ),
+		);
+		$day     = array(
+			'type'    => 'string',
+			'pattern' => '^([0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))?$',
 		);
 		$string  = array( 'type' => 'string' );
 		$objects = array(
@@ -243,7 +247,7 @@ final class Commerce {
 		Abilities::write(
 			'leitvia/update-product',
 			__( 'Update product', 'leitvia-studio' ),
-			__( 'Updates texts, status, images, categories and tags of one product or variation, and its prices, tax and shipping class. Read the product with leitvia/get-product first and send its hash as base_hash. Images need alt text (set it with leitvia/set-alt-text first). Changes to prices, taxes or shipping land at most as a suggestion unless a person unlocked them.', 'leitvia-studio' ),
+			__( 'Updates texts, status, images, categories and tags of one product or variation, and its prices, sale dates, stock status, tax and shipping class. Read the product with leitvia/get-product first and send its hash as base_hash. Images need alt text (set it with leitvia/set-alt-text first). Changes to prices, taxes or shipping land at most as a suggestion unless a person unlocked them.', 'leitvia-studio' ),
 			'maintain',
 			$set,
 			array(
@@ -272,6 +276,13 @@ final class Commerce {
 					'tags'              => $ids,
 					'regular_price'     => $price,
 					'sale_price'        => $price,
+					'sale_from'         => $day + array( 'description' => __( 'First day of the sale price, YYYY-MM-DD. Empty starts it at once.', 'leitvia-studio' ) ),
+					'sale_to'           => $day + array( 'description' => __( 'Last day of the sale price, YYYY-MM-DD, in full. Empty takes the end away.', 'leitvia-studio' ) ),
+					'stock_status'      => array(
+						'type'        => 'string',
+						'enum'        => array( 'instock', 'outofstock', 'onbackorder' ),
+						'description' => __( 'In stock, sold out or on backorder, for a product whose units the shop does not count.', 'leitvia-studio' ),
+					),
 					'tax_status'        => array(
 						'type' => 'string',
 						'enum' => array( 'taxable', 'shipping', 'none' ),
@@ -946,6 +957,8 @@ final class Commerce {
 				in_array( $prop, self::ID_LISTS, true )                           => array_map( 'intval', array_values( (array) $value ) ),
 				in_array( $prop, array( 'image_id', 'shipping_class_id' ), true ) => (int) $value,
 				in_array( $prop, array( 'featured', 'manage_stock' ), true )      => (bool) $value,
+				// Local time without an offset, as the setters read it.
+				$value instanceof \WC_DateTime                                    => $value->date( 'Y-m-d H:i:s' ),
 				default                                                           => is_scalar( $value ) ? (string) $value : '',
 			};
 		}
@@ -1139,10 +1152,12 @@ final class Commerce {
 			'tags'              => $terms( (array) ( $props['tag_ids'] ?? array() ) ),
 			'attributes'        => $attributes,
 			'price'             => array(
-				'price'    => $product->get_price( 'edit' ),
-				'regular'  => $product->get_regular_price( 'edit' ),
-				'sale'     => $product->get_sale_price( 'edit' ),
-				'currency' => get_woocommerce_currency(),
+				'price'     => $product->get_price( 'edit' ),
+				'regular'   => $product->get_regular_price( 'edit' ),
+				'sale'      => $product->get_sale_price( 'edit' ),
+				'sale_from' => substr( (string) ( $props['date_on_sale_from'] ?? '' ), 0, 10 ),
+				'sale_to'   => substr( (string) ( $props['date_on_sale_to'] ?? '' ), 0, 10 ),
+				'currency'  => get_woocommerce_currency(),
 			),
 			'tax_status'        => $product->get_tax_status( 'edit' ),
 			'tax_class'         => $product->get_tax_class( 'edit' ),
@@ -1279,6 +1294,9 @@ final class Commerce {
 				'tag_ids'           => $input['tags'] ?? null,
 				'regular_price'     => $input['regular_price'] ?? null,
 				'sale_price'        => $input['sale_price'] ?? null,
+				'date_on_sale_from' => isset( $input['sale_from'] ) ? self::day( (string) $input['sale_from'], '00:00:00' ) : null,
+				'date_on_sale_to'   => isset( $input['sale_to'] ) ? self::day( (string) $input['sale_to'], '23:59:59' ) : null,
+				'stock_status'      => $input['stock_status'] ?? null,
 				'tax_status'        => $input['tax_status'] ?? null,
 				'tax_class'         => $input['tax_class'] ?? null,
 				'shipping_class_id' => $input['shipping_class'] ?? null,
@@ -1286,7 +1304,7 @@ final class Commerce {
 			static fn( $value ): bool => null !== $value
 		);
 		if ( ! $fields && ! $props ) {
-			return Block_Edit::invalid( 'change', __( 'Name what to change: texts, status, images, categories, tags, prices, tax or shipping class.', 'leitvia-studio' ), $target );
+			return Block_Edit::invalid( 'change', __( 'Name what to change: texts, status, images, categories, tags, prices, stock status, tax or shipping class.', 'leitvia-studio' ), $target );
 		}
 		$invalid = self::invalid_props( $props, $target );
 		if ( $invalid ) {
@@ -1407,8 +1425,27 @@ final class Commerce {
 			/* translators: %s: names of the fields */
 			return Block_Edit::invalid( 'variation', sprintf( __( 'A variation takes these from its parent product: %s.', 'leitvia-studio' ), implode( ', ', array_keys( $unknown ) ) ), $target );
 		}
+		$product = isset( $props['stock_status'] ) ? wc_get_product( (int) $target['post'] ) : null;
+		if ( $product && ( $product->get_manage_stock() || $product->is_type( 'variable' ) ) ) {
+			return Block_Edit::invalid( 'stock_status', __( 'The shop counts the units of this product or of its variations and sets the status from them. A person changes the units in WooCommerce.', 'leitvia-studio' ), $target );
+		}
 		$state['product'] = $props + $state['product'];
+		$sale             = (string) ( $state['product']['sale_price'] ?? '' );
+		// WooCommerce would drop a sale price that is no reduction, and the running one with it.
+		if ( '' !== $sale && array_intersect_key( $props, array_flip( self::KINDS['prices'] ) ) && (float) $sale >= (float) $state['product']['regular_price'] ) {
+			return Block_Edit::invalid( 'sale_price', __( 'A sale price needs a regular price that is higher.', 'leitvia-studio' ), $target );
+		}
 		return $fields + $state;
+	}
+
+	/**
+	 * A day of the input as the state holds it, with the time; '' stays ''.
+	 *
+	 * @param string $day  YYYY-MM-DD or ''.
+	 * @param string $time Time of the day.
+	 */
+	private static function day( string $day, string $time ): string {
+		return '' !== $day ? $day . ' ' . $time : '';
 	}
 
 	/**

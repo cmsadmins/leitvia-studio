@@ -1,7 +1,9 @@
-// Control "special-hours": rows of dates (from, to) with their own hours, or closed all day.
+// Control "special-hours": rows of dates (from, to) with their own hours, or closed all day; ticked weekdays limit a
+// row to those days of its period, none ticked means every day.
 import { __ } from '@wordpress/i18n';
 import { CheckboxControl, TextControl } from '@wordpress/components';
 import Rows from './rows';
+import { DAYS } from './opening-hours';
 
 export default function SpecialHours( { field, value, onChange } ) {
 	return (
@@ -12,6 +14,7 @@ export default function SpecialHours( { field, value, onChange } ) {
 			blank={ {
 				from: '',
 				to: '',
+				days: [],
 				closed: true,
 				opens: '',
 				closes: '',
@@ -53,6 +56,28 @@ export default function SpecialHours( { field, value, onChange } ) {
 						value={ row.to }
 						onChange={ ( to ) => change( { to } ) }
 					/>
+					<div className="leitvia-studio-settings__days">
+						{ DAYS.map( ( [ day, label ] ) => (
+							<CheckboxControl
+								key={ day }
+								__nextHasNoMarginBottom
+								label={ label }
+								checked={ ( row.days ?? [] ).includes( day ) }
+								onChange={ ( checked ) =>
+									change( {
+										days: DAYS.map( ( [ d ] ) => d ).filter(
+											( d ) =>
+												d === day
+													? checked
+													: (
+															row.days ?? []
+														).includes( d )
+										),
+									} )
+								}
+							/>
+						) ) }
+					</div>
 					<CheckboxControl
 						__nextHasNoMarginBottom
 						label={ __( 'Closed', 'leitvia-studio' ) }

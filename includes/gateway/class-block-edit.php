@@ -182,6 +182,31 @@ final class Block_Edit {
 				'type' => 'string',
 				'enum' => array( 'handle', 'menu' ),
 			),
+			// Text and ground of the menu bar itself as roles, such as ink text in a header that sets its own.
+			'textColor'              => array(
+				'type'    => 'string',
+				'pattern' => '^(surface|ink|ink-muted|accent|on-accent)$',
+			),
+			'backgroundColor'        => array(
+				'type'    => 'string',
+				'pattern' => '^(surface|surface-alt|ink|accent|surface-extra-[a-z0-9-]+)$',
+			),
+		),
+		// A link of a menu (inside core/navigation or a submenu): its words, the address and whether it opens a new tab.
+		// Dynamic, no markup of its own: the comment takes them.
+		'core/navigation-link'     => array(
+			'label'         => array(
+				'type'      => 'string',
+				'minLength' => 1,
+				'maxLength' => 100,
+				'pattern'   => '^[^<>]*$',
+			),
+			'url'           => array(
+				'type'      => 'string',
+				'pattern'   => '^(https?://|/|#|mailto:|tel:)[^ <>"]*$',
+				'maxLength' => 500,
+			),
+			'opensInNewTab' => array( 'type' => 'boolean' ),
 		),
 		// The call to action at the foot of a post teaser (theme standard): its text, such as "Visit the exhibition"; core
 		// renders it as the link and adds the post title for screen readers. Plain text; null for the text of core.
@@ -207,6 +232,30 @@ final class Block_Edit {
 				'maxLength' => 100,
 				'pattern'   => '^[^<>]*$',
 			),
+		),
+		// A search field: the name screen readers announce (label, shown with showLabel), the hint in the empty field and
+		// the word on its button (buttonText, shown as an icon with buttonUseIcon). Dynamic, no markup of its own: the
+		// comment takes them.
+		'core/search'              => array(
+			'label'         => array(
+				'type'      => 'string',
+				'minLength' => 1,
+				'maxLength' => 100,
+				'pattern'   => '^[^<>]*$',
+			),
+			'showLabel'     => array( 'type' => 'boolean' ),
+			'placeholder'   => array(
+				'type'      => 'string',
+				'maxLength' => 100,
+				'pattern'   => '^[^<>]*$',
+			),
+			'buttonText'    => array(
+				'type'      => 'string',
+				'minLength' => 1,
+				'maxLength' => 60,
+				'pattern'   => '^[^<>]*$',
+			),
+			'buttonUseIcon' => array( 'type' => 'boolean' ),
 		),
 		// The featured image of a post, as in the cards of a query loop: its aspect ratio (cropped to fill) and the size
 		// of the file it loads. Dynamic, no markup of its own: the comment takes them, null for the default of core.
@@ -336,28 +385,54 @@ final class Block_Edit {
 	 * on the server, such as the site logo, whose attributes live in its comment.
 	 */
 	public const CORE_INSERTS = array(
-		'core/paragraph'   => '<!-- wp:paragraph --><p></p><!-- /wp:paragraph -->',
-		'core/heading'     => '<!-- wp:heading --><h2 class="wp-block-heading"></h2><!-- /wp:heading -->',
-		'core/separator'   => '<!-- wp:separator --><hr class="wp-block-separator has-alpha-channel-opacity"/><!-- /wp:separator -->',
-		'core/site-logo'   => '',
+		'core/paragraph'       => '<!-- wp:paragraph --><p></p><!-- /wp:paragraph -->',
+		'core/heading'         => '<!-- wp:heading --><h2 class="wp-block-heading"></h2><!-- /wp:heading -->',
+		'core/separator'       => '<!-- wp:separator --><hr class="wp-block-separator has-alpha-channel-opacity"/><!-- /wp:separator -->',
+		'core/site-logo'       => '',
 		// A profile in a row of social links (inside core/social-links), with attributes service and url.
-		'core/social-link' => '',
+		'core/social-link'     => '',
+		// A link of a menu (inside core/navigation), with attributes label and url.
+		'core/navigation-link' => '',
 		// An image of the media library (image with id and alt, or decorative), such as the logo mark in the foot of a menu.
-		'core/image'       => '<!-- wp:image {"sizeSlug":"full","linkDestination":"none"} --><figure class="wp-block-image size-full"><img alt=""/></figure><!-- /wp:image -->',
+		'core/image'           => '<!-- wp:image {"sizeSlug":"full","linkDestination":"none"} --><figure class="wp-block-image size-full"><img alt=""/></figure><!-- /wp:image -->',
 		// A row of buttons takes its buttons as inner blocks, each with text and url (BUTTON_FIELDS).
-		'core/buttons'     => '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button"></a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
-		'core/button'      => '<!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button"></a></div><!-- /wp:button -->',
+		'core/buttons'         => '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button"></a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+		'core/button'          => '<!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button"></a></div><!-- /wp:button -->',
 		// A list takes its items as inner blocks, each with text, such as the statements of a marquee.
-		'core/list'        => '<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item --><li></li><!-- /wp:list-item --></ul><!-- /wp:list -->',
-		'core/list-item'   => '<!-- wp:list-item --><li></li><!-- /wp:list-item -->',
+		'core/list'            => '<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item --><li></li><!-- /wp:list-item --></ul><!-- /wp:list -->',
+		'core/list-item'       => '<!-- wp:list-item --><li></li><!-- /wp:list-item -->',
+		// An audio file of the media library, set with video (id), such as an interview or a recorded talk.
+		'core/audio'           => '<!-- wp:audio --><figure class="wp-block-audio"></figure><!-- /wp:audio -->',
 		// A table takes its cells from table (head, rows), its caption from caption.
-		'core/table'       => '<!-- wp:table --><figure class="wp-block-table"><table class="has-fixed-layout"><tbody></tbody></table></figure><!-- /wp:table -->',
+		'core/table'           => '<!-- wp:table --><figure class="wp-block-table"><table class="has-fixed-layout"><tbody></tbody></table></figure><!-- /wp:table -->',
 		// Code or a command line takes its text from text; the block style terminal goes through className.
-		'core/code'        => '<!-- wp:code --><pre class="wp-block-code"><code></code></pre><!-- /wp:code -->',
+		'core/code'            => '<!-- wp:code --><pre class="wp-block-code"><code></code></pre><!-- /wp:code -->',
 		// A question of an FAQ (inside leitvia/faq) or a box that opens: text is the summary, inner the answer.
-		'core/details'     => '<!-- wp:details --><details class="wp-block-details"><summary></summary><!-- wp:paragraph --><p></p><!-- /wp:paragraph --></details><!-- /wp:details -->',
+		'core/details'         => '<!-- wp:details --><details class="wp-block-details"><summary></summary><!-- wp:paragraph --><p></p><!-- /wp:paragraph --></details><!-- /wp:details -->',
 		// A box around its inner blocks, such as a notice with the block style note, tip, warning or success (className).
-		'core/group'       => '<!-- wp:group {"layout":{"type":"default"}} --><div class="wp-block-group"><!-- wp:paragraph --><p></p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+		'core/group'           => '<!-- wp:group {"layout":{"type":"default"}} --><div class="wp-block-group"><!-- wp:paragraph --><p></p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+		// A search field, with attributes label, placeholder and buttonText.
+		'core/search'          => '',
+		// A gallery takes its photos as inner blocks, each a core/image with image, such as a pair of photos with the
+		// block style collage-overlap in place of the one image of a section.
+		'core/gallery'         => '<!-- wp:gallery {"linkTo":"none"} --><figure class="wp-block-gallery has-nested-images columns-default is-cropped"><!-- wp:image --><figure class="wp-block-image"><img alt=""/></figure><!-- /wp:image --></figure><!-- /wp:gallery -->',
+	);
+
+	/**
+	 * Classes of the theme contract a block takes through className besides its block styles, swapped like them: the
+	 * call at the foot of a static card (contract rules, theme inc/card-links.php).
+	 */
+	public const CONTRACT_CLASSES = array(
+		'core/paragraph' => array( 'leitvia-card-cta' ),
+	);
+
+	/**
+	 * Classes of the theme a block may name in className besides its block styles, which stay when the block styles
+	 * change: the lines between the cells of a grid (theme core--group.leitvia-grid-lines.css), so a new grid group
+	 * gets them on insert and leitvia-grid-lines is-style-unframed keeps them.
+	 */
+	public const STABLE_CLASSES = array(
+		'core/group' => array( 'leitvia-grid-lines' ),
 	);
 
 	/**
@@ -409,9 +484,11 @@ final class Block_Edit {
 	 * @param array<string, mixed> $change  attributes, text, url, add_link (text, url), emphasis, replace_text (find, with),
 	 *                                      caption and image (id, alt, decorative); each optional.
 	 * @param array<string, mixed> $target  Target for rejections, for example array( 'post' => 12 ).
+	 * @param bool                 $unique  Whether a new anchor must be unique in the content, false when the caller
+	 *                                      checks the result of several edits (Build::edit()).
 	 * @return string|\WP_Error
 	 */
-	public static function apply( string $content, string $id, array $change, array $target = array() ) {
+	public static function apply( string $content, string $id, array $change, array $target = array(), bool $unique = true ) {
 		self::$notices = array();
 
 		$found  = false;
@@ -426,6 +503,11 @@ final class Block_Edit {
 					$error = $changed;
 					return $block;
 				}
+				// A text sent word for word as it stands is meant: the check leitvia/sample-text leaves the block alone.
+				$plain = static fn( string $html ): string => trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+				if ( is_string( $change['text'] ?? null ) && '' !== $plain( $change['text'] ) && $plain( $change['text'] ) === $plain( (string) $block['innerHTML'] ) ) {
+					$changed['attrs']['metadata'] = array( 'leitviaOwnText' => true ) + (array) ( $changed['attrs']['metadata'] ?? array() );
+				}
 				return $changed;
 			},
 			$found
@@ -437,7 +519,7 @@ final class Block_Edit {
 			return $error;
 		}
 		$content = serialize_blocks( $blocks );
-		$anchors = self::anchors( $change );
+		$anchors = $unique ? self::anchors( $change ) : array();
 		return $anchors ? self::unique_anchors( $content, $anchors, $target + array( 'block' => $id ) ) : $content;
 	}
 
@@ -567,6 +649,7 @@ final class Block_Edit {
 			array(
 				'anchor'    => true,
 				'link_text' => true,
+				'columns'   => true,
 				'url'       => true,
 				'emphasis'  => true,
 				'strike'    => true,
@@ -575,6 +658,7 @@ final class Block_Edit {
 				'table'     => true,
 				'caption'   => true,
 				'image'     => true,
+				'video'     => true,
 			)
 		);
 		$attrs  = (array) ( $spec['attributes'] ?? array() );
@@ -584,19 +668,19 @@ final class Block_Edit {
 			}
 			$change['text'] = (string) $spec['text'];
 		}
-		if ( ! $entry && $attrs && 'core/social-link' !== $name ) {
+		if ( ! $entry && $attrs && ! in_array( $name, array( 'core/social-link', 'core/navigation-link' ), true ) ) {
 			// A block outside the catalog renders on the server: its attributes live in the comment only. A social
 			// link goes through CORE_ATTRIBUTES below, so service and url are checked as in an edit.
 			foreach ( $attrs as $key => $value ) {
 				$schema = $type->attributes[ $key ] ?? null;
 				if ( ! is_array( $schema ) || isset( $schema['source'] ) ) {
-					/* translators: %s: attribute name. */
-					return self::invalid( 'attributes', sprintf( __( 'The block has no attribute %s.', 'leitvia-studio' ), $key ), $target );
+					$own = array_keys( array_filter( (array) $type->attributes, static fn( $schema ): bool => is_array( $schema ) && ! isset( $schema['source'] ) ) );
+					return self::invalid( 'attributes', self::no_attribute( $name, (string) $key, $own ), $target, 'leitvia/list-blocks' );
 				}
 				// null keeps the default, as in update-block.
 				$valid = null === $value ? true : rest_validate_value_from_schema( $value, array_diff_key( $schema, array( 'default' => true ) ), (string) $key );
 				if ( is_wp_error( $valid ) ) {
-					return self::invalid( 'attributes', $valid->get_error_message(), $target );
+					return self::named( self::invalid( 'attributes', $valid->get_error_message(), $target, 'leitvia/list-blocks' ), $name, '', array( $key ) );
 				}
 			}
 			$block['attrs'] = self::merged( (array) $block['attrs'], $attrs );
@@ -613,6 +697,9 @@ final class Block_Edit {
 		if ( 'core/list' === $name && empty( $spec['inner'] ) ) {
 			return self::invalid( 'insert', __( 'A new core/list needs inner: one core/list-item with text per item.', 'leitvia-studio' ), $target );
 		}
+		if ( 'core/audio' === $name && empty( $spec['video']['id'] ) ) {
+			return self::invalid( 'insert', __( 'A new core/audio needs video with the id of an audio file of the media library (MP3, M4A or WAV from leitvia/add-media).', 'leitvia-studio' ), $target, 'leitvia/list-media' );
+		}
 		if ( 'core/buttons' === $name && empty( $spec['inner'] ) ) {
 			return self::invalid( 'insert', __( 'A new core/buttons needs inner: one or two core/button, each with text and url.', 'leitvia-studio' ), $target );
 		}
@@ -625,6 +712,9 @@ final class Block_Edit {
 		if ( 'core/details' === $name && ( '' === trim( (string) ( $spec['text'] ?? '' ) ) || empty( $spec['inner'] ) ) ) {
 			return self::invalid( 'insert', __( 'A new core/details needs text (the question or summary) and inner (the answer, such as a core/paragraph with text).', 'leitvia-studio' ), $target );
 		}
+		if ( 'core/gallery' === $name && count( (array) ( $spec['inner'] ?? array() ) ) < 2 ) {
+			return self::invalid( 'insert', __( 'A new core/gallery needs inner: two or more core/image, each with image (the id of an image of the media library with alt).', 'leitvia-studio' ), $target, 'leitvia/list-media' );
+		}
 		if ( 'core/group' === $name && empty( $spec['inner'] ) ) {
 			return self::invalid( 'insert', __( 'A new core/group needs inner, such as a core/paragraph with text; a notice takes className is-style-note, is-style-tip, is-style-warning or is-style-success.', 'leitvia-studio' ), $target );
 		}
@@ -632,7 +722,15 @@ final class Block_Edit {
 			$change['bind'] = $spec['bind'];
 		}
 		$block['innerHTML'] = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
-		return $change ? self::change( $block, $change, $target ) : $block;
+		$block              = $change ? self::change( $block, $change, $target ) : $block;
+		// Several links in the text of a new block (a line of links), each as add_link on the block built so far.
+		foreach ( (array) ( $spec['links'] ?? array() ) as $link ) {
+			if ( is_wp_error( $block ) ) {
+				break;
+			}
+			$block = self::change( $block, array( 'add_link' => (array) $link ), $target );
+		}
+		return $block;
 	}
 
 	/**
@@ -650,9 +748,10 @@ final class Block_Edit {
 	 *                                      move (ID of a sibling), wrap (count and className) or unwrap (true), insert
 	 *                                      and move with position (after or before).
 	 * @param array<string, mixed> $target  Target for rejections.
+	 * @param bool                 $unique  Whether a new anchor must be unique in the content, see apply().
 	 * @return string|\WP_Error
 	 */
-	public static function structure( string $content, string $id, array $change, array $target = array() ) {
+	public static function structure( string $content, string $id, array $change, array $target = array(), bool $unique = true ) {
 		self::$notices = array();
 
 		$blocks  = parse_blocks( $content );
@@ -666,7 +765,7 @@ final class Block_Edit {
 		// On a page a block goes in next to a section as well; the section itself stays as it is.
 		if ( false === $dot && $page && isset( $change['insert'] ) ) {
 			$filled = array_keys( array_filter( $blocks, static fn( array $block ): bool => null !== $block['blockName'] || '' !== trim( (string) $block['innerHTML'] ) ) );
-			return self::top_level( array_values( array_intersect_key( $blocks, array_flip( $filled ) ) ), (int) substr( $path, 2 ), $change, $target );
+			return self::top_level( array_values( array_intersect_key( $blocks, array_flip( $filled ) ) ), (int) substr( $path, 2 ), $change, $target, $unique );
 		}
 		if ( false === $dot ) {
 			// A block of running text on the top level (older content: a paragraph, an image, a shortcode, a classic
@@ -681,7 +780,7 @@ final class Block_Edit {
 				return serialize_blocks( array_values( $blocks ) );
 			}
 			if ( $loose && empty( $change['remove'] ) ) {
-				return self::top_level( array_values( array_intersect_key( $blocks, array_flip( $filled ) ) ), (int) substr( $path, 2 ), $change, $target );
+				return self::top_level( array_values( array_intersect_key( $blocks, array_flip( $filled ) ) ), (int) substr( $path, 2 ), $change, $target, $unique );
 			}
 		}
 		if ( false === $dot ) {
@@ -718,7 +817,7 @@ final class Block_Edit {
 			return $error;
 		}
 		$content = serialize_blocks( $blocks );
-		$anchors = self::anchors( (array) ( $change['insert'] ?? array() ) );
+		$anchors = $unique ? self::anchors( (array) ( $change['insert'] ?? array() ) ) : array();
 		return $anchors ? self::unique_anchors( $content, $anchors, $target ) : $content;
 	}
 
@@ -730,9 +829,10 @@ final class Block_Edit {
 	 * @param int                        $index  Index of the block.
 	 * @param array<string, mixed>       $change repeat, move or insert with position.
 	 * @param array<string, mixed>       $target Target for rejections.
+	 * @param bool                       $unique Whether a new anchor must be unique in the content, see apply().
 	 * @return string|\WP_Error
 	 */
-	private static function top_level( array $blocks, int $index, array $change, array $target ) {
+	private static function top_level( array $blocks, int $index, array $change, array $target, bool $unique = true ) {
 		if ( isset( $change['move'] ) ) {
 			$other = self::path( $blocks, (string) $change['move'], 'p:' );
 			if ( '' === $other || 'p:' . $index === $other || str_contains( $other, '.' ) ) {
@@ -755,7 +855,7 @@ final class Block_Edit {
 			return $root;
 		}
 		$content = implode( "\n\n", array_map( 'serialize_block', $root['innerBlocks'] ) );
-		$anchors = self::anchors( (array) ( $change['insert'] ?? array() ) );
+		$anchors = $unique ? self::anchors( (array) ( $change['insert'] ?? array() ) ) : array();
 		return $anchors ? self::unique_anchors( $content, $anchors, $target ) : $content;
 	}
 
@@ -1089,15 +1189,27 @@ final class Block_Edit {
 				unset( $change['attributes'] );
 			}
 		}
+		// The column count of a gallery is its attribute columns as well (insert of a core/gallery sends it there).
+		if ( 'core/gallery' === $name && is_array( $change['attributes'] ?? null ) && isset( $change['attributes']['columns'] ) && ! isset( $change['columns'] ) ) {
+			$change['columns'] = $change['attributes']['columns'];
+			unset( $change['attributes']['columns'] );
+			if ( ! $change['attributes'] ) {
+				unset( $change['attributes'] );
+			}
+		}
 		if ( array_key_exists( 'anchor', $change ) ) {
 			$block = self::anchor( $block, $change['anchor'], $target, $rebuild );
 			if ( is_wp_error( $block ) ) {
 				return $block;
 			}
 		}
-		// The video comes first: tracks and caption of the same call need its element.
+		// The video comes first: tracks and caption of the same call need its element. On a core/audio it sets the audio file.
 		if ( isset( $change['video'] ) ) {
-			$block = 'core/video' === $name ? self::video( $block, (array) $change['video'], $target, $rebuild ) : $rebuild;
+			$block = match ( $name ) {
+				'core/video' => self::video( $block, (array) $change['video'], $target, $rebuild ),
+				'core/audio' => self::audio( $block, (array) $change['video'], $target, $rebuild ),
+				default      => $rebuild,
+			};
 			if ( is_wp_error( $block ) ) {
 				return $block;
 			}
@@ -1184,7 +1296,7 @@ final class Block_Edit {
 		if ( ! empty( $change['attributes'] ) ) {
 			$block = self::attributes( $block, (array) $change['attributes'], $target, $rebuild );
 			if ( is_wp_error( $block ) ) {
-				return $block;
+				return self::named( $block, $name, (string) ( $target['block'] ?? '' ), array_keys( (array) $change['attributes'] ) );
 			}
 		}
 		if ( isset( $change['replace_text'], $change['text'] ) ) {
@@ -2134,7 +2246,7 @@ final class Block_Edit {
 		if ( ! $attrs ) {
 			return $block;
 		}
-		if ( array_key_exists( 'className', $attrs ) && ! in_array( $name, self::MEDIA_BLOCKS, true ) && self::styles( $name ) ) {
+		if ( array_key_exists( 'className', $attrs ) && ! in_array( $name, self::MEDIA_BLOCKS, true ) && ( self::styles( $name ) || isset( self::CONTRACT_CLASSES[ $name ] ) ) ) {
 			$block = self::style( $block, $attrs['className'], $target, $rebuild );
 			$attrs = array_diff_key( $attrs, array( 'className' => true ) );
 			if ( is_wp_error( $block ) || ! $attrs ) {
@@ -2193,6 +2305,15 @@ final class Block_Edit {
 				return $block;
 			}
 		}
+		// style null takes the fixed styles of a block away, so it follows the theme again, see without_style(). A button
+		// keeps its own rule for its colors (button_colors()).
+		if ( array_key_exists( 'style', $attrs ) && null === $attrs['style'] ) {
+			$block = self::without_style( $block, $rebuild );
+			$attrs = array_diff_key( $attrs, array( 'style' => true ) );
+			if ( is_wp_error( $block ) || ! $attrs ) {
+				return $block;
+			}
+		}
 		// The weight of a paragraph or heading as patterns set it (style.typography.fontWeight), see font_weight().
 		$style = $attrs['style'] ?? null;
 		if ( is_array( $style ) && in_array( $name, array( 'core/paragraph', 'core/heading' ), true ) && array( 'typography' ) === array_keys( $style ) && is_array( $style['typography'] ) && array( 'fontWeight' ) === array_keys( $style['typography'] ) ) {
@@ -2214,18 +2335,27 @@ final class Block_Edit {
 		if ( 'core/query' === $name && is_array( $attrs['query'] ?? null ) && array_key_exists( 'taxQuery', $attrs['query'] ) && null === $attrs['query']['taxQuery'] ) {
 			$attrs['query']['taxQuery'] = array();
 		}
+		// A query sent whole, as get-block shows it, changes only the keys that differ from the saved ones; the others,
+		// such as author or exclude of the pattern, stay as they are and need no schema of their own.
+		if ( 'core/query' === $name && is_array( $attrs['query'] ?? null ) ) {
+			$saved          = (array) ( $block['attrs']['query'] ?? array() );
+			$attrs['query'] = array_filter( $attrs['query'], static fn( $value, $key ): bool => ! array_key_exists( $key, $saved ) || $saved[ $key ] !== $value, ARRAY_FILTER_USE_BOTH );
+		}
 		$core  = self::core_attributes( $name );
 		$entry = $core ? array( 'attributes' => array( 'properties' => $core ) ) : array_column( \LeitviaStudio\Blocks\Catalog::get(), null, 'name' )[ $name ] ?? null;
-		if ( ! $entry ) {
-			return self::invalid( 'attributes', __( 'This block is not in the block catalog; its attributes cannot be set.', 'leitvia-studio' ), $target, 'leitvia/list-blocks' );
+		// The catalog lists backgroundColor of core/group for reading: one the presets above left over stands on a dark
+		// group and is refused with the attributes it takes.
+		if ( ! $entry || ( 'core/group' === $name && array_key_exists( 'backgroundColor', $attrs ) ) ) {
+			// Outside the catalog a block takes only what the steps above handle: its presets and align.
+			$own = array_merge( array_keys( self::presets( $block, self::in_header( $target ) ) ), self::aligns( $name ) ? array( 'align' ) : array() );
+			return self::invalid( 'attributes', self::no_attribute( $name, (string) array_key_first( $attrs ), $own ), $target, 'leitvia/list-blocks' );
 		}
 		$texts    = array();
 		$position = self::POSITION_ATTRIBUTES[ $name ] ?? array();
 		foreach ( $attrs as $key => $value ) {
 			$schema = $entry['attributes']['properties'][ $key ] ?? null;
 			if ( ! is_array( $schema ) ) {
-				/* translators: %s: attribute name. */
-				return self::invalid( 'attributes', sprintf( __( 'The block has no attribute %s in the catalog.', 'leitvia-studio' ), $key ), $target, 'leitvia/list-blocks' );
+				return self::invalid( 'attributes', self::no_attribute( $name, (string) $key, array_keys( (array) $entry['attributes']['properties'] ) ), $target, 'leitvia/list-blocks' );
 			}
 			if ( null === $value ) {
 				// null puts an attribute back to its default: one of the block comment leaves it (merged(), as the
@@ -2254,7 +2384,8 @@ final class Block_Edit {
 			}
 			$valid = rest_validate_value_from_schema( $value, array_diff_key( $schema, array( 'default' => true ) ), (string) $key );
 			if ( is_wp_error( $valid ) ) {
-				return self::invalid( 'attributes', $valid->get_error_message(), $target, 'leitvia/list-blocks' );
+				$hint = 'core/query' === $name && 'query' === $key ? ' ' . __( 'Send only the keys of query that change, such as {"query": {"perPage": 20}}; the others stay as saved. Keys with their saved value may stay in.', 'leitvia-studio' ) : '';
+				return self::invalid( 'attributes', $valid->get_error_message() . $hint, $target, 'leitvia/list-blocks' );
 			}
 		}
 		if ( $core && array_key_exists( 'verticalAlignment', $attrs ) ) {
@@ -2275,7 +2406,7 @@ final class Block_Edit {
 				'core/column' === $name    => self::column_width( $block, $attrs['width'] ?? null, $rebuild ),
 				// Dynamic, no markup of its own: the comment takes the text or the image settings, null gives back the
 				// default of core.
-				in_array( $name, array( 'core/read-more', 'core/post-featured-image', 'core/social-link' ), true ) => array( 'attrs' => self::merged( (array) $block['attrs'], $attrs ) ) + $block,
+				in_array( $name, array( 'core/read-more', 'core/post-featured-image', 'core/social-link', 'core/navigation-link', 'core/search' ), true ) => array( 'attrs' => self::merged( (array) $block['attrs'], $attrs ) ) + $block,
 				default                   => $block,
 			};
 		}
@@ -2291,6 +2422,21 @@ final class Block_Edit {
 		}
 		if ( $position && ! array_diff_key( $attrs, $position ) ) {
 			return self::position( $block, $attrs, $position, $target, $rebuild );
+		}
+		// The layout of a group lives in its comment (core adds the layout classes on render), where the editor saves it.
+		if ( 'core/group' === $name && array( 'layout' ) === array_keys( $attrs ) ) {
+			$block['attrs'] = self::place( $name, (array) $block['attrs'], 'layout', $attrs['layout'] );
+			return $block;
+		}
+		// The gap of a group lives in its comment too (the layout support renders it); the other fixed styles stay.
+		if ( 'core/group' === $name && array( 'style' ) === array_keys( $attrs ) ) {
+			$style                        = (array) ( $block['attrs']['style'] ?? array() );
+			$style['spacing']             = (array) ( $style['spacing'] ?? array() );
+			$style['spacing']['blockGap'] = $attrs['style']['spacing']['blockGap'];
+			$style['spacing']             = array_filter( $style['spacing'], static fn( $value ): bool => null !== $value );
+			$style                        = array_filter( $style, static fn( $value ): bool => array() !== $value );
+			$block['attrs']               = self::place( $name, (array) $block['attrs'], 'style', $style ? $style : null );
+			return $block;
 		}
 		$type = \WP_Block_Type_Registry::get_instance()->get_registered( $name );
 		$own  = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
@@ -2332,7 +2478,7 @@ final class Block_Edit {
 		} else {
 			$tags->remove_attribute( 'style' );
 		}
-		$content[0]            = $tags->get_updated_html();
+		$content[0]            = self::closed_up( $tags->get_updated_html() );
 		$block['innerContent'] = $content;
 		$block['innerHTML']    = implode( '', array_filter( $content, 'is_string' ) );
 		$attrs                 = (array) $block['attrs'];
@@ -2548,15 +2694,17 @@ final class Block_Edit {
 	 */
 	private static function style( array $block, $value, array $target, \WP_Error $rebuild ) {
 		$name  = (string) $block['blockName'];
-		$valid = rest_validate_value_from_schema( $value, self::media_schema( $name )['className'], 'className' );
+		$extra = self::CONTRACT_CLASSES[ $name ] ?? array();
+		$style = trim( (string) preg_replace( '/\s+/', ' ', is_string( $value ) ? $value : '' ) );
+		// Classes of the contract and stable classes go besides the block styles; the schema checks the block styles alone.
+		$rest  = implode( ' ', array_diff( '' === $style ? array() : explode( ' ', $style ), $extra, self::STABLE_CLASSES[ $name ] ?? array() ) );
+		$valid = rest_validate_value_from_schema( is_string( $value ) ? $rest : $value, self::media_schema( $name )['className'], 'className' );
 		if ( is_wp_error( $valid ) ) {
-			return self::invalid( 'attributes', $valid->get_error_message(), $target, 'leitvia/list-blocks' );
+			return self::invalid( 'attributes', self::no_style( $name, $rest ), $target, 'leitvia/list-blocks' );
 		}
-		$style = trim( (string) preg_replace( '/\s+/', ' ', (string) $value ) );
-		foreach ( '' === $style ? array() : explode( ' ', $style ) as $class ) {
+		foreach ( '' === $rest ? array() : explode( ' ', $rest ) as $class ) {
 			if ( ! in_array( substr( $class, 9 ), self::styles( $name ), true ) ) {
-				/* translators: %s: class of a block style. */
-				return self::invalid( 'attributes', sprintf( __( 'The block has no block style %s.', 'leitvia-studio' ), $class ), $target, 'leitvia/list-blocks' );
+				return self::invalid( 'attributes', self::no_style( $name, $class ), $target, 'leitvia/list-blocks' );
 			}
 		}
 		$tags = null;
@@ -2566,7 +2714,7 @@ final class Block_Edit {
 				return $rebuild;
 			}
 		}
-		$class = self::restyle( $block, $style, $tags );
+		$class = self::restyle( $block, $style, $tags, $extra );
 		$attrs = (array) $block['attrs'];
 		// A text style sets the voice of the text: fixed case, spacing, weight or line height of the block would win
 		// over it (inline style), so they go, in the comment and on the element, and the call says so.
@@ -2593,7 +2741,7 @@ final class Block_Edit {
 			self::$notices[] = sprintf( __( 'The style %1$s sets the typography of the text, so the fixed %2$s of the block went.', 'leitvia-studio' ), $style, implode( ', ', array_keys( $fixed ) ) );
 		}
 		if ( $tags ) {
-			$block['innerContent'][0] = $tags->get_updated_html();
+			$block['innerContent'][0] = self::closed_up( $tags->get_updated_html() );
 		}
 		if ( '' === $class ) {
 			unset( $attrs['className'] );
@@ -2617,22 +2765,25 @@ final class Block_Edit {
 	 * @param array<string, mixed>        $block Parsed block.
 	 * @param string                      $style is-style-<name>, several space separated, or ''.
 	 * @param \WP_HTML_Tag_Processor|null $tags  Processor at the element of the block.
+	 * @param string[]                    $extra Classes of the contract that swap like the block styles, see CONTRACT_CLASSES.
 	 */
-	private static function restyle( array $block, string $style, ?\WP_HTML_Tag_Processor $tags ): string {
+	private static function restyle( array $block, string $style, ?\WP_HTML_Tag_Processor $tags, array $extra = array() ): string {
 		$classes = (array) preg_split( '/\s+/', trim( (string) ( $block['attrs']['className'] ?? '' ) ), -1, PREG_SPLIT_NO_EMPTY );
+		$swaps   = static fn( $name ): bool => str_starts_with( (string) $name, 'is-style-' ) || in_array( (string) $name, $extra, true );
 		if ( $tags ) {
 			foreach ( array_merge( $classes, iterator_to_array( $tags->class_list(), false ) ) as $class ) {
-				if ( str_starts_with( (string) $class, 'is-style-' ) ) {
+				if ( $swaps( $class ) ) {
 					$tags->remove_class( (string) $class );
 				}
 			}
 		}
-		$kept = array_values( array_filter( $classes, static fn( $name ): bool => ! str_starts_with( (string) $name, 'is-style-' ) ) );
+		$kept = array_values( array_filter( $classes, static fn( $name ): bool => ! $swaps( $name ) ) );
 		foreach ( '' === $style ? array() : explode( ' ', $style ) as $class ) {
 			$tags?->add_class( $class );
 			$kept[] = $class;
 		}
-		return implode( ' ', $kept );
+		// A stable class sent again (STABLE_CLASSES) stays once.
+		return implode( ' ', array_unique( $kept ) );
 	}
 
 	/**
@@ -2735,19 +2886,17 @@ final class Block_Edit {
 		$schema = self::media_schema( $name );
 		foreach ( $attrs as $key => $value ) {
 			if ( ! isset( $schema[ $key ] ) ) {
-				/* translators: %s: attribute name. */
-				return self::invalid( 'attributes', sprintf( __( 'The block has no attribute %s in the catalog.', 'leitvia-studio' ), $key ), $target, 'leitvia/list-blocks' );
+				return self::invalid( 'attributes', self::no_attribute( $name, (string) $key, array_keys( $schema ) ), $target, 'leitvia/list-blocks' );
 			}
 			$valid = rest_validate_value_from_schema( $value, $schema[ $key ], (string) $key );
 			if ( is_wp_error( $valid ) ) {
-				return self::invalid( 'attributes', $valid->get_error_message(), $target );
+				return self::invalid( 'attributes', 'className' === $key ? self::no_style( $name, (string) $value ) : $valid->get_error_message(), $target, 'leitvia/list-blocks' );
 			}
 		}
 		$style = trim( (string) preg_replace( '/\s+/', ' ', (string) ( $attrs['className'] ?? '' ) ) );
 		foreach ( '' === $style ? array() : explode( ' ', $style ) as $class ) {
 			if ( ! in_array( substr( $class, 9 ), self::styles( $name ), true ) ) {
-				/* translators: %s: class of a block style. */
-				return self::invalid( 'attributes', sprintf( __( 'The block has no block style %s.', 'leitvia-studio' ), $class ), $target, 'leitvia/list-blocks' );
+				return self::invalid( 'attributes', self::no_style( $name, $class ), $target, 'leitvia/list-blocks' );
 			}
 		}
 		$tags = new \WP_HTML_Tag_Processor( (string) ( $block['innerContent'][0] ?? '' ) );
@@ -2882,8 +3031,7 @@ final class Block_Edit {
 				}
 			}
 		}
-		// remove_attribute() leaves the space before it (<img >, <img   class>, <span class="…" >), which KSES would close up.
-		$html = (string) preg_replace( array( '#<([a-z][^\s/>]*)\s+(/?)>#i', '#<([a-z][^\s/>]*)\s{2,}#i', '#"\s+>#' ), array( '<$1$2>', '<$1 ', '">' ), $tags->get_updated_html() );
+		$html = self::closed_up( $tags->get_updated_html() );
 		if ( array_key_exists( 'href', $attrs ) ) {
 			$url = null === $attrs['href'] ? '' : self::url( (string) $attrs['href'] );
 			if ( null !== $attrs['href'] && '' === $url ) {
@@ -3561,6 +3709,57 @@ final class Block_Edit {
 	}
 
 	/**
+	 * Block without its fixed styles (attribute style): out of the comment, the declarations core writes for them out
+	 * of the inline style of its element (wp_style_engine_get_styles(), so a flex-basis of a column or another value
+	 * that is no part of style stays), and the flags has-text-color, has-background, has-border-color where no preset
+	 * is left, has-custom-font-size and has-link-color always. A block without style stays as it is.
+	 *
+	 * @param array<string, mixed> $block   Parsed block.
+	 * @param \WP_Error            $rebuild Rejection for static markup.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function without_style( array $block, \WP_Error $rebuild ) {
+		$style = $block['attrs']['style'] ?? null;
+		if ( ! is_array( $style ) ) {
+			return $block;
+		}
+		unset( $block['attrs']['style'] );
+		if ( '' === trim( implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) ) ) ) {
+			return $block;
+		}
+		$tags = new \WP_HTML_Tag_Processor( (string) ( $block['innerContent'][0] ?? '' ) );
+		if ( ! $tags->next_tag() ) {
+			return $rebuild;
+		}
+		// Core leaves declarations out of the result when there are none (a style of link colors only).
+		$gone = array_map( 'strtolower', array_keys( array_merge( array( 'declarations' => array() ), wp_style_engine_get_styles( $style ) )['declarations'] ) );
+		$kept = array_filter(
+			array_map( 'trim', explode( ';', (string) $tags->get_attribute( 'style' ) ) ),
+			static fn( string $rule ): bool => '' !== $rule && ! in_array( strtolower( trim( (string) strstr( $rule, ':', true ) ) ), $gone, true )
+		);
+		if ( $kept ) {
+			$tags->set_attribute( 'style', implode( ';', $kept ) );
+		} else {
+			$tags->remove_attribute( 'style' );
+		}
+		$attrs = (array) $block['attrs'];
+		foreach ( array(
+			'has-text-color'       => ! empty( $attrs['textColor'] ),
+			'has-background'       => ! empty( $attrs['backgroundColor'] ) || ! empty( $attrs['gradient'] ),
+			'has-border-color'     => ! empty( $attrs['borderColor'] ),
+			'has-custom-font-size' => false,
+			'has-link-color'       => false,
+		) as $class => $keep ) {
+			if ( ! $keep ) {
+				$tags->remove_class( $class );
+			}
+		}
+		// remove_attribute() leaves the space before it (<ul >, <ul  class>), which KSES would close up.
+		$block['innerContent'][0] = (string) preg_replace( array( '#<([a-z][^\s/>]*)\s+(/?)>#i', '#<([a-z][^\s/>]*)\s{2,}#i' ), array( '<$1$2>', '<$1 ' ), $tags->get_updated_html() );
+		return $block;
+	}
+
+	/**
 	 * Button without the colors of style.color: out of the comment, out of the inline style of its link (color,
 	 * background-color, background) and the flags has-text-color and has-background where no preset is left. A button
 	 * without fixed colors stays as it is.
@@ -3596,7 +3795,7 @@ final class Block_Edit {
 		if ( empty( $block['attrs']['textColor'] ) ) {
 			$tags->remove_class( 'has-text-color' );
 		}
-		$block['innerContent'][0] = $tags->get_updated_html();
+		$block['innerContent'][0] = self::closed_up( $tags->get_updated_html() );
 		return $block;
 	}
 
@@ -4144,6 +4343,54 @@ final class Block_Edit {
 	}
 
 	/**
+	 * Audio block with an audio file of the media library: the audio element as the editor saves it, with controls,
+	 * the URL as src and preload none, and the attachment ID in the comment. A block without an audio element (a new
+	 * one from CORE_INSERTS) gets one at the start of its figure. Autoplay and loop of the element stay.
+	 *
+	 * @param array<string, mixed> $block   Parsed block.
+	 * @param array<string, mixed> $audio   id.
+	 * @param array<string, mixed> $target  Target.
+	 * @param \WP_Error            $rebuild Rejection for static markup.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function audio( array $block, array $audio, array $target, \WP_Error $rebuild ) {
+		$id  = (int) ( $audio['id'] ?? 0 );
+		$src = wp_attachment_is( 'audio', $id ) && Scope::readable( $id ) ? (string) wp_get_attachment_url( $id ) : '';
+		if ( '' === $src ) {
+			return self::invalid( 'video', __( 'The audio file is not in the media library. Add it with leitvia/add-media first (MP3, M4A or WAV).', 'leitvia-studio' ), $target, 'leitvia/add-media' );
+		}
+		if ( isset( $audio['poster'] ) ) {
+			return self::invalid( 'poster', __( 'An audio file takes no poster.', 'leitvia-studio' ), $target );
+		}
+		$html  = (string) ( $block['innerContent'][0] ?? '' );
+		$tags  = self::processor( $html );
+		$flags = array();
+		if ( $tags->next_tag( 'audio' ) ) {
+			foreach ( array( 'autoplay', 'loop' ) as $flag ) {
+				$flags[ $flag ] = null !== $tags->get_attribute( $flag ) ? ' ' . $flag : '';
+			}
+			$range = $tags->inner_range();
+			if ( ! $range || '</audio>' !== substr( $html, $range[0] + $range[1], 8 ) ) {
+				return $rebuild;
+			}
+			$from = $range[2];
+			$html = substr_replace( $html, '', $from, $range[0] + $range[1] + 8 - $from );
+		} else {
+			$tags  = self::processor( $html );
+			$range = $tags->next_tag( 'figure' ) ? $tags->inner_range() : null;
+			if ( ! $range ) {
+				return $rebuild;
+			}
+			$from = $range[0];
+		}
+		// The order of the attributes is the one the editor saves.
+		$element                  = '<audio controls src="' . esc_url( $src ) . '"' . ( $flags['autoplay'] ?? '' ) . ( $flags['loop'] ?? '' ) . ' preload="none"></audio>';
+		$block['innerContent'][0] = substr_replace( $html, $element, $from, 0 );
+		$block['attrs']           = self::place( 'core/audio', (array) $block['attrs'], 'id', $id );
+		return $block;
+	}
+
+	/**
 	 * A link sent by an agent or a recipe, sanitized. A root-relative path such as /services/ is relative to the site:
 	 * on a site below a path (a subdirectory network, an installation in a folder) it gets that path in front, unless
 	 * it starts with it already. Empty when the URL is not valid.
@@ -4202,6 +4449,83 @@ final class Block_Edit {
 	 */
 	public static function invalid( string $reason, string $message, array $target = array(), string $next_ability = '' ): \WP_Error {
 		return Rejection::make( 'leitvia_invalid_input', $message, 422, $reason, $target, $next_ability );
+	}
+
+	/**
+	 * Markup without the spaces remove_attribute() leaves in a tag (<img >, <img   class>, <span class="…" >,
+	 * class="a"  style). KSES closed them up before WordPress 7.2; its HTML API parser keeps them, so a stored tag
+	 * would keep a double space.
+	 *
+	 * @param string $html Markup from WP_HTML_Tag_Processor::get_updated_html().
+	 */
+	public static function closed_up( string $html ): string {
+		return (string) preg_replace( array( '#<([a-z][^\s/>]*)\s+(/?)>#i', '#<([a-z][^\s/>]*)\s{2,}#i', '#"\s+>#', '#(<[a-z][^<>]*?")\s{2,}(?=[a-z-]+[=\s/>])#i' ), array( '<$1$2>', '<$1 ', '">', '$1 ' ), $html );
+	}
+
+	/**
+	 * A rejection of attributes with the block it concerns in front of its message: block name, block ID and the
+	 * attributes sent, so a call that edits many blocks (compose-page, update-template-part, update-content) shows which
+	 * one failed. Other rejections stay as they are.
+	 *
+	 * @param \WP_Error    $error Rejection.
+	 * @param string       $name  Block name.
+	 * @param string       $id    Block ID, '' for a new block.
+	 * @param array<mixed> $keys  Attributes sent.
+	 */
+	private static function named( \WP_Error $error, string $name, string $id, array $keys ): \WP_Error {
+		$data = (array) $error->get_error_data();
+		if ( 'attributes' !== ( $data['reason'] ?? '' ) ) {
+			return $error;
+		}
+		$keys  = implode( ', ', array_map( 'strval', $keys ) );
+		$where = '' !== $id
+			/* translators: 1: block name, such as core/group, 2: block ID, 3: attribute names, 4: what is wrong. */
+			? sprintf( __( 'Block %1$s %2$s, attributes %3$s: %4$s', 'leitvia-studio' ), $name, $id, $keys, $error->get_error_message() )
+			/* translators: 1: block name, such as core/group, 2: attribute names, 3: what is wrong. */
+			: sprintf( __( 'Block %1$s, attributes %2$s: %3$s', 'leitvia-studio' ), $name, $keys, $error->get_error_message() );
+		return new \WP_Error( $error->get_error_code(), $where, $data );
+	}
+
+	/**
+	 * Message for an attribute a block does not take, with the attributes it takes.
+	 *
+	 * @param string       $name    Block name.
+	 * @param string       $key     Attribute sent.
+	 * @param array<mixed> $allowed Attributes the block takes here.
+	 */
+	private static function no_attribute( string $name, string $key, array $allowed ): string {
+		$allowed = array_values( array_diff( array_map( 'strval', $allowed ), array( 'lock', 'metadata' ) ) );
+		return $allowed
+			/* translators: 1: block name, 2: attribute name, 3: list of attribute names. */
+			? sprintf( __( '%1$s takes no attribute %2$s here. It takes %3$s, besides a block style as className and the effect on scroll (leitvia/list-blocks).', 'leitvia-studio' ), $name, $key, implode( ', ', $allowed ) )
+			/* translators: 1: block name, 2: attribute name. */
+			: sprintf( __( '%1$s takes no attribute %2$s here, only a block style as className and the effect on scroll (leitvia/list-blocks).', 'leitvia-studio' ), $name, $key );
+	}
+
+	/**
+	 * Message for a className a block does not take: its block styles, and the blocks that have the style when another
+	 * block has it, such as Media right of core/columns sent to the group around them.
+	 *
+	 * @param string $name Block name.
+	 * @param string $sent Class sent.
+	 */
+	private static function no_style( string $name, string $sent ): string {
+		$sent   = trim( $sent );
+		$style  = (string) preg_replace( '/^is-style-/', '', $sent );
+		$owners = array();
+		foreach ( \WP_Block_Styles_Registry::get_instance()->get_all_registered() as $block => $styles ) {
+			if ( '' !== $style && $block !== $name && isset( $styles[ $style ] ) ) {
+				$owners[] = $block;
+			}
+		}
+		$own  = array_map( static fn( string $own ): string => 'is-style-' . $own, self::styles( $name ) );
+		$list = $own ? implode( ', ', $own ) : __( 'none', 'leitvia-studio' );
+		if ( $owners ) {
+			/* translators: 1: block style, such as media-right, 2: block names, 3: block name, 4: list of block styles. */
+			return sprintf( __( 'is-style-%1$s is a block style of %2$s, not of %3$s: set className on that block inside the section (its ID in leitvia/get-page-outline). %3$s takes the block styles %4$s.', 'leitvia-studio' ), $style, implode( ', ', $owners ), $name, $list );
+		}
+		/* translators: 1: class sent, 2: block name, 3: list of block styles. */
+		return sprintf( __( '%2$s has no block style %1$s. className takes block styles as is-style-<name>, separated by spaces; %2$s takes %3$s.', 'leitvia-studio' ), '' !== $sent ? $sent : '""', $name, $list );
 	}
 
 	/**

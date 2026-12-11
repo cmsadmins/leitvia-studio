@@ -42,3 +42,14 @@ A slug with a suffix is a variant of its pattern; take it only when the person g
 - **People and partners:** `leitvia/proof-team-bio` gives each person two sentences, a direct phone number and an email link; `leitvia/proof-logos-tiers` shows sponsors or partners in two levels, each with its subheading.
 - **Prices and dates:** `leitvia/content-price-list-services` lists services in groups with duration and a starting price; `leitvia/content-feature-tabs-program` has one tab per day of a programme with time, title and person; `leitvia/content-changelog-labels` starts each change with New, Improved or Fixed.
 - **Place and reviews:** `leitvia-studio/content-location-map` puts address and the way there next to a map that loads after consent (set the marker to the real place); `leitvia-studio/proof-rating-reviews` shows three real reviews with stars of a course, product or book, never of the business itself.
+
+## Speakers, trainers and authors
+
+A person who speaks, trains or writes sells formats and shows proof.
+
+- **Formats:** `leitvia/offer-pricing-3` with one card per format (talk, workshop, coaching), the facts duration, place, group and result as the features in the same order on every card, the price or On request. Each button links to the contact page with `?topic=<format>`, so the form opens with that format chosen ([contact form](contact-form.md)); the format must be one of `subjects` word for word. A comparison feature by feature is `leitvia/content-comparison`.
+- **Book:** `leitvia/content-media-pair` or a text section beside the cover, with publisher, year, pages and ISBN as a list and the links to publisher and bookshops as buttons.
+- **Press:** `leitvia/content-downloads` for press photos and a short bio as a file, the coverage as a list of links with medium and date.
+- **Topics:** each topic the person offers is a category with a description; its archive is the hub of the topic with an optional offer ([topic hubs](blog.md#topic-hubs)).
+
+The skill of the add-on, when installed, names sections made for these pages.

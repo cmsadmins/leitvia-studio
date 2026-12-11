@@ -41,7 +41,8 @@ final class Form_Errors {
 		$tags->set_attribute( 'data-titles', (string) wp_json_encode( $titles ) );
 		$errors = self::server_errors( $html );
 		if ( ! $errors ) {
-			return $tags->get_updated_html();
+			// The hidden summary carries its first heading, so the page holds no empty h2 (SEO checks); view.js sets the count.
+			return (string) preg_replace( '#<h2 class="wp-block-leitvia-form-errors__title"></h2>#', '<h2 class="wp-block-leitvia-form-errors__title">' . esc_html( $titles[0] ) . '</h2>', $tags->get_updated_html(), 1 );
 		}
 		$title_id = wp_unique_id( 'wp-block-leitvia-form-errors-title-' );
 		$tags->remove_attribute( 'hidden' );

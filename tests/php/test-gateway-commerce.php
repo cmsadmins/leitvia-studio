@@ -685,6 +685,37 @@ class Test_Gateway_Commerce extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A sale with its last day is a price and waits for a person, a sale price that is no reduction is rejected, sold
+	 * out is written, and a product whose units the shop counts keeps its status.
+	 *
+	 * @group woocommerce
+	 */
+	public function test_sale_dates_and_stock_status(): void {
+		self::settings( array( 'profile' => 'full' ) );
+		$id   = self::product();
+		$sale = $this->assert_ok( self::call( 'leitvia/update-product', $id, array( 'product' => $id, 'sale_price' => '40.00', 'sale_to' => '2099-12-24' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Test.
+		$this->assertSame( array( 'package', 'suggest' ), array( $sale['mode'], $sale['level'] ) );
+		$agent = get_current_user_id();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 'applied', $this->assert_ok( Packages::apply( $sale['package'] ) )['state'] );
+		wp_set_current_user( $agent );
+		$this->assertSame( '2099-12-24 23:59:59', wc_get_product( $id )->get_date_on_sale_to()->date( 'Y-m-d H:i:s' ) );
+		$price = wp_get_ability( 'leitvia/get-product' )->execute( array( 'product' => $id ) )['price'];
+		$this->assertSame( array( '40.00', '2099-12-24' ), array( $price['sale'], $price['sale_to'] ) );
+
+		$data = $this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-product', $id, array( 'product' => $id, 'sale_price' => '99.00' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Test.
+		$this->assertSame( 'sale_price', $data['reason'] );
+
+		$this->assert_ok( self::call( 'leitvia/update-product', $id, array( 'product' => $id, 'stock_status' => 'outofstock' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Test.
+		$this->assertFalse( wc_get_product( $id )->is_in_stock() );
+		$this->assertSame( '2099-12-24 23:59:59', wc_get_product( $id )->get_date_on_sale_to()->date( 'Y-m-d H:i:s' ), 'another change keeps the dates' );
+
+		$counted = self::product( array( 'manage_stock' => true, 'stock_quantity' => 3 ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Test.
+		$data    = $this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-product', $counted, array( 'product' => $counted, 'stock_status' => 'outofstock' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Test.
+		$this->assertSame( 'stock_status', $data['reason'] );
+	}
+
+	/**
 	 * Create-product rejects a sale price without a higher regular price, a SKU another product has, an unknown category
 	 * ID, an image without alt text and unsafe texts, and writes nothing.
 	 *

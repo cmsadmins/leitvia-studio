@@ -155,9 +155,11 @@ final class Llms {
 	/**
 	 * The robots.txt WordPress serves, built as do_robots() builds it but without sending a header: what the action
 	 * do_robotstxt prints, then the lines of core through the filter robots_txt, where SEO plugins add theirs.
+	 *
+	 * @param bool $open As on a site open to search engines, so a closed site shows what it will serve once opened.
 	 */
-	public static function virtual_robots(): string {
-		$public = (string) get_option( 'blog_public' );
+	public static function virtual_robots( bool $open = false ): string {
+		$public = $open ? '1' : (string) get_option( 'blog_public' );
 		ob_start();
 		do_action( 'do_robotstxt' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, as do_robots() runs it.
 		$printed = (string) ob_get_clean();

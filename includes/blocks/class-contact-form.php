@@ -277,7 +277,12 @@ final class Contact_Form {
 				foreach ( $topics as $topic ) {
 					$options .= sprintf( '<option value="%1$s"%2$s>%1$s</option>', esc_attr( $topic ), selected( $value, $topic, false ) );
 				}
-				$control = sprintf( '<select%s>%s</select>', str_replace( ' maxlength="' . self::MAX['topic'] . '"', '', $attrs ), $options );
+				// subjectParam names the URL parameter whose value, when it equals one of the subjects exactly, the view
+				// module of leitvia/form-errors chooses in the browser: on the server a cached page would keep the choice
+				// of the first visitor.
+				$param   = (string) ( $attributes['subjectParam'] ?? 'topic' );
+				$preset  = preg_match( '/^[a-z][a-z0-9_-]{0,39}$/', $param ) ? sprintf( ' data-preset="%s"', esc_attr( $param ) ) : '';
+				$control = sprintf( '<select%s%s>%s</select>', str_replace( ' maxlength="' . self::MAX['topic'] . '"', '', $attrs ), $preset, $options );
 			} else {
 				$control = 'message' === $name
 					? sprintf( '<textarea rows="6"%s>%s</textarea>', $attrs, self::no_shortcode( esc_textarea( $value ) ) )

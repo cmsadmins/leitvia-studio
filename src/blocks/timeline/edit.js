@@ -1,12 +1,16 @@
 import { useBlockProps, useInnerBlocksProps } from '@wordpress/block-editor';
+import { innerTemplate } from '../../lib/inner-template';
 
-const TEMPLATE = [ [ 'leitvia/timeline-item' ], [ 'leitvia/timeline-item' ] ];
+export const TEMPLATE = [
+	[ 'leitvia/timeline-item' ],
+	[ 'leitvia/timeline-item' ],
+];
 
 export default function Edit() {
 	return (
 		<ol
 			{ ...useInnerBlocksProps( useBlockProps(), {
-				template: TEMPLATE,
+				...innerTemplate( TEMPLATE ),
 			} ) }
 		/>
 	);

@@ -504,6 +504,57 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A menu takes a new link by insert (label and url in the comment, a script URL refused) and colors of roles for
+	 * its bar; style null takes the fixed styles of a list away and keeps what is no part of style; a paragraph takes
+	 * the contract class leitvia-card-cta beside its block styles; a heading the block style eyebrow.
+	 */
+	public function test_menu_links_fixed_styles_and_contract_classes(): void {
+		if ( ! WP_Block_Styles_Registry::get_instance()->is_registered( 'core/heading', 'eyebrow' ) ) {
+			if ( ! function_exists( 'Leitvia\register_block_style_variations' ) ) {
+				require_once get_theme_file_path( 'functions.php' );
+			}
+			Leitvia\register_block_style_variations();
+		}
+		$menu    = '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-link {"label":"Home","url":"/"} /--><!-- /wp:navigation -->';
+		$content = Block_Edit::structure(
+			$menu,
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block'      => 'core/navigation-link',
+					'attributes' => array(
+						'label' => 'Kontakt',
+						'url'   => '/kontakt/',
+					),
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:navigation-link {"label":"Kontakt","url":"/kontakt/"} /-->', $content );
+		$this->assertWPError( Block_Edit::apply( $content, 'p:0.1', array( 'attributes' => array( 'url' => 'javascript:alert(1)' ) ) ) );
+		$colored = Block_Edit::apply( $menu, 'p:0', array( 'attributes' => array( 'textColor' => 'ink' ) ) );
+		$this->assertIsString( $colored, is_wp_error( $colored ) ? $colored->get_error_message() : '' );
+		$this->assertSame( 'ink', parse_blocks( $colored )[0]['attrs']['textColor'] );
+		$this->assertWPError( Block_Edit::apply( $menu, 'p:0', array( 'attributes' => array( 'textColor' => 'stroke' ) ) ) );
+
+		$list    = '<!-- wp:list {"style":{"spacing":{"padding":{"left":"2rem"}},"color":{"text":"#333333"}}} --><ul style="color:#333333;padding-left:2rem" class="wp-block-list has-text-color"><!-- wp:list-item --><li>One</li><!-- /wp:list-item --></ul><!-- /wp:list -->';
+		$content = Block_Edit::apply( $list, 'p:0', array( 'attributes' => array( 'style' => null ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringStartsWith( '<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item -->', $content );
+		$column = '<!-- wp:column {"width":"40%","style":{"spacing":{"padding":{"top":"1rem"}}}} --><div class="wp-block-column" style="padding-top:1rem;flex-basis:40%"></div><!-- /wp:column -->';
+		$this->assertSame( '<!-- wp:column {"width":"40%"} --><div class="wp-block-column" style="flex-basis:40%"></div><!-- /wp:column -->', Block_Edit::apply( $column, 'p:0', array( 'attributes' => array( 'style' => null ) ) ) );
+
+		$cta     = '<!-- wp:paragraph --><p><a href="/visit/">Visit the exhibition</a></p><!-- /wp:paragraph -->';
+		$content = Block_Edit::apply( $cta, 'p:0', array( 'attributes' => array( 'className' => 'leitvia-card-cta' ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame( '<!-- wp:paragraph {"className":"leitvia-card-cta"} --><p class="leitvia-card-cta"><a href="/visit/">Visit the exhibition</a></p><!-- /wp:paragraph -->', $content );
+		$this->assertWPError( Block_Edit::apply( $cta, 'p:0', array( 'attributes' => array( 'className' => 'my-own-class' ) ) ) );
+		$heading = Block_Edit::apply( '<!-- wp:heading --><h2 class="wp-block-heading">Service</h2><!-- /wp:heading -->', 'p:0', array( 'attributes' => array( 'className' => 'is-style-eyebrow' ) ) );
+		$this->assertIsString( $heading, is_wp_error( $heading ) ? $heading->get_error_message() : '' );
+		$this->assertStringContainsString( 'class="wp-block-heading is-style-eyebrow"', $heading );
+	}
+
+	/**
 	 * Fixed colors of a button from older content: style {"color": null} removes them from the comment and the inline
 	 * style of the link and keeps the radius; backgroundColor and textColor set a pair of roles and drop the fixed
 	 * colors as well; a role alone, a pair that misses the contrast and any other style are refused.
@@ -694,5 +745,226 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 		$this->assertSame( 1, $one['loops'], 'block names the one loop' );
 		$this->assertStringNotContainsString( '<!-- wp:post-excerpt /--><!-- wp:read-more', $one['content'] );
 		$this->assertSame( 0, Block_Edit::teaser_read_more( $card, '', 'p:7' )['loops'], 'no such loop' );
+	}
+
+	/**
+	 * Registers a block style for a test unless the theme did, and returns whether it did.
+	 *
+	 * @param string $block Block name.
+	 * @param string $name  Style name.
+	 */
+	private static function style( string $block, string $name ): bool {
+		$registered = WP_Block_Styles_Registry::get_instance()->is_registered( $block, $name );
+		if ( ! $registered ) {
+			register_block_style(
+				$block,
+				array(
+					'name'  => $name,
+					'label' => $name,
+				)
+			);
+		}
+		return $registered;
+	}
+
+	/**
+	 * A grid of cells as a new block (layout grid, the lines class of the theme), the lines that stay when the cells lose
+	 * their frame, a layout on a group that exists and a pair of photos in place of one image.
+	 */
+	public function test_grid_group_lines_and_gallery_pair(): void {
+		$unframed = self::style( 'core/group', 'unframed' );
+		$overlap  = self::style( 'core/gallery', 'collage-overlap' );
+		$markup   = '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Menu</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$content  = Block_Edit::structure(
+			$markup,
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block'      => 'core/group',
+					'attributes' => array(
+						'align'     => 'wide',
+						'className' => 'leitvia-grid-lines',
+						'layout'    => array(
+							'type'        => 'grid',
+							'columnCount' => 4,
+						),
+					),
+					'inner'      => array(
+						array(
+							'block' => 'core/paragraph',
+							'text'  => 'Coffee',
+						),
+					),
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$grid = parse_blocks( $content )[0]['innerBlocks'][1];
+		$this->assertSame( array( 'align', 'className', 'layout' ), array_keys( $grid['attrs'] ) );
+		$this->assertSame( 4, $grid['attrs']['layout']['columnCount'] );
+		// The editor compares classes as a set, so their order in the markup does not matter.
+		$this->assertMatchesRegularExpression( '#^<div class="wp-block-group (leitvia-grid-lines alignwide|alignwide leitvia-grid-lines)">#', $grid['innerHTML'] );
+
+		// The cells lose their frame: the lines class may come along and stays once, or stays by itself.
+		$both = Block_Edit::apply( $content, 'p:0.1', array( 'attributes' => array( 'className' => 'leitvia-grid-lines is-style-unframed' ) ) );
+		$this->assertIsString( $both, is_wp_error( $both ) ? $both->get_error_message() : '' );
+		$this->assertSame( 'leitvia-grid-lines is-style-unframed', parse_blocks( $both )[0]['innerBlocks'][1]['attrs']['className'] );
+		$alone = Block_Edit::apply( $content, 'p:0.1', array( 'attributes' => array( 'className' => 'is-style-unframed' ) ) );
+		$this->assertIsString( $alone, is_wp_error( $alone ) ? $alone->get_error_message() : '' );
+		$this->assertSame( 1, substr_count( $alone, 'leitvia-grid-lines is-style-unframed"' ) );
+		$this->assertWPError( Block_Edit::apply( $content, 'p:0.1', array( 'attributes' => array( 'className' => 'leitvia-other is-style-unframed' ) ) ) );
+
+		// A layout on a group that exists lives in its comment, after className.
+		$layout = Block_Edit::apply( $both, 'p:0.1', array( 'attributes' => array( 'layout' => array( 'type' => 'flex' ) ) ) );
+		$this->assertIsString( $layout, is_wp_error( $layout ) ? $layout->get_error_message() : '' );
+		$this->assertSame( array( 'type' => 'flex' ), parse_blocks( $layout )[0]['innerBlocks'][1]['attrs']['layout'] );
+		$this->assertWPError( Block_Edit::apply( $both, 'p:0.1', array( 'attributes' => array( 'layout' => array( 'type' => 'masonry' ) ) ) ) );
+
+		// A pair of photos replaces one image; a gallery of one is refused.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$id    = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$photo = array(
+			'block' => 'core/image',
+			'image' => array(
+				'id'  => $id,
+				'alt' => 'Buffet with bread and cheese',
+			),
+		);
+		$pair  = Block_Edit::structure(
+			$markup,
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block'      => 'core/gallery',
+					'attributes' => array( 'className' => 'is-style-collage-overlap' ),
+					'inner'      => array( $photo, $photo ),
+				),
+			)
+		);
+		$this->assertIsString( $pair, is_wp_error( $pair ) ? $pair->get_error_message() : '' );
+		$gallery = parse_blocks( $pair )[0]['innerBlocks'][1];
+		$this->assertSame( 'core/gallery', $gallery['blockName'] );
+		$this->assertCount( 2, $gallery['innerBlocks'] );
+		$this->assertStringContainsString( 'is-style-collage-overlap', $gallery['innerHTML'] );
+		$this->assertStringContainsString( 'wp-image-' . $id, serialize_block( $gallery ) );
+		$this->assertWPError(
+			Block_Edit::structure(
+				$markup,
+				'p:0.0',
+				array(
+					'insert' => array(
+						'block' => 'core/gallery',
+						'inner' => array( $photo ),
+					),
+				)
+			)
+		);
+		if ( ! $unframed ) {
+			unregister_block_style( 'core/group', 'unframed' );
+		}
+		if ( ! $overlap ) {
+			unregister_block_style( 'core/gallery', 'collage-overlap' );
+		}
+	}
+
+	/**
+	 * The gap of a grid lives in its comment and keeps its other fixed styles; a value outside the spacing steps is
+	 * refused. A new gallery takes its column count, a new paragraph several links at once.
+	 */
+	public function test_grid_gap_gallery_columns_and_line_of_links(): void {
+		$grid    = '<!-- wp:group {"className":"leitvia-grid-lines","style":{"spacing":{"margin":{"top":"var:preset|spacing|l"},"blockGap":"0"}},"layout":{"type":"grid","columnCount":4}} --><div class="wp-block-group leitvia-grid-lines" style="margin-top:var(--wp--preset--spacing--l)"><!-- wp:paragraph --><p>Coffee</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$content = Block_Edit::apply( $grid, 'p:0', array( 'attributes' => array( 'style' => array( 'spacing' => array( 'blockGap' => 'var:preset|spacing|m' ) ) ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$style = parse_blocks( $content )[0]['attrs']['style'];
+		$this->assertSame( 'var:preset|spacing|m', $style['spacing']['blockGap'] );
+		$this->assertSame( 'var:preset|spacing|l', $style['spacing']['margin']['top'] );
+		$this->assertStringContainsString( 'style="margin-top:var(--wp--preset--spacing--l)"', $content );
+		$this->assertWPError( Block_Edit::apply( $grid, 'p:0', array( 'attributes' => array( 'style' => array( 'spacing' => array( 'blockGap' => '3rem' ) ) ) ) ) );
+		$this->assertWPError( Block_Edit::apply( $grid, 'p:0', array( 'attributes' => array( 'style' => array( 'color' => array( 'background' => '#000' ) ) ) ) ) );
+
+		$markup = '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Menu</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$id    = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$photo = array(
+			'block' => 'core/image',
+			'image' => array(
+				'id'  => $id,
+				'alt' => 'Cake',
+			),
+		);
+		$three = Block_Edit::structure(
+			$markup,
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block'      => 'core/gallery',
+					'attributes' => array( 'columns' => 3 ),
+					'inner'      => array( $photo, $photo, $photo ),
+				),
+			)
+		);
+		$this->assertIsString( $three, is_wp_error( $three ) ? $three->get_error_message() : '' );
+		$gallery = parse_blocks( $three )[0]['innerBlocks'][1];
+		$this->assertSame( 3, $gallery['attrs']['columns'] );
+		$this->assertStringContainsString( 'columns-3', $gallery['innerHTML'] );
+
+		$links = Block_Edit::structure(
+			$markup,
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block' => 'core/paragraph',
+					'text'  => 'Cheese, wine and oil from the range.',
+					'links' => array(
+						array(
+							'text' => 'Cheese',
+							'url'  => '/range/cheese/',
+						),
+						array(
+							'text' => 'wine',
+							'url'  => '/range/wine/',
+						),
+					),
+				),
+			)
+		);
+		$this->assertIsString( $links, is_wp_error( $links ) ? $links->get_error_message() : '' );
+		$this->assertStringContainsString( '<a href="/range/cheese/">Cheese</a>, <a href="/range/wine/">wine</a> and oil', $links );
+	}
+
+	/**
+	 * An anchor moves from one block to another in one call: the check sees the result of all edits, in any order.
+	 */
+	public function test_anchor_moves_in_one_call(): void {
+		$markup = '<!-- wp:group --><div id="menu" class="wp-block-group"><!-- wp:paragraph --><p>A</p><!-- /wp:paragraph --></div><!-- /wp:group -->'
+			. '<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>B</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$moved  = \LeitviaStudio\Gateway\Abilities\Build::edit(
+			$markup,
+			array(
+				array(
+					'block'  => 'p:1',
+					'anchor' => 'menu',
+				),
+				array(
+					'block'  => 'p:0',
+					'anchor' => null,
+				),
+			),
+			array()
+		);
+		$this->assertIsString( $moved, is_wp_error( $moved ) ? $moved->get_error_message() : '' );
+		$this->assertMatchesRegularExpression( '#id="menu"[^>]*><!-- wp:paragraph --><p>B</p>#', $moved );
+		$this->assertSame( 1, substr_count( $moved, 'id="menu"' ) );
+		$twice = \LeitviaStudio\Gateway\Abilities\Build::edit(
+			$markup,
+			array(
+				array(
+					'block'  => 'p:1',
+					'anchor' => 'menu',
+				),
+			),
+			array()
+		);
+		$this->assertWPError( $twice );
 	}
 }

@@ -123,6 +123,17 @@ final class Fonts {
 	}
 
 	/**
+	 * Font presets a person or agent chooses fonts for, by the key of the choice: headings, text and the accent role of
+	 * the theme (lettering such as a founding year or a claim; without a font of its own it follows heading). The look
+	 * keeps accent for its color, so the font of the accent role comes as accent_font.
+	 */
+	public const ROLES = array(
+		'heading'     => 'heading',
+		'body'        => 'body',
+		'accent_font' => 'accent',
+	);
+
+	/**
 	 * Font pairs of the theme fonts whose fonts exist, heading over body.
 	 *
 	 * @return list<array{heading: string, body: string}>
@@ -173,10 +184,11 @@ final class Fonts {
 	}
 
 	/**
-	 * Fonts for headings and text in effect now, by the first family of the presets heading and body of the global
-	 * settings; '' where the preset names no font of all().
+	 * Fonts for headings, text and the accent role in effect now, by the first family of the presets heading, body and
+	 * accent of the global settings; '' where the preset names no font of all() (the accent role of the theme follows
+	 * heading through a CSS variable, so it is '' until it gets a font of its own).
 	 *
-	 * @return array{heading: string, body: string}
+	 * @return array{heading: string, body: string, accent: string}
 	 */
 	public static function current(): array {
 		$families = (array) wp_get_global_settings( array( 'typography', 'fontFamilies' ) );
@@ -184,6 +196,7 @@ final class Fonts {
 		$out      = array(
 			'heading' => '',
 			'body'    => '',
+			'accent'  => '',
 		);
 		// Later origins win, as in the stylesheet.
 		foreach ( array( 'default', 'theme', 'custom' ) as $origin ) {
@@ -215,7 +228,7 @@ final class Fonts {
 			}
 			$entry  = array(
 				'slug'       => (string) $slug,
-				'name'       => 'heading' === $slug ? 'Heading' : 'Body',
+				'name'       => ucfirst( (string) $slug ),
 				'fontFamily' => (string) $font['family'],
 				'fontFace'   => $font['faces'],
 			);
@@ -243,8 +256,8 @@ final class Fonts {
 	 * Sets the fonts for headings and text in the global styles of the user, as the Site Editor stores them. A slug
 	 * that is '' or missing keeps its font.
 	 *
-	 * @param array<string, mixed> $choice Slugs of all() by preset: heading and body.
-	 * @return array{heading: string, body: string}|WP_Error The fonts in effect afterwards.
+	 * @param array<string, mixed> $choice Slugs of all() by key of ROLES: heading, body and accent_font.
+	 * @return array{heading: string, body: string, accent: string}|WP_Error The fonts in effect afterwards.
 	 */
 	public static function save( array $choice ) {
 		$set = self::chosen( $choice );
@@ -282,12 +295,13 @@ final class Fonts {
 	/**
 	 * Fonts of all() by preset for apply(); a slug the site does not have is refused with its field.
 	 *
-	 * @param array<string, mixed> $choice Slugs by preset, heading and body; '' or missing leaves the preset out.
-	 * @return array<string, array<string, mixed>>|WP_Error
+	 * @param array<string, mixed> $choice Slugs by key of ROLES, heading, body and accent_font; '' or missing leaves the
+	 *                                     preset out.
+	 * @return array<string, array<string, mixed>>|WP_Error Fonts by preset slug.
 	 */
 	public static function chosen( array $choice ) {
 		$set = array();
-		foreach ( array( 'heading', 'body' ) as $key ) {
+		foreach ( self::ROLES as $key => $preset ) {
 			$slug = is_string( $choice[ $key ] ?? null ) ? $choice[ $key ] : '';
 			if ( '' === $slug ) {
 				continue;
@@ -297,7 +311,7 @@ final class Fonts {
 				/* translators: %s: slug of a font. */
 				return new WP_Error( 'leitvia_font_unknown', sprintf( __( 'This site has no font "%s". leitvia/list-fonts names the fonts, leitvia/install-font adds one from the font library.', 'leitvia-studio' ), $slug ), array( 'field' => $key ) );
 			}
-			$set[ $key ] = $font;
+			$set[ $preset ] = $font;
 		}
 		return $set;
 	}

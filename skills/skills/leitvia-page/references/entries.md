@@ -92,7 +92,7 @@ With many entries that visitors narrow down, start from `leitvia-studio/teaser-t
 
 `leitvia/query-filter` filters in place in every query, with or without `enhancedPagination`: no page load, focus stays on the control, the status region announces the count, Back and Forward work, and the Apply button hides. Without JavaScript it stays a GET form with that button, so filtered addresses (`?qf-<queryId>-<facet>[]=<slug>`) can be shared. Add no script of your own. Put `core/query-no-results` in the query if the empty list needs more than the status message; `leitvia/load-more` and `core/query-pagination` keep working after a change.
 
-The query of a page is live: it shows every published entry, newest first, so entries added later appear without changing the page. The query cannot sort by a field such as the date of a course. When the order matters, give the entries a publication `date` in reverse order of display (the first entry the newest); the template shows no date.
+The query of a page is live: it shows every published entry, newest first, so entries added later appear without changing the page. The query cannot sort by a field such as the date of a course. When the order matters, give the entries a publication `date` in reverse order of display (the first entry the newest); the template shows no date. Lists that sort by order (the entry lists of Leitvia Pro, such as a menu, by default) follow `menu_order` of `leitvia/create-content` and `leitvia/update-content`, lower first: number in steps of 10 (espresso 10, cappuccino 20), so one entry fits in later without renumbering.
 
 ## Slugs
 

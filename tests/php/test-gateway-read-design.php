@@ -292,6 +292,30 @@ class Test_Gateway_Read_Design extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Filters search, area and source narrow the list; fields compact keeps slug, title, area and role.
+	 */
+	public function test_list_patterns_search_and_compact(): void {
+		$found = $this->call(
+			'leitvia/list-patterns',
+			array(
+				'search' => strtoupper( self::PATTERN ),
+				'source' => 'theme',
+				'fields' => 'compact',
+			)
+		);
+		$this->assertContains( self::PATTERN, wp_list_pluck( $found['items'], 'slug' ) );
+		foreach ( $found['items'] as $item ) {
+			$this->assertSame( array( 'slug', 'title', 'area', 'role' ), array_keys( $item ) );
+		}
+		$this->assertSame( 0, $this->call( 'leitvia/list-patterns', array( 'search' => self::PATTERN . ' zzqx' ) )['total'] );
+		$slugs = fn( array $filter ): array => wp_list_pluck( $this->call( 'leitvia/list-patterns', array( 'search' => self::PATTERN ) + $filter )['items'], 'slug' );
+		$this->assertSame( array(), $slugs( array( 'source' => 'lab' ) ) );
+		$this->assertNotContains( self::PATTERN, $slugs( array( 'area' => 'footer' ) ) );
+		$this->assertContains( self::PATTERN, $slugs( array( 'area' => 'hero' ) ) );
+		$this->assertSame( 'ability_invalid_input', wp_get_ability( 'leitvia/list-patterns' )->execute( array( 'source' => 'pro' ) )->get_error_code() );
+	}
+
+	/**
 	 * Lab patterns follow the registered ones as block:<ID> with lab status, version, document hash and the
 	 * composition of the theme pattern they vary; get-pattern returns their markup. Private ones stay hidden.
 	 */

@@ -207,8 +207,9 @@ final class Tools {
 		}
 		$name = str_replace( '/', '-', $ability->get_name() );
 		$tool = array( 'content' => array( self::text( $result ) ) );
-		// 2025-11-25 allows only an object as structuredContent, 2026-07-28 any JSON value.
-		if ( ! in_array( $name, self::TEXT_ONLY, true ) && ( $context->modern || $result instanceof \stdClass || ( is_array( $result ) && ! array_is_list( $result ) ) ) ) {
+		// structuredContent only as an object: 2026-07-28 allows any JSON value, but clients still refuse a list ("expected
+		// record, received array", Claude Code, 09.12.2026); a list stays in the text.
+		if ( ! in_array( $name, self::TEXT_ONLY, true ) && ( $result instanceof \stdClass || ( is_array( $result ) && ! array_is_list( $result ) ) ) ) {
 			$tool['structuredContent'] = $result;
 			if ( ! in_array( 'model', Apps::visibility( $ability ), true ) ) {
 				$tool['content'] = array(

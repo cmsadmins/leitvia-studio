@@ -1104,7 +1104,9 @@ final class Packages {
 	 */
 	public static function image_type( string $bytes, string $name ): ?array {
 		$type = self::allowed_type( $bytes, $name );
-		return $type && str_starts_with( $type['type'], 'image/' ) ? $type : null;
+		// HEIC shows in hardly any browser, and an upload cut off has no size or no end.
+		$size = $type && str_starts_with( $type['type'], 'image/' ) && ! preg_match( '#^image/hei[cf]#', $type['type'] ) ? @getimagesizefromstring( $bytes ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- A broken file is the answer null.
+		return $size && $size[0] && $size[1] && ( 'image/png' !== $type['type'] || str_contains( substr( $bytes, -64 ), 'IEND' ) ) ? $type : null;
 	}
 
 	/**
@@ -1140,6 +1142,26 @@ final class Packages {
 			default      => false,
 		};
 		return $safe && in_array( strtolower( pathinfo( $type['name'], PATHINFO_EXTENSION ) ), array( 'mp4', 'webm' ), true ) ? $type : null;
+	}
+
+	/**
+	 * Type and name of an audio file: MP3, M4A (AAC in MP4) or WAV, by core's check of name and content (the real type
+	 * has to be audio), under the extension .mp3, .m4a or .wav and with the signature of the format; null otherwise.
+	 * Browsers play all three in core/audio without a plugin.
+	 *
+	 * @param string $bytes File content.
+	 * @param string $name  File name.
+	 * @return array{type: string, name: non-empty-string}|null
+	 */
+	public static function audio_type( string $bytes, string $name ): ?array {
+		$type = self::allowed_type( $bytes, $name );
+		$safe = $type && str_starts_with( $type['type'], 'audio/' ) && match ( strtolower( pathinfo( $type['name'], PATHINFO_EXTENSION ) ) ) {
+			'mp3'   => str_starts_with( $bytes, 'ID3' ) || ( strlen( $bytes ) > 1 && 0xFF === ord( $bytes[0] ) && 0xE0 === ( ord( $bytes[1] ) & 0xE0 ) ),
+			'm4a'   => 'ftyp' === substr( $bytes, 4, 4 ),
+			'wav'   => str_starts_with( $bytes, 'RIFF' ) && 'WAVE' === substr( $bytes, 8, 4 ),
+			default => false,
+		};
+		return $safe ? $type : null;
 	}
 
 	/**
@@ -1203,7 +1225,7 @@ final class Packages {
 	}
 
 	/**
-	 * Writes an image, video, captions file or PDF of an operation to the private area: a folder with a random name below uploads/leitvia-studio/private,
+	 * Writes an image, video, audio file, captions file or PDF of an operation to the private area: a folder with a random name below uploads/leitvia-studio/private,
 	 * which denies web access where the server reads .htaccess. The pipeline moves it into the uploads folder when it
 	 * writes the attachment; rejecting the package deletes it.
 	 *
@@ -1212,9 +1234,9 @@ final class Packages {
 	 * @return string Path, '' on failure.
 	 */
 	public static function stash_file( string $name, string $bytes ): string {
-		// Only images, videos, captions and PDFs of a type the site allows, under the name core's check gives them;
+		// Only images, videos, audio files, captions and PDFs of a type the site allows, under the name core's check gives them;
 		// never a script or other file.
-		$type = self::image_type( $bytes, $name ) ?? self::video_type( $bytes, $name ) ?? self::track_type( $bytes, $name ) ?? self::document_type( $bytes, $name );
+		$type = self::image_type( $bytes, $name ) ?? self::video_type( $bytes, $name ) ?? self::audio_type( $bytes, $name ) ?? self::track_type( $bytes, $name ) ?? self::document_type( $bytes, $name );
 		if ( ! $type ) {
 			return '';
 		}
@@ -1272,7 +1294,7 @@ final class Packages {
 		$files  = self::filesystem();
 		$bytes  = '' !== $file && '' !== $target && $files ? $files->get_contents( $file ) : false;
 		$name   = wp_basename( $target );
-		$type   = false === $bytes ? null : ( self::image_type( $bytes, $name ) ?? self::video_type( $bytes, $name ) ?? self::track_type( $bytes, $name ) ?? self::document_type( $bytes, $name ) );
+		$type   = false === $bytes ? null : ( self::image_type( $bytes, $name ) ?? self::video_type( $bytes, $name ) ?? self::audio_type( $bytes, $name ) ?? self::track_type( $bytes, $name ) ?? self::document_type( $bytes, $name ) );
 		if ( ! $files || false === $bytes || ! $type || $type['name'] !== $name || get_post_mime_type( $id ) !== $type['type'] || ! $files->put_contents( $target . '.new', $bytes ) ) {
 			return false;
 		}

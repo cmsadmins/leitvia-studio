@@ -110,6 +110,32 @@ class Test_Map extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A map without markers shows the place of the organization with its list, once the coordinates are set; without
+	 * them it stays as it is. A coordinate outside the earth is not kept.
+	 */
+	public function test_map_without_markers_shows_the_organization(): void {
+		$empty = '<!-- wp:leitvia/map --><div class="wp-block-leitvia-map is-height-medium"><h2 class="wp-block-leitvia-map__heading">Find us</h2></div><!-- /wp:leitvia/map -->';
+		$this->assertStringNotContainsString( 'wp-block-leitvia-map__places', do_blocks( $empty ) );
+		update_option(
+			'leitvia_studio_settings',
+			array(
+				'organization_geo'         => '48.10933, 11.73288',
+				'organization_street'      => 'Market street 3',
+				'organization_postal_code' => '85540',
+				'organization_city'        => 'Haar',
+			)
+		);
+		$html = self::live( do_blocks( $empty ) );
+		$this->assertStringContainsString( '<span>Market street 3, 85540 Haar</span>', $html );
+		$this->assertStringContainsString( 'directions?to=48.10933%2C11.73288#map=16/', $html, 'the link of the place plans the route' );
+		$this->assertStringContainsString( (string) wp_json_encode( array( 48.10933, 11.73288, 16 ) ), html_entity_decode( do_blocks( $empty ) ) );
+		$this->assertStringContainsString( 'Office Berlin', do_blocks( self::BLOCK ), 'markers of its own stay' );
+		$this->assertStringNotContainsString( 'Market street', do_blocks( self::BLOCK ) );
+		$this->assertSame( '', \LeitviaStudio\Admin\Settings::sanitize_value( 'organization_geo', '95.1, 11.7' ) );
+		$this->assertSame( '48.1, -11.7', \LeitviaStudio\Admin\Settings::sanitize_value( 'organization_geo', ' 48.1, -11.7 ' ) );
+	}
+
+	/**
 	 * Tile url setting is validated.
 	 */
 	public function test_tile_url_setting_is_validated(): void {

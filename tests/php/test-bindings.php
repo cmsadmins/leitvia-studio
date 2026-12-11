@@ -177,7 +177,7 @@ class Test_Bindings extends WP_UnitTestCase {
 	public function test_setting(): void {
 		update_option( 'leitvia_site_company_phone', '+49 30 123456' );
 		update_option( 'leitvia_site_secret', 'hidden' );
-		$this->assertSame( '<p>+49 30 123456</p>', $this->paragraph( 'leitvia/setting', array( 'key' => 'company_phone' ) ) );
+		$this->assertSame( '<p><a href="tel:+4930123456">+49 30 123456</a></p>', $this->paragraph( 'leitvia/setting', array( 'key' => 'company_phone' ) ) );
 		foreach ( array( 'secret', 'admin_email', 'company_email' ) as $key ) {
 			$this->assertSame( '<p>Fallback</p>', $this->paragraph( 'leitvia/setting', array( 'key' => $key ) ), $key );
 		}

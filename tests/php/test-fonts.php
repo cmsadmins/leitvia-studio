@@ -312,6 +312,7 @@ class Test_Fonts extends WP_UnitTestCase {
 			array(
 				'heading' => 'ibm-plex-mono',
 				'body'    => 'inter-tight',
+				'accent'  => '',
 			),
 			$response->get_data()['current']
 		);
@@ -449,5 +450,39 @@ class Test_Fonts extends WP_UnitTestCase {
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		$this->assertFalse( $install->check_permissions( array( 'slug' => 'lorem-sans' ) ) );
+	}
+
+	/**
+	 * An agent proposes a font: it waits in a change package and installs when a person applies the package; an
+	 * unknown slug is refused at once. A font the site has comes back as it is, also for an agent.
+	 */
+	public function test_agent_proposes_a_font_in_a_package(): void {
+		$admin = get_current_user_id();
+		foreach ( wp_get_abilities() as $ability ) {
+			if ( 'leitvia' === $ability->get_category() ) {
+				wp_unregister_ability( $ability->get_name() );
+			}
+		}
+		if ( wp_has_ability_category( 'leitvia' ) ) {
+			wp_unregister_ability_category( 'leitvia' );
+		}
+		leitvia_studio()->reset_for_tests();
+		do_action( 'wp_abilities_api_categories_init' );
+		do_action( 'wp_abilities_api_init' );
+		$install = wp_get_ability( 'leitvia/install-font' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => \LeitviaStudio\Gateway\Gateway::ROLE ) ) );
+		$this->assertSame( 'leitvia_font_unknown', $install->execute( array( 'slug' => 'no-such-font' ) )->get_error_code() );
+		$result = $install->execute( array( 'slug' => 'lorem-sans' ) );
+		$this->assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		$this->assertSame( 'package', $result['mode'] );
+		$this->assertNull( Fonts::get( 'lorem-sans' ), 'nothing installed before a person decides' );
+
+		wp_set_current_user( $admin );
+		$this->assertIsArray( \LeitviaStudio\Gateway\Packages::apply( (int) $result['package'] ) );
+		$this->assertSame( 'lorem-sans', Fonts::get( 'lorem-sans' )['slug'] ?? null );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => \LeitviaStudio\Gateway\Gateway::ROLE ) ) );
+		$this->assertSame( 'lorem-sans', $install->execute( array( 'slug' => 'lorem-sans' ) )['slug'] );
 	}
 }

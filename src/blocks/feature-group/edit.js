@@ -10,8 +10,9 @@ import {
 } from '@wordpress/block-editor';
 import { PanelBody, ToggleControl } from '@wordpress/components';
 import { MAX_PLANS } from './save';
+import { innerTemplate } from '../../lib/inner-template';
 
-const TEMPLATE = [
+export const TEMPLATE = [
 	[ 'leitvia/feature-item', { plan: 'Basic' } ],
 	[ 'leitvia/feature-item', { plan: 'Pro' } ],
 ];
@@ -102,7 +103,7 @@ export default function Edit( { attributes, setAttributes, clientId } ) {
 				<ul
 					{ ...useInnerBlocksProps(
 						{ className: 'wp-block-leitvia-feature-group__list' },
-						{ template: TEMPLATE }
+						innerTemplate( TEMPLATE )
 					) }
 				/>
 			</section>

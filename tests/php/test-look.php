@@ -135,6 +135,27 @@ class Test_Look extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An accent that is weak as link color is named with the nearest readable tone; a strong one passes.
+	 */
+	public function test_weak_accent_names_a_readable_tone(): void {
+		$look = static fn( string $accent ): ?array => Look::weak_accent(
+			Look::palette(
+				Look::theme_json(
+					array(
+						'variation' => 'corporate-light',
+						'accent'    => $accent,
+					)
+				)
+			)
+		);
+		$this->assertNull( $look( '#2f6b55' ) );
+		$weak = $look( '#ff9900' );
+		$this->assertStringContainsString( 'accent on ', $weak['message'] );
+		$this->assertNotSame( '#ff9900', $weak['color'] );
+		$this->assertNull( $look( $weak['color'] ) );
+	}
+
+	/**
 	 * The accent lands in the palette next to its text color, once.
 	 */
 	public function test_accent_replaces_palette_entries(): void {

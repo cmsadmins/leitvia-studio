@@ -1067,6 +1067,10 @@
 				{
 					"slug": "band-accent",
 					"color": "var(--wp--preset--color--surface)"
+				},
+				{
+					"slug": "highlight",
+					"color": "var(--wp--preset--color--accent)"
 				}
 			],
 			"pairs": [
@@ -1274,6 +1278,10 @@
 				{
 					"slug": "band-accent",
 					"color": "var(--wp--preset--color--surface)"
+				},
+				{
+					"slug": "highlight",
+					"color": "var(--wp--preset--color--accent)"
 				}
 			],
 			"pairs": [
@@ -1481,6 +1489,10 @@
 				{
 					"slug": "band-accent",
 					"color": "var(--wp--preset--color--surface)"
+				},
+				{
+					"slug": "highlight",
+					"color": "var(--wp--preset--color--accent)"
 				}
 			],
 			"pairs": [
@@ -1694,6 +1706,10 @@
 				{
 					"slug": "band-accent",
 					"color": "var(--wp--preset--color--surface)"
+				},
+				{
+					"slug": "highlight",
+					"color": "var(--wp--preset--color--accent)"
 				}
 			],
 			"pairs": [
@@ -1922,6 +1938,10 @@
 				{
 					"slug": "band-accent",
 					"color": "#5ee89a"
+				},
+				{
+					"slug": "highlight",
+					"color": "var(--wp--preset--color--accent)"
 				}
 			],
 			"pairs": [
@@ -2129,6 +2149,10 @@
 				{
 					"slug": "band-accent",
 					"color": "#3a3a3a"
+				},
+				{
+					"slug": "highlight",
+					"color": "var(--wp--preset--color--accent)"
 				}
 			],
 			"pairs": [

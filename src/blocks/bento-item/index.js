@@ -10,6 +10,7 @@ import { PanelBody, SelectControl, ToggleControl } from '@wordpress/components';
 import { useDispatch, useRegistry } from '@wordpress/data';
 import metadata from './block.json';
 import './style.scss';
+import { innerTemplate } from '../../lib/inner-template';
 
 const TEMPLATE = [ [ 'core/heading', { level: 3 } ], [ 'core/paragraph' ] ];
 
@@ -83,7 +84,7 @@ function Edit( {
 			<div
 				{ ...useInnerBlocksProps(
 					useBlockProps( { className: className( size ) } ),
-					{ template: TEMPLATE }
+					innerTemplate( TEMPLATE )
 				) }
 			/>
 		</>
@@ -91,6 +92,7 @@ function Edit( {
 }
 
 registerBlockType( metadata.name, {
+	template: TEMPLATE,
 	edit: Edit,
 	save: ( { attributes: { size } } ) => (
 		<div

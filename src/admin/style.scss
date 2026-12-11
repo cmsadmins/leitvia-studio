@@ -419,6 +419,11 @@ $leitvia-studio-accent-20: color.adjust($leitvia-studio-accent, $lightness: -10%
 	}
 }
 
+// From WordPress 7.2 on, radio buttons are 16px with 16px rows on wide screens; each option takes at least 24px (WCAG 2.5.8).
+.leitvia-studio-settings__fields .components-radio-control__option {
+	min-height: 24px;
+}
+
 .leitvia-studio-settings__image {
 	display: block;
 	max-width: 150px;

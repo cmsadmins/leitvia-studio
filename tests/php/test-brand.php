@@ -137,7 +137,7 @@ class Test_Brand extends WP_UnitTestCase {
 		ob_start();
 		Admin::render();
 		$html = (string) ob_get_clean();
-		$this->assertStringContainsString( '<img src="https://example.org/wp-content/uploads/acme.png" alt="" class="leitvia-studio-brand__logo">', $html );
+		$this->assertTrue( \LeitviaStudio\Gateway\Pipeline::same_markup( '<img src="https://example.org/wp-content/uploads/acme.png" alt="" class="leitvia-studio-brand__logo">', preg_match( '#<img\b[^>]*leitvia-studio-brand__logo[^>]*>#', $html, $logo ) ? $logo[0] : '' ) );
 		$this->assertStringContainsString( '<span class="leitvia-studio-brand__name">Acme Sites</span></p>', $html );
 		$this->assertStringNotContainsString( 'Leitvia', wp_strip_all_tags( $html ) );
 		$this->assertStringNotContainsString( 'cms-admins.de', $html );

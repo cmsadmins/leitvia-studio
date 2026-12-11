@@ -155,10 +155,13 @@ class Test_Gateway_Post_Template extends WP_UnitTestCase {
 		ksort( $details );
 		$this->assertSame(
 			array(
+				'author'              => 'shown',
+				'author_box'          => 'shown',
 				'featured_image'      => 'top',
 				'image_ratio'         => '3/2',
 				'page_featured_image' => 'top',
 				'published_label'     => 'Published %s',
+				'reading_time'        => 'shown',
 				'related_by'          => 'primary',
 				'related_heading'     => 'More from this category',
 				'updated_label'       => 'As of %s',
@@ -180,6 +183,34 @@ class Test_Gateway_Post_Template extends WP_UnitTestCase {
 		wp_set_current_user( $this->agent );
 		$this->assertWPError( self::call( 'leitvia/set-post-details', array( 'updated_label' => 'As of today' ) ) );
 		$this->assertWPError( self::call( 'leitvia/set-post-details', array() ) );
+
+		// Author, reading time and author box switch off one by one, for posts that are the dates of a shop.
+		// The registry keeps the content of a pattern once read; the file says what a new request renders.
+		$pattern = static function ( string $name ): string {
+			ob_start();
+			include get_theme_file_path( 'patterns/' . $name . '.php' );
+			return (string) ob_get_clean();
+		};
+		$this->assertStringContainsString( 'wp:post-author-name', $pattern( 'hidden-page-post-byline' ) );
+		$result = self::call(
+			'leitvia/set-post-details',
+			array(
+				'author'       => 'hidden',
+				'reading_time' => 'hidden',
+				'author_box'   => 'hidden',
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		wp_set_current_user( $this->admin );
+		Packages::apply( (int) $result['package'] );
+		$byline = $pattern( 'hidden-page-post-byline' );
+		$this->assertStringNotContainsString( 'wp:post-author-name', $byline );
+		$this->assertStringNotContainsString( 'wp:post-time-to-read', $byline );
+		$this->assertStringContainsString( 'wp:post-date', $byline, 'the dates stay' );
+		$this->assertStringNotContainsString( 'wp:post-author-name', $pattern( 'hidden-page-post-aside' ) );
+		$this->assertSame( '', trim( $pattern( 'hidden-page-post-author' ) ) );
+		wp_set_current_user( $this->agent );
+		$this->assertWPError( self::call( 'leitvia/set-post-details', array( 'author' => 'maybe' ) ) );
 	}
 
 	/**

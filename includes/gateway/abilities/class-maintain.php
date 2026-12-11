@@ -15,6 +15,7 @@ use LeitviaStudio\Gateway\Outline;
 use LeitviaStudio\Gateway\Rejection;
 use LeitviaStudio\Gateway\Scope;
 use LeitviaStudio\Lab\Status;
+use LeitviaStudio\Media_Focal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -141,6 +142,8 @@ final class Maintain {
 								'replace_text' => Build::replace_text_schema(),
 								'caption'      => Build::caption_schema(),
 								'table'        => Build::table_schema(),
+								'columns'      => Build::columns_schema(),
+								'anchor'       => Build::anchor_schema(),
 							) + Build::structure_schema(),
 							'required'             => array( 'block' ),
 							'additionalProperties' => false,
@@ -165,6 +168,7 @@ final class Maintain {
 					'rows'                 => Content::rows_schema(),
 					'featured_image'       => Content::image_schema( false ),
 					'comment_status'       => Content::comment_status_schema(),
+					'menu_order'           => Content::menu_order_schema(),
 					'featured_image_place' => array(
 						'type'        => 'string',
 						'enum'        => array_merge( array( '' ), Setup::FEATURED_IMAGE_PLACES ),
@@ -190,7 +194,7 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_update_content' ),
-			details: __( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, in classic blocks too, and caption the caption of a figure, as in leitvia/update-block; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, wrap puts a block and the blocks after it unchanged into a group with a block style such as a notice box (unwrap takes them out again), and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: the first edit that fails rejects the call, and target.block with edit (its index) name it. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks as in leitvia/update-block; for the image of a block use leitvia/update-block.', 'leitvia-studio' )
+			details: __( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, in classic blocks too, caption the caption of a figure, columns the column count of a grid or a gallery and anchor the HTML anchor of a block, as in leitvia/update-block, the anchors checked on the result of all blocks, so one moves from a block to another in the same call; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, wrap puts a block and the blocks after it unchanged into a group with a block style such as a notice box (unwrap takes them out again), and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: the first edit that fails rejects the call, and target.block with edit (its index) name it. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks as in leitvia/update-block; for the image of a block use leitvia/update-block.', 'leitvia-studio' )
 		);
 		$link  = array(
 			'type'        => 'string',
@@ -284,7 +288,7 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/set-alt-text',
 			__( 'Set alt text', 'leitvia-studio' ),
-			__( 'Sets the alt text of an image: without post and block on the attachment in the media library, with post and block on one image or cover block, with post and src on every image with that address in the post. Many images go in items, one call and package. leitvia/get-page-outline returns the hashes. The alt text check applies; ai_generated sets or removes the AI mark.', 'leitvia-studio' ),
+			__( 'Sets the alt text of an image: without post and block on the attachment in the media library, with post and block on one image or cover block, with post and src on every image with that address in the post. Many images go in items, one call and package. leitvia/get-page-outline returns the hashes. The alt text check applies; ai_generated sets or removes the AI mark, focal the focal point that cropped images show.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -297,6 +301,26 @@ final class Maintain {
 					'ai_generated' => array(
 						'type'        => 'boolean',
 						'description' => __( 'Without post and block only: true marks the image as made with AI (as ai_generated of leitvia/add-media), false takes the mark off; left out, the mark stays.', 'leitvia-studio' ),
+					),
+					'focal'        => array(
+						'type'                 => 'object',
+						'description'          => __( 'Without post and block only: the focal point of the image, x from the left and y from the top, each between 0 and 1. Every place that crops the image keeps this point in view, such as the face of a portrait or the product of a still life; 0.5 and 0.5 is the middle and removes it. With focal, alt may be left out and stays.', 'leitvia-studio' ),
+						'properties'           => array(
+							'x' => array(
+								'type'        => 'number',
+								'description' => __( 'From the left edge, 0 to 1.', 'leitvia-studio' ),
+								'minimum'     => 0,
+								'maximum'     => 1,
+							),
+							'y' => array(
+								'type'        => 'number',
+								'description' => __( 'From the top edge, 0 to 1.', 'leitvia-studio' ),
+								'minimum'     => 0,
+								'maximum'     => 1,
+							),
+						),
+						'required'             => array( 'x', 'y' ),
+						'additionalProperties' => false,
 					),
 					'items'        => array(
 						'type'     => 'array',
@@ -324,7 +348,7 @@ final class Maintain {
 			),
 			array( self::class, 'describe_set_alt_text' ),
 			false,
-			details: __( 'Sets the alt text of an image: without post and block on the attachment in the media library (base_hash of the attachment), with post and block on one image or cover block that shows it (base_hash of the post). leitvia/get-page-outline returns both hashes, for the attachment with its ID as post. Many images: items, one call and package. With post and src instead of image and block it sets the alt text of every image with that address in the post, in any block: images without an attachment ID or wp-image class in paragraphs, lists and classic content of older posts (src as it stands in the content, with or without the host of this site). The alt text check applies. ai_generated marks the image in the media library as made with AI, or takes the mark off with false.', 'leitvia-studio' )
+			details: __( 'Sets the alt text of an image: without post and block on the attachment in the media library (base_hash of the attachment), with post and block on one image or cover block that shows it (base_hash of the post). leitvia/get-page-outline returns both hashes, for the attachment with its ID as post. Many images: items, one call and package. With post and src instead of image and block it sets the alt text of every image with that address in the post, in any block: images without an attachment ID or wp-image class in paragraphs, lists and classic content of older posts (src as it stands in the content, with or without the host of this site). The alt text check applies. ai_generated marks the image in the media library as made with AI, or takes the mark off with false. focal sets the focal point of the image in the media library (x from the left, y from the top, 0 to 1): wherever the image is cropped (an image block with an aspect ratio, the featured image, cards, image pairs, media and text, a cover without a focal point of its own) it shows this point instead of the middle; alt may then be left out. Set it for every image that is cropped: the face of a portrait, the product of a product photo. leitvia/list-media returns it as focal.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/fix-button-colors',
@@ -698,7 +722,10 @@ final class Maintain {
 		$template = isset( $input['template'] ) ? (string) $input['template'] : null;
 		$parent   = isset( $input['parent'] ) ? (int) $input['parent'] : null;
 		$kind     = isset( $input['kind'] ) ? (string) $input['kind'] : null;
-		$place    = isset( $input['featured_image_place'] ) ? (string) $input['featured_image_place'] : null;
+		if ( isset( $input['menu_order'] ) ) {
+			$fields['menu_order'] = (int) $input['menu_order'];
+		}
+		$place = isset( $input['featured_image_place'] ) ? (string) $input['featured_image_place'] : null;
 		if ( null !== $place && ! post_type_supports( (string) get_post_type( $post ), 'thumbnail' ) ) {
 			return Block_Edit::invalid( 'featured_image_place', __( 'This post type has no featured image.', 'leitvia-studio' ), array( 'post' => $post ) );
 		}
@@ -709,7 +736,7 @@ final class Maintain {
 			return Block_Edit::invalid( 'change', __( 'Send either content or blocks, not both.', 'leitvia-studio' ), array( 'post' => $post ) );
 		}
 		if ( ! $fields && ! $edits && null === $replace && ! $extra && null === $status && null === $template && null === $parent && null === $kind && null === $place ) {
-			return Block_Edit::invalid( 'change', __( 'Name what to change: title, excerpt, slug, date, status, author, terms, fields, rows, featured image and its place, comment status, template, parent, kind, blocks or content.', 'leitvia-studio' ), array( 'post' => $post ) );
+			return Block_Edit::invalid( 'change', __( 'Name what to change: title, excerpt, slug, date, status, author, terms, fields, rows, featured image and its place, comment status, menu_order, template, parent, kind, blocks or content.', 'leitvia-studio' ), array( 'post' => $post ) );
 		}
 		if ( null !== $parent ) {
 			$invalid = self::invalid_parent( $post, $parent );
@@ -937,7 +964,11 @@ final class Maintain {
 		}
 		$image = (int) $input['image'];
 		$alt   = trim( (string) ( $input['alt'] ?? '' ) );
-		if ( '' === $alt ) {
+		$focal = isset( $input['focal'] ) ? Media_Focal::value( (array) $input['focal'] ) : null;
+		if ( null !== $focal && ( isset( $input['post'] ) || isset( $input['block'] ) ) ) {
+			return Block_Edit::invalid( 'focal', __( 'focal belongs to the image in the media library: send it without post and block.', 'leitvia-studio' ), array( 'post' => $image ) );
+		}
+		if ( '' === $alt && null === $focal ) {
 			return Block_Edit::invalid( 'alt_text', __( 'Give the image an alt text that describes it.', 'leitvia-studio' ), array( 'post' => $image ) );
 		}
 		if ( isset( $input['post'] ) !== isset( $input['block'] ) ) {
@@ -952,17 +983,22 @@ final class Maintain {
 				'area'   => 'corrections',
 				'target' => array( 'post' => $image ),
 				'record' => true,
-				'change' => static function ( array $state ) use ( $image, $alt, $ai ) {
+				'change' => static function ( array $state ) use ( $image, $alt, $ai, $focal ) {
 					if ( 'attachment' !== $state['post_type'] || ! wp_attachment_is_image( $image ) ) {
 						return Block_Edit::invalid( 'image', __( 'The ID is no image of the media library.', 'leitvia-studio' ), array( 'post' => $image ) );
 					}
-					$findings = Content_Checks::alt_text( Build::image_markup( wp_basename( (string) get_attached_file( $image ) ), $alt, false ), array( 'post_type' => 'page' ) );
+					$findings = '' === $alt ? array() : Content_Checks::alt_text( Build::image_markup( wp_basename( (string) get_attached_file( $image ) ), $alt, false ), array( 'post_type' => 'page' ) );
 					if ( $findings ) {
 						return Rejection::make( 'leitvia_check_failed', __( 'Checks found problems. Fix them as each finding suggests and try again.', 'leitvia-studio' ), 422, 'checks', array( 'post' => $image ), '', 'once', array( 'findings' => $findings ) );
 					}
-					$state['meta_input']['_wp_attachment_image_alt'] = $alt;
+					if ( '' !== $alt ) {
+						$state['meta_input']['_wp_attachment_image_alt'] = $alt;
+					}
 					if ( null !== $ai ) {
 						$state['meta_input'][ Content::AI_META ] = $ai;
+					}
+					if ( null !== $focal ) {
+						$state['meta_input'][ Media_Focal::META ] = $focal;
 					}
 					return $state;
 				},
@@ -1012,7 +1048,7 @@ final class Maintain {
 		$src    = trim( (string) $input['src'] );
 		$alt    = trim( (string) ( $input['alt'] ?? '' ) );
 		$target = array( 'post' => $post );
-		if ( ! $post || isset( $input['image'] ) || isset( $input['block'] ) || isset( $input['ai_generated'] ) || '' === $src ) {
+		if ( ! $post || isset( $input['image'] ) || isset( $input['block'] ) || isset( $input['ai_generated'] ) || isset( $input['focal'] ) || '' === $src ) {
 			return Block_Edit::invalid( 'src', __( 'src goes with post and alt only: it sets the alt text of every image with this address in the post.', 'leitvia-studio' ), $target );
 		}
 		$findings = Content_Checks::alt_text( Build::image_markup( wp_basename( (string) wp_parse_url( $src, PHP_URL_PATH ) ), $alt, false ), array( 'post_type' => 'page' ) );
@@ -2008,12 +2044,16 @@ final class Maintain {
 		$url    = (string) get_permalink( $post );
 		$needle = untrailingslashit( wp_make_link_relative( $url ) );
 		$found  = array();
-		foreach ( self::containing( array_filter( array( $needle, '"id":' . $post ) ), $post ) as $other ) {
+		foreach ( self::containing( array_filter( array( $needle, '"id":' . $post ) ), $post, array( 'wp_template', 'wp_template_part', 'wp_navigation', 'wp_block' ) ) as $other ) {
 			$links = 'wp_navigation' === $other->post_type && preg_match( '/"id":' . $post . '\b/', $other->post_content );
 			$tags  = new \WP_HTML_Tag_Processor( $other->post_content );
-			while ( ! $links && $tags->next_tag( array( 'tag_name' => 'a' ) ) ) {
-				$href  = $tags->get_attribute( 'href' );
-				$links = is_string( $href ) && self::internal( trim( $href ) ) && self::normal( trim( $href ) ) === self::normal( $url );
+			// A menu in a header or footer keeps its addresses in the block comments.
+			$hrefs = preg_match_all( '/"url":"([^"]+)"/', $other->post_content, $urls ) ? array_map( 'stripslashes', $urls[1] ) : array();
+			while ( $tags->next_tag( array( 'tag_name' => 'a' ) ) ) {
+				$hrefs[] = $tags->get_attribute( 'href' );
+			}
+			foreach ( $links ? array() : $hrefs as $href ) {
+				$links = $links || ( is_string( $href ) && self::internal( trim( $href ) ) && self::normal( trim( $href ) ) === self::normal( $url ) );
 			}
 			if ( $links ) {
 				$found[] = self::place( $other );
@@ -2072,11 +2112,12 @@ final class Maintain {
 	 *
 	 * @param string[] $needles Strings to search for.
 	 * @param int      $skip    Post ID to leave out.
+	 * @param string[] $also    More post types to search.
 	 * @return list<\WP_Post>
 	 */
-	private static function containing( array $needles, int $skip ): array {
+	private static function containing( array $needles, int $skip, array $also = array() ): array {
 		global $wpdb;
-		$types = array_values( array_diff( Scope::post_types(), array( 'attachment', 'leitvia_tokens', 'wp_global_styles' ) ) );
+		$types = array_values( array_unique( array_merge( array_diff( Scope::post_types(), array( 'attachment', 'leitvia_tokens', 'wp_global_styles' ) ), $also ) ) );
 		if ( ! $needles || ! $types ) {
 			return array();
 		}

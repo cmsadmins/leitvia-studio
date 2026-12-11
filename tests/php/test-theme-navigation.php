@@ -85,4 +85,36 @@ class Test_Theme_Navigation extends WP_UnitTestCase {
 		$this->assertSame( 'Barrierefreiheit', get_the_title_rss( $page ) );
 		$this->assertSame( array( array( 'label' => 'Barrierefreiheit' ) ), apply_filters( 'block_core_breadcrumbs_items', array( array( 'label' => get_the_title( $page ) ) ) ) );
 	}
+
+	/**
+	 * The header button follows the menu items into the open menu, also in an overlay part with more below its menu
+	 * (pattern navigation-overlay-dark): right after the list of the part, not lost.
+	 */
+	public function test_header_action_follows_the_menu_of_an_overlay_part(): void {
+		$button = '<div class="wp-block-buttons is-style-header-action"><div class="wp-block-button"><a class="wp-block-button__link" href="/book/">Book</a></div></div>';
+		$list   = '<ul class="wp-block-navigation__container"><li><a href="/a/">A</a></li></ul>';
+		$part   = '<header><nav class="wp-block-navigation"><div class="wp-block-navigation__responsive-container"><div class="wp-block-navigation__responsive-close"><div class="wp-block-navigation__responsive-dialog"><div class="wp-block-navigation__responsive-container-content">' . $list . '<div class="wp-block-navigation__overlay-container"><div class="leitvia-overlay"><div class="wp-block-navigation">' . $list . '</div><div class="wp-block-group"><p><a href="/contact/">Write to us</a></p></div></div></div></div></div></div></div></nav>' . $button . '</header>';
+		$html   = Leitvia\header_action_in_overlay( $part );
+		$this->assertSame( 1, substr_count( $html, 'leitvia-overlay-action' ) );
+		$this->assertStringContainsString( '</ul><div class="leitvia-overlay-end"><div class="wp-block-buttons leitvia-overlay-action">', $html );
+		$this->assertGreaterThan( strpos( $html, 'wp-block-navigation__overlay-container' ), strpos( $html, 'leitvia-overlay-end' ) );
+
+		$plain = '<header><nav class="wp-block-navigation"><div class="wp-block-navigation__responsive-container"><div class="wp-block-navigation__responsive-close"><div class="wp-block-navigation__responsive-dialog"><div class="wp-block-navigation__responsive-container-content">' . $list . '</div></div></div></div></nav>' . $button . '</header>';
+		$this->assertStringContainsString( '</ul><div class="leitvia-overlay-end">', Leitvia\header_action_in_overlay( $plain ) );
+	}
+
+	/**
+	 * The foot with the header copies takes the ground of the open menu: the ink of an overlay part
+	 * (navigation-overlay-dark), so its buttons do not stand on a light band. Without a color it stays as it was.
+	 */
+	public function test_overlay_foot_takes_the_ground_of_the_menu(): void {
+		$button = '<div class="wp-block-buttons is-style-header-action"><div class="wp-block-button"><a class="wp-block-button__link" href="/book/">Book</a></div></div>';
+		$list   = '<ul class="wp-block-navigation__container"><li><a href="/a/">A</a></li></ul>';
+		$part   = '<header><nav class="wp-block-navigation"><div class="wp-block-navigation__responsive-container"><div class="wp-block-navigation__responsive-close"><div class="wp-block-navigation__responsive-dialog"><div class="wp-block-navigation__responsive-container-content"><div class="wp-block-navigation__overlay-container"><div class="wp-block-group leitvia-overlay has-surface-color has-ink-background-color has-text-color has-background"><div class="wp-block-navigation">' . $list . '</div><div class="wp-block-group"><p><a href="/contact/">Write to us</a></p></div></div></div></div></div></div></div></nav>' . $button . '</header>';
+		$this->assertStringContainsString( '<div class="leitvia-overlay-end" style="--leitvia-overlay-ground:var(--wp--preset--color--ink)">', Leitvia\header_action_in_overlay( $part ) );
+
+		// A background of the header before the menu does not count, only one from the responsive container on.
+		$plain = '<header class="has-accent-background-color"><nav class="wp-block-navigation"><div class="wp-block-navigation__responsive-container"><div class="wp-block-navigation__responsive-close"><div class="wp-block-navigation__responsive-dialog"><div class="wp-block-navigation__responsive-container-content">' . $list . '</div></div></div></div></nav>' . $button . '</header>';
+		$this->assertStringContainsString( '</ul><div class="leitvia-overlay-end">', Leitvia\header_action_in_overlay( $plain ) );
+	}
 }

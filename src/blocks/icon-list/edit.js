@@ -6,8 +6,12 @@ import {
 } from '@wordpress/block-editor';
 import { PanelBody } from '@wordpress/components';
 import { IconPicker } from '../icon/picker';
+import { innerTemplate } from '../../lib/inner-template';
 
-const TEMPLATE = [ [ 'leitvia/icon-list-item' ], [ 'leitvia/icon-list-item' ] ];
+export const TEMPLATE = [
+	[ 'leitvia/icon-list-item' ],
+	[ 'leitvia/icon-list-item' ],
+];
 
 export default function Edit( { attributes: { icon }, setAttributes } ) {
 	return (
@@ -23,7 +27,7 @@ export default function Edit( { attributes: { icon }, setAttributes } ) {
 			</InspectorControls>
 			<ul
 				{ ...useInnerBlocksProps( useBlockProps( { role: 'list' } ), {
-					template: TEMPLATE,
+					...innerTemplate( TEMPLATE ),
 				} ) }
 			/>
 		</>

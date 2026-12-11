@@ -270,6 +270,107 @@ class Test_Gateway_Block_Fields extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Add-media takes audio, MP3 and WAV, without alt text and up to the limit of a video; a WAV under the name .mp3
+	 * and an audio file above the limit are refused, the latter with a message about audio.
+	 */
+	public function test_add_media_takes_audio(): void {
+		$samples = str_repeat( "\0", 2000 );
+		$wav     = 'RIFF' . pack( 'V', 36 + strlen( $samples ) ) . 'WAVEfmt ' . pack( 'VvvVVvv', 16, 1, 1, 8000, 8000, 1, 8 ) . 'data' . pack( 'V', strlen( $samples ) ) . $samples;
+		$mp3     = 'ID3' . "\x03\0\0\0\0\0\0" . str_repeat( "\xFF\xFB\x90\x64" . str_repeat( "\0", 413 ), 4 );
+
+		$result = self::call( 'leitvia/add-media', self::file( $wav, 'interview.wav' ) + array( 'title' => 'Interview' ) );
+		$this->assert_done( $result );
+		$id = (int) $result['target']['post'];
+		$this->assertTrue( wp_attachment_is( 'audio', $id ) );
+		$this->assertSame( '', (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) );
+		$this->assertSame( 'Interview', get_the_title( $id ) );
+
+		$mp3_result = self::call( 'leitvia/add-media', self::file( $mp3, 'episode.mp3' ) );
+		$this->assert_done( $mp3_result );
+		$this->assertSame( 'audio/mpeg', get_post_mime_type( $mp3_result['target']['post'] ) );
+
+		// The audio goes on a page as a new core/audio with video (its id), and video sets the file of one already there.
+		$page    = self::page( '<!-- wp:paragraph --><p>Interview</p><!-- /wp:paragraph -->' );
+		$content = self::edit(
+			$page,
+			array(
+				'insert' => array(
+					'block' => 'core/audio',
+					'video' => array( 'id' => $id ),
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		// metadata holds the block ID Block_Ids adds on save.
+		$this->assertMatchesRegularExpression( '#<!-- wp:audio \{"id":' . $id . ',"metadata":\{"leitviaId":"[a-z0-9]+"\}\} --><figure class="wp-block-audio"><audio #', $content );
+		$this->assertStringContainsString( '></audio></figure><!-- /wp:audio -->', $content );
+		// Compared as markup: KSES of WordPress 7.2 sorts the attributes.
+		$this->assertTrue( Pipeline::same_markup( '<audio controls src="' . esc_url( (string) wp_get_attachment_url( $id ) ) . '" preload="none">', preg_match( '#<audio\b[^>]*>#', $content, $audio ) ? $audio[0] : '' ) );
+		$this->assertSame( array(), \LeitviaStudio\Gateway\Content_Checks::block_validity( $content, array( 'post_type' => 'page' ) ), 'the editor reads the block as it saves it' );
+		$mp3_id = (int) $mp3_result['target']['post'];
+		$swap   = self::call(
+			'leitvia/update-block',
+			array(
+				'post'      => $page,
+				'block'     => 'p:1',
+				'video'     => array( 'id' => $mp3_id ),
+				'base_hash' => Hashes::document( $page ),
+			)
+		);
+		$this->assertIsArray( $swap, is_wp_error( $swap ) ? $swap->get_error_message() : '' );
+		$this->assertTrue( Pipeline::same_markup( '<audio controls src="' . esc_url( (string) wp_get_attachment_url( $mp3_id ) ) . '" preload="none">', preg_match( '#<audio\b[^>]*>#', get_post( $page )->post_content, $audio ) ? $audio[0] : '' ) );
+		$this->assertWPError( self::edit( $page, array( 'insert' => array( 'block' => 'core/audio' ) ) ), 'a new audio block needs its file' );
+
+		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/add-media', self::file( $wav, 'interview.mp3' ) ) );
+		$limit = static fn(): int => 1000;
+		add_filter( 'leitvia_studio_max_video_bytes', $limit );
+		$large = self::call( 'leitvia/add-media', self::file( $wav, 'large.wav' ) );
+		remove_filter( 'leitvia_studio_max_video_bytes', $limit );
+		$this->assertWPError( $large );
+		$this->assertStringContainsString( 'audio file', $large->get_error_message() );
+	}
+
+	/**
+	 * A refused attribute names the block, its ID, the attributes sent and what the block takes; a block style of
+	 * another block names the block that has it, such as Media right of the columns sent to the group of the section.
+	 */
+	public function test_attribute_rejections_name_block_and_allowed(): void {
+		register_block_style(
+			'core/columns',
+			array(
+				'name'  => 'swap-test',
+				'label' => 'Swap',
+			)
+		);
+		register_block_style(
+			'core/group',
+			array(
+				'name'  => 'frame-test',
+				'label' => 'Frame',
+			)
+		);
+		$page = self::page( '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>A</p><!-- /wp:paragraph --></div><!-- /wp:group -->' );
+
+		$style = self::edit( $page, array( 'attributes' => array( 'className' => 'is-style-swap-test' ) ) );
+		$this->assertWPError( $style );
+		// The stored block ID names the block, the one leitvia/get-page-outline shows.
+		$this->assertStringStartsWith( 'Block core/group ' . parse_blocks( get_post( $page )->post_content )[0]['attrs']['metadata']['leitviaId'] . ', attributes className: ', $style->get_error_message() );
+		$this->assertStringContainsString( 'is-style-swap-test is a block style of core/columns, not of core/group', $style->get_error_message() );
+
+		$bare = self::edit( $page, array( 'attributes' => array( 'className' => 'swap-test' ) ) );
+		$this->assertWPError( $bare );
+		$this->assertStringContainsString( 'is-style-swap-test is a block style of core/columns', $bare->get_error_message(), 'the style without its prefix is found too' );
+
+		$unknown = self::edit( $page, array( 'attributes' => array( 'mediaRight' => true ) ) );
+		$this->assertWPError( $unknown );
+		$this->assertStringContainsString( 'core/group takes no attribute mediaRight here. It takes ', $unknown->get_error_message() );
+		$this->assertStringContainsString( 'core/group takes the block styles ', $style->get_error_message() );
+		$this->assertStringContainsString( 'is-style-frame-test', $style->get_error_message() );
+		unregister_block_style( 'core/columns', 'swap-test' );
+		unregister_block_style( 'core/group', 'frame-test' );
+	}
+
+	/**
 	 * A video names its poster by file name while the image still waits in the same package: applying writes the image
 	 * first and sets it as featured image of the video. Without an image of that name in the package, without a
 	 * package key and together with poster the call is refused.
@@ -456,7 +557,9 @@ trailer
 		);
 		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
 		$url = wp_get_attachment_url( $track );
-		$this->assertStringContainsString( '<track src="' . $url . '" label="Deutsch" srclang="de" kind="captions" /></video>', $content );
+		// Compared as markup: KSES of WordPress 7.2 sorts the attributes and drops the slash.
+		$this->assertMatchesRegularExpression( '#<track\b[^>]*></video>#', $content );
+		$this->assertTrue( Pipeline::same_markup( '<track src="' . $url . '" label="Deutsch" srclang="de" kind="captions" />', preg_match( '#<track\b[^>]*>#', $content, $track ) ? $track[0] : '' ) );
 		$this->assertStringContainsString( '<figcaption class="wp-element-caption">Der &lt;b&gt;Film&lt;/b&gt;</figcaption></figure>', $content );
 		$this->assertSame(
 			array(
@@ -580,7 +683,8 @@ trailer
 			)
 		);
 		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
-		$this->assertStringContainsString( '<figure class="wp-block-video"><video controls loop muted poster="' . wp_get_attachment_url( $still ) . '" preload="none" src="' . wp_get_attachment_url( $other ) . '" playsinline><track src="/a.vtt"', $content );
+		$this->assertMatchesRegularExpression( '#<figure class="wp-block-video"><video\b[^>]*><track\b[^>]*\bsrc="/a\.vtt"#', $content );
+		$this->assertTrue( Pipeline::same_markup( '<video controls loop muted poster="' . wp_get_attachment_url( $still ) . '" preload="none" src="' . wp_get_attachment_url( $other ) . '" playsinline>', preg_match( '#<video\b[^>]*>#', $content, $tag ) ? $tag[0] : '' ), 'compared as markup: KSES of WordPress 7.2 sorts the attributes' );
 		$this->assertSame( 1, substr_count( $content, '<video' ) );
 		$this->assertStringNotContainsString( '/old.mp4', $content );
 		$this->assertSame( $other, parse_blocks( $content )[0]['attrs']['id'] );
@@ -1230,6 +1334,29 @@ trailer
 		$this->assert_rejected( 'leitvia_invalid_input', self::edit( $page, array( 'attributes' => array( 'query' => array( 'perPage' => 0 ) ) ) ) );
 		$this->assert_rejected( 'leitvia_invalid_input', self::edit( $page, array( 'attributes' => array( 'query' => array( 'other' => 1 ) ) ) ) );
 
+		// The whole query as get-block shows it: keys with their saved value stay without a schema of their own.
+		$whole   = self::page( '<!-- wp:query {"queryId":3,"query":{"perPage":3,"postType":"post","author":"","exclude":[],"inherit":false}} -->' . $inner . '<!-- /wp:query -->' );
+		$content = self::edit(
+			$whole,
+			array(
+				'attributes' => array(
+					'query' => array(
+						'perPage'  => 20,
+						'postType' => 'post',
+						'author'   => '',
+						'exclude'  => array(),
+						'inherit'  => false,
+					),
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame( 20, parse_blocks( $content )[0]['attrs']['query']['perPage'] );
+		$this->assertSame( '', parse_blocks( $content )[0]['attrs']['query']['author'] );
+		$changed = self::edit( $whole, array( 'attributes' => array( 'query' => array( 'author' => '7' ) ) ) );
+		$this->assert_rejected( 'leitvia_invalid_input', $changed );
+		$this->assertStringContainsString( '"perPage": 20', $changed->get_error_message() );
+
 		$page    = self::page( '<!-- wp:query -->' . $inner . '<!-- /wp:query -->' );
 		$content = self::edit( $page, array( 'attributes' => array( 'query' => array( 'perPage' => 6 ) ) ) );
 		$this->assertTrue( parse_blocks( $content )[0]['attrs']['query']['inherit'] );
@@ -1497,6 +1624,23 @@ trailer
 		// A minimum below the cap stays; a fresh page, as the edit above stored 21.33rem.
 		$content = self::edit( self::page( $markup ), array( 'columns' => 2 ) );
 		$this->assertSame( '31rem', parse_blocks( $content )[0]['attrs']['layout']['minimumColumnWidth'] );
+		// update-content takes columns per block as update-block does.
+		$grid   = self::page( $markup );
+		$result = self::call(
+			'leitvia/update-content',
+			array(
+				'post'      => $grid,
+				'blocks'    => array(
+					array(
+						'block'   => 'p:0',
+						'columns' => 3,
+					),
+				),
+				'base_hash' => Hashes::document( $grid ),
+			)
+		);
+		$this->assertNotWPError( $result );
+		$this->assertSame( 3, parse_blocks( get_post( $grid )->post_content )[0]['attrs']['layout']['columnCount'] );
 
 		$bar     = self::page( '<!-- wp:leitvia/announcement-bar --><section class="wp-block-leitvia-announcement-bar alignfull" aria-label="Announcement"><p class="wp-block-leitvia-announcement-bar__text">New prices</p></section><!-- /wp:leitvia/announcement-bar -->' );
 		$content = self::edit( $bar, array( 'attributes' => array( 'label' => 'Hinweis' ) ) );

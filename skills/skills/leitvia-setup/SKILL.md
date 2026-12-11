@@ -38,6 +38,7 @@ Before any call that writes, collect the answers to these questions. Ask only wh
 5. Which kind of site: company, shop, blog, publication or documentation? A shop needs WooCommerce active before you start.
 6. Du or Sie? Sie: `leitvia/set-organization` with `address` `formal`.
 7. Does the site have a design of its own (design file, Figma, brand rules beyond colors and fonts), or will it differ from the patterns? Then the child theme Leitvia Child is the active theme from the start, set up by the operator before your first write ([child theme from the start](../../workflows/new-site-operator.md#child-theme-from-the-start)).
+8. With or without motion: `off`, `subtle` (default) or `bold`? Write it with `leitvia/set-motion` in the package.
 
 When the operator has legal pages elsewhere, fetch them, copy the facts verbatim and compare the facts of the pages with each other (name, address, contact on imprint versus privacy policy). Report every contradiction to the person; never decide which one is right.
 
@@ -124,7 +125,7 @@ Also stop whenever two sources of the operator contradict each other.
 
 | Checkpoint | Answer without a person |
 |---|---|
-| Briefing confirmed | Take operator, kind of site and fixed URLs from the briefing only; mode is `package`, whatever the briefing says about visitors. When the kind of site is missing, stop. |
+| Briefing confirmed | Take operator, kind of site and fixed URLs from the briefing only; mode is `package`, whatever the briefing says about visitors. When the kind of site is missing, stop. Motion open: `subtle`, ask in the report. |
 | Recipe chosen | The recipe the table of step 3 names for the kind of site in the briefing; when two fit, stop. |
 | Legal texts supplied by the human | Keep the placeholders; list the legal pages as open. |
 | Package applied | Stop after step 4; the package waits for a person. Steps 5 and 6 and the verification belong to the next run. |

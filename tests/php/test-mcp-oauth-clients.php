@@ -276,7 +276,8 @@ class Test_Mcp_OAuth_Clients extends WP_UnitTestCase {
 		}
 		$this->serve( 'not json' );
 		$this->assertRefused( self::URL, 'not JSON' );
-		$this->serve( self::document() );
+		// A further grant, as in the document of Claude, is no reason to refuse.
+		$this->serve( self::document( array( 'grant_types' => array( 'authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:jwt-bearer' ) ) ) );
 		$this->assertIsArray( Clients::find( self::URL ), 'nothing of the failed fetches was kept' );
 	}
 

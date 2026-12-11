@@ -5,13 +5,14 @@ import {
 	useBlockProps,
 	useInnerBlocksProps,
 } from '@wordpress/block-editor';
+import { innerTemplate } from '../../lib/inner-template';
 
 const PLAN = ( name, monthly, yearly, recommended = false ) => [
 	'leitvia/pricing-plan',
 	{ name, monthly, yearly, recommended },
 ];
 
-const TEMPLATE = [
+export const TEMPLATE = [
 	PLAN( 'Basic', 9, 90 ),
 	PLAN( 'Team', 29, 290, true ),
 	[
@@ -73,7 +74,7 @@ export default function Edit( { attributes, setAttributes } ) {
 			<div
 				{ ...useInnerBlocksProps(
 					{ className: 'wp-block-leitvia-pricing__plans' },
-					{ template: TEMPLATE }
+					innerTemplate( TEMPLATE )
 				) }
 			/>
 			{ text( 'taxNote', {

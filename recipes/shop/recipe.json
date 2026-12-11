@@ -28,14 +28,33 @@
 						{ "block": "p:0.0.1", "text": "Restocked every month." }
 					]
 				},
-				"leitvia/shop-usp-bar",
-				"leitvia/shop-trust-badges",
+				{
+					"pattern": "leitvia/shop-usp-bar",
+					"edits": [
+						{ "block": "p:0.0.0.0", "text": "Shipping" },
+						{ "block": "p:0.0.0.1", "text": "Placeholder: what shipping costs and how long it takes." },
+						{ "block": "p:0.0.1.0", "text": "Returns" },
+						{ "block": "p:0.0.1.1", "text": "Placeholder: how many days customers have to return an order." },
+						{ "block": "p:0.0.2.0", "text": "Payment" },
+						{ "block": "p:0.0.2.1", "text": "Placeholder: the payment methods your shop offers." }
+					]
+				},
+				{
+					"pattern": "leitvia/shop-trust-badges",
+					"edits": [
+						{ "block": "p:0.1.0.1", "text": "Every page of the checkout is encrypted." },
+						{ "block": "p:0.1.1.1", "text": "Placeholder: the payment methods your shop offers." },
+						{ "block": "p:0.1.2.0", "text": "Where we ship from" },
+						{ "block": "p:0.1.2.1", "text": "Placeholder: where you pack and send the orders." },
+						{ "block": "p:0.1.3.1", "text": "Placeholder: how fast you answer questions." }
+					]
+				},
 				{
 					"pattern": "leitvia/cta-banner",
 					"edits": [
 						{ "block": "p:0.0.0.0", "text": "Questions before you order" },
 						{ "block": "p:0.0.0.1", "text": "Not sure which product fits? Ask us." },
-						{ "block": "p:0.0.1.0", "text": "Write to us about sizes, materials or delivery. We answer within one working day." },
+						{ "block": "p:0.0.1.0", "text": "Write to us about sizes, materials or delivery." },
 						{ "block": "p:0.0.1.1.0", "text": "Contact us", "url": "/contact/" }
 					]
 				}

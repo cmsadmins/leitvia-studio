@@ -299,11 +299,33 @@ class Test_Building_Block_Views extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Hello', do_blocks( $plain ) );
 		$this->assertSame( 'leitvia/gone', Building_Blocks::needs_of_pattern( 'leitvia/needs-gone' )['buildingBlock'] );
 		$this->assertStringContainsString( '<h2>Kept</h2>', do_blocks( $gone ) );
+		$adapted = str_replace( '<h2>Notes</h2>', '<h2>Notes</h2><!-- wp:query {"query":{"postType":"post"}} --><div class="wp-block-query"></div><!-- /wp:query -->', $section );
+		$this->assertStringContainsString( '<h2>Notes</h2>', do_blocks( $adapted ), 'its list shows posts the site has' );
+		$this->assertSame( 'leitvia_hidden_section', \LeitviaStudio\Gateway\Content_Checks::unregistered( $section, array( 'post_type' => 'page' ) )[0]['code'] );
+		$this->assertSame( array(), \LeitviaStudio\Gateway\Content_Checks::unregistered( $adapted, array( 'post_type' => 'page' ) ) );
 		set_current_screen( 'edit-page' );
 		$this->assertStringContainsString( '<h2>Notes</h2>', do_blocks( $section ), 'admin keeps it' );
 		set_current_screen( 'front' );
 		$this->install();
 		$this->assertStringContainsString( '<h2>Notes</h2>', do_blocks( $section ) );
+	}
+
+	/**
+	 * The check leitvia/page-structure sees a section whose block is not installed yet (it waits in the package of a
+	 * recipe run): its h1 counts, and the front end hides it again afterwards.
+	 */
+	public function test_page_check_sees_unmet_sections(): void {
+		self::register();
+		$section = '<!-- wp:group {"metadata":{"patternName":"' . self::PATTERN . '"}} --><div class="wp-block-group"><!-- wp:heading {"level":1} --><h1 class="wp-block-heading">Notes</h1><!-- /wp:heading --></div><!-- /wp:group -->';
+		$found   = \LeitviaStudio\Gateway\Content_Checks::page(
+			$section,
+			array(
+				'post_type' => 'page',
+				'template'  => 'page-landing',
+			)
+		);
+		$this->assertSame( array(), array_filter( $found, static fn( array $finding ): bool => 'error' === $finding['severity'] ) );
+		$this->assertSame( '', trim( do_blocks( $section ) ) );
 	}
 
 	/**

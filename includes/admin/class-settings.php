@@ -55,6 +55,7 @@ final class Settings {
 		'organization_type'             => 'Organization',
 		'organization_founding_date'    => '',
 		'organization_founder'          => '',
+		'organization_geo'              => '',
 		'organization_copyright_since'  => '',
 		'organization_copyright_holder' => '',
 		'organization_area_served'      => array(),
@@ -149,6 +150,13 @@ final class Settings {
 				'to'     => array(
 					'type'    => 'string',
 					'pattern' => '^(\d{4}-\d{2}-\d{2})?$',
+				),
+				'days'   => array(
+					'type'  => 'array',
+					'items' => array(
+						'type' => 'string',
+						'enum' => Organization::DAYS,
+					),
 				),
 				'closed' => array( 'type' => 'boolean' ),
 				'opens'  => array(
@@ -252,6 +260,7 @@ final class Settings {
 			'organization_people' === $key => Organization::clean_people( $given ),
 			'organization_type' === $key => is_string( $given ) && in_array( $given, Organization::TYPES, true ) ? $given : self::DEFAULTS['organization_type'],
 			'organization_founding_date' === $key => self::founding_date( $given ),
+			'organization_geo' === $key => self::geo( $given ),
 			'organization_copyright_since' === $key => is_string( $given ) && preg_match( '#' . Organization::YEAR . '#', $given ) ? $given : '',
 			'organization_rating_value' === $key => self::rating_value( $given ),
 			'organization_rating_source' === $key => self::https_url( $given ),
@@ -405,5 +414,15 @@ final class Settings {
 		}
 		$value = get_option( self::OPTION );
 		return is_array( $value ) && array_key_exists( $key, $value ) ? $value[ $key ] : ( self::DEFAULTS[ $key ] ?? null );
+	}
+
+	/**
+	 * The setting organization_geo: latitude and longitude as Organization::GEO takes them, else empty.
+	 *
+	 * @param mixed $given Submitted value.
+	 */
+	private static function geo( $given ): string {
+		$geo = is_string( $given ) ? trim( $given ) : '';
+		return preg_match( '#' . Organization::GEO . '#D', $geo ) ? $geo : '';
 	}
 }

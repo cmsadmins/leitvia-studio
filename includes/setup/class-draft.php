@@ -262,8 +262,8 @@ final class Draft {
 				$out[ $key ] = in_array( $look[ $key ], array_column( $choices[ $kind ], 'slug' ), true ) ? (string) $look[ $key ] : '';
 			}
 		}
-		$fonts = array_key_exists( 'heading', $look ) || array_key_exists( 'body', $look ) ? \LeitviaStudio\Tokens\Fonts::all() : array();
-		foreach ( array( 'heading', 'body' ) as $key ) {
+		$fonts = array_intersect_key( $look, \LeitviaStudio\Tokens\Fonts::ROLES ) ? \LeitviaStudio\Tokens\Fonts::all() : array();
+		foreach ( array_keys( \LeitviaStudio\Tokens\Fonts::ROLES ) as $key ) {
 			if ( array_key_exists( $key, $look ) ) {
 				$out[ $key ] = is_string( $look[ $key ] ) && isset( $fonts[ $look[ $key ] ] ) ? $look[ $key ] : '';
 			}

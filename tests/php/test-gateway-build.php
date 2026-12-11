@@ -181,7 +181,80 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Achterberg', $post->post_content );
 		$this->assertTrue( $roots[0]['attrs']['metadata']['leitviaDecorative'] );
 		$this->assertStringContainsString( '>Walks between towns</h1>', $post->post_content );
-		$this->assertMatchesRegularExpression( '#<a href="/routes/"[^>]*>See the routes</a>#', $post->post_content );
+		$this->assertMatchesRegularExpression( '#<a\b[^>]*\bhref="/routes/"[^>]*>See the routes</a>#', $post->post_content );
+	}
+
+	/**
+	 * SEO of compose-page lands in the SEO meta with the page; a heading sent word for word as the pattern has it is
+	 * marked and no sample text; position inside insert is refused with a pointer to its place.
+	 */
+	public function test_compose_page_seo_own_text_and_position(): void {
+		$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( 'leitvia/hero-cover-image' );
+		$heading = trim( wp_strip_all_tags( parse_blocks( $pattern['content'] )[0]['innerBlocks'][0]['innerBlocks'][0]['innerHTML'] ) );
+		$result  = self::call(
+			'leitvia/compose-page',
+			array(
+				'title'    => 'Thanks',
+				'frame'    => 'home',
+				'sections' => array(
+					array(
+						'pattern' => 'leitvia/hero-cover-image',
+						'edits'   => array(
+							array(
+								'block' => 'p:0.0.0',
+								'text'  => $heading,
+							),
+							array(
+								'block' => 'p:0.0.1',
+								'text'  => 'Thank you for your message.',
+							),
+							array(
+								'block' => 'p:0.0.2.0',
+								'text'  => 'Back to the start',
+								'url'   => '/',
+							),
+						),
+					),
+				),
+				'seo'      => array(
+					'title'   => 'Thanks',
+					'noindex' => true,
+				),
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? wp_json_encode( $result->get_error_data() ) : '' );
+		$post = (int) $result['target']['post'];
+		$this->assertNotContains( 'p:0.0.0', array_column( wp_list_filter( $result['findings'], array( 'check' => 'leitvia/sample-text' ) ), 'block' ) );
+		$this->assertStringContainsString( '"leitviaOwnText":true', get_post_field( 'post_content', $post ) );
+		if ( \LeitviaStudio\Gateway\Abilities\Seo::writable() ) {
+			$this->assertSame( 'Thanks', get_post_meta( $post, '_leitvia_seo_title', true ) );
+			$this->assertSame( '1', get_post_meta( $post, '_leitvia_seo_noindex', true ) );
+		}
+
+		$inside = self::call(
+			'leitvia/compose-page',
+			array(
+				'title'    => 'Inside',
+				'frame'    => 'home',
+				'sections' => array(
+					array(
+						'pattern' => 'leitvia/hero-cover-image',
+						'edits'   => array(
+							array(
+								'block'  => 'p:0.0.0',
+								'insert' => array(
+									'block'    => 'core/paragraph',
+									'text'     => 'Eyebrow',
+									'position' => 'before',
+								),
+							),
+						),
+					),
+				),
+			)
+		);
+		$this->assert_rejected( 'leitvia_invalid_input', $inside );
+		$this->assertStringContainsString( 'next to insert', $inside->get_error_message() );
 	}
 
 	/**
@@ -873,7 +946,7 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 		$data = $this->assert_rejected( 'leitvia_invalid_input', $page( array( $section( 'features' ), $section( 'features' ) ) ) );
 		$this->assertSame( 'anchor', $data['reason'] );
 		$outside                                 = $section( 'other' );
-		$outside['edits'][4]['insert']['block']  = 'core/search';
+		$outside['edits'][4]['insert']['block']  = 'core/calendar';
 		$outside['edits'][4]['insert']['anchor'] = null;
 		unset( $outside['edits'][4]['insert']['inner'] );
 		$data = $this->assert_rejected( 'leitvia_invalid_input', $page( array( $outside ) ) );
@@ -1058,7 +1131,7 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 		);
 		$this->assertIsArray( $result, is_wp_error( $result ) ? wp_json_encode( $result->get_error_data() ) : '' );
 		$this->assertSame( array( 10, 62.5 ), array( $point()['attributes']->x, $point()['attributes']->y ) );
-		$this->assertStringContainsString( '<details style="--x:10%;--y:62.5%"', $point()['inner_html'] );
+		$this->assertMatchesRegularExpression( '#<details\b[^>]*\bstyle="--x:10%;--y:62.5%"#', $point()['inner_html'] );
 
 		$data = $this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-block', $move( array( 'x' => 120 ) ) ) );
 		$this->assertSame( 'attributes', $data['reason'] );
@@ -1110,7 +1183,10 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 		$this->assertSame( wp_get_attachment_url( $image ), $cover['attrs']['url'] );
 		$this->assertSame( 'A path through hills at dusk', $cover['attrs']['alt'] );
 		$this->assertArrayNotHasKey( 'leitviaDecorative', $cover['attrs']['metadata'] );
-		$this->assertStringContainsString( 'class="wp-block-cover__image-background wp-image-' . $image . '" alt="A path through hills at dusk" src="' . wp_get_attachment_url( $image ) . '"', $cover['innerHTML'] );
+		// Attributes in any order: KSES of WordPress 7.2 sorts them.
+		$img = new WP_HTML_Tag_Processor( $cover['innerHTML'] );
+		$img->next_tag( 'img' );
+		$this->assertSame( array( 'wp-block-cover__image-background wp-image-' . $image, 'A path through hills at dusk', wp_get_attachment_url( $image ) ), array( $img->get_attribute( 'class' ), $img->get_attribute( 'alt' ), $img->get_attribute( 'src' ) ) );
 		$this->assertCount( 1, $cover['innerBlocks'] );
 
 		// Without alt the image takes the alt text of the media library; an empty alt is still refused.

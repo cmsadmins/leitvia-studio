@@ -17,12 +17,30 @@ defined( 'ABSPATH' ) || exit;
  * edit_theme_options and valid for at most a day. It works without a session, so an agent or a screenshot tool can
  * open it; it stops working when it expires, when the user loses edit_theme_options or when the set no longer passes
  * the checks. The page carries noindex, no-cache headers and DONOTCACHEPAGE, and links on it lead back to the site.
+ *
+ * The same key opens an unpublished post: ?leitvia_post_preview=<post ID>&leitvia_preview_key=… (post_url()) shows a
+ * draft, pending or scheduled post at its address as visitors would see it once published, to someone without a login
+ * such as the customer, while the user who got the key may still edit the post. Nothing is published.
  */
 final class Set_Preview {
 
 	public const ARG = 'leitvia_token_preview';
 
 	public const KEY = 'leitvia_preview_key';
+
+	public const POST_ARG = 'leitvia_post_preview';
+
+	/**
+	 * Statuses of a post the preview of a post shows; a published post needs none.
+	 */
+	private const UNPUBLISHED = array( 'draft', 'pending', 'future' );
+
+	/**
+	 * ID of the post this request previews, false before the first look, 0 for none.
+	 *
+	 * @var int|false
+	 */
+	private static $post = false;
 
 	public const TTL = HOUR_IN_SECONDS;
 
@@ -43,6 +61,7 @@ final class Set_Preview {
 		add_filter( 'wp_theme_json_data_user', array( self::class, 'apply' ), 15 );
 		add_filter( 'wp_headers', array( self::class, 'headers' ), 5 );
 		add_filter( 'wp_robots', array( self::class, 'robots' ) );
+		add_filter( 'posts_results', array( self::class, 'show_post' ), 10, 2 );
 	}
 
 	/**
@@ -74,11 +93,88 @@ final class Set_Preview {
 	}
 
 	/**
+	 * Signed preview address of an unpublished post for the current user, valid for MAX_TTL, null when the post is
+	 * published (its address is the preview), not viewable on the front end, or the user may not edit it.
+	 *
+	 * @param int $post Post ID.
+	 * @return array{url: string, expires: int}|null
+	 */
+	public static function post_url( int $post ): ?array {
+		$user = get_current_user_id();
+		$type = (string) get_post_type( $post );
+		if ( ! $user || '' === $type || ! is_post_type_viewable( $type ) || ! in_array( get_post_status( $post ), self::UNPUBLISHED, true ) || ! current_user_can( 'edit_post', $post ) ) {
+			return null;
+		}
+		$expires = time() + self::MAX_TTL;
+		// The plain address finds an unpublished post by its ID, which a pretty permalink of a draft cannot.
+		$args = 'post' === $type ? array( 'p' => $post ) : array(
+			'post_type' => $type,
+			'p'         => $post,
+		);
+		$base = add_query_arg( 'page' === $type ? array( 'page_id' => $post ) : $args, home_url( '/' ) );
+		return array(
+			'url'     => add_query_arg(
+				array(
+					self::POST_ARG => $post,
+					self::KEY      => $expires . '-' . $user . '-' . self::sign( $post, $expires, $user, self::POST_ARG ),
+				),
+				$base
+			),
+			'expires' => $expires,
+		);
+	}
+
+	/**
+	 * ID of the post this front-end request previews with a valid key, 0 for none: the key is well formed, not expired,
+	 * signed for this post, user and site, and its user may still edit the post. Checked once per request.
+	 */
+	public static function post_requested(): int {
+		if ( false !== self::$post ) {
+			return self::$post;
+		}
+		self::$post = 0;
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The signed key stands in for a nonce.
+		if ( is_admin() || ! isset( $_GET[ self::POST_ARG ], $_GET[ self::KEY ] ) || ! is_string( $_GET[ self::POST_ARG ] ) || ! is_string( $_GET[ self::KEY ] ) || wp_is_serving_rest_request() ) {
+			return 0;
+		}
+		$post = absint( $_GET[ self::POST_ARG ] );
+		$key  = sanitize_text_field( wp_unslash( $_GET[ self::KEY ] ) );
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$user       = self::key_user( $post, $key, self::POST_ARG );
+		self::$post = $user && user_can( $user, 'edit_post', $post ) ? $post : 0;
+		return self::$post;
+	}
+
+	/**
+	 * Shows the previewed post to a visitor without a login: the main query found it, core would hide it as not
+	 * published, so the copy of this request reads as published. Nothing is saved. Filter posts_results.
+	 *
+	 * @param \WP_Post[]|mixed $posts Posts found.
+	 * @param \WP_Query        $query Query.
+	 * @return \WP_Post[]|mixed
+	 */
+	public static function show_post( $posts, \WP_Query $query ) {
+		if ( ! is_array( $posts ) || 1 !== count( $posts ) || ! $query->is_main_query() || ! $query->is_singular() ) {
+			return $posts;
+		}
+		$post = $posts[0];
+		if ( ! $post instanceof \WP_Post || ! self::post_requested() || self::post_requested() !== $post->ID || ! in_array( $post->post_status, self::UNPUBLISHED, true ) ) {
+			return $posts;
+		}
+		$copy              = clone $post;
+		$copy->post_status = 'publish';
+		return array( $copy );
+	}
+
+	/**
 	 * Checks the request once it is parsed and, for a valid preview, sets DONOTCACHEPAGE for page cache plugins and
 	 * empties the theme.json caches of the request, so global styles resolved before (or while the set was checked) get
 	 * the set. Runs on parse_request, last.
 	 */
 	public static function prime(): void {
+		if ( self::post_requested() && ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Constant of page cache plugins.
+		}
 		if ( self::requested() ) {
 			if ( ! defined( 'DONOTCACHEPAGE' ) ) {
 				define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Constant of page cache plugins.
@@ -115,7 +211,7 @@ final class Set_Preview {
 	 * @return array<string, string>
 	 */
 	public static function headers( array $headers ): array {
-		if ( ! self::requested() ) {
+		if ( ! self::requested() && ! self::post_requested() ) {
 			return $headers;
 		}
 		// The key in the address must not travel to other sites in the Referer header.
@@ -136,7 +232,7 @@ final class Set_Preview {
 	 * @return array<string, bool|string>
 	 */
 	public static function robots( array $robots ): array {
-		return self::requested() ? wp_robots_no_robots( $robots ) : $robots;
+		return self::requested() || self::post_requested() ? wp_robots_no_robots( $robots ) : $robots;
 	}
 
 	/**
@@ -178,15 +274,8 @@ final class Set_Preview {
 	 * @return array{settings: array<string, mixed>, doc: array<string, mixed>}|null
 	 */
 	public static function check( int $set, string $key ): ?array {
-		if ( ! $set || ! preg_match( '/^([1-9]\d{0,11})-([1-9]\d{0,19})-([a-f0-9]{64})$/D', $key, $match ) ) {
-			return null;
-		}
-		list( , $expires, $user, $signature ) = $match;
-		$now                                  = time();
-		if ( (int) $expires < $now || (int) $expires > $now + self::MAX_TTL || ! hash_equals( self::sign( $set, (int) $expires, (int) $user ), $signature ) ) {
-			return null;
-		}
-		if ( ! user_can( (int) $user, 'edit_theme_options' ) || Token_Sets::POST_TYPE !== get_post_type( $set ) || 'private' !== get_post_status( $set ) ) {
+		$user = self::key_user( $set, $key );
+		if ( ! $user || ! user_can( $user, 'edit_theme_options' ) || Token_Sets::POST_TYPE !== get_post_type( $set ) || 'private' !== get_post_status( $set ) ) {
 			return null;
 		}
 		$doc = Compiler::document( $set );
@@ -205,16 +294,38 @@ final class Set_Preview {
 	 */
 	public static function forget(): void {
 		self::$requested = false;
+		self::$post      = false;
 	}
 
 	/**
-	 * Signature of a key: HMAC-SHA256 over set, expiry, user and site.
+	 * User of a key from url() or post_url(), 0 when the key is malformed, expired, issued too far ahead or signed for
+	 * another object, kind, user or site.
 	 *
-	 * @param int $set     Token set ID.
-	 * @param int $expires Expiry, Unix time.
-	 * @param int $user    User ID.
+	 * @param int    $id  Token set or post ID.
+	 * @param string $key Key.
+	 * @param string $arg ARG for a token set, POST_ARG for a post.
 	 */
-	private static function sign( int $set, int $expires, int $user ): string {
-		return hash_hmac( 'sha256', implode( '|', array( self::ARG, $set, $expires, $user, get_current_blog_id() ) ), wp_salt( 'nonce' ) );
+	private static function key_user( int $id, string $key, string $arg = self::ARG ): int {
+		if ( ! $id || ! preg_match( '/^([1-9]\d{0,11})-([1-9]\d{0,19})-([a-f0-9]{64})$/D', $key, $match ) ) {
+			return 0;
+		}
+		list( , $expires, $user, $signature ) = $match;
+		$now                                  = time();
+		if ( (int) $expires < $now || (int) $expires > $now + self::MAX_TTL || ! hash_equals( self::sign( $id, (int) $expires, (int) $user, $arg ), $signature ) ) {
+			return 0;
+		}
+		return (int) $user;
+	}
+
+	/**
+	 * Signature of a key: HMAC-SHA256 over kind, set or post, expiry, user and site.
+	 *
+	 * @param int    $set     Token set or post ID.
+	 * @param int    $expires Expiry, Unix time.
+	 * @param int    $user    User ID.
+	 * @param string $arg     ARG for a token set, POST_ARG for a post.
+	 */
+	private static function sign( int $set, int $expires, int $user, string $arg = self::ARG ): string {
+		return hash_hmac( 'sha256', implode( '|', array( $arg, $set, $expires, $user, get_current_blog_id() ) ), wp_salt( 'nonce' ) );
 	}
 }

@@ -55,6 +55,10 @@ Every page of a site moves alike; strength and duration come from the site setti
 
 `leitvia/audit-site` reports a page that breaks this as `leitvia/motion`. A section with `fade` and drawn icons (`draw-icon` of Leitvia Pro) in it counts as one effect.
 
+### Patterns bring their effects
+
+The shipped patterns carry the motion of their section already: `stagger` on the grid of cards, columns and icon lists, `mask` on images, `parallax` on covers, most text sections none. Read the markup of `leitvia/get-pattern` (or `leitvia/get-block` on a page) before you add an effect, and add none where the section has one: not on its outer group, not on a card of a staggered grid. A card with `rise` inside a `stagger` moves twice, and `audit-site` names it with its ID, the block around it and the pattern of the section; remove the inner effect with `"leitviaAnimation": "none"`. A briefing or task that asks for rise, stagger or more motion is met by the effects of the patterns and `leitvia/set-motion` `bold`; give `fade` only to a text section without any effect, within the limits above.
+
 ## Motion of the whole site
 
 Two site settings of Studio add motion that belongs to no block. Both are off by default, both need no markup, and both stay off while `motion` is `off`, with reduced motion and with the switch Motion off. Switch them with `leitvia/set-motion`: `motion` is required, so send the motion of the site as it is (`subtle` unless the briefing or a person chose another) with `"reading_progress": true` or `"page_transition": true`; a switch you leave out stays as it is.
@@ -65,7 +69,7 @@ Two site settings of Studio add motion that belongs to no block. Both are off by
 ## When to use it
 
 - **Sparingly.** On a home page three to six sections at most, on other pages one or two, many pages none. Never every section: motion on every block distracts and slows reading. At most one striking effect (zoom, slide, wipe, blur, mask, parallax or anything bold) per screen height.
-- **Never in the first screen.** No effect on the hero, the first section after it or the block that holds the largest image or heading of the first view (LCP), parallax included. On a short screen the second section is already in the first view. Nothing fades in on load either, text included: the hero heading is often the LCP element, and a start from opacity 0 delays it.
+- **Never in the first screen.** No effect on the hero, the first section after it or the block that holds the largest image or heading of the first view (LCP), parallax included. On a short screen the second section is already in the first view. Nothing fades in on load either, text included: the hero heading is often the LCP element, and a start from opacity 0 delays it. Studio itself has no effect for the first screen, and its script leaves every block in view on load untouched. The allowed openings come from Leitvia Pro and never hide or move content: `underline-draw` on the h1 of the hero (a line in the decorative brand color draws under the text, the text stands from the start), `typewriter` on a short claim and `draw-icon` on one small icon ([effects of add-ons](#effects-of-add-ons)). Without Pro the first screen stays still.
 - **Never** on the header, the navigation, forms, notices and messages (form errors, announcement bar, consent, alerts), legal texts or content a visitor needs right away (opening hours of today, prices next to a checkout, a warning).
 - **Calls to action never wait.** No effect on a buttons block or a band whose purpose is the button; in a `stagger` the main button is never one of the later children. A closing band with a call to action stays still.
 - **One effect per section,** on its root block or on its grid, not on both and not nested. Text sections: the one entry effect of the site, `fade`, or none. Cards, icon lists, columns, feature groups, bento and pricing grids: `stagger` on the block whose direct children are the cards or items (`core/columns`, `leitvia/icon-list`, the grid group), not on the outer band. Images and covers: `mask`, the one striking effect of the shipped patterns, at most three per page. Never split a heading into words.
@@ -94,6 +98,7 @@ An add-on can add effects of its own to `leitviaAnimation`. Each is an entry eff
 
 - **At most two kinds of scroll effect per page** besides `parallax`; `leitvia/audit-site` reports more as `leitvia/motion`.
 - **Never in the last screen of a page:** a scroll effect reaches its end state before the block gets to the middle of the window, and at the end of a page it may never get there.
-- **The first screen stays still,** as above. A style an add-on describes as the opening stage of a page is the one exception.
+- **The first screen stays still,** as above. The exceptions are what an add-on describes as an opening of the page: a style for the opening stage, and an entry effect that leaves the content visible and still from the first paint, such as `underline-draw` of Leitvia Pro on the h1. One opening a page.
 - Everything else above holds for them too: one effect per section, none in calm sectors, never `leitviaMotion`.
+- **Hover motion of an icon** (`leitviaIconMotion` of Leitvia Pro on `leitvia/icon`) is no entry effect and does not count here: it plays once when its card, link card, grid card or link is hovered or focused, never on its own.
 

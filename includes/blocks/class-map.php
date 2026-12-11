@@ -19,6 +19,9 @@ defined( 'ABSPATH' ) || exit;
  * Blocks that render this one on the server (Data map of Leitvia Pro) may pass two things the editor does not set: a
  * marker with url and linkText (and linkLabel, its accessible name) gets that link in its popup, and fit (1 to 19)
  * fits the map to the markers, zooming in at most that far, instead of keeping lat, lng and zoom.
+ *
+ * A map without markers shows the place of the organization (organization()) with its list, so a contact page needs
+ * no coordinates of its own.
  */
 final class Map {
 
@@ -89,6 +92,18 @@ final class Map {
 	 * @param array<string, mixed> $block   Parsed block.
 	 */
 	public static function render( string $content, array $block ): string {
+		// A map without places shows the place of the organization (setting organization_geo) with its list, built
+		// before the links of the places turn into routes below.
+		$own   = array_filter( (array) ( $block['attrs']['markers'] ?? array() ), 'is_array' );
+		$place = $own ? array() : self::organization();
+		if ( $place && ! str_contains( $content, 'wp-block-leitvia-map__places' ) ) {
+			$block['attrs']['markers'] = array( $place );
+			$block['attrs']['lat']     = $place['lat'];
+			$block['attrs']['lng']     = $place['lng'];
+			$block['attrs']['zoom']  ??= 16;
+			$end                       = strrpos( $content, '</div>' );
+			$content                   = false === $end ? $content : substr_replace( $content, self::places( '', (array) $block['attrs'] ), $end, 0 );
+		}
 		// The default link text is saved in the markup, in English; a text of its own stays.
 		$content = str_replace( '>View on OpenStreetMap<', '>' . esc_html__( 'View on OpenStreetMap', 'leitvia-studio' ) . '<', $content );
 		// The saved link of a place (link()) opens the route planner with the place as destination; the saved markup
@@ -148,5 +163,25 @@ final class Map {
 			$at = strrpos( $content, '</div>' );
 		}
 		return false === $at ? $content : substr_replace( $content, $map, $at, 0 );
+	}
+
+	/**
+	 * The place of the organization as a marker: the name of the site, its address and the coordinates of the setting
+	 * organization_geo; an empty list while the coordinates are not set.
+	 *
+	 * @return array<string, string|float>
+	 */
+	public static function organization(): array {
+		$details = \LeitviaStudio\Organization\Organization::details();
+		if ( ! $details['geo'] ) {
+			return array();
+		}
+		$town = trim( $details['postal_code'] . ' ' . $details['city'] );
+		return array(
+			'title'   => $details['name'],
+			'address' => implode( ', ', array_filter( array( $details['street'], $town ) ) ),
+			'lat'     => $details['geo'][0],
+			'lng'     => $details['geo'][1],
+		);
 	}
 }

@@ -245,11 +245,12 @@ final class Diff {
 			'review'       => __( 'Review', 'leitvia-studio' ),
 		);
 		$meta  = array(
-			Abilities\Content::AI_META      => __( 'Written by AI', 'leitvia-studio' ),
-			Abilities\Content::SOURCES_META => __( 'Sources', 'leitvia-studio' ),
-			'_wp_attachment_image_alt'      => __( 'Alternative text', 'leitvia-studio' ),
-			'_thumbnail_id'                 => __( 'Featured image', 'leitvia-studio' ),
-			'_wp_page_template'             => __( 'Template', 'leitvia-studio' ),
+			Abilities\Content::AI_META       => __( 'Written by AI', 'leitvia-studio' ),
+			Abilities\Content::SOURCES_META  => __( 'Sources', 'leitvia-studio' ),
+			'_wp_attachment_image_alt'       => __( 'Alternative text', 'leitvia-studio' ),
+			\LeitviaStudio\Media_Focal::META => __( 'Focal point', 'leitvia-studio' ),
+			'_thumbnail_id'                  => __( 'Featured image', 'leitvia-studio' ),
+			'_wp_page_template'              => __( 'Template', 'leitvia-studio' ),
 		);
 		$field = array_shift( $path );
 		if ( 'meta_input' === $field && $path ) {
@@ -426,7 +427,8 @@ final class Diff {
 
 	/**
 	 * Blocks in document order by key (the stable ID, else the path): id, parent key, attributes without the ID,
-	 * own text and the hash of name, attributes and own markup.
+	 * own text and the hash of name, attributes and own markup (Pipeline::canonical_markup(): stored markup that KSES of
+	 * WordPress 7.2 wrote with sorted attributes is the same block as the markup of a pattern).
 	 *
 	 * @param array<int|string, array<string, mixed>> $blocks Parsed blocks.
 	 * @param string                                  $path   Path prefix.
@@ -450,7 +452,7 @@ final class Diff {
 				'parent' => $owner,
 				'attrs'  => $attrs,
 				'text'   => self::own_text( $html, $attrs ),
-				'hash'   => Hashes::of( array( $block['blockName'], $attrs, $html ) ),
+				'hash'   => Hashes::of( array( $block['blockName'], $attrs, Pipeline::canonical_markup( $html ) ) ),
 			);
 			$nodes        += self::flatten( (array) $block['innerBlocks'], $path . $index . '.', $key );
 		}

@@ -260,6 +260,23 @@ final class Gateway {
 	}
 
 	/**
+	 * Whether the host lets the agent decide on its own change packages as a person would: apply them at once, settings,
+	 * styles and fonts included, and roll them back. Off by default. A managed host that keeps a restore point before
+	 * every write of an agent and stands for the result turns it on with the filter leitvia_studio_agent_decides; the
+	 * autonomy levels still say what an agent may write at all, and the Inbox keeps every package.
+	 */
+	public static function agent_decides(): bool {
+		/**
+		 * Filters whether an agent decides on its own change packages like a person. Only a host that makes a restore
+		 * point before every write of an agent should return true.
+		 *
+		 * @param bool     $decides Whether the agent decides, false by default.
+		 * @param \WP_User $user    The agent user.
+		 */
+		return self::is_agent() && (bool) apply_filters( 'leitvia_studio_agent_decides', false, wp_get_current_user() );
+	}
+
+	/**
 	 * Installs the current site when its schema version is older or the stored agent role still holds a capability
 	 * (before 1.3.25 it held CAPS), for example the first load of a site after an update.
 	 */

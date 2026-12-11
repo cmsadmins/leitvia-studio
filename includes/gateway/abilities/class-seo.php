@@ -277,7 +277,7 @@ final class Seo {
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
-					'posts' => array(
+					'posts'   => array(
 						'type'        => 'array',
 						'minItems'    => 1,
 						'maxItems'    => self::MAX_POSTS,
@@ -287,7 +287,7 @@ final class Seo {
 							'minimum' => 1,
 						),
 					),
-					'terms' => array(
+					'terms'   => array(
 						'type'        => 'array',
 						'minItems'    => 1,
 						'maxItems'    => self::MAX_POSTS,
@@ -297,9 +297,13 @@ final class Seo {
 							'minimum' => 1,
 						),
 					),
-					'probe' => array(
+					'probe'   => array(
 						'type'        => 'boolean',
 						'description' => __( 'true fetches /llms.txt and /robots.txt from the site itself and reports their HTTP status under llms.status and robots.status.', 'leitvia-studio' ),
+					),
+					'preview' => array(
+						'type'        => 'boolean',
+						'description' => __( 'true adds the text of llms.txt (llms.preview, when it is asked for) and of robots.txt (robots.preview) as the site serves them once it is open to search engines, so they can be checked on a closed site before it goes live.', 'leitvia-studio' ),
 					),
 				),
 				'additionalProperties' => false,
@@ -366,7 +370,7 @@ final class Seo {
 					),
 					'llms'                   => array( 'type' => 'object' ),
 					'robots'                 => array( 'type' => 'object' ),
-					'organization_hash'      => $string + array( 'description' => __( 'Hash of the Studio settings that hold the organization, the base_hash of leitvia/set-organization.', 'leitvia-studio' ) ),
+					'organization_hash'      => $string + array( 'description' => __( 'Hash of the organization settings, the base_hash of leitvia/set-organization; writes of other settings leave it as it is.', 'leitvia-studio' ) ),
 					'organization'           => array(
 						'type'       => 'object',
 						'properties' => array(
@@ -387,6 +391,10 @@ final class Seo {
 							'contact_type'     => $string,
 							'founding_date'    => $string,
 							'founder'          => $string,
+							'geo'              => array(
+								'type'  => 'array',
+								'items' => array( 'type' => 'number' ),
+							),
 							'copyright_since'  => $string,
 							'copyright_holder' => $string,
 							'area_served'      => array(
@@ -1102,6 +1110,7 @@ final class Seo {
 		$key      = self::plugin();
 		$writable = self::writable();
 		$probe    = ! empty( $input['probe'] );
+		$preview  = ! empty( $input['preview'] );
 		$items    = array();
 		foreach ( $ids as $id ) {
 			$post = get_post( $id );
@@ -1169,7 +1178,7 @@ final class Seo {
 			'news_sitemap'           => \LeitviaStudio\News\Sitemap::enabled() ? \LeitviaStudio\News\Sitemap::url() : null,
 			'news_sitemap_held_back' => \LeitviaStudio\News\Sitemap::held_back(),
 			'organization'           => Organization::details(),
-			'organization_hash'      => \LeitviaStudio\Gateway\Hashes::of( (string) wp_json_encode( get_option( \LeitviaStudio\Admin\Settings::OPTION ) ) ),
+			'organization_hash'      => Setup::settings_hash_of( Setup::ORGANIZATION_KEYS ),
 			'redirects'              => array_values( (array) leitvia_studio_setting( 'redirects' ) ),
 			'llms'                   => array(
 				'requested'   => (bool) leitvia_studio_setting( 'llms_txt' ),
@@ -1184,9 +1193,9 @@ final class Seo {
 				'ai_crawlers' => (bool) leitvia_studio_setting( 'ai_crawlers' ),
 				'news'        => (int) leitvia_studio_setting( 'llms_news' ),
 				'disallow'    => array_values( (array) leitvia_studio_setting( 'robots_disallow' ) ),
-				'hash'        => \LeitviaStudio\Gateway\Hashes::of( (string) wp_json_encode( get_option( \LeitviaStudio\Admin\Settings::OPTION ) ) ),
-			),
-			'robots'                 => \LeitviaStudio\Seo\Llms::robots_status( $probe ),
+				'hash'        => Setup::settings_hash_of( Setup::LLMS_KEYS ),
+			) + ( $preview && leitvia_studio_setting( 'llms_txt' ) ? array( 'preview' => \LeitviaStudio\Seo\Llms::text() ) : array() ),
+			'robots'                 => \LeitviaStudio\Seo\Llms::robots_status( $probe ) + ( $preview ? array( 'preview' => \LeitviaStudio\Seo\Llms::virtual_robots( true ) ) : array() ),
 		);
 	}
 
@@ -1484,28 +1493,136 @@ final class Seo {
 				if ( is_wp_error( $state ) ) {
 					return $state;
 				}
-				$meta = (array) $state['meta_input'];
-				if ( $flags && isset( $plugin['meta']['robots'] ) ) {
-					$list  = array_values( array_filter( array_map( 'strval', (array) $meta[ $plugin['meta']['robots'] ] ) ) );
-					$flags = $flags + self::robots( $plugin, static fn() => $list );
-					$list  = array_values( array_diff( $list, array( 'index', 'noindex', 'nofollow' ) ) );
-					array_unshift( $list, $flags['noindex'] ? 'noindex' : 'index' );
-					$meta[ $plugin['meta']['robots'] ] = $flags['nofollow'] ? array_merge( $list, array( 'nofollow' ) ) : $list;
-				}
-				foreach ( $flags as $field => $on ) {
-					if ( isset( $plugin['meta'][ $field ] ) ) {
-						$meta[ $plugin['meta'][ $field ] ] = $on ? $plugin['on'] : '';
-					}
-				}
+				$state = self::write_flags( $state, $flags, $schema );
+				$meta  = (array) $state['meta_input'];
 				// Leitvia Studio keeps the ID of the image, the SEO plugins its address; every plugin of PLUGINS has og_image.
 				if ( null !== $image ) {
 					$meta[ $plugin['meta']['og_image'] ] = ! $image ? '' : ( 'leitvia' === $key ? (string) $image : (string) wp_get_attachment_url( $image ) );
 				}
-				$meta                = null !== $schema ? self::schema_meta( $key, $schema ) + $meta : $meta;
 				$state['meta_input'] = $meta;
 				return $state;
 			},
 		);
+	}
+
+	/**
+	 * State with noindex and nofollow and the schema type written to the meta of the active SEO plugin, as update-seo
+	 * writes them. Shared by update-seo, create-content and compose-page.
+	 *
+	 * @param array<string, mixed> $state  State of the post.
+	 * @param array<string, bool>  $flags  noindex and nofollow that were sent.
+	 * @param string|null          $schema Schema type, null to keep it.
+	 * @return array<string, mixed>
+	 */
+	public static function write_flags( array $state, array $flags, ?string $schema ): array {
+		$key    = self::plugin();
+		$plugin = self::PLUGINS[ $key ] ?? null;
+		if ( ! $plugin || ( ! $flags && null === $schema ) ) {
+			return $state;
+		}
+		$meta = (array) ( $state['meta_input'] ?? array() );
+		if ( $flags && isset( $plugin['meta']['robots'] ) ) {
+			$list  = array_values( array_filter( array_map( 'strval', (array) ( $meta[ $plugin['meta']['robots'] ] ?? array() ) ) ) );
+			$flags = $flags + self::robots( $plugin, static fn() => $list );
+			$list  = array_values( array_diff( $list, array( 'index', 'noindex', 'nofollow' ) ) );
+			array_unshift( $list, $flags['noindex'] ? 'noindex' : 'index' );
+			$meta[ $plugin['meta']['robots'] ] = $flags['nofollow'] ? array_merge( $list, array( 'nofollow' ) ) : $list;
+		}
+		foreach ( $flags as $field => $on ) {
+			if ( isset( $plugin['meta'][ $field ] ) ) {
+				$meta[ $plugin['meta'][ $field ] ] = $on ? $plugin['on'] : '';
+			}
+		}
+		$state['meta_input'] = null !== $schema ? self::schema_meta( $key, $schema ) + $meta : $meta;
+		return $state;
+	}
+
+	/**
+	 * Schema of seo in create-content and compose-page: SEO title, meta description, noindex and schema type of the new
+	 * page, checked and written as by update-seo.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function page_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'properties'           => array(
+				'title'       => array(
+					'type'      => 'string',
+					'maxLength' => 200,
+				),
+				'description' => array(
+					'type'      => 'string',
+					'maxLength' => 500,
+				),
+				'noindex'     => array(
+					'type'        => 'boolean',
+					'description' => __( 'Keep the page out of search results, such as a thank-you page after a form.', 'leitvia-studio' ),
+				),
+				'schema_type' => array(
+					'type'        => 'string',
+					'enum'        => self::SCHEMA_TYPES,
+					'description' => __( 'Type of the page in structured data, as schema_type of leitvia/update-seo.', 'leitvia-studio' ),
+				),
+			),
+			'additionalProperties' => false,
+			'description'          => __( 'SEO title, meta description, noindex and schema type, checked and written as by leitvia/update-seo, so no second call is needed. With an unsupported SEO plugin they are left out and notice says so.', 'leitvia-studio' ),
+		);
+	}
+
+	/**
+	 * Checked seo of create-content or compose-page (page_schema()): texts, flags and schema type, empty where no SEO
+	 * plugin Leitvia Studio can write to is active (then $notes says so). A rejection when a text is invalid.
+	 *
+	 * @param array<string, mixed> $seo    seo of the input.
+	 * @param array<string, mixed> $target Target for rejections.
+	 * @param string[]             $notes  Notices, filled.
+	 * @return array{texts: array<string, string>, flags: array<string, bool>, schema: string|null}|\WP_Error
+	 */
+	public static function page_seo( array $seo, array $target, array &$notes ) {
+		$empty = array(
+			'texts'  => array(),
+			'flags'  => array(),
+			'schema' => null,
+		);
+		if ( ! $seo ) {
+			return $empty;
+		}
+		$none  = null;
+		$found = array();
+		$texts = self::texts( $seo, $target, $none, $found );
+		if ( is_wp_error( $texts ) ) {
+			return $texts;
+		}
+		if ( ! self::writable() ) {
+			$notes[] = __( 'No SEO plugin Leitvia Studio can write to is active, so the SEO title and description were left out.', 'leitvia-studio' );
+			return $empty;
+		}
+		$schema = isset( $seo['schema_type'] ) ? (string) $seo['schema_type'] : null;
+		if ( null !== $schema && ! in_array( self::plugin(), self::SCHEMA_PLUGINS, true ) ) {
+			/* translators: %s: name of the SEO plugin. */
+			$notes[] = sprintf( __( '%s keeps the schema type in its own settings, where Leitvia Studio cannot write it. Report the wish to the person.', 'leitvia-studio' ), self::PLUGINS[ self::plugin() ]['name'] );
+			$schema  = null;
+		}
+		$notes = array_merge( $notes, array_map( 'strval', (array) $found ) );
+		return array(
+			'texts'  => $texts,
+			'flags'  => array_map( 'boolval', array_intersect_key( $seo, array( 'noindex' => true ) ) ),
+			'schema' => $schema,
+		);
+	}
+
+	/**
+	 * State with the checked seo of page_seo() written to the meta of the SEO plugin.
+	 *
+	 * @param array<string, mixed>                                                                 $state  State.
+	 * @param array{texts: array<string, string>, flags: array<string, bool>, schema: string|null} $seo    Checked seo.
+	 * @param array<string, mixed>                                                                 $target Target for rejections.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function write_page( array $state, array $seo, array $target ) {
+		$state = self::write_texts( $state, $seo['texts'], $target );
+		return is_wp_error( $state ) ? $state : self::write_flags( $state, $seo['flags'], $seo['schema'] );
 	}
 
 	/**

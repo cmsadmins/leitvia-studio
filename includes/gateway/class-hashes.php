@@ -106,6 +106,8 @@ final class Hashes {
 			\LeitviaStudio\Seo\Related_News::META,
 			// The place of the featured image of one post (update-content featured_image_place).
 			Abilities\Setup::FEATURED_IMAGE_META,
+			// The focal point of an image (set-alt-text focal).
+			\LeitviaStudio\Media_Focal::META,
 		);
 		// The schema types of update-seo (schema_type) count only once set, as the keys above.
 		$unset = array_merge( $unset, Abilities\Seo::SCHEMA_KEYS );

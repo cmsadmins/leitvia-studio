@@ -101,7 +101,23 @@ final class Building_Block_Views {
 		if ( '' === $name || is_admin() || wp_is_serving_rest_request() ) {
 			return $content;
 		}
-		return Building_Blocks::missing( Building_Blocks::needs_of_pattern( $name ) ) ? '' : $content;
+		return self::unmet( $block ) ? '' : $content;
+	}
+
+	/**
+	 * What a section lacks to show its content, empty for nothing. A section whose lists were set to post types the
+	 * site has (the agenda of the association kit with the events of another site) lacks nothing.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 * @return array<string, mixed> See Building_Blocks::missing().
+	 */
+	public static function unmet( array $block ): array {
+		$name    = (string) ( $block['attrs']['metadata']['patternName'] ?? '' );
+		$missing = '' === $name ? array() : Building_Blocks::missing( Building_Blocks::needs_of_pattern( $name ) );
+		if ( $missing && preg_match_all( '/"postType":"([^"]+)"/', serialize_block( $block ), $types ) && ! array_filter( $types[1], static fn( string $type ): bool => ! post_type_exists( $type ) ) ) {
+			return array();
+		}
+		return $missing;
 	}
 
 	/**

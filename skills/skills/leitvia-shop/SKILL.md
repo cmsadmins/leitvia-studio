@@ -28,7 +28,7 @@ Product care takes a shop that already sells and makes its catalog clearer: bett
 - No REST routes of WooCommerce (`/wp-json/wc/...`). The product abilities exist only while WooCommerce is active.
 - Product facts are facts too: material, size, weight, origin, care, certificates, delivery times and claims such as "handmade" or "organic" come from the product data (`attributes`, the current texts), a page of the site or the person. Better wording of a known fact is your work; a new fact is not.
 - **Prices are never invented,** not even as a rounded or "psychological" price. `regular_price` and `sale_price` take a decimal number with a dot, from the person or a price list they named. A sale of "20 percent off" is computed from the current `price.regular` of `leitvia/get-product`; show the number at checkpoint **Facts from the person**. Changes to prices, tax and shipping land at most as a suggestion (content kinds `prices`, `tax`, `shipping`) until a person unlocked them; agents cannot unlock them.
-- Orders, refunds, coupons, customers and sales figures are out of reach: every such object answers `leitvia_out_of_scope` with `retry: never`. Never infer best sellers; the person names them.
+- Orders, refunds, coupons (WooCommerce › Marketing › Coupons), customers and sales figures are out of reach: the person does these. Never infer best sellers; the person names them.
 - Shop settings (payment, shipping zones, tax rates, currency, stock management) are the person's; no ability changes them.
 - Never write review notes or HTML comments into product texts. Open questions go into the report.
 
@@ -46,7 +46,7 @@ List per product what you change and the source of each fact. Checkpoint **Plan 
 
 ### 3. Texts and status
 
-`leitvia/update-product` with `title`, `short_description` and `description`, all changes of one product in one call. Plain text becomes paragraph blocks (a blank line starts one); send block markup for lists or headings. The description has no fixed length, the short description up to 5,000 characters. Keep the short description to the point of the product (what it is, for whom, the one fact that decides); details go into the description. The product page shows it as it is (lists stay lists), without one nothing. Change `status` only when the person asks; `publish` makes a draft visible to buyers.
+`leitvia/update-product` with `title`, `short_description` and `description`, all changes of one product in one call. Plain text becomes paragraph blocks (a blank line starts one); send block markup for lists or headings. The description has no fixed length, the short description up to 5,000 characters. Keep the short description to the point of the product (what it is, for whom, the one fact that decides); details go into the description. The product page shows it as it is (lists stay lists), without one nothing. Change `status` only when the person asks; `publish` makes a draft visible to buyers. A sale with dates: `sale_price`, `sale_from` and `sale_to`. Sold out: `stock_status` `outofstock`, for a product whose units the shop does not count.
 
 ### 4. Images
 
@@ -68,7 +68,7 @@ More than three images, or a newsletter sign-up: [shop pages](references/shop-pa
 
 ### 7. New products
 
-`leitvia/create-product` creates a simple product with empty `base_hash`: texts, `sku`, `stock`, `categories` and an `image` with alt text. Prices, SKUs and stock come from the person; a product with a price waits for a person. Variable products, new attributes or values and stock changes of existing products are not in the abilities: the person makes them in WooCommerce.
+`leitvia/create-product` creates a simple product with empty `base_hash`: texts, `sku`, `stock`, `categories` and an `image` with alt text. Prices, SKUs and stock come from the person; a product with a price waits for a person. Variable products, new attributes or values and unit counts of existing products are not in the abilities: the person makes them in WooCommerce.
 
 ### 8. The package
 

@@ -482,6 +482,7 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	public function test_update_content_replaces_classic_content(): void {
 		$classic = "<p>Old text</p>\n\n<img src=\"https://example.org/a.jpg\" alt=\"A loaf\">";
 		$page    = $this->page( $classic );
+		$classic = (string) get_post_field( 'post_content', $page ); // As stored: KSES of WordPress 7.2 sorts the attributes.
 		$blocks  = self::paragraph( 'New text' );
 		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
 
@@ -762,6 +763,19 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		$this->assertSame( array(), \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( $block( '{"leitviaAnimation":"fade","leitviaMotion":"subtle"}' ) ), 'the strength of the site setting is no strength of its own' );
 		$this->assertSame( array( 'Sections fade in and rise on the same page.' ), \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( '<!-- wp:leitvia/reveal {"effect":"fade"} --><div class="wp-block-leitvia-reveal"></div><!-- /wp:leitvia/reveal -->' . $block( '{"leitviaAnimation":"rise"}' ) ), 'the reveal block counts by its effect' );
 
+		// rise on a card of a grid the pattern staggers moves twice: named with its ID, not counted as rise beside fade.
+		$card    = '<!-- wp:group {"leitviaAnimation":"rise"} --><div class="wp-block-group"></div><!-- /wp:group -->';
+		$section = '<!-- wp:group {"metadata":{"patternName":"acme/format-cards"}} --><div class="wp-block-group"><!-- wp:group {"leitviaAnimation":"stagger"} --><div class="wp-block-group">' . $card . "\n\n" . $card . '</div><!-- /wp:group --></div><!-- /wp:group -->';
+		$twice   = \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( $block( '{"leitviaAnimation":"fade"}' ) . "\n\n" . $section );
+		$this->assertSame(
+			array(
+				'Block p:1.0.0 (core/group) has rise inside block p:1.0, whose stagger moves it already, so it moves twice (section acme/format-cards). Remove the inner effect; patterns bring their effects.',
+				'Block p:1.0.1 (core/group) has rise inside block p:1.0, whose stagger moves it already, so it moves twice (section acme/format-cards). Remove the inner effect; patterns bring their effects.',
+			),
+			$twice
+		);
+		$this->assertSame( array(), \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( str_replace( '"rise"', '"zoom"', $section ) ), 'a striking effect on the cards of a stagger is a zooming row' );
+
 		$many = \LeitviaStudio\Gateway\Abilities\Read_Audit::motion( str_repeat( $block( '{"leitviaAnimation":"mask"}' ), 4 ) . str_repeat( $block( '{"leitviaAnimation":"fade"}' ), 3 ) );
 		$this->assertSame( array( '4 blocks have a striking effect, more than 3.', '7 blocks are animated, more than 6.' ), $many );
 
@@ -891,6 +905,110 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'alt="Portrait of the author"', get_post_field( 'post_content', $page ) );
 		$this->roll_back( $block );
 		$this->assertStringContainsString( 'alt=""', get_post_field( 'post_content', $page ) );
+	}
+
+	/**
+	 * The field focal of set-alt-text: the focal point lands on the attachment without alt (alt stays), counts in the hash once
+	 * set, rolls back, the middle removes it, and it never goes on a block. Cropped images of the attachment take it as
+	 * object-position, in content and through wp_get_attachment_image(); an own object-position stays.
+	 */
+	public function test_set_media_focal(): void {
+		$image = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		update_post_meta( $image, '_wp_attachment_image_alt', 'Portrait of the author' );
+		$hash = Hashes::document( $image );
+
+		$result = $this->assert_ok(
+			self::call(
+				'leitvia/set-alt-text',
+				$image,
+				array(
+					'image' => $image,
+					'focal' => array(
+						'x' => 0.35,
+						'y' => 0.2,
+					),
+				)
+			)
+		);
+		$this->assertSame( '0.35 0.2', get_post_meta( $image, \LeitviaStudio\Media_Focal::META, true ) );
+		$this->assertSame( 'Portrait of the author', get_post_meta( $image, '_wp_attachment_image_alt', true ) );
+		$this->assertNotSame( $hash, Hashes::document( $image ) );
+		$this->assertSame( '35% 20%', \LeitviaStudio\Media_Focal::position( $image ) );
+
+		$content = \LeitviaStudio\Media_Focal::content_img( '<img src="a.png" alt="" class="wp-image-' . $image . '" style="aspect-ratio:4/3;object-fit:cover"/>', 'the_content', $image );
+		$this->assertStringContainsString( 'style="aspect-ratio:4/3;object-fit:cover;object-position:35% 20%"', $content );
+		$own = '<img src="a.png" alt="" style="object-position:10% 10%"/>';
+		$this->assertSame( $own, \LeitviaStudio\Media_Focal::content_img( $own, 'the_content', $image ) );
+		$this->assertStringContainsString( 'object-position:35% 20%', wp_get_attachment_image( $image, 'full' ) );
+
+		$this->roll_back( $result );
+		$this->assertSame( '', get_post_meta( $image, \LeitviaStudio\Media_Focal::META, true ) );
+		$this->assertSame( $hash, Hashes::document( $image ), 'no focal point, the hash of before' );
+		$this->assertStringNotContainsString( 'object-position', wp_get_attachment_image( $image, 'full' ) );
+
+		update_post_meta( $image, \LeitviaStudio\Media_Focal::META, '0.1 0.9' );
+		$this->assert_ok(
+			self::call(
+				'leitvia/set-alt-text',
+				$image,
+				array(
+					'image' => $image,
+					'focal' => array(
+						'x' => 0.5,
+						'y' => 0.5,
+					),
+				)
+			)
+		);
+		$this->assertSame( '', get_post_meta( $image, \LeitviaStudio\Media_Focal::META, true ), 'the middle removes it' );
+
+		$page = $this->page( '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' );
+		$data = $this->assert_rejected(
+			'leitvia_invalid_input',
+			self::call(
+				'leitvia/set-alt-text',
+				$page,
+				array(
+					'image' => $image,
+					'post'  => $page,
+					'block' => 'p:0',
+					'focal' => array(
+						'x' => 0.2,
+						'y' => 0.2,
+					),
+				)
+			)
+		);
+		$this->assertSame( 'focal', $data['reason'] );
+	}
+
+	/**
+	 * The number fields of the media library store the focal point in percent; empty or 50 and 50 removes it.
+	 */
+	public function test_media_focal_fields(): void {
+		$image  = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		$fields = \LeitviaStudio\Media_Focal::fields( array(), get_post( $image ) );
+		$this->assertArrayHasKey( 'leitvia_focal_x', $fields );
+		$this->assertStringContainsString( 'id="attachments-' . $image . '-leitvia_focal_y"', $fields['leitvia_focal_y']['html'] );
+
+		\LeitviaStudio\Media_Focal::save(
+			array( 'ID' => $image ),
+			array(
+				'leitvia_focal_x' => '40',
+				'leitvia_focal_y' => '15',
+			)
+		);
+		$this->assertSame( '0.4 0.15', get_post_meta( $image, \LeitviaStudio\Media_Focal::META, true ) );
+		$this->assertStringContainsString( 'value="15"', \LeitviaStudio\Media_Focal::fields( array(), get_post( $image ) )['leitvia_focal_y']['html'] );
+		\LeitviaStudio\Media_Focal::save(
+			array( 'ID' => $image ),
+			array(
+				'leitvia_focal_x' => '',
+				'leitvia_focal_y' => '',
+			)
+		);
+		$this->assertSame( '', get_post_meta( $image, \LeitviaStudio\Media_Focal::META, true ) );
+		$this->assertTrue( registered_meta_key_exists( 'post', \LeitviaStudio\Media_Focal::META, 'attachment' ) );
 	}
 
 	/**
@@ -1790,7 +1908,7 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		}
 		$this->assertStringContainsString( '<h2 class="wp-block-heading has-heading-m-font-size">Questions</h2>', $content );
 		$this->assertStringNotContainsString( 'How long does a typical project take', $content );
-		$this->assertSame( 1, substr_count( $content, ' open>' ), 'the first question is open' );
+		$this->assertSame( 1, preg_match_all( '#<details\b[^>]*\sopen(?:=""|\s|>)#', $content ), 'the first question is open' );
 		$this->assertStringContainsString( 'has-ink-muted-color', (string) $blocks[1]['innerBlocks'][0]['innerBlocks'][1]['innerBlocks'][0]['innerBlocks'][0]['innerHTML'] );
 	}
 
@@ -2496,7 +2614,7 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		$this->assertSame( 'leitvia_invalid_input', $result['items'][1]['code'] ?? '', (string) wp_json_encode( $result['items'] ) );
 		$content = get_post_field( 'post_content', $tab );
 		$this->assertStringNotContainsString( '#000000', $content );
-		$this->assertStringContainsString( 'target="_blank" rel="noreferrer noopener">Tickets</a>', $content );
+		$this->assertMatchesRegularExpression( '#<a\b(?=[^>]*\starget="_blank")(?=[^>]*\srel="noreferrer noopener")[^>]*>Tickets</a>#', $content );
 
 		$data = $this->assert_rejected( 'leitvia_invalid_input', wp_get_ability( 'leitvia/fix-button-colors' )->execute( array( 'items' => array( $item( $tab ), $item( $plain ) ) ) ) );
 		$this->assertCount( 2, $data['items'] ?? array() );
