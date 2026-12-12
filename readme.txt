@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.76
+Stable tag: 1.3.77
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,9 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.77 =
+* Fix: An agent that may apply its own changes installs a font from the font library again. The font library's own request no longer counts as a write of the agent past the abilities.
+
 = 1.3.76 =
 * Change: The bundled workflow New site asks for the look of a site without a brand and offers three directions instead of keeping the look of the recipe.
 
@@ -321,7 +324,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * New: Social links without an address show the profile of their network from the settings; a row without a profile is left out.
 * New: leitvia/add-media takes audio, the category base may have several levels, and the contact form preselects the topic from the URL.
 * Fix: New terms keep their HTML description, and an unknown attribute of a block outside the catalog names what the block takes.
-
-= 1.3.72 =
-* Fix: The lock of a change package lasts as long as a request may run (max_execution_time plus 60 seconds, 5 minutes to 1 hour), so a long apply is not taken over by a second request.
-* Fix: When the rollback after a failed check finds the package busy, the check runs once more a minute later instead of leaving the change as it is.

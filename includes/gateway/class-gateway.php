@@ -177,7 +177,7 @@ final class Gateway {
 	 */
 	public static function rest_guard( $result, $server, $request ) {
 		unset( $server );
-		if ( null !== $result || ! self::is_agent() || in_array( $request->get_method(), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+		if ( null !== $result || ! self::is_agent() || in_array( $request->get_method(), array( 'GET', 'HEAD', 'OPTIONS' ), true ) || self::nested() ) {
 			return $result;
 		}
 		$route = untrailingslashit( $request->get_route() );
@@ -189,6 +189,22 @@ final class Gateway {
 		}
 		/* translators: %s: short product name */
 		return Rejection::make( 'leitvia_forbidden', sprintf( __( 'Agents change the site through the %s abilities only.', 'leitvia-studio' ), leitvia_studio_brand_short() ), 403, 'identity', array(), '', 'never' );
+	}
+
+	/**
+	 * Whether this dispatch runs inside another one: a request the code of a route makes itself (rest_do_request()), such
+	 * as the font library that install-font calls (Tokens\Fonts::install() posts to /wp/v2/font-families). The outer
+	 * dispatch passed rest_guard(), else no callback would run, and an agent cannot start a nested one itself.
+	 */
+	private static function nested(): bool {
+		$depth = 0;
+		foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Counts the dispatches, prints nothing.
+			// Only the class that declares dispatch(): a test server that overrides it and calls the parent counts once.
+			if ( 'dispatch' === $frame['function'] && \WP_REST_Server::class === ( $frame['class'] ?? '' ) ) {
+				++$depth;
+			}
+		}
+		return $depth > 1;
 	}
 
 	/**

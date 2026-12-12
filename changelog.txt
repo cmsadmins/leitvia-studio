@@ -1,6 +1,10 @@
-== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.71 ==
+== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.72 ==
 
 Newer versions are listed in readme.txt.
+
+= 1.3.72 =
+* Fix: The lock of a change package lasts as long as a request may run (max_execution_time plus 60 seconds, 5 minutes to 1 hour), so a long apply is not taken over by a second request.
+* Fix: When the rollback after a failed check finds the package busy, the check runs once more a minute later instead of leaving the change as it is.
 
 = 1.3.71 =
 * Fix: The Inbox keeps a title given to a change package, such as "Design system Harbour, version 2" from Leitvia Pro, instead of naming its first change.

@@ -1370,6 +1370,45 @@ class Test_Gateway_Security extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A write that the code of an allowed route makes itself (rest_do_request(), as install-font does with the font
+	 * library) passes the guard; the same write sent by the agent does not (Flinkpress, 12.12.2026).
+	 */
+	public function test_nested_write_of_an_allowed_route_passes(): void {
+		wp_set_current_user( $this->agent );
+		$writes = 0;
+		add_action(
+			'rest_api_init',
+			static function () use ( &$writes ): void {
+				register_rest_route(
+					'leitvia-test/v1',
+					'/write',
+					array(
+						'methods'             => 'POST',
+						'permission_callback' => '__return_true',
+						'callback'            => static function () use ( &$writes ) {
+							return ++$writes;
+						},
+					)
+				);
+				register_rest_route(
+					'leitvia-test/v1',
+					'/outer',
+					array(
+						'methods'             => 'GET',
+						'permission_callback' => '__return_true',
+						'callback'            => static fn() => rest_do_request( new WP_REST_Request( 'POST', '/leitvia-test/v1/write' ) )->get_status(),
+					)
+				);
+			}
+		);
+		$GLOBALS['wp_rest_server'] = null; // A new server fires rest_api_init with the routes above.
+		rest_get_server();
+		$this->assertSame( 403, self::rest( 'POST', '/leitvia-test/v1/write' )->get_status() );
+		$this->assertSame( 200, self::rest( 'GET', '/leitvia-test/v1/outer' )->get_data() );
+		$this->assertSame( 1, $writes );
+	}
+
+	/**
 	 * A replay skips rate limit and autonomy lock only for a person or an operation that is autonomous for the agent;
 	 * checks still apply; a rollback restores only the snapshot of the object the operation wrote.
 	 */
