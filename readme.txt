@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.75
+Stable tag: 1.3.76
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,9 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.76 =
+* Change: The bundled workflow New site asks for the look of a site without a brand and offers three directions instead of keeping the look of the recipe.
+
 = 1.3.75 =
 * New: leitvia/update-product sets the period of a sale and the stock status of a product.
 * New: The checks warn about images from other hosts and about sections visitors do not see, as the content their pattern shows is missing.
@@ -322,7 +325,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 = 1.3.72 =
 * Fix: The lock of a change package lasts as long as a request may run (max_execution_time plus 60 seconds, 5 minutes to 1 hour), so a long apply is not taken over by a second request.
 * Fix: When the rollback after a failed check finds the package busy, the check runs once more a minute later instead of leaving the change as it is.
-
-= 1.3.71 =
-* Fix: The Inbox keeps a title given to a change package, such as "Design system Harbour, version 2" from Leitvia Pro, instead of naming its first change.
-* Change: The cards of the kits Events and Salon under Recipes and in the setup assistant show the photos of their front pages.

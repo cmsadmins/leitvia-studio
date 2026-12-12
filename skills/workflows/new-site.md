@@ -68,8 +68,9 @@ A briefing that says the site is invented (a demo, a test, a fictional brand) is
 
 - **Skill:** leitvia-design, steps 1 to 5.
 - **Input:** the brand source the person names in the briefing (style guide, design file, existing site), the contract from step 1.
-- **Writes:** `leitvia/create-token-set` with the same key. Skip the step when the person has no brand yet and did not ask you to design one, and say so in the report. When the briefing asks for a brand without values, design it as a proposal (leitvia-design, ground rules).
-- **Checkpoint:** "Contrast correction accepted", only when you changed a brand value: "Your accent <old> misses <pair> (<ratio>). <new> reaches <ratio>. May I use <new>?"
+- **Writes:** `leitvia/create-token-set` with the same key. When the briefing asks for a brand without values, design it as a proposal (leitvia-design, ground rules).
+- **Without a brand:** a recipe left as it is looks like every other site built on it. Never skip the look silently: ask for logo, colors, fonts, photos and a site the person likes, and offer three directions that differ in colors, type and first screen. A chosen direction is the request to design the brand: a token set, another hero pattern, another choice and order of sections than the recipe. Only a person who says so keeps the look of the recipe; unattended, take the best fitting style variation and list the look as open.
+- **Checkpoints:** "Look chosen", only without a brand: "Which direction fits: <A>, <B> or <C>? I recommend <one>, because <reason>." "Contrast correction accepted", only when you changed a brand value: "Your accent <old> misses <pair> (<ratio>). <new> reaches <ratio>. May I use <new>?"
 
 ### 3. Extra pages
 
@@ -120,7 +121,7 @@ Never end with the report alone. Close with the next step (their texts and photo
 ## Checkpoints
 
 1. **Briefing confirmed** and **Recipe chosen** (step 1).
-2. **Contrast correction accepted** (step 2, only when a brand value changed).
+2. **Look chosen** (step 2, only without a brand) and **Contrast correction accepted** (step 2, only when a brand value changed).
 3. **Outline confirmed** per extra page (step 3).
 4. **Package applied** after steps 3, 5 and 6.
 5. **Legal texts supplied by the human** (step 5).
