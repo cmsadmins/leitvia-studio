@@ -375,6 +375,13 @@ class Test_Entry_View extends WP_UnitTestCase {
 			$this->assertStringNotContainsString( $absent, $html, $absent );
 		}
 		$this->assertSame( 'x', $render( $ada, 'x' ), 'another entry than the one on screen' );
+		// entryFacts false on the type turns the list off.
+		$model = get_option( Model::OPTION );
+		update_option( Model::OPTION, array_replace_recursive( $model, array( 'postTypes' => array( 'event' => array( 'entryFacts' => false ) ) ) ) );
+		Model::forget();
+		$this->assertSame( 'x', $render( $event, 'x' ), 'entryFacts false' );
+		update_option( Model::OPTION, $model );
+		Model::forget();
 
 		$this->go_to( get_permalink( $ada ) );
 		$this->assertStringContainsString( '<dt>Event</dt><dd><a href="' . esc_url( get_permalink( $event ) ) . '">Spring walk</a></dd>', $render( $ada, '' ), 'the other end of the relation' );

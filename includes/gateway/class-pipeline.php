@@ -9,6 +9,7 @@ namespace LeitviaStudio\Gateway;
 
 use LeitviaStudio\Gateway\Abilities\Commerce;
 use LeitviaStudio\Gateway\Abilities\Content;
+use LeitviaStudio\Model\Languages;
 use LeitviaStudio\Model\Model;
 use LeitviaStudio\Model\Registrar;
 use LeitviaStudio\Settings\Registry;
@@ -32,9 +33,10 @@ final class Pipeline {
 	/**
 	 * Further fields an operation may set on a new post only: the MIME type and file of an attachment, meta (for
 	 * example the template or lab metadata), terms (the theme and area of a template part in tax_input, terms of a
-	 * content type in terms), the date and the author. A failed create deletes the post, so nothing of them needs restoring.
+	 * content type in terms), the date, the author and the translations of Polylang (Model\Languages). A failed create
+	 * deletes the post, so nothing of them needs restoring.
 	 */
-	public const CREATE_FIELDS = array( 'post_mime_type', 'file', 'meta_input', 'tax_input', 'terms', 'rows', 'post_date', 'post_author' );
+	public const CREATE_FIELDS = array( 'post_mime_type', 'file', 'meta_input', 'tax_input', 'terms', 'rows', 'post_date', 'post_author', 'translations' );
 
 	/**
 	 * Meta keys per post type that belong to the state of an existing post, under meta_input: hashed, snapshotted,
@@ -79,7 +81,7 @@ final class Pipeline {
 	 * Yoast SEO (Abilities\Seo::YOAST_TERMS) and the details of the single post (Abilities\Setup::POST_DETAILS_OPTION)
 	 * count as well.
 	 */
-	public const OPTIONS = array( 'blogname', 'blogdescription', 'site_logo', 'site_icon', 'show_on_front', 'page_on_front', 'page_for_posts', 'leitvia_studio_settings', 'default_pingback_flag', 'default_ping_status', 'default_comment_status', 'show_avatars', 'wp_page_for_privacy_policy', 'permalink_structure', 'category_base', 'tag_base', 'woocommerce_terms_page_id', 'woocommerce_feature_order_attribution_enabled', 'woocommerce_allow_tracking', 'woocommerce_show_marketplace_suggestions', 'woocommerce_feature_remote_logging_enabled', Abilities\Seo::ARCHIVE_OPTION, Abilities\Seo::YOAST_TERMS, Abilities\Setup::POST_DETAILS_OPTION );
+	public const OPTIONS = array( 'blogname', 'blogdescription', 'date_format', 'time_format', 'site_logo', 'site_icon', 'show_on_front', 'page_on_front', 'page_for_posts', 'leitvia_studio_settings', 'default_pingback_flag', 'default_ping_status', 'default_comment_status', 'show_avatars', 'wp_page_for_privacy_policy', 'permalink_structure', 'category_base', 'tag_base', 'woocommerce_terms_page_id', 'woocommerce_feature_order_attribution_enabled', 'woocommerce_allow_tracking', 'woocommerce_show_marketplace_suggestions', 'woocommerce_feature_remote_logging_enabled', Abilities\Seo::ARCHIVE_OPTION, Abilities\Seo::YOAST_TERMS, Abilities\Setup::POST_DETAILS_OPTION );
 
 	/**
 	 * Core options that stay closed to add-ons, see protected_option().
@@ -367,7 +369,7 @@ final class Pipeline {
 		// Settings, the content model and the global styles reach the site only when a person applies them; an agent
 		// never replays such an operation, whatever path it takes (apply-package, rollback).
 		if ( $package && Gateway::is_agent() && ! Gateway::agent_decides() && Autonomy::person_decides( $op->target ) ) {
-			return Rejection::make( 'leitvia_needs_human', __( 'A person has to decide on these operations: open the link in inbox and apply them in the WordPress admin. A call with an application password or over MCP never counts as a person, also for an administrator. Apply only operations whose area is autonomous for you.', 'leitvia-studio' ), 403, 'autonomy', $target, '', 'never', array( 'kinds' => $kinds ) );
+			return Rejection::make( 'leitvia_needs_human', __( 'A person has to decide on these operations: signed in to the WordPress admin, they apply the package at the link in inbox, or they run wp leitvia package apply <ID> --user=<their login> on the server. An application password or MCP never counts as a person, also for an administrator. Apply only operations whose area is autonomous for you.', 'leitvia-studio' ), 403, 'autonomy', $target, '', 'never', array( 'kinds' => $kinds ) );
 		}
 		// A change that leaves the target as it is (a recipe or task run again) writes nothing and queues nothing.
 		if ( ! $package && ! $op->creates() && self::same( $before, $after ) ) {
@@ -403,7 +405,7 @@ final class Pipeline {
 			$follows > 0 || $strict => 'package',
 			// Sample text and placeholders left from a pattern or kit are reported but hold nothing back: recipe pages carry
 			// them on purpose until the person replaces them.
-			default                 => self::mode( $op, $level, $before, $after, (bool) array_filter( $findings, static fn( array $finding ): bool => ! in_array( $finding['check'] ?? '', array( 'leitvia/sample-text', 'leitvia/placeholders', 'leitvia/foreign-media', 'leitvia/hidden-section' ), true ) ) ),
+			default                 => self::mode( $op, $level, $before, $after, (bool) array_filter( $findings, static fn( array $finding ): bool => ! in_array( $finding['check'] ?? '', array( 'leitvia/sample-text', 'leitvia/placeholders', 'leitvia/foreign-media', 'leitvia/hidden-section' ), true ) && ! in_array( $finding['code'] ?? '', Content_Checks::NOTE_CODES, true ) ) ),
 		};
 		// The warnings of a token set come after the mode: they are reported but hold nothing back, since the set has to
 		// exist before a person uploads its fonts and activates it again.
@@ -439,6 +441,8 @@ final class Pipeline {
 					'state'     => $after,
 					'findings'  => $findings,
 				) + ( $follows ? array( 'follows' => $follows ) : array() )
+				// The hash per field of the post it starts from: applying tells which fields changed since (Packages::merged()).
+				+ ( $follows || $op->creates() || $op->no_post() ? array() : array( 'base_fields' => Hashes::fields( $before ) ) )
 			);
 			if ( is_wp_error( $package ) ) {
 				return self::failed( $target );
@@ -460,7 +464,8 @@ final class Pipeline {
 	/**
 	 * The field slug_changed with requested and slug when the post cannot have the slug of the state because another post uses it
 	 * or core reserves it: slug is the address it gets, or gets on publishing, since core keeps duplicates in drafts.
-	 * Empty otherwise, also for what has no address.
+	 * A new translation counts in its language where Polylang shares slugs (Languages::shared_slug()). Empty otherwise,
+	 * also for what has no address.
 	 *
 	 * @param Operation            $op    Operation.
 	 * @param array<string, mixed> $after State after.
@@ -473,7 +478,7 @@ final class Pipeline {
 		if ( '' === $wanted || 'attachment' === $type || ! is_post_type_viewable( $type ) || isset( $op->target['parent_source'] ) ) {
 			return array();
 		}
-		$slug = wp_unique_post_slug( $wanted, $op->post_id(), 'publish', $type, (int) ( $after['post_parent'] ?? 0 ) );
+		$slug = Languages::shared_slug( wp_unique_post_slug( $wanted, $op->post_id(), 'publish', $type, (int) ( $after['post_parent'] ?? 0 ) ), $wanted, $after );
 		return $slug === $wanted ? array() : array(
 			'slug_changed' => array(
 				'requested' => $wanted,
@@ -1303,6 +1308,9 @@ final class Pipeline {
 		if ( isset( $after['meta_input'][ Composition::FRAME_META ] ) ) {
 			$context['frame'] = (string) $after['meta_input'][ Composition::FRAME_META ];
 		}
+		if ( isset( $after['meta_input'][ Composition::DESIGN_META ] ) ) {
+			$context['design'] = (string) $after['meta_input'][ Composition::DESIGN_META ];
+		}
 		return array_merge( Content_Checks::run( (string) $after['post_content'], $context ), Abilities\Read_Audit::foreign_images( (string) $after['post_content'] ) );
 	}
 
@@ -1539,7 +1547,7 @@ final class Pipeline {
 					default                    => wp_insert_post( wp_slash( Content::prepare( 0, $after ) ), true ),
 				};
 				$id     = is_wp_error( $written ) ? 0 : (int) $written;
-				$failed = ! $id || ( $op->creates() && ! ( Content::set_terms( $id, $after ) && Content::set_rows( $id, $after ) ) );
+				$failed = ! $id || ( $op->creates() && ! ( Content::set_terms( $id, $after ) && Content::set_rows( $id, $after ) && Languages::write( $id, $after ) ) );
 			}
 		} catch ( \Throwable $e ) {
 			$failed = true;
@@ -1670,7 +1678,8 @@ final class Pipeline {
 	/**
 	 * Writes fields of an existing post over its current row, so author, dates, MIME type, ping status and the other
 	 * fields a state does not hold stay. page_template stays out: wp_insert_post() would validate it against the page
-	 * templates again, which block templates of the theme may not pass.
+	 * templates again, which block templates of the theme may not pass. A write that changes meta only (update-seo,
+	 * set-alt-text) writes the meta it changes and does not save the post again, see update_meta().
 	 *
 	 * @param int                  $id     Post ID.
 	 * @param array<string, mixed> $fields Fields.
@@ -1679,6 +1688,11 @@ final class Pipeline {
 	private static function update( int $id, array $fields ) {
 		if ( isset( $fields['product'] ) && Commerce::handles( (string) get_post_type( $id ) ) ) {
 			return Commerce::save( $id, $fields );
+		}
+		$current = self::state( $id );
+		// Stored states went through JSON, so the comparison is loose.
+		if ( isset( $current['meta_input'], $fields['meta_input'] ) && array_diff_key( $current, array( 'meta_input' => true ) ) == array_diff_key( $fields, array( 'meta_input' => true ) ) ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- See above.
+			return self::update_meta( $id, (array) $current['meta_input'], $fields );
 		}
 		$row      = array_diff_key( (array) get_post( $id, ARRAY_A ), array_flip( array( 'page_template', 'ancestors', 'post_category', 'tags_input' ) ) );
 		$prepared = Content::prepare( $id, $fields );
@@ -1692,7 +1706,34 @@ final class Pipeline {
 		foreach ( $gone as $key ) {
 			delete_post_meta( $id, (string) $key );
 		}
-		return Content::set_terms( $id, $fields ) && Content::set_rows( $id, $fields ) ? $written : self::failed( array( 'post' => $id ) );
+		return Content::set_terms( $id, $fields ) && Content::set_rows( $id, $fields ) && Languages::write( $id, $fields ) ? $written : self::failed( array( 'post' => $id ) );
+	}
+
+	/**
+	 * Writes the meta keys of a state whose value differs from the stored one, without saving the post: a save would
+	 * let plugins act on it, such as Polylang copying date, order and parent onto the translations, which changes their
+	 * hashes and the date visitors see. An empty value deletes the key, as in update(); as with the meta_input of
+	 * wp_insert_post(), the result of each meta write is not checked.
+	 *
+	 * @param int                  $id      Post ID.
+	 * @param array<string, mixed> $current Meta of the current state.
+	 * @param array<string, mixed> $fields  Fields with meta_input.
+	 */
+	private static function update_meta( int $id, array $current, array $fields ): int {
+		$kept = (array) ( Content::prepare( $id, $fields )['meta_input'] ?? array() );
+		foreach ( (array) $fields['meta_input'] as $key => $value ) {
+			$key = (string) $key;
+			if ( ( $current[ $key ] ?? null ) == $value ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- Stored states went through JSON.
+				continue;
+			}
+			if ( array_key_exists( $key, $kept ) ) {
+				update_post_meta( $id, $key, wp_slash( $value ) );
+			} else {
+				delete_post_meta( $id, $key );
+			}
+		}
+		clean_post_cache( $id );
+		return $id;
 	}
 
 	/**

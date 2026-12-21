@@ -276,6 +276,11 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$this->assertSame( array( 'A placeholder is still on the page: [IBAN], [BIC].' ), array_column( $findings, 'message' ) );
 		$this->assertSame( array( 'warning' ), array_column( $findings, 'severity' ) );
 		$this->assertSame( array(), Content_Checks::placeholders( "<!-- wp:paragraph -->\n<p>No placeholder here.</p>\n<!-- /wp:paragraph -->", $context ) );
+		// Inline code a text explains, such as a section of a configuration file.
+		$this->assertSame( array(), Content_Checks::placeholders( "<!-- wp:list-item -->\n<li>The section <code>[Init]</code> of the jail file</li>\n<!-- /wp:list-item -->", $context ) );
+		// The shortcode block of a pattern that still waits for the shortcode of a plugin.
+		$findings = Content_Checks::placeholders( "<!-- wp:shortcode -->\n[shortcode]\n<!-- /wp:shortcode -->\n\n<!-- wp:shortcode -->[gallery]<!-- /wp:shortcode -->", $context );
+		$this->assertSame( array( 'warning p:0' ), array_map( static fn( array $f ): string => $f['severity'] . ' ' . $f['block'], $findings ) );
 	}
 
 	/**
@@ -331,6 +336,19 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 				)
 			)
 		);
+		// A page that holds only the shortcode of a plugin (a login form, a customer portal) gets its h1 from the
+		// plugin, which renders only on the real page: a note that holds nothing back instead of the error.
+		add_shortcode( 'lv_test_portal', static fn(): string => '<h1>Portal</h1>' );
+		$found = Content_Checks::page(
+			"<!-- wp:shortcode -->\n[lv_test_portal]\n<!-- /wp:shortcode -->",
+			array(
+				'post'      => $page,
+				'post_type' => 'page',
+			)
+		);
+		remove_shortcode( 'lv_test_portal' );
+		$this->assertSame( array( 'warning' ), array_column( $found, 'severity' ) );
+		$this->assertSame( array( 'leitvia_h1_of_plugin' ), array_column( $found, 'code' ) );
 	}
 
 	/**
@@ -678,6 +696,20 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The name of the site or of the copyright holder is the alt text of a logo, even when the file carries that name.
+	 */
+	public function test_alt_text_brand_name(): void {
+		update_option( 'blogname', 'Acme' );
+		$image = static fn( string $file, string $alt ): string => '<!-- wp:image --><figure class="wp-block-image"><img src="https://example.org/' . $file . '" alt="' . $alt . '"/></figure><!-- /wp:image -->';
+		$this->assertSame( array(), self::run_check( 'leitvia/alt-text', $image( 'acme.png', 'Acme' ) ), 'site title' );
+		$this->assertSame( array( 'error p:0' ), self::run_check( 'leitvia/alt-text', $image( 'hero.png', 'hero' ) ), 'other file names stay refused' );
+		$this->assertSame( array( 'error p:0' ), self::run_check( 'leitvia/alt-text', $image( 'acme.png', 'acme.png' ) ), 'with extension' );
+		update_option( 'blogname', 'Other' );
+		update_option( 'leitvia_studio_settings', array( 'organization_copyright_holder' => 'Acme' ) );
+		$this->assertSame( array(), self::run_check( 'leitvia/alt-text', $image( 'acme.png', 'Acme' ) ), 'copyright holder' );
+	}
+
+	/**
 	 * The ability audit-site pages through published content with a cursor, reports audit-only findings and keeps memory flat.
 	 */
 	public function test_audit_site(): void {
@@ -757,6 +789,18 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$this->assertCount( 2, $messages( $slug ) );
 		$this->assertSame( array(), $messages( $other ) );
 		remove_shortcode( 'leitvia_test_code' );
+
+		// The recipe texts in French and Spanish say they are placeholders in their own words.
+		$said  = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_name'    => 'mentions-legales',
+				'post_content' => "<!-- wp:paragraph --><p>Espace réservé\u{00A0}: qui fabrique ce que vend cette boutique.</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Pregunta abierta: el horario.</p><!-- /wp:paragraph -->",
+				'meta_input'   => array( '_leitvia_page_kind' => 'imprint' ),
+			)
+		);
+		$items = array_column( wp_get_ability( 'leitvia/audit-site' )->execute( array( 'after' => $said - 1 ) )['items'], null, 'post' );
+		$this->assertCount( 2, wp_list_filter( $items[ $said ]['findings'], array( 'check' => 'leitvia/legal-placeholder' ) ) );
 	}
 
 	/**
@@ -1110,6 +1154,61 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( array(), array_filter( $parts(), static fn( array $finding ): bool => str_contains( $finding['message'], 'template part footer ' ) ) );
+
+		// A menu that holds its links itself: a link without an address (a sample link) or to "#" leads nowhere.
+		wp_update_post(
+			array(
+				'ID'           => $footer,
+				'post_content' => '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-link {"label":"Documentation","kind":"custom"} /--><!-- wp:navigation-link {"label":"Help","url":"#","kind":"custom"} /--><!-- wp:navigation-link {"label":"Website","url":"/","kind":"custom"} /--><!-- /wp:navigation -->',
+			)
+		);
+		$footers = array_values( array_filter( $parts(), static fn( array $finding ): bool => str_contains( $finding['message'], 'template part footer ' ) ) );
+		$this->assertCount( 1, $footers );
+		$this->assertStringContainsString( 'menu links without a target (no address or # alone): Documentation, Help.', $footers[0]['message'] );
+
+		// Menu links without a target and other links that lead nowhere are two findings, each with its own words.
+		wp_update_post(
+			array(
+				'ID'           => $footer,
+				'post_content' => '<!-- wp:paragraph --><p><a href="#nowhere">Up</a></p><!-- /wp:paragraph --><!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-link {"label":"Help","url":"#","kind":"custom"} /--><!-- /wp:navigation -->',
+			)
+		);
+		$footers = array_values( array_filter( $parts(), static fn( array $finding ): bool => str_contains( $finding['message'], 'template part footer ' ) ) );
+		$this->assertCount( 2, $footers );
+		$this->assertStringContainsString( 'links that lead nowhere (empty href or # without target): Up.', $footers[0]['message'] );
+		$this->assertStringContainsString( 'menu links without a target (no address or # alone): Help.', $footers[1]['message'] );
+	}
+
+	/**
+	 * A dead anchor that a shortcode of a plugin prints into the content (an old page kept from a migration) is a note
+	 * with its class, not an error; a page whose address a redirect takes over says that visitors do not see it. Each
+	 * item names the path of its page.
+	 */
+	public function test_audit_notes_empty_links_of_plugin_output_and_hidden_pages(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		add_shortcode( 'leitvia_test_changelog', static fn(): string => '<ul class="old-changelog__list"><li><a href="#account-endpoints">Account API</a></li></ul>' );
+		$post             = self::factory()->post->create(
+			array(
+				'post_name'    => 'old-changelog',
+				'post_content' => "<!-- wp:shortcode -->\n[leitvia_test_changelog]\n<!-- /wp:shortcode -->",
+			)
+		);
+		$audit            = static function () use ( $post ): array {
+			$item = wp_get_ability( 'leitvia/audit-site' )->execute( array( 'after' => $post - 1, 'limit' => 1 ) )['items'][0]; // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One call.
+			return array( $item, array_values( wp_list_filter( $item['findings'], array( 'check' => 'leitvia/empty-link' ) ) ) );
+		};
+		[ $item, $empty ] = $audit();
+		$this->assertSame( '/old-changelog/', $item['path'] );
+		$this->assertCount( 1, $empty );
+		$this->assertSame( 'notice', $empty[0]['severity'] );
+		$this->assertStringContainsString( 'a shortcode or a block of a plugin prints it (element with the class "old-changelog__list")', $empty[0]['message'] );
+		$this->assertSame( array( '#account-endpoints|Account API|output' ), array_map( static fn( array $link ): string => $link['href'] . '|' . $link['text'] . '|' . $link['in'], Read_Audit::empty_links( get_post( $post ) ) ) );
+
+		update_option( \LeitviaStudio\Admin\Settings::OPTION, array( 'redirects' => array( array( 'from' => '/old-changelog', 'to' => '/docs/changelog/', 'status' => 301 ) ) ) + (array) get_option( \LeitviaStudio\Admin\Settings::OPTION, array() ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One row.
+		[ , $empty ] = $audit();
+		remove_shortcode( 'leitvia_test_changelog' );
+		$this->assertStringContainsString( 'Visitors do not see this page: its address is redirected (/docs/changelog/).', $empty[0]['message'] );
+		$this->assertStringContainsString( 'leitvia/trash-content', $empty[0]['fix'] );
 	}
 
 	/**
@@ -1450,5 +1549,18 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$items = wp_get_ability( 'leitvia/audit-site' )->execute( array( 'after' => $post - 1 ) )['items'];
 		$this->assertSame( $post, $items[0]['post'] );
 		$this->assertSame( array( 'bus', 'train' ), array_column( wp_list_filter( $items[0]['findings'], array( 'code' => 'leitvia_anchor_missing_elsewhere' ) ), 'anchor' ) );
+
+		// A page with the output of a plugin (a shortcode it registered) may get its ids at runtime: a note, no warning.
+		add_shortcode( 'plans_table', static fn(): string => '<div id="enterprise"></div>' );
+		wp_update_post(
+			array(
+				'ID'           => $target,
+				'post_content' => '<!-- wp:shortcode -->[plans_table]<!-- /wp:shortcode -->',
+			)
+		);
+		$found = Content_Checks::anchors( $link( $path . '#enterprise' ), array( 'post_type' => 'post' ) );
+		remove_shortcode( 'plans_table' );
+		$this->assertSame( array( 'leitvia_anchor_of_plugin' ), array_column( $found, 'code' ) );
+		$this->assertContains( 'leitvia_anchor_of_plugin', Content_Checks::NOTE_CODES );
 	}
 }

@@ -652,6 +652,84 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The declaration of get-content-model goes back to define-content-type whole: the showInAbilities a person set
+	 * and the entries declared in code pass unchanged; a changed showInAbilities or code entry is refused.
+	 */
+	public function test_define_content_type_round_trip(): void {
+		$code = static fn( array $decl ): array => $decl + array(
+			'taxonomies' => array(
+				'lv_topic' => array(
+					'label'         => 'Topics',
+					'singularLabel' => 'Topic',
+					'postTypes'     => array( 'post' ),
+				),
+			),
+		);
+		add_filter( 'leitvia_studio_content_model', $code );
+		update_option(
+			Model::OPTION,
+			array(
+				'version'   => 1,
+				'postTypes' => array(
+					'book' => array(
+						'label'           => 'Books',
+						'singularLabel'   => 'Book',
+						'showInAbilities' => true,
+					),
+				),
+			)
+		);
+		Model::forget();
+		$this->sign_in( 'full', 'administrator' );
+		$read = static fn(): array => wp_get_ability( 'leitvia/get-content-model' )->execute();
+		$decl = $read()['declaration'];
+		$this->assertArrayHasKey( 'lv_topic', $decl['taxonomies'] );
+		$decl['postTypes']['book']['label'] = 'Novels';
+
+		$decl['postTypes']['shelf'] = array(
+			'label'           => 'Shelves',
+			'singularLabel'   => 'Shelf',
+			'showInAbilities' => false,
+		);
+		$this->assert_mode(
+			'live',
+			self::call(
+				'leitvia/define-content-type',
+				array(
+					'declaration' => $decl,
+					'base_hash'   => $read()['hash'],
+				)
+			)
+		);
+		$stored = Model::stored();
+		$this->assertSame( 'Novels', $stored['postTypes']['book']['label'] );
+		$this->assertTrue( $stored['postTypes']['book']['showInAbilities'] );
+		$this->assertArrayNotHasKey( 'taxonomies', $stored, 'the entry from code stays in code' );
+
+		$decl['postTypes']['book']['showInAbilities'] = false;
+		$this->assertSame( 'show_in_abilities', $this->assert_rejected( 'leitvia_forbidden_field', self::call( 'leitvia/define-content-type', array( 'declaration' => $decl ) ) )['reason'] );
+		$decl['postTypes']['book']['showInAbilities']  = true;
+		$decl['postTypes']['shelf']['showInAbilities'] = true;
+		$this->assert_rejected( 'leitvia_forbidden_field', self::call( 'leitvia/define-content-type', array( 'declaration' => $decl ) ) );
+		$decl['postTypes']['shelf']['showInAbilities'] = false;
+		$decl['taxonomies']['lv_topic']['label']       = 'Subjects';
+		$this->assert_rejected(
+			'leitvia_check_failed',
+			self::call(
+				'leitvia/define-content-type',
+				array(
+					'declaration' => $decl,
+					'base_hash'   => $read()['hash'],
+				)
+			)
+		);
+		remove_filter( 'leitvia_studio_content_model', $code );
+		unregister_post_type( 'book' );
+		unregister_post_type( 'shelf' );
+		unregister_taxonomy( 'lv_topic' );
+	}
+
+	/**
 	 * A live define-content-type registers the new post type, taxonomy and setting in the same request, so the next
 	 * step of a recipe or building block can write entries; the rewrite rules still flush on the next init.
 	 */
@@ -753,6 +831,112 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 		$this->assert_mode( 'live', self::call( 'leitvia/define-content-type', $define( 'our-services' ) ) );
 		$this->assertIsArray( self::call( 'leitvia/define-content-type', $define( 'our-services', 'Our services' ) ) );
 		unregister_post_type( 'lv_service' );
+	}
+
+	/**
+	 * With migration a type takes the base of a published page all the same and gets keepPages: each address stays
+	 * with its published page until a published entry has the path, and the archive follows once the base page is no
+	 * longer published. Drafts of the type take nothing.
+	 */
+	public function test_define_content_type_migration_keeps_pages(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->sign_in( 'full', 'administrator' );
+		$root  = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_name'   => 'manual',
+			)
+		);
+		$child = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_parent' => $root,
+				'post_name'   => 'install',
+			)
+		);
+		$this->assert_mode(
+			'live',
+			self::call(
+				'leitvia/define-content-type',
+				array(
+					'declaration' => array(
+						'version'   => 1,
+						'postTypes' => array(
+							'lv_manual' => array(
+								'label'         => 'Manual',
+								'singularLabel' => 'Manual page',
+								'public'        => true,
+								'hierarchical'  => true,
+								'hasArchive'    => true,
+								'slug'          => 'manual',
+							),
+						),
+					),
+					'migration'   => true,
+					'base_hash'   => Hashes::of( (string) wp_json_encode( get_option( Model::OPTION ) ) ),
+				)
+			)
+		);
+		$this->assertTrue( Model::stored()['postTypes']['lv_manual']['keepPages'] );
+
+		$single  = array(
+			'lv_manual' => 'install',
+			'post_type' => 'lv_manual',
+			'name'      => 'install',
+			'page'      => '',
+		);
+		$archive = array( 'post_type' => 'lv_manual' );
+		$this->assertSame( array( 'pagename' => 'manual/install' ) + array( 'page' => '' ), Registrar::hand_over( $single ), 'the page keeps its address' );
+		$this->assertSame( array( 'pagename' => 'manual' ), Registrar::hand_over( $archive ), 'the base page keeps the archive' );
+		$this->assertSame( $single + array( 'feed' => 'rss2' ), Registrar::hand_over( $single + array( 'feed' => 'rss2' ) ), 'feeds stay with the type' );
+		$this->assertSame( $archive + array( 's' => 'install' ), Registrar::hand_over( $archive + array( 's' => 'install' ) ), 'a search in the type stays a search' );
+
+		$entry = self::factory()->post->create(
+			array(
+				'post_type'   => 'lv_manual',
+				'post_status' => 'draft',
+				'post_name'   => 'install',
+			)
+		);
+		$this->assertSame( 'manual/install', Registrar::hand_over( $single )['pagename'], 'a draft entry takes nothing' );
+		wp_publish_post( $entry );
+		$this->assertSame( $single, Registrar::hand_over( $single ), 'a published entry takes its path' );
+		// A subpage of the old page below the path of the entry matches the attachment rule of the type.
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_parent' => $child,
+				'post_name'   => 'linux',
+			)
+		);
+		$GLOBALS['wp']->request = 'manual/install/linux';
+		$this->assertSame( array( 'pagename' => 'manual/install/linux' ), Registrar::hand_over( array( 'attachment' => 'linux' ) ), 'a page below an entry keeps its address' );
+		$GLOBALS['wp']->request = 'manual/install/none';
+		$this->assertSame( array( 'attachment' => 'none' ), Registrar::hand_over( array( 'attachment' => 'none' ) ), 'no page, nothing changes' );
+		$GLOBALS['wp']->request = '';
+
+		// hideKeptPages leaves the kept pages out of the site search, their addresses stay.
+		$found = function (): array {
+			$this->go_to( home_url( '/?s=title' ) );
+			return wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' );
+		};
+		$this->assertContains( $child, $found(), 'without hideKeptPages the search finds the old page' );
+		update_option( Model::OPTION, array_replace_recursive( Model::stored(), array( 'postTypes' => array( 'lv_manual' => array( 'hideKeptPages' => true ) ) ) ) );
+		Model::forget();
+		$this->assertSame( array(), array_intersect( array( $root, $child ), $found() ), 'the search leaves the kept pages out' );
+
+		wp_update_post(
+			array(
+				'ID'          => $root,
+				'post_status' => 'draft',
+			)
+		);
+		$this->assertSame( $archive, Registrar::hand_over( $archive ), 'the archive follows once the base page is a draft' );
+		$this->assertSame( 'publish', get_post_status( $child ) );
+		unregister_post_type( 'lv_manual' );
 	}
 
 	/**
@@ -958,6 +1142,32 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A new part written twice into the same open package: the second write takes the place of the first, so applying
+	 * creates one part with its slug and no <part>-2.
+	 */
+	public function test_new_part_twice_in_one_package(): void {
+		$this->sign_in( 'full' );
+		$call   = static fn( array $change ): array|\WP_Error => self::call( 'leitvia/update-template-part', array( 'part' => 'mega-menu-offers', 'package' => 'panel' ) + $change ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One input.
+		$first  = $this->assert_mode( 'package', $call( array( 'pattern' => 'leitvia-studio/mega-menu-columns-card' ) ) );
+		$second = $this->assert_mode( 'package', $call( array( 'content' => '<!-- wp:paragraph --><p>Offers of the month</p><!-- /wp:paragraph -->' ) ) );
+		$this->assertSame( $first['package'], $second['package'] );
+		$this->assertCount( 1, Packages::operations( $first['package'] ) );
+
+		$this->sign_in( 'full', 'administrator' );
+		$this->assertSame( 'applied', Packages::apply( $first['package'] )['state'] );
+		$parts = get_posts(
+			array(
+				'post_type'   => 'wp_template_part',
+				'post_status' => 'any',
+				'name__in'    => array( 'mega-menu-offers', 'mega-menu-offers-2' ),
+			)
+		);
+		$this->assertCount( 1, $parts );
+		$this->assertSame( 'mega-menu-offers', $parts[0]->post_name );
+		$this->assertStringContainsString( 'Offers of the month', $parts[0]->post_content );
+	}
+
+	/**
 	 * A mega menu as an agent builds it: update-template-part creates the panel mega-menu-services in the area
 	 * mega-menu from a panel pattern, get-contract lists it with its hash and the panel patterns, update-navigation
 	 * adds the item with type mega and icons; a missing panel, a mega menu without overview link or with sub items and
@@ -1046,6 +1256,15 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 		$this->assertSame( 'panel', $this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-navigation', $mega( array( 'url' => '/services/', 'panel' => 'gone' ) ) ) )['reason'] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One item.
 		$this->assertSame( 'url', $this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-navigation', $mega( array( 'panel' => 'mega-menu-services' ) ) ) )['reason'] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One item.
 		$this->assertSame( 'items', $this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-navigation', $mega( array( 'url' => '/services/', 'panel' => 'mega-menu-services', 'items' => $items[1]['items'] ) ) ) )['reason'] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One item.
+		// An image of the media library: imageId of the block; with an empty label its alt text names the link.
+		$image = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		$this->assertSame( 'panel', $this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-navigation', array( 'items' => array( array( 'label' => 'Team', 'url' => '/team/', 'image' => $image ) ), 'base_hash' => $hash ) ) )['reason'], 'image belongs to a mega menu' ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One item.
+		$this->assertSame( 'label', $this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-navigation', $mega( array( 'label' => '', 'url' => '/services/', 'panel' => 'mega-menu-services', 'image' => $image ) ) ) )['reason'], 'an image without alt text names nothing' ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One item.
+		update_post_meta( $image, '_wp_attachment_image_alt', 'Product word mark' );
+		$menu = get_post( $this->assert_mode( 'live', self::call( 'leitvia/update-navigation', $mega( array( 'label' => '', 'url' => '/services/', 'panel' => 'mega-menu-services', 'image' => $image ) ) ) )['target']['post'] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One item.
+		$this->assertStringContainsString( '<!-- wp:leitvia/mega-menu {"url":"/services/","slug":"mega-menu-services","imageId":' . $image, $menu->post_content );
+		$this->assertStringContainsString( 'alt="Product word mark"', do_blocks( '<!-- wp:navigation {"ref":' . $menu->ID . '} /-->' ) );
+		$hash = Hashes::document( $menu->ID );
 		$data = $this->assert_rejected(
 			'leitvia_check_failed',
 			self::call(
@@ -1580,6 +1799,58 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A post type of another plugin that the content model adopts gets single-<type>, here the single template without
+	 * comments and the author box; archive-<type> only with an archive.
+	 */
+	public function test_update_template_for_an_adopted_type(): void {
+		$this->sign_in( 'full' );
+		register_post_type(
+			'lv_news',
+			array(
+				'public'       => true,
+				'show_in_rest' => true,
+			)
+		);
+		update_option(
+			Model::OPTION,
+			array(
+				'version'          => 1,
+				'adoptedPostTypes' => array( 'lv_news' ),
+			)
+		);
+		Model::forget();
+		$single = wp_get_ability( 'leitvia/get-template' )->execute( array( 'template' => 'single' ) )['content'];
+		// Entries of the type without the author box and comments.
+		$content = str_replace( '<!-- wp:pattern {"slug":"leitvia/hidden-page-post-author"} /-->', '', (string) preg_replace( '#<!-- wp:comments -->.*<!-- /wp:comments -->#s', '', $single ) );
+		$result  = $this->assert_mode(
+			'live',
+			self::call(
+				'leitvia/update-template',
+				array(
+					'template'  => 'single-lv_news',
+					'content'   => $content,
+					'base_hash' => '',
+				)
+			)
+		);
+		$this->assertSame( 'single-lv_news', get_post_field( 'post_name', $result['target']['post'] ) );
+		$this->assertStringNotContainsString( 'wp:comments', get_post_field( 'post_content', $result['target']['post'] ) );
+		// No archive, so no archive template.
+		$this->assert_rejected(
+			'leitvia_invalid_input',
+			self::call(
+				'leitvia/update-template',
+				array(
+					'template'  => 'archive-lv_news',
+					'content'   => $content,
+					'base_hash' => '',
+				)
+			)
+		);
+		unregister_post_type( 'lv_news' );
+	}
+
+	/**
 	 * One category gets a template of its own in the hierarchy of core (category-<slug>), a topic hub with its own
 	 * offer; any other slug the theme does not have stays refused.
 	 */
@@ -1959,5 +2230,30 @@ class Test_Gateway_Setup extends WP_UnitTestCase {
 		foreach ( array( 'company_phone', 'company_email', 'opening_hours', 'site_rating' ) as $key ) {
 			unregister_setting( Registrar::SETTINGS_GROUP, Registrar::SETTING_PREFIX . $key );
 		}
+	}
+
+	/**
+	 * The ability update-site-values sets the date and time format of WordPress; markup or an empty format is refused.
+	 */
+	public function test_update_site_values_date_format(): void {
+		$this->sign_in( 'standard' );
+		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-site-values', array( 'values' => array( 'date_format' => '<b>j</b>' ) ) ) );
+		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/update-site-values', array( 'values' => array( 'time_format' => ' ' ) ) ) );
+		$result = $this->assert_mode(
+			'package',
+			self::call(
+				'leitvia/update-site-values',
+				array(
+					'values'  => array(
+						'date_format' => 'j. F Y',
+						'time_format' => 'H:i',
+					),
+					'package' => 'formats',
+				)
+			)
+		);
+		$this->sign_in( 'standard', 'administrator' );
+		$this->assertSame( 'applied', Packages::apply( $result['package'] )['state'] );
+		$this->assertSame( array( 'j. F Y', 'H:i' ), array( get_option( 'date_format' ), get_option( 'time_format' ) ) );
 	}
 }

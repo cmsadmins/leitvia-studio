@@ -89,6 +89,48 @@ class Test_Mega_Menu extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An edit sets the icon of a link of a menu that holds its links itself, such as the app header (update-template-part
+	 * with edits): a name of the set is taken and drawn, an unknown one refused, null takes it away. The menu takes the
+	 * overlay part as its open menu.
+	 */
+	public function test_icon_edit_of_a_menu_link(): void {
+		$menu = '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-link {"label":"Docs","url":"/docs/","kind":"custom"} /--><!-- /wp:navigation -->';
+		$edit = static fn( string $content, $icon ) => \LeitviaStudio\Gateway\Abilities\Build::edit(
+			$content,
+			array(
+				array(
+					'block'      => 'p:0.0',
+					'attributes' => array( 'leitviaIcon' => $icon ),
+				),
+			),
+			array( 'part' => 'header-app' )
+		);
+		$set  = $edit( $menu, 'book-open' );
+		$this->assertIsString( $set, is_wp_error( $set ) ? $set->get_error_message() : '' );
+		$this->assertStringContainsString( '"leitviaIcon":"book-open"', $set );
+		$this->assertStringContainsString( 'leitvia-icon--book-open', do_blocks( $set ) );
+		$this->assertInstanceOf( WP_Error::class, $edit( $menu, 'no-such-icon' ) );
+		$this->assertStringNotContainsString( 'leitviaIcon', (string) $edit( $set, null ) );
+
+		// The same menu opens the overlay part of the theme on phones, as the header does.
+		$part = \LeitviaStudio\Gateway\Abilities\Build::edit(
+			$menu,
+			array(
+				array(
+					'block'      => 'p:0',
+					'attributes' => array(
+						'overlayMenu' => 'mobile',
+						'overlay'     => 'navigation-overlay',
+					),
+				),
+			),
+			array( 'part' => 'header-app' )
+		);
+		$this->assertIsString( $part, is_wp_error( $part ) ? $part->get_error_message() : '' );
+		$this->assertStringContainsString( '"overlay":"navigation-overlay"', $part );
+	}
+
+	/**
 	 * Without JavaScript every link of the panel is in the HTML: the panel carries no hidden attribute, the stylesheet
 	 * shows it while the focus is in the item.
 	 */
@@ -175,5 +217,100 @@ class Test_Mega_Menu extends WP_UnitTestCase {
 		add_filter( 'leitvia_studio_collapsible_overlay', '__return_false' );
 		$this->assertStringNotContainsString( 'data-leitvia-collapsible', do_blocks( self::navigation( array( 2, 2 ), true ) ) );
 		remove_filter( 'leitvia_studio_collapsible_overlay', '__return_false' );
+	}
+
+	/**
+	 * Beside a mega menu with a panel, a submenu that opens on click binds core's hover actions to the two events
+	 * view.js sends; without a mega menu it opens on click only.
+	 */
+	public function test_click_submenus_open_on_hover_beside_a_mega_menu(): void {
+		$this->part();
+		$click = array(
+			'submenuVisibility'   => 'click',
+			'openSubmenusOnClick' => true,
+		);
+		$sub   = get_comment_delimited_block_content( 'core/navigation-submenu', array( 'label' => 'Group' ), '<!-- wp:navigation-link {"label":"Link","url":"/link/"} /-->' );
+		$mega  = self::block(
+			array(
+				'label' => 'Products',
+				'url'   => '/products/',
+				'slug'  => 'mega-test',
+			)
+		);
+		$html  = do_blocks( get_comment_delimited_block_content( 'core/navigation', $click, $mega . $sub ) );
+		$this->assertStringContainsString( 'open-on-click', $html );
+		// The order of the two attributes is up to the tag processor of core.
+		foreach ( array( 'data-wp-on--leitviaopen="actions.openMenuOnHover"', 'data-wp-on--leitviaclose="actions.closeMenuOnHover"' ) as $bind ) {
+			$this->assertSame( substr_count( $html, 'open-on-click' ), substr_count( $html, $bind ), $bind );
+		}
+		$this->assertStringNotContainsString( 'leitviaopen', do_blocks( get_comment_delimited_block_content( 'core/navigation', $click, $sub ) ) );
+	}
+
+	/**
+	 * An image of the media library stands in place of the icon: decorative beside a text, the name of the link
+	 * (its alt text) without one, then also in the label of the button.
+	 */
+	public function test_image_in_place_of_the_icon(): void {
+		$this->part();
+		$id = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		update_post_meta( $id, '_wp_attachment_image_alt', 'Product mark' );
+		$attrs = array(
+			'label'   => 'Products',
+			'url'     => '/products/',
+			'icon'    => 'layers',
+			'imageId' => $id,
+		);
+		$html  = do_blocks( self::block( $attrs ) );
+		$this->assertMatchesRegularExpression( '#<a class="wp-block-navigation-item__content" href="/products/"><img[^>]*class="leitvia-menu-image"[^>]*alt=""[^>]*/?><span class="wp-block-navigation-item__label">Products</span></a>#', $html );
+		$this->assertStringNotContainsString( 'leitvia-icon--layers', $html );
+		$attrs['label'] = '';
+		$attrs['slug']  = 'mega-test';
+		$html           = do_blocks( self::block( $attrs ) );
+		$this->assertMatchesRegularExpression( '#<a class="wp-block-navigation-item__content" href="/products/"><img[^>]*alt="Product mark"[^>]*/?></a>#', $html );
+		$this->assertStringContainsString( 'aria-label="Product mark submenu"', $html );
+	}
+
+	/**
+	 * A panel that renders nothing to see opens nothing: the item stays a plain link without button and panel.
+	 */
+	public function test_empty_panel_is_no_disclosure(): void {
+		$id = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_template_part',
+				'post_name'    => 'mega-empty',
+				'post_title'   => 'Mega empty',
+				'post_content' => '<!-- wp:group --><div class="wp-block-group"></div><!-- /wp:group -->',
+			)
+		);
+		wp_set_post_terms( $id, get_stylesheet(), 'wp_theme' );
+		wp_set_post_terms( $id, 'mega-menu', 'wp_template_part_area' );
+		$html = do_blocks(
+			self::block(
+				array(
+					'label' => 'Products',
+					'url'   => '/products/',
+					'slug'  => 'mega-empty',
+				)
+			)
+		);
+		$this->assertStringNotContainsString( 'wp-block-leitvia-mega-menu__toggle', $html );
+		$this->assertStringNotContainsString( 'wp-block-leitvia-mega-menu__panel', $html );
+	}
+
+	/**
+	 * The marked entry of mega-menu-image-entries is the background color of its group, no setting of the grid: an
+	 * edit at the path ID of an entry takes it off (backgroundColor null) or puts it on another entry (accent-soft).
+	 */
+	public function test_marked_image_entry_moves_by_edit(): void {
+		$content = WP_Block_Patterns_Registry::get_instance()->get_registered( 'leitvia-studio/mega-menu-image-entries' )['content'];
+		$off     = LeitviaStudio\Gateway\Block_Edit::apply( $content, 'p:0.0.0.0.0', array( 'attributes' => array( 'backgroundColor' => null ) ) );
+		$this->assertIsString( $off, is_wp_error( $off ) ? $off->get_error_message() : '' );
+		$this->assertStringNotContainsString( 'has-accent-soft-background-color', $off );
+		$moved = LeitviaStudio\Gateway\Block_Edit::apply( $off, 'p:0.0.0.0.2', array( 'attributes' => array( 'backgroundColor' => 'accent-soft' ) ) );
+		$this->assertIsString( $moved, is_wp_error( $moved ) ? $moved->get_error_message() : '' );
+		$panel   = array_values( array_filter( parse_blocks( $moved ), static fn( array $block ): bool => null !== $block['blockName'] ) )[0];
+		$entries = $panel['innerBlocks'][0]['innerBlocks'][0]['innerBlocks'][0]['innerBlocks'];
+		$this->assertSame( array( null, null, 'accent-soft' ), array_map( static fn( array $entry ) => $entry['attrs']['backgroundColor'] ?? null, array_slice( $entries, 0, 3 ) ) );
+		$this->assertSame( array( 'leitvia-mega-menu-media' ), array_unique( array_column( array_column( $entries, 'attrs' ), 'className' ) ) );
 	}
 }

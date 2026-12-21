@@ -446,6 +446,59 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An edit of icon on a core/icon saves the new name, a new core/icon goes in with insert, and an icon the registry
+	 * does not have is refused with the names it has.
+	 */
+	public function test_core_icon_edits(): void {
+		if ( ! class_exists( 'WP_Icons_Registry' ) || ! WP_Block_Type_Registry::get_instance()->is_registered( 'core/icon' ) ) {
+			$this->markTestSkipped( 'WordPress without the Icon block.' );
+		}
+		$markup  = '<!-- wp:group --><div class="wp-block-group"><!-- wp:icon {"icon":"core/home"} /--></div><!-- /wp:group -->';
+		$changed = Block_Edit::apply( $markup, 'p:0.0', array( 'attributes' => array( 'icon' => 'core/people' ) ) );
+		$this->assertIsString( $changed, is_wp_error( $changed ) ? $changed->get_error_message() : '' );
+		$this->assertSame( 'core/people', parse_blocks( $changed )[0]['innerBlocks'][0]['attrs']['icon'] );
+		$refused = Block_Edit::apply( $markup, 'p:0.0', array( 'attributes' => array( 'icon' => 'core/no-such-icon' ) ) );
+		$this->assertWPError( $refused );
+		$this->assertStringContainsString( 'core/home', $refused->get_error_message() );
+		$inserted = Block_Edit::structure(
+			$markup,
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block'      => 'core/icon',
+					'attributes' => array( 'icon' => 'core/people' ),
+				),
+			)
+		);
+		$this->assertIsString( $inserted, is_wp_error( $inserted ) ? $inserted->get_error_message() : '' );
+		$this->assertSame( array( 'core/home', 'core/people' ), array_map( static fn( array $block ): string => (string) ( $block['attrs']['icon'] ?? '' ), parse_blocks( $inserted )[0]['innerBlocks'] ) );
+		// An insert checks the name as an edit does, and a name of a collection that is not public renders nothing.
+		$insert = static fn( string $icon ) => Block_Edit::structure(
+			$markup,
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block'      => 'core/icon',
+					'attributes' => array( 'icon' => $icon ),
+				),
+			)
+		);
+		$this->assertWPError( $insert( 'core/no-such-icon' ) );
+		$hidden = array_values(
+			array_filter(
+				array_column( WP_Icons_Registry::get_instance()->get_registered_icons(), 'name' ),
+				static fn( string $icon ): bool => str_starts_with( $icon, 'core-admin/' )
+			)
+		);
+		if ( $hidden && class_exists( 'WP_Icon_Collections_Registry' ) ) {
+			$this->assertWPError( $insert( $hidden[0] ) );
+			$this->assertWPError( Block_Edit::apply( $markup, 'p:0.0', array( 'attributes' => array( 'icon' => $hidden[0] ) ) ) );
+			$this->assertNotContains( $hidden[0], Block_Edit::core_icons() );
+		}
+		$this->assertContains( 'core/home', Block_Edit::core_icons() );
+	}
+
+	/**
 	 * Structured inserts and edits without markup: an icon list with any number of items, a paragraph with a link in
 	 * its text, a comparison table from columns and rows, and the cells of a core/table, accessible (scope, caption).
 	 */
@@ -670,6 +723,30 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 		$this->assertIsString( $bare, is_wp_error( $bare ) ? $bare->get_error_message() : '' );
 		$this->assertStringContainsString( '<table class="has-fixed-layout"><tbody><tr><td>Topic</td><td>In short</td></tr><tr><td>Price</td><td>89 €</td></tr></tbody></table>', $bare );
 		$this->assertWPError( Block_Edit::apply( $table, 'p:0', array( 'table' => array( 'rows' => array( array( 'a', 'b' ), array( 'c' ) ) ) ) ), 'rows as long as the first' );
+		// Cells keep code, strong, em and links with href; every other tag stays as text, a script address stays out.
+		$inline = Block_Edit::apply(
+			$table,
+			'p:0',
+			array(
+				'table' => array(
+					'head' => array( 'Command', '<em>Effect</em>' ),
+					'rows' => array( array( '<code>wp cache flush</code>', 'See <a href="#cache">cache</a>, <strong>not</strong> <div>' ), array( '<a href="javascript:alert(1)">x</a>', '<strong>open' ) ),
+				),
+			)
+		);
+		$this->assertIsString( $inline, is_wp_error( $inline ) ? $inline->get_error_message() : '' );
+		$this->assertStringContainsString( '<th scope="col"><em>Effect</em></th>', $inline );
+		$this->assertStringContainsString( '<th scope="row"><code>wp cache flush</code></th><td>See <a href="#cache">cache</a>, <strong>not</strong> &lt;div&gt;</td>', $inline );
+		$this->assertStringNotContainsString( '<a href="javascript', $inline );
+		$this->assertStringContainsString( '<td><strong>open</strong></td>', $inline, 'unclosed tags are closed' );
+		// A mark with a text color role and a line break stay, as a status in accent and a second line in ink-muted; a
+		// mark without a known role stays as text.
+		$marked = Block_Edit::cell( 'Login blocked<br><mark style="background-color:transparent" class="has-inline-color has-ink-muted-color">Example city</mark>' );
+		$this->assertSame( 'Login blocked<br><mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-ink-muted-color">Example city</mark>', $marked );
+		$this->assertSame( '<mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-accent-color">Blocked</mark>', Block_Edit::cell( '<mark class="has-accent-color">Blocked</mark>' ) );
+		// A status role too, such as Blocked in success.
+		$this->assertSame( '<mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-success-color">Blocked</mark>', Block_Edit::cell( '<mark class="has-success-color">Blocked</mark>' ) );
+		$this->assertStringStartsWith( '&lt;mark class=&quot;has-red-color&quot;&gt;', Block_Edit::cell( '<mark class="has-red-color">x</mark>' ) );
 		// A comparison table without head keeps its column names.
 		$kept = Block_Edit::apply( serialize_block( $block ), 'p:0', array( 'table' => array( 'rows' => array( array( 'Mid', '89 €', '3' ) ) ) ) );
 		$this->assertIsString( $kept, is_wp_error( $kept ) ? $kept->get_error_message() : '' );
@@ -687,6 +764,41 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'sample sheet', (string) \LeitviaStudio\Gateway\Abilities\Build::edit( $sample, $edits, array( 'post' => 1 ) ) );
 		$edits[0]['caption'] = 'Prices 2026';
 		$this->assertStringContainsString( 'Prices 2026', (string) \LeitviaStudio\Gateway\Abilities\Build::edit( $sample, $edits, array( 'pattern' => 'leitvia/content-comparison' ) ) );
+	}
+
+	/**
+	 * The shortcode block of a pattern takes the shortcode of a plugin as its text, goes in with one and gives way to
+	 * the block of a plugin that renders on the server; a block of a plugin that saves markup stays refused.
+	 */
+	public function test_shortcode_block(): void {
+		$group = '<!-- wp:group --><div class="wp-block-group"><!-- wp:shortcode -->' . "\n[shortcode]\n" . '<!-- /wp:shortcode --></div><!-- /wp:group -->';
+		$text  = Block_Edit::apply( $group, 'p:0.0', array( 'text' => '[my_tool id="3"]<script>x()</script>' ) );
+		$this->assertIsString( $text, is_wp_error( $text ) ? $text->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:shortcode -->[my_tool id="3"]<!-- /wp:shortcode -->', $text );
+		$this->assertWPError( Block_Edit::apply( $group, 'p:0.0', array( 'text' => ' ' ) ) );
+
+		$insert = Block_Edit::structure(
+			$group,
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block' => 'core/shortcode',
+					'text'  => '[my_form]',
+				),
+			)
+		);
+		$this->assertIsString( $insert, is_wp_error( $insert ) ? $insert->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:shortcode -->[my_form]<!-- /wp:shortcode -->', $insert );
+		$this->assertWPError( Block_Edit::structure( $group, 'p:0.0', array( 'insert' => array( 'block' => 'core/shortcode' ) ) ) );
+
+		register_block_type( 'test-plugin/tool', array( 'render_callback' => '__return_empty_string' ) );
+		register_block_type( 'test-plugin/static', array() );
+		$plugin = Block_Edit::structure( $group, 'p:0.0', array( 'insert' => array( 'block' => 'test-plugin/tool' ) ) );
+		$this->assertIsString( $plugin, is_wp_error( $plugin ) ? $plugin->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:test-plugin/tool /-->', $plugin );
+		$this->assertWPError( Block_Edit::structure( $group, 'p:0.0', array( 'insert' => array( 'block' => 'test-plugin/static' ) ) ) );
+		unregister_block_type( 'test-plugin/tool' );
+		unregister_block_type( 'test-plugin/static' );
 	}
 
 	/**
@@ -872,6 +984,35 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 		$this->assertSame( $wrapped, \LeitviaStudio\Gateway\Abilities\Build::edit( $page, $edits, array( 'post' => 1 ) ) );
 		$edits[0]['text'] = 'x';
 		$this->assertWPError( \LeitviaStudio\Gateway\Abilities\Build::edit( $page, $edits, array( 'post' => 1 ) ) );
+
+		// Without a style and with the language of the part in the same edit, as for the German part of a legal text.
+		// Blocks with IDs give the group an ID at once: the notice names it, and the next edit of the call reaches it.
+		$ided  = str_replace( array( '<!-- wp:heading {"level":3}', '<!-- wp:list -->' ), array( '<!-- wp:heading {"level":3,"metadata":{"leitviaId":"aaaa0001"}}', '<!-- wp:list {"metadata":{"leitviaId":"aaaa0002"}} -->' ), $page );
+		$group = \LeitviaStudio\Gateway\Block_Ids::fresh( 'wrap|aaaa0001' );
+		$plain = \LeitviaStudio\Gateway\Abilities\Build::edit(
+			$ided,
+			array(
+				array(
+					'block' => 'aaaa0001',
+					'wrap'  => array(
+						'count'      => 2,
+						'attributes' => array( 'leitviaLang' => 'de' ),
+					),
+				),
+				array(
+					'block'      => $group,
+					'attributes' => array( 'backgroundColor' => 'surface-alt' ),
+				),
+			),
+			array( 'post' => 1 )
+		);
+		$this->assertIsString( $plain, is_wp_error( $plain ) ? $plain->get_error_message() : '' );
+		$this->assertStringContainsString( '<div class="wp-block-group has-surface-alt-background-color has-background"><!-- wp:heading', $plain );
+		$attrs = parse_blocks( $plain )[0]['innerBlocks'][0]['attrs'];
+		$this->assertSame( array( 'de', $group, 'surface-alt' ), array( $attrs['leitviaLang'], $attrs['metadata']['leitviaId'], $attrs['backgroundColor'] ) );
+		$this->assertArrayNotHasKey( 'className', $attrs );
+		$this->assertStringContainsString( 'new group ' . $group . ', one level deeper: the first is aaaa0001.', implode( ' ', Block_Edit::notices() ) );
+		$this->assertWPError( $wrap( $page, 'p:0.0', array( 'attributes' => array( 'leitviaLang' => 'not a tag' ) ) ) );
 
 		if ( $added ) {
 			unregister_block_style( 'core/group', 'note' );

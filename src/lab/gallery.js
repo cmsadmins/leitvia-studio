@@ -1,24 +1,48 @@
 // Lab gallery: every theme pattern and every own wp_block pattern, as a grid of previews or as a table, with pattern
 // export and import and the one-time build of the usage index.
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __, _n, _x, sprintf } from '@wordpress/i18n';
 import { useEffect, useMemo, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs, cleanForSlug } from '@wordpress/url';
 import { speak } from '@wordpress/a11y';
 import { DataViews } from '@wordpress/dataviews/wp';
-import { Button, Flex, Modal, Notice, Spinner } from '@wordpress/components';
+import {
+	Button,
+	CheckboxControl,
+	Flex,
+	Modal,
+	Notice,
+	Spinner,
+	VisuallyHidden,
+} from '@wordpress/components';
 import PreviewFrame from './preview-frame';
 import { STATUSES, labUrl, settings, statusLabel } from './common';
 import { notify } from '../admin/notify';
 import Intro from '../admin/intro';
+import ConfirmDialog from '../admin/confirm-dialog';
+import More from '../admin/more';
 import Loading from '../admin/loading';
 import { RelativeTime, formatDate } from '../admin/common';
 import StatusBadge from '../admin/status-badge';
 import { countIssues, isOutdated } from './checks-panel';
 import './style.scss';
 
-// v2: views of v1 had no sort and no "Updated" field.
-const STORAGE_KEY = `leitvia-studio-lab-view-${ settings.userId }-v2`;
+// v3: views of v2 had no "Used on" and "Approval" fields; v2: views of v1 had no sort and no "Updated" field.
+const STORAGE_KEY = `leitvia-studio-lab-view-${ settings.userId }-v3`;
+
+// Own statuses an approval in the Lab moves to approved (Approval::FROM in includes/lab/class-approval.php).
+const APPROVE_FROM = [ 'draft', 'review' ];
+
+// Pages the confirmation names before it counts the rest.
+const PAGES_NAMED = 10;
+
+// Own patterns a person approves here: drafts and patterns in review, with the stamp the server checks.
+const isApprovable = ( item ) =>
+	'user' === item.source &&
+	!! item.stamp &&
+	APPROVE_FROM.includes( item.status );
+
+const titleOf = ( item ) => item.title || item.ref;
 
 // Patterns added within this many days carry the label "New".
 const NEW_DAYS = 30;
@@ -46,7 +70,13 @@ const renderStatus =
 const DEFAULT_LAYOUTS = {
 	grid: {
 		mediaField: 'preview',
-		fields: [ 'effective_status', 'source', 'modified' ],
+		fields: [
+			'effective_status',
+			'source',
+			'modified',
+			'used_on',
+			'approval',
+		],
 		layout: { badgeFields: [ 'effective_status' ], aspectRatio: '4/3' },
 	},
 	table: {
@@ -60,6 +90,8 @@ const DEFAULT_LAYOUTS = {
 			'categories',
 			'variant_count',
 			'checks',
+			'used_on',
+			'approval',
 		],
 		layout: {},
 	},
@@ -85,6 +117,36 @@ function loadView() {
 	}
 }
 
+// A link of the site audit opens the gallery filtered, for example ?status=draft,review&source=user.
+function viewFromUrl( view ) {
+	const params = new URLSearchParams( window.location.search );
+	const status = params.get( 'status' );
+	const source = params.get( 'source' );
+	const search = params.get( 'search' );
+	if ( ! status && ! source && null === search ) {
+		return view;
+	}
+	return {
+		...view,
+		search: search ?? '',
+		page: 1,
+		filters: [
+			...( status
+				? [
+						{
+							field: 'status',
+							operator: 'isAny',
+							value: status.split( ',' ),
+						},
+					]
+				: [] ),
+			...( source
+				? [ { field: 'source', operator: 'is', value: source } ]
+				: [] ),
+		],
+	};
+}
+
 function saveView( view ) {
 	try {
 		window.localStorage.setItem( STORAGE_KEY, JSON.stringify( view ) );
@@ -101,6 +163,13 @@ const FIELDS = [
 		render: ( { item } ) => (
 			<>
 				<a href={ labUrl( item.ref ) }>{ item.title || item.ref }</a>
+				{ item.same_title && (
+					// Two patterns of the same title differ by their reference.
+					<span className="leitvia-studio-gallery__ref">
+						{ ' ' }
+						{ item.ref }
+					</span>
+				) }
 				{ isNew( item ) && (
 					<>
 						{ ' ' }
@@ -251,10 +320,43 @@ const FIELDS = [
 	},
 ];
 
+// Posts that use a pattern, the first three linked at the section of the pattern.
+function UsedOn( { pages } ) {
+	if ( ! pages.length ) {
+		return __( 'Not used on any page', 'leitvia-studio' );
+	}
+	const shown = pages.slice( 0, 3 );
+	const rest = pages.length - shown.length;
+	return (
+		<span className="leitvia-studio-gallery__used-on">
+			{ shown.map( ( page, index ) => (
+				<span key={ page.id }>
+					{ index > 0 && ', ' }
+					<a href={ page.url }>
+						{ page.title || __( '(no title)', 'leitvia-studio' ) }
+					</a>
+				</span>
+			) ) }
+			{ rest > 0 &&
+				' ' +
+					sprintf(
+						/* translators: %d: number of further pages. */
+						_n(
+							'and %d more',
+							'and %d more',
+							rest,
+							'leitvia-studio'
+						),
+						rest
+					) }
+		</span>
+	);
+}
+
 const ACTIONS = [
 	{
 		id: 'open',
-		label: __( 'Open', 'leitvia-studio' ),
+		label: _x( 'Open', 'verb: opens the pattern', 'leitvia-studio' ),
 		isPrimary: true,
 		callback: ( [ item ] ) => window.location.assign( labUrl( item.ref ) ),
 	},
@@ -514,8 +616,110 @@ function UsageIndexNotice() {
 	);
 }
 
+/**
+ * Confirmation of an approval of several patterns: how many, the pages that use them and what an approval does not do.
+ *
+ * @param {Object}        props
+ * @param {Array<Object>} props.items     Chosen Lab items.
+ * @param {boolean}       props.isBusy    The approval runs.
+ * @param {() => void}    props.onConfirm Approves.
+ * @param {() => void}    props.onCancel  Closes the dialog.
+ */
+function ApproveDialog( { items, isBusy, onConfirm, onCancel } ) {
+	const pages = [
+		...new Map(
+			items
+				.flatMap( ( item ) => item.used_on ?? [] )
+				.map( ( page ) => [ page.id, page ] )
+		).values(),
+	];
+	const rest = pages.length - PAGES_NAMED;
+	return (
+		<ConfirmDialog
+			title={ sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'Approve %d pattern?',
+					'Approve %d patterns?',
+					items.length,
+					'leitvia-studio'
+				),
+				items.length
+			) }
+			confirmLabel={ sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'Approve %d pattern',
+					'Approve %d patterns',
+					items.length,
+					'leitvia-studio'
+				),
+				items.length
+			) }
+			onConfirm={ onConfirm }
+			onCancel={ onCancel }
+			isBusy={ isBusy }
+		>
+			<p>
+				{ pages.length
+					? sprintf(
+							/* translators: %d: number of pages. */
+							_n(
+								'Used on %d page:',
+								'Used on %d pages:',
+								pages.length,
+								'leitvia-studio'
+							),
+							pages.length
+						)
+					: __(
+							'None of them is used on a page yet.',
+							'leitvia-studio'
+						) }
+			</p>
+			{ pages.length > 0 && (
+				<ul className="leitvia-studio-usage">
+					{ pages.slice( 0, PAGES_NAMED ).map( ( page ) => (
+						<li key={ page.id }>
+							{ page.title ||
+								__( '(no title)', 'leitvia-studio' ) }
+						</li>
+					) ) }
+					{ rest > 0 && (
+						<li>
+							{ sprintf(
+								/* translators: %d: number of further pages. */
+								_n(
+									'and %d more',
+									'and %d more',
+									rest,
+									'leitvia-studio'
+								),
+								rest
+							) }
+						</li>
+					) }
+				</ul>
+			) }
+			<p>
+				{ __(
+					'Approved patterns are ready for pages and agents may use them. The approval publishes no page and does not make the site public; the pages stay as they are.',
+					'leitvia-studio'
+				) }
+			</p>
+			<More summary={ __( 'Chosen patterns', 'leitvia-studio' ) }>
+				<ul className="leitvia-studio-usage">
+					{ items.map( ( item ) => (
+						<li key={ item.ref }>{ titleOf( item ) }</li>
+					) ) }
+				</ul>
+			</More>
+		</ConfirmDialog>
+	);
+}
+
 export default function Gallery() {
-	const [ view, setView ] = useState( loadView );
+	const [ view, setView ] = useState( () => viewFromUrl( loadView() ) );
 	const [ data, setData ] = useState( {
 		items: [],
 		totalItems: 0,
@@ -524,6 +728,15 @@ export default function Gallery() {
 	const [ isLoading, setIsLoading ] = useState( true );
 	const [ isImporting, setIsImporting ] = useState( false );
 	const [ reload, setReload ] = useState( 0 );
+	// Chosen patterns by reference, across pages and filters, with the stamp each had when it was chosen.
+	const [ selected, setSelected ] = useState( {} );
+	const [ isConfirming, setIsConfirming ] = useState( false );
+	const [ isApproving, setIsApproving ] = useState( false );
+	const [ isCollecting, setIsCollecting ] = useState( false );
+	// Patterns that changed since they were chosen, and those that failed, from the last approval.
+	const [ changed, setChanged ] = useState( [] );
+	const [ failed, setFailed ] = useState( [] );
+	const count = Object.keys( selected ).length;
 
 	const query = useMemo( () => {
 		const filter = ( field ) =>
@@ -585,8 +798,268 @@ export default function Gallery() {
 		saveView( next );
 	};
 
+	const choose = ( items, chosen ) =>
+		setSelected( ( current ) => {
+			const next = { ...current };
+			items.forEach( ( item ) => {
+				if ( chosen ) {
+					next[ item.ref ] = item;
+				} else {
+					delete next[ item.ref ];
+				}
+			} );
+			return next;
+		} );
+
+	const announceCount = ( total ) =>
+		speak(
+			sprintf(
+				/* translators: %d: number of chosen patterns. */
+				_n(
+					'%d pattern chosen.',
+					'%d patterns chosen.',
+					total,
+					'leitvia-studio'
+				),
+				total
+			)
+		);
+
+	// Every draft and pattern in review the filters find, on all pages of the list.
+	const chooseFiltered = async () => {
+		const statuses = (
+			query.status?.length ? query.status : APPROVE_FROM
+		).filter( ( status ) => APPROVE_FROM.includes( status ) );
+		setIsCollecting( true );
+		try {
+			const found = [];
+			for (
+				let page = 1, pages = 1;
+				statuses.length && page <= pages;
+				page++
+			) {
+				const response = await apiFetch( {
+					path: addQueryArgs( '/leitvia-studio/v1/patterns', {
+						...query,
+						status: statuses,
+						page,
+						per_page: 100,
+					} ),
+					parse: false,
+				} );
+				found.push( ...( await response.json() ) );
+				pages = Number( response.headers.get( 'X-WP-TotalPages' ) );
+			}
+			const items = found.filter( isApprovable );
+			if ( ! items.length ) {
+				notify(
+					'warning',
+					__(
+						'The filters find no drafts or patterns in review of your own.',
+						'leitvia-studio'
+					)
+				);
+				return;
+			}
+			choose( items, true );
+			announceCount(
+				new Set( [
+					...Object.keys( selected ),
+					...items.map( ( item ) => item.ref ),
+				] ).size
+			);
+		} catch ( error ) {
+			notify(
+				'error',
+				error.message ??
+					__( 'The patterns could not be loaded.', 'leitvia-studio' )
+			);
+		} finally {
+			setIsCollecting( false );
+		}
+	};
+
+	/**
+	 * Approves exactly the given patterns and updates them in the list, so filters, page and scroll position stay.
+	 *
+	 * @param {Array<Object>} items Lab items with ref and stamp.
+	 * @return {Promise<void>}
+	 */
+	const approve = async ( items ) => {
+		setIsApproving( true );
+		try {
+			const answer = await apiFetch( {
+				path: '/leitvia-studio/v1/patterns/approve',
+				method: 'POST',
+				data: {
+					items: items.map( ( { ref, stamp } ) => ( {
+						ref,
+						stamp,
+					} ) ),
+				},
+			} );
+			const fresh = new Map(
+				answer.items.map( ( item ) => [ item.ref, item ] )
+			);
+			setData( ( current ) => ( {
+				...current,
+				items: current.items.map( ( item ) =>
+					fresh.has( item.ref )
+						? { ...item, ...fresh.get( item.ref ) }
+						: item
+				),
+			} ) );
+			const byRef = new Map(
+				items.map( ( item ) => [ item.ref, item ] )
+			);
+			choose(
+				[ ...answer.approved, ...answer.changed ].map(
+					( ref ) => byRef.get( ref ) ?? { ref }
+				),
+				false
+			);
+			setChanged(
+				answer.changed.map(
+					( ref ) => fresh.get( ref ) ?? byRef.get( ref ) ?? { ref }
+				)
+			);
+			setFailed(
+				answer.failed.map( ( entry ) => ( {
+					...entry,
+					title: titleOf( byRef.get( entry.ref ) ?? entry ),
+				} ) )
+			);
+			const parts = [
+				sprintf(
+					/* translators: %d: number of patterns. */
+					_n(
+						'%d pattern approved.',
+						'%d patterns approved.',
+						answer.approved.length,
+						'leitvia-studio'
+					),
+					answer.approved.length
+				),
+			];
+			if ( answer.changed.length ) {
+				parts.push(
+					sprintf(
+						/* translators: %d: number of patterns. */
+						_n(
+							'%d pattern changed since you chose it and stays as it is; check it again.',
+							'%d patterns changed since you chose them and stay as they are; check them again.',
+							answer.changed.length,
+							'leitvia-studio'
+						),
+						answer.changed.length
+					)
+				);
+			}
+			if ( answer.failed.length ) {
+				parts.push(
+					sprintf(
+						/* translators: %d: number of patterns. */
+						_n(
+							'%d pattern could not be approved.',
+							'%d patterns could not be approved.',
+							answer.failed.length,
+							'leitvia-studio'
+						),
+						answer.failed.length
+					)
+				);
+			}
+			notify(
+				answer.changed.length || answer.failed.length
+					? 'warning'
+					: 'success',
+				parts.join( ' ' )
+			);
+			setIsConfirming( false );
+		} catch ( error ) {
+			notify(
+				'error',
+				error.message ??
+					__(
+						'The patterns could not be approved.',
+						'leitvia-studio'
+					)
+			);
+		} finally {
+			setIsApproving( false );
+		}
+	};
+
+	// The button of a card disappears with its approval; the focus moves to the title of the card, without scrolling.
+	const approveOne = async ( item ) => {
+		await approve( [ item ] );
+		document
+			.querySelector(
+				`.leitvia-studio-gallery a[href="${ window.CSS.escape(
+					labUrl( item.ref )
+				) }"]`
+			)
+			?.focus( { preventScroll: true } );
+	};
+
+	const fields = [
+		...FIELDS,
+		{
+			id: 'used_on',
+			label: __( 'Used on', 'leitvia-studio' ),
+			enableSorting: false,
+			filterBy: false,
+			render: ( { item } ) => <UsedOn pages={ item.used_on ?? [] } />,
+		},
+		{
+			id: 'approval',
+			label: __( 'Approval', 'leitvia-studio' ),
+			enableSorting: false,
+			filterBy: false,
+			render: ( { item } ) =>
+				isApprovable( item ) ? (
+					<Flex
+						className="leitvia-studio-gallery__approval"
+						justify="flex-start"
+						wrap
+					>
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							label={
+								<>
+									{ __( 'Choose', 'leitvia-studio' ) }
+									<VisuallyHidden>
+										{ ' ' }
+										{ titleOf( item ) }
+									</VisuallyHidden>
+								</>
+							}
+							checked={ !! selected[ item.ref ] }
+							onChange={ ( chosen ) =>
+								choose( [ item ], chosen )
+							}
+						/>
+						<Button
+							size="compact"
+							variant="secondary"
+							onClick={ () => approveOne( item ) }
+							disabled={ isApproving }
+							accessibleWhenDisabled
+						>
+							{ __( 'Approve', 'leitvia-studio' ) }
+							<VisuallyHidden>
+								{ ' ' }
+								{ titleOf( item ) }
+							</VisuallyHidden>
+						</Button>
+					</Flex>
+				) : null,
+		},
+	];
+	const onPage = data.items.filter( isApprovable );
+
 	return (
-		<>
+		<div className="leitvia-studio-gallery">
 			<Intro screen="leitvia-studio">
 				{ __(
 					'Browse, check and approve the sections your pages are built from.',
@@ -619,9 +1092,128 @@ export default function Gallery() {
 					onImported={ () => setReload( reload + 1 ) }
 				/>
 			) }
+			<Flex
+				justify="flex-start"
+				wrap
+				className="leitvia-studio-gallery__header"
+				role="group"
+				aria-label={ __( 'Approve patterns', 'leitvia-studio' ) }
+			>
+				<p>
+					{ sprintf(
+						/* translators: %d: number of chosen patterns. */
+						_n(
+							'%d pattern chosen',
+							'%d patterns chosen',
+							count,
+							'leitvia-studio'
+						),
+						count
+					) }
+				</p>
+				<Button
+					__next40pxDefaultSize
+					variant="secondary"
+					onClick={ () => {
+						choose( onPage, true );
+						announceCount(
+							new Set( [
+								...Object.keys( selected ),
+								...onPage.map( ( item ) => item.ref ),
+							] ).size
+						);
+					} }
+					disabled={ ! onPage.length }
+					accessibleWhenDisabled
+				>
+					{ __( 'Choose all on this page', 'leitvia-studio' ) }
+				</Button>
+				<Button
+					__next40pxDefaultSize
+					variant="secondary"
+					onClick={ chooseFiltered }
+					isBusy={ isCollecting }
+					disabled={ isCollecting }
+					accessibleWhenDisabled
+				>
+					{ __( 'Choose all filtered drafts', 'leitvia-studio' ) }
+				</Button>
+				<Button
+					__next40pxDefaultSize
+					variant="tertiary"
+					onClick={ () => {
+						setSelected( {} );
+						announceCount( 0 );
+					} }
+					disabled={ ! count }
+					accessibleWhenDisabled
+				>
+					{ __( 'Clear the choice', 'leitvia-studio' ) }
+				</Button>
+				<Button
+					__next40pxDefaultSize
+					variant="primary"
+					onClick={ () => setIsConfirming( true ) }
+					disabled={ ! count || isApproving }
+					accessibleWhenDisabled
+				>
+					{ __( 'Approve chosen patterns', 'leitvia-studio' ) }
+				</Button>
+			</Flex>
+			{ isConfirming && (
+				<ApproveDialog
+					items={ Object.values( selected ) }
+					isBusy={ isApproving }
+					onConfirm={ () => approve( Object.values( selected ) ) }
+					onCancel={ () => setIsConfirming( false ) }
+				/>
+			) }
+			{ !! changed.length && (
+				<Notice
+					status="warning"
+					onRemove={ () => setChanged( [] ) }
+					spokenMessage={ null }
+				>
+					<p>
+						{ __(
+							'These patterns changed since you chose them and were not approved. Open each one, check it again and approve it:',
+							'leitvia-studio'
+						) }
+					</p>
+					<ul className="leitvia-studio-usage">
+						{ changed.map( ( item ) => (
+							<li key={ item.ref }>
+								<a href={ labUrl( item.ref ) }>
+									{ titleOf( item ) }
+								</a>
+							</li>
+						) ) }
+					</ul>
+				</Notice>
+			) }
+			{ !! failed.length && (
+				<Notice
+					status="error"
+					onRemove={ () => setFailed( [] ) }
+					spokenMessage={ null }
+				>
+					<ul className="leitvia-studio-usage">
+						{ failed.map( ( entry ) => (
+							<li key={ entry.ref }>
+								{ sprintf(
+									/* translators: 1: pattern title, 2: reason. */
+									__( '%1$s: %2$s', 'leitvia-studio' ),
+									entry.title,
+									entry.message
+								) }
+							</li>
+						) ) }
+					</ul>
+				</Notice>
+			) }
 			<DataViews
 				data={ data.items }
-				fields={ FIELDS }
+				fields={ fields }
 				view={ view }
 				onChangeView={ onChangeView }
 				actions={ ACTIONS }
@@ -647,6 +1239,6 @@ export default function Gallery() {
 					)
 				}
 			/>
-		</>
+		</div>
 	);
 }

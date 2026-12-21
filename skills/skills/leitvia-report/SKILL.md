@@ -71,11 +71,11 @@ The report itself is the result. Deliver it in the format of step 1 and end the 
 
 ## Escalation
 
-Stop and ask the person at these checkpoints, then continue with the answer:
+Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)), then continue with the answer or the state reached:
 
-- **Reader:** who reads the report and what for, when the request does not say it.
-- **Format:** chat, a Markdown file or another format the person needs.
-- **Scope:** a site with more than 200 published pages: all, or the most important ones.
+- **Reader** (approval): who reads the report and what for, when the request does not say it.
+- **Format** (approval): chat, a Markdown file or another format the person needs.
+- **Scope** (approval): a site with more than 200 published pages: all, or the most important ones.
 
 ## Unattended
 

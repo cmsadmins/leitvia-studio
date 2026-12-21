@@ -16,7 +16,7 @@ Turn a briefing into a working site: recipe, style variation, header, footer, na
 ## Inputs required
 
 - The answers of step 1. For a shop, WooCommerce is active.
-- Read before the first call: the [agent handbook](../../handbook/README.md). Read the page of each ability before you first call it (the handbook index links them): `get-contract`, `list-recipes`, `get-content-model`, `define-content-type`, `apply-recipe`, `compose-page`, `get-package`, `get-page-outline`, `update-content`, `audit-site`, `list-packages`, `get-seo`, for a shop `create-product`. Statuses of a recipe run, shop sites and what a recipe does not cover: [recipe details](references/recipe.md). Format of own content types: [content model](references/content-model.md). Header and footer in grid cells and the menu overlay: [grid header](references/grid-header.md). Settings that code of a plugin adds: [settings in code](references/settings.md).
+- Read before the first call: the [agent handbook](../../handbook/README.md). Read the page of each ability before you first call it (the handbook index links them): `get-contract`, `list-recipes`, `get-content-model`, `define-content-type`, `apply-recipe`, `compose-page`, `get-package`, `get-page-outline`, `update-content`, `audit-site`, `list-packages`, `get-seo`, for a shop `create-product`. Statuses of a recipe run, shop sites and what a recipe does not cover: [recipe details](references/recipe.md). Format of own content types: [content model](references/content-model.md). Header and footer in grid cells and the menu overlay: [grid header](references/grid-header.md). Settings that code of a plugin adds: [settings in code](references/settings.md); pages a plugin renders: [plugin pages](references/plugin-pages.md).
 
 ## Ground rules
 
@@ -105,19 +105,19 @@ Checkpoint "Legal texts supplied by the human".
 ## Failure modes / debugging
 
 - `leitvia_recipe_unavailable`: the recipe needs a plugin; `leitvia/list-recipes` names it in `reason`. Tell the person.
-- `leitvia_forbidden_field` from `leitvia/define-content-type`: drop `showInAbilities`; opening a type to agents is the decision of a person.
+- `leitvia_forbidden_field` from `leitvia/define-content-type`: send `showInAbilities` unchanged or drop it; opening a type to agents is the decision of a person.
 - `leitvia_page_missing`: a setting points to a page that still waits in the package. It works once the person applied it.
 - Step 5 lists an operation that is not `exists`: the person left it open in the inbox; report it, never apply it.
 
 ## Escalation
 
-Stop and wait for the person at each of these checkpoints. Report what you did, what is open and the exact question.
+Stop at each of these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)). Report what you did, what is open and the exact question.
 
-1. **Briefing confirmed:** operator, kind of site, mode, fixed slugs and who supplies legal texts are answered.
-2. **Recipe chosen:** the person agreed to the recipe and the list of pages and slugs it creates.
-3. **Legal texts supplied by the human:** imprint, privacy policy and, for shops, terms and withdrawal text come from the person, verbatim. Without them the placeholders stay and the site is not finished.
-4. **Package applied:** the person reviewed and applied the change package in the inbox (button "Apply selected"). Confirm the setup afterwards (step 5); the package of the legal texts is the same checkpoint.
-5. **Shop settings** (recipe `leitvia/shop`): the person set up WooCommerce as [shop sites](references/recipe.md#shop-sites) lists it. No ability does it; until then the checkout cannot take an order.
+1. **Briefing confirmed** (approval): operator, kind of site, mode, fixed slugs and who supplies legal texts are answered.
+2. **Recipe chosen** (approval): the person agreed to the recipe and the list of pages and slugs it creates.
+3. **Legal texts supplied by the human** (approval): imprint, privacy policy and, for shops, terms and withdrawal text come from the person, verbatim. Without them the placeholders stay and the site is not finished.
+4. **Package applied** (state): the change package is applied, by the person in the inbox (button "Apply selected") or by a host that applies packages itself. Confirm the setup afterwards (step 5); the package of the legal texts is the same checkpoint.
+5. **Shop settings** (person, recipe `leitvia/shop`): the person set up WooCommerce as [shop sites](references/recipe.md#shop-sites) lists it. No ability does it; until then the checkout cannot take an order.
 
 Also stop whenever two sources of the operator contradict each other.
 

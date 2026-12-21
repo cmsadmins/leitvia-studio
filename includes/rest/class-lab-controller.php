@@ -8,6 +8,7 @@
 namespace LeitviaStudio\Rest;
 
 use LeitviaStudio\Admin\Admin;
+use LeitviaStudio\Lab\Approval;
 use LeitviaStudio\Lab\Foreign_Patterns;
 use LeitviaStudio\Lab\Pattern_Dates;
 use LeitviaStudio\Lab\Pattern_IO;
@@ -176,6 +177,46 @@ final class Lab_Controller extends \WP_REST_Controller {
 				'schema' => array( self::class, 'review_schema' ),
 			)
 		);
+		register_rest_route(
+			'leitvia-studio/v1',
+			'/patterns/approve',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'approve' ),
+					// A person in the browser only: the session with its REST nonce, no agent role, no application password,
+					// through which an account may carry an agent. Approval::approve() checks the edit right per pattern.
+					'permission_callback' => static fn( \WP_REST_Request $request ): bool => current_user_can( 'edit_posts' ) && ! \LeitviaStudio\Gateway\Gateway::is_agent() && null === rest_get_authenticated_app_password()
+						&& false !== wp_verify_nonce( (string) $request->get_header( 'X-WP-Nonce' ), 'wp_rest' ),
+					'args'                => array(
+						'items' => array(
+							'description' => __( 'Patterns to approve, each with ref (block:<ID>) and the stamp the Lab showed.', 'leitvia-studio' ),
+							'type'        => 'array',
+							'required'    => true,
+							'minItems'    => 1,
+							'maxItems'    => Approval::MAX,
+							'items'       => array(
+								'type'                 => 'object',
+								'properties'           => array(
+									'ref'   => array(
+										'type'     => 'string',
+										'pattern'  => '^block:[1-9]\d*$',
+										'required' => true,
+									),
+									'stamp' => array(
+										'type'     => 'string',
+										'pattern'  => '^[a-f0-9]{32}$',
+										'required' => true,
+									),
+								),
+								'additionalProperties' => false,
+							),
+						),
+					),
+				),
+				'schema' => array( self::class, 'approve_schema' ),
+			)
+		);
 		$id = array(
 			'id' => array(
 				'type'     => 'integer',
@@ -316,6 +357,23 @@ final class Lab_Controller extends \WP_REST_Controller {
 	}
 
 	/**
+	 * Approves the chosen patterns, see Approval::approve(), and returns the result with the current Lab item of each
+	 * approved and changed pattern, so the gallery updates them in place.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @phpstan-param \WP_REST_Request<array<string, mixed>> $request
+	 * @return \WP_REST_Response
+	 */
+	public function approve( $request ) {
+		$result = Approval::approve( (array) $request['items'] );
+		$items  = array();
+		foreach ( array_merge( $result['approved'], $result['changed'] ) as $ref ) {
+			$items[] = $this->user_item( (int) substr( $ref, 6 ) );
+		}
+		return rest_ensure_response( $result + array( 'items' => self::with_pages( $items ) ) );
+	}
+
+	/**
 	 * Where a pattern is used and which patterns it uses.
 	 *
 	 * @param \WP_REST_Request $request Request.
@@ -351,6 +409,16 @@ final class Lab_Controller extends \WP_REST_Controller {
 			);
 		}
 		$used_by = Usage_Index::used_by( $ref, $more );
+		foreach ( $used_by as $at => $item ) {
+			// Posts get their address at the section and what their copy of the pattern changed; theme files have neither.
+			$post = is_int( $item['id'] ) ? get_post( $item['id'] ) : null;
+			if ( $post ) {
+				$used_by[ $at ] += array(
+					'url'     => Usage_Index::view_url( $post, Usage_Index::anchor( $post->post_content, $ref ) ),
+					'differs' => Usage_Index::differences( $post->post_content, $ref ),
+				);
+			}
+		}
 		return rest_ensure_response(
 			array(
 				'used_by'      => $used_by,
@@ -577,12 +645,29 @@ final class Lab_Controller extends \WP_REST_Controller {
 			}
 		);
 
+		// Patterns of the same title are told apart in the gallery by their reference.
+		$titles   = array_count_values( array_map( static fn( array $item ): string => strtolower( trim( (string) $item['title'] ) ), $all ) );
 		$per_page = (int) $request['per_page'];
 		$total    = count( $items );
-		$response = rest_ensure_response( array_slice( $items, ( (int) $request['page'] - 1 ) * $per_page, $per_page ) );
+		$page     = array_map(
+			static fn( array $item ): array => $item + array( 'same_title' => ( $titles[ strtolower( trim( (string) $item['title'] ) ) ] ?? 0 ) > 1 ),
+			array_slice( $items, ( (int) $request['page'] - 1 ) * $per_page, $per_page )
+		);
+		$response = rest_ensure_response( self::with_pages( $page ) );
 		$response->header( 'X-WP-Total', (string) $total );
 		$response->header( 'X-WP-TotalPages', (string) (int) ceil( $total / $per_page ) );
 		return $response;
+	}
+
+	/**
+	 * Lab items with used_on: the posts of public types that use each one (Usage_Index::pages()).
+	 *
+	 * @param list<array<string, mixed>> $items Lab items.
+	 * @return list<array<string, mixed>>
+	 */
+	private static function with_pages( array $items ): array {
+		$pages = Usage_Index::pages( array_column( $items, 'ref' ) );
+		return array_map( static fn( array $item ): array => $item + array( 'used_on' => $pages[ $item['ref'] ] ?? array() ), $items );
 	}
 
 	/**
@@ -622,6 +707,7 @@ final class Lab_Controller extends \WP_REST_Controller {
 					'edit_url'         => '',
 					'reviewable'       => Foreign_Patterns::is_foreign_pattern( $pattern ),
 					'review'           => Foreign_Patterns::review( (string) $pattern['name'] ),
+					'stamp'            => '',
 				)
 			);
 		}
@@ -811,6 +897,8 @@ final class Lab_Controller extends \WP_REST_Controller {
 				'edit_url'         => (string) get_edit_post_link( $id, 'raw' ),
 				'reviewable'       => false,
 				'review'           => null,
+				// What the Lab showed; an approval of a pattern changed since then is refused (Approval::approve()).
+				'stamp'            => Approval::stamp( $id ),
 			)
 		);
 	}
@@ -970,7 +1058,7 @@ final class Lab_Controller extends \WP_REST_Controller {
 			'title'      => 'leitvia-studio-pattern-usage',
 			'type'       => 'object',
 			'properties' => array(
-				'used_by'      => array( 'description' => __( 'Posts that use the pattern, with id, type, title, status and edit link.', 'leitvia-studio' ) ) + $list,
+				'used_by'      => array( 'description' => __( 'Posts that use the pattern, with id, type, title, status, edit link, address at the section and the links and images their copy of the pattern changed (differs).', 'leitvia-studio' ) ) + $list,
 				'used_by_more' => array(
 					'description' => __( 'Whether more posts use the pattern than the list shows.', 'leitvia-studio' ),
 					'type'        => 'boolean',
@@ -982,6 +1070,41 @@ final class Lab_Controller extends \WP_REST_Controller {
 					'type'        => 'boolean',
 					'readonly'    => true,
 				),
+			),
+		);
+	}
+
+	/**
+	 * Schema of the answer of /patterns/approve.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function approve_schema(): array {
+		$list = array(
+			'type'     => 'array',
+			'readonly' => true,
+		);
+		return array(
+			'$schema'    => 'http://json-schema.org/draft-04/schema#',
+			'title'      => 'leitvia-studio-pattern-approval',
+			'type'       => 'object',
+			'properties' => array(
+				'approved' => array(
+					'description' => __( 'References of the patterns that are approved now.', 'leitvia-studio' ),
+					'items'       => array( 'type' => 'string' ),
+				) + $list,
+				'changed'  => array(
+					'description' => __( 'References of the patterns that changed since they were chosen; they stay as they are.', 'leitvia-studio' ),
+					'items'       => array( 'type' => 'string' ),
+				) + $list,
+				'failed'   => array(
+					'description' => __( 'Patterns that could not be approved, with ref and message.', 'leitvia-studio' ),
+					'items'       => array( 'type' => 'object' ),
+				) + $list,
+				'items'    => array(
+					'description' => __( 'Current Lab items of the approved and the changed patterns.', 'leitvia-studio' ),
+					'items'       => array( 'type' => 'object' ),
+				) + $list,
 			),
 		);
 	}
@@ -1063,6 +1186,18 @@ final class Lab_Controller extends \WP_REST_Controller {
 					'review'                 => array(
 						'description' => __( 'Approval of such a pattern: status, composition, provides and its date; null without one.', 'leitvia-studio' ),
 						'type'        => array( 'object', 'null' ),
+						'readonly'    => true,
+					),
+					'stamp'                  => array( 'description' => __( 'Stamp of an own pattern as listed, sent back with an approval; empty for registered patterns.', 'leitvia-studio' ) ) + $string,
+					'same_title'             => array(
+						'description' => __( 'Whether another pattern has the same title.', 'leitvia-studio' ),
+						'type'        => 'boolean',
+						'readonly'    => true,
+					),
+					'used_on'                => array(
+						'description' => __( 'Posts of public types that use the pattern, with id, title and address.', 'leitvia-studio' ),
+						'type'        => 'array',
+						'items'       => array( 'type' => 'object' ),
 						'readonly'    => true,
 					),
 				),

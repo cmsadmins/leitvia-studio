@@ -294,7 +294,7 @@ final class Content_Checks {
 					if ( ! $marked ) {
 						$findings[] = self::finding( 'leitvia/alt-text', 'warning', $id, __( 'The image has an empty alt but is not marked as decorative.', 'leitvia-studio' ), $classic ? __( 'Describe what the image shows, or set role="presentation" if it only decorates.', 'leitvia-studio' ) : __( 'Describe what the image shows, or set metadata.leitviaDecorative to true if it only decorates.', 'leitvia-studio' ) );
 					}
-				} elseif ( self::is_file_name( strtolower( $alt ), $file ) ) {
+				} elseif ( self::is_file_name( mb_strtolower( $alt ), $file ) ) {
 					$findings[] = self::finding( 'leitvia/alt-text', 'error', $id, __( 'The alt text is a file name.', 'leitvia-studio' ), __( 'Describe what the image shows in a short sentence.', 'leitvia-studio' ) );
 				}
 			}
@@ -583,8 +583,9 @@ final class Content_Checks {
 	/**
 	 * Text in square brackets that starts with a capital letter, such as [IBAN] or [Register court and number]: kits and
 	 * patterns mark with it what the person still has to fill in. A block bound to a site setting counts with the value
-	 * it shows. Code and preformatted blocks are skipped, so are shortcodes (lower case) and escaped [[name]]. A warning
-	 * per block.
+	 * it shows. Code and preformatted blocks are skipped, so are text in <code> and <pre>, shortcodes (lower case) and
+	 * escaped [[name]]. A warning per block, also for a shortcode block that still holds [shortcode] of an insert
+	 * without text.
 	 *
 	 * @param string               $content Block markup.
 	 * @param array<string, mixed> $context Context.
@@ -599,7 +600,14 @@ final class Content_Checks {
 			if ( in_array( $block['blockName'], array( 'core/code', 'core/preformatted' ), true ) ) {
 				continue;
 			}
+			// A shortcode block inserted without text (Block_Edit) waits for the shortcode of a plugin.
+			if ( 'core/shortcode' === $block['blockName'] && '[shortcode]' === trim( (string) $block['innerHTML'] ) && ! shortcode_exists( 'shortcode' ) ) {
+				$findings[] = self::finding( 'leitvia/placeholders', 'warning', (string) $id, __( 'The shortcode block still holds the placeholder [shortcode].', 'leitvia-studio' ), __( 'Put the shortcode of the plugin in with leitvia/update-block (text), replace the block with the block of the plugin (replace), or remove it.', 'leitvia-studio' ) );
+				continue;
+			}
 			$html = str_contains( (string) wp_json_encode( $block['attrs']['metadata']['bindings'] ?? array() ), '"leitvia/setting"' ) ? render_block( $block ) : self::html( $block );
+			// Text in <code> and <pre> is code a text explains, such as the section [Init] of a configuration.
+			$html = (string) preg_replace( '#<(code|pre)\b[^>]*>.*?</\1>#is', '', $html );
 			$text = html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 			if ( preg_match_all( '/(?<!\[)\[(\p{Lu}[^\[\]\n]{0,60})\](?!\])/u', $text, $matches ) ) {
 				$findings[] = self::finding(
@@ -681,6 +689,28 @@ final class Content_Checks {
 			}
 		}
 		return array_values( $found );
+	}
+
+	/**
+	 * Registered shortcodes in the content as [name], once each; shortcodes in code and preformatted blocks are examples.
+	 *
+	 * @param string $content Block markup.
+	 * @return list<string>
+	 */
+	private static function plugin_shortcodes( string $content ): array {
+		$found = array();
+		foreach ( self::walk( $content ) as [ $block ] ) {
+			if ( in_array( $block['blockName'], array( 'core/code', 'core/preformatted' ), true ) ) {
+				continue;
+			}
+			preg_match_all( '#(?<!\[)\[([a-z][a-z0-9_-]*)[\s/\]]#', self::html( $block ), $matches );
+			foreach ( $matches[1] as $name ) {
+				if ( shortcode_exists( $name ) ) {
+					$found[ '[' . $name . ']' ] = true;
+				}
+			}
+		}
+		return array_keys( $found );
 	}
 
 	/**
@@ -822,6 +852,11 @@ final class Content_Checks {
 	}
 
 	/**
+	 * Codes of findings that are notes: reported with the write, they hold nothing back (Pipeline::write()).
+	 */
+	public const NOTE_CODES = array( 'leitvia_anchor_of_plugin', 'leitvia_h1_of_plugin' );
+
+	/**
 	 * Ids a link may point to that the template gives the page, not the content.
 	 */
 	public const PAGE_IDS = array( 'top', 'main', 'content', 'wp--skip-link--target', 'comments', 'respond', 'leitvia-consent' );
@@ -871,6 +906,10 @@ final class Content_Checks {
 				}
 				$found = Table_Of_Contents::anchor_part( $post, $anchor );
 				if ( $found === $part ) {
+					continue;
+				}
+				if ( 0 === $found && self::plugin_output( $post ) ) {
+					$findings[] = self::anchor_of_plugin( $anchor, (string) $id, $post->ID );
 					continue;
 				}
 				$address    = 0 === $found ? '' : Normalize::part_address( $post, $anchor );
@@ -925,6 +964,9 @@ final class Content_Checks {
 		if ( ! $page instanceof \WP_Post || 0 !== Table_Of_Contents::anchor_part( $page, $anchor ) ) {
 			return null;
 		}
+		if ( self::plugin_output( $page ) ) {
+			return self::anchor_of_plugin( $anchor, $id, $target );
+		}
 		return array(
 			'code'   => 'leitvia_anchor_missing_elsewhere',
 			'anchor' => $anchor,
@@ -937,6 +979,49 @@ final class Content_Checks {
 			sprintf( __( 'The link to %1$s#%2$s finds no such anchor on that page.', 'leitvia-studio' ), $address, $anchor ),
 			/* translators: %d: post ID of the target page. */
 			sprintf( __( 'Link to an id of a heading on that page (leitvia/get-page-outline with post %d), give the heading that id, or link to the page without the anchor.', 'leitvia-studio' ), $target )
+		);
+	}
+
+	/**
+	 * Whether a page shows the output of another plugin (a shortcode it registered, a shortcode block or a block of
+	 * another namespace than core and Leitvia): its ids may come from that output at runtime, which the check cannot see.
+	 *
+	 * @param \WP_Post $page Page.
+	 */
+	private static function plugin_output( \WP_Post $page ): bool {
+		$content = (string) $page->post_content;
+		if ( str_contains( $content, '[' ) && preg_match( '/' . get_shortcode_regex() . '/', $content ) ) {
+			return true;
+		}
+		foreach ( self::walk( $content ) as [ $block ] ) {
+			if ( 'core/shortcode' === $block['blockName'] || ( null !== $block['blockName'] && ! preg_match( '#^(core|leitvia(?:-[a-z]+)?)/#', (string) $block['blockName'] ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Note leitvia_anchor_of_plugin for a link to an anchor the content lacks on a page with the output of a plugin:
+	 * reported, but it holds the write back as little as sample text does (Pipeline::write()).
+	 *
+	 * @param string $anchor Anchor.
+	 * @param string $id     Block ID of the link.
+	 * @param int    $target Post ID of the page.
+	 * @return array<string, mixed>
+	 */
+	private static function anchor_of_plugin( string $anchor, string $id, int $target ): array {
+		return array(
+			'code'   => self::NOTE_CODES[0],
+			'anchor' => $anchor,
+			'target' => $target,
+		) + self::finding(
+			'leitvia/anchors',
+			'warning',
+			$id,
+			/* translators: %s: anchor, for example #arrival. */
+			sprintf( __( 'Note: the content of the page has no anchor #%s, but a plugin shows its output there and may set it.', 'leitvia-studio' ), $anchor ),
+			__( 'Open the page and check that the link lands; nothing else to do when it does.', 'leitvia-studio' )
 		);
 	}
 
@@ -1314,6 +1399,7 @@ final class Content_Checks {
 			$pairs[ $pair['fg'] . '|' . $pair['bg'] ] = true;
 		}
 		$palette = null;
+		$soft    = null;
 		foreach ( self::grounds( parse_blocks( $content ), 'p:', null, false ) as [ $block, $id, $bg, $band ] ) {
 			$fg  = $block['attrs']['textColor'] ?? null;
 			$own = isset( $block['attrs']['backgroundColor'] );
@@ -1321,7 +1407,14 @@ final class Content_Checks {
 				continue;
 			}
 			$palette ??= (array) wp_get_global_settings( array( 'color', 'palette', 'theme' ) );
-			$pair      = array(
+			// accent-soft and on-accent-soft without a preset render as their fallback role (Block_Edit::SOFT_COLORS).
+			$soft ??= array_diff_key( array_intersect_key( array_column( (array) ( leitvia_studio_contract()->data()['optionalRoles']['color'] ?? array() ), 'fallback', 'slug' ), array_flip( Block_Edit::SOFT_COLORS ) ), array_flip( array_column( $palette, 'slug' ) ) );
+			$fg     = $soft[ $fg ] ?? $fg;
+			$bg     = $soft[ $bg ] ?? $bg;
+			if ( isset( $pairs[ $fg . '|' . $bg ] ) ) {
+				continue;
+			}
+			$pair = array(
 				'fg'  => $fg,
 				'bg'  => $bg,
 				'min' => 4.5,
@@ -1388,7 +1481,14 @@ final class Content_Checks {
 		}
 		$findings = array();
 		$h1       = $found['H1'] ?? 0;
-		if ( 1 !== $h1 ) {
+		// Shortcodes render only with the_content, not in this check, and their output may depend on the visitor (a
+		// login form, a customer portal): the h1 they print is not counted here, so a page without an h1 of its own
+		// but with a shortcode of a plugin gets a note to check the rendered page instead of an error.
+		$shortcodes = 0 === $h1 ? self::plugin_shortcodes( $content ) : array();
+		if ( $shortcodes ) {
+			/* translators: 1: template slug, 2: shortcodes, comma separated. */
+			$findings[] = array( 'code' => 'leitvia_h1_of_plugin' ) + self::finding( 'leitvia/page-structure', 'warning', '', sprintf( __( 'The page has no h1 of its own with the template %1$s; the h1 has to come from the output of %2$s.', 'leitvia-studio' ), $template->slug, implode( ', ', $shortcodes ) ), __( 'Open the page as a visitor would and check that the plugin prints exactly one h1.', 'leitvia-studio' ) );
+		} elseif ( 1 !== $h1 ) {
 			/* translators: 1: number of h1 headings, 2: template slug. */
 			$findings[] = self::finding( 'leitvia/page-structure', 'error', '', sprintf( __( 'The page has %1$d h1 headings with the template %2$s, it needs exactly one.', 'leitvia-studio' ), $h1, $template->slug ), $h1 ? __( 'Change the extra h1 headings to h2.', 'leitvia-studio' ) : __( 'Start the content with an h1, for example in the hero.', 'leitvia-studio' ) );
 		}
@@ -1822,11 +1922,17 @@ final class Content_Checks {
 
 	/**
 	 * Whether an alt text is a file name: the image file with or without extension, or any name with an image extension.
+	 * The name of the site or of the copyright holder is no file name, even when the file carries it, as acme.png the
+	 * logo of Acme: that name is the right alt text of a logo.
 	 *
 	 * @param string $alt  Alt text, lowercase.
 	 * @param string $file File name of the image, lowercase.
 	 */
 	private static function is_file_name( string $alt, string $file ): bool {
+		$names = array( get_bloginfo( 'name' ), (string) leitvia_studio_setting( 'organization_copyright_holder' ) );
+		if ( in_array( $alt, array_map( static fn( string $name ): string => mb_strtolower( trim( wp_specialchars_decode( $name, ENT_QUOTES ) ) ), $names ), true ) ) {
+			return false;
+		}
 		if ( '' !== $file && in_array( $alt, array( $file, (string) pathinfo( $file, PATHINFO_FILENAME ) ), true ) ) {
 			return true;
 		}

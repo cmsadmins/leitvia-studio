@@ -9,7 +9,7 @@ Read it before you write the edits of step 4.
 - Some blocks hold text you cannot change with a `text` edit: a text with more than one link. Use those patterns only when their sample text fits, otherwise choose another pattern of the same role. The attribution of a quote (`cite`) and the question of a details block (`summary`) take a `text` edit at the quote or details block itself, the caption of an image, video, audio, gallery, table or embed a `caption` edit at that block.
 - Keep to the text lengths of the plan; longer texts break the layout of the pattern.
 - Write in the language of the page. Headings hyphenate on their own (words from 12 letters, at least 5 on each side): never put soft hyphens (`&shy;`) into a heading or a title. Paragraphs and lists hyphenate words of ten letters or more, table cells every word, wherever the language has a dictionary; pages in easy language keep words whole.
-- A page in another language than the site needs its own document language, which core cannot set per page; tell the person, who decides on a language plugin.
+- Text in another language than the site: `language` of `leitvia/set-page-structure` for a whole page, `leitviaLang` on the group of one part, such as the English version below a German legal text ([attributes](block-edits-attributes.md)). Translated pages need a language plugin; tell the person.
 - No review notes or HTML comments in block markup; open questions go into your report.
 - A motto below the h1 of the stage takes the paragraph style Claim (`is-style-claim`), never a heading or a font set by hand; one per page at most.
 - A long quote takes the style Compact (`is-style-compact`). A dark stage: `is-style-inverse` on its outer group.

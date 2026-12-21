@@ -1053,6 +1053,11 @@ trailer
 		);
 		$this->assertIsArray( $logo, is_wp_error( $logo ) ? $logo->get_error_message() : '' );
 		$this->assertArrayNotHasKey( 'width', $logo['attrs'] );
+
+		// Breadcrumbs go into the hero of a page by insert; the template then leaves its own out.
+		$crumbs = LeitviaStudio\Gateway\Block_Edit::build( array( 'block' => 'core/breadcrumbs' ), array(), 'core/group' );
+		$this->assertIsArray( $crumbs, is_wp_error( $crumbs ) ? $crumbs->get_error_message() : '' );
+		$this->assertSame( 'core/breadcrumbs', $crumbs['blockName'] );
 	}
 
 	/**

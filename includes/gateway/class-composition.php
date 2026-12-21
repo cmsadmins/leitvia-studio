@@ -17,6 +17,7 @@ defined( 'ABSPATH' ) || exit;
  * tests/fixtures/composition keep PHP and Node equal. A page is the list of pattern slugs of its sections; patterns
  * with role frame are skipped, slugs the contract does not list count as unknownPattern. Approved Lab patterns
  * (block:<ID>) join the contract as labPatterns, see lab(); one without composition is known but outside the rhythm.
+ * Lab patterns and patterns outside the contract that wait for approval join with pending: pendingPattern, no points.
  *
  * Blocks without a pattern are running text, see prose(): paragraphs, lists, images, galleries, accordions or a group
  * of them. They are no section and no finding; the sections before and after them are no neighbors, and an image, a
@@ -48,6 +49,12 @@ final class Composition {
 	 * Post meta with the type of the page frame of a page, set by compose-page and set-page-structure.
 	 */
 	public const FRAME_META = '_leitvia_page_frame';
+
+	/**
+	 * Post meta with the reason a page follows an approved design (compose-page, set-page-structure with design): the
+	 * check leitvia/composition then holds no write of it back below the minimum score.
+	 */
+	public const DESIGN_META = '_leitvia_design_reason';
 
 	/**
 	 * Findings about the sections a page frame needs or recommends; they name no section of the page.
@@ -136,8 +143,13 @@ final class Composition {
 		$sections = array();
 		foreach ( array_values( $slugs ) as $index => $slug ) {
 			$pattern = $by_slug[ $slug ] ?? null;
-			$prose   = ! $pattern && self::prose( (string) $slug, $contract );
-			$lead    = $lead && ! $pattern;
+			if ( isset( $pattern['pending'] ) ) {
+				// The approval is no matter of design: a finding without points, the section counts as it will once approved.
+				/* translators: 1: section number, 2: pattern reference. */
+				$add( 'pendingPattern', $index, sprintf( __( 'Section %1$d uses %2$s, which waits for approval in the Pattern Lab; the score leaves the approval out.', 'leitvia-studio' ), $index + 1, $slug ) );
+			}
+			$prose = ! $pattern && self::prose( (string) $slug, $contract );
+			$lead  = $lead && ! $pattern;
 			if ( $prose && ( $titled || ! $lead ) ) {
 				$fresh  = true;
 				$relief = $relief || in_array( $slug, self::MEDIA_BLOCKS, true );
@@ -291,6 +303,20 @@ final class Composition {
 	}
 
 	/**
+	 * Second part of the message for a page frame the contract does not list, after "The contract has no page frame of
+	 * this type.": the frames it lists, and those without required sections, which also fit an internal page such as a
+	 * style guide.
+	 *
+	 * @param array<string, mixed> $contract Contract data.
+	 */
+	public static function frame_list( array $contract ): string {
+		$frames = array_filter( (array) ( $contract['pageFrames'] ?? array() ), 'is_array' );
+		$free   = array_filter( $frames, static fn( array $frame ): bool => empty( $frame['requires'] ) );
+		/* translators: 1: types of the page frames of the contract, such as home, service, about, 2: those of them without required sections. */
+		return ' ' . sprintf( __( 'Page frames: %1$s. Without required sections: %2$s; one of these also fits an internal page such as a style guide.', 'leitvia-studio' ), implode( ', ', array_column( $frames, 'type' ) ), implode( ', ', array_column( $free, 'type' ) ) );
+	}
+
+	/**
 	 * The page frame of a type, null for '' or a type the contract does not list.
 	 *
 	 * @param string               $type     Page frame type.
@@ -401,8 +427,10 @@ final class Composition {
 	/**
 	 * Contract data with labPatterns: the approved Lab patterns among the slugs, each with area and composition of the
 	 * theme pattern it varies, itself or through the Lab pattern it is a variant of, and the approved patterns outside
-	 * the contract whose approval set a composition, with that composition and provides. Drafts, patterns in review,
-	 * unreviewed and deprecated ones stay unknown.
+	 * the contract whose approval set a composition, with that composition and provides. Lab drafts, Lab patterns in
+	 * review and unreviewed patterns outside the contract join with pending (their effective status): check() names them
+	 * as pendingPattern without points, so the score rates the design and not the approval. Deprecated and deleted
+	 * ones stay unknown.
 	 *
 	 * @param string[]             $slugs    Pattern slugs.
 	 * @param array<string, mixed> $contract Contract data.
@@ -413,7 +441,14 @@ final class Composition {
 		foreach ( array_unique( $slugs ) as $slug ) {
 			$slug = (string) $slug;
 			$id   = preg_match( '/^block:([1-9]\d*)$/D', $slug, $match ) ? (int) $match[1] : 0;
-			if ( $id && 'wp_block' === get_post_type( $id ) && 'approved' === Status::effective( $slug ) ) {
+			$ref  = $id ? $slug : 'pattern:' . $slug;
+			$own  = $id && 'wp_block' === get_post_type( $id ) && 'trash' !== get_post_status( $id );
+			if ( ( $own || ( ! $id && Foreign_Patterns::is_foreign( $slug ) ) ) && 'deprecated' !== Status::own( $ref ) && 'approved' !== Status::effective( $ref ) ) {
+				$lab[] = array(
+					'slug'    => $slug,
+					'pending' => Status::effective( $ref ),
+				) + ( $own ? self::source( $id, $contract ) : array( 'area' => '' ) );
+			} elseif ( $own && 'approved' === Status::effective( $slug ) ) {
 				$lab[] = array( 'slug' => $slug ) + self::source( $id, $contract );
 			} elseif ( ! $id && Foreign_Patterns::is_foreign( $slug ) && 'approved' === Status::effective( 'pattern:' . $slug ) ) {
 				$review = Foreign_Patterns::review( $slug );
@@ -733,16 +768,18 @@ final class Composition {
 	 * post, below the score of the saved page. Pages without patterns and post types without a front end are skipped.
 	 *
 	 * @param string               $content Block markup.
-	 * @param array<string, mixed> $context post, post_type, ability, template, frame (else the frame of the saved page).
+	 * @param array<string, mixed> $context post, post_type, ability, template, frame (else the frame of the saved page),
+	 *                                      design (else the design reason of the saved page): with a reason no warning.
 	 * @return list<array<string, mixed>>
 	 */
 	public static function page( string $content, array $context ): array {
 		$contract = leitvia_studio_contract();
 		$slugs    = is_post_type_viewable( (string) ( $context['post_type'] ?? '' ) ) ? self::sections( $content ) : array();
-		if ( ! $slugs || ! $contract->is_valid() ) {
+		$post     = (int) ( $context['post'] ?? 0 );
+		$design   = (string) ( $context['design'] ?? ( $post ? get_post_meta( $post, self::DESIGN_META, true ) : '' ) );
+		if ( ! $slugs || ! $contract->is_valid() || '' !== $design ) {
 			return array();
 		}
-		$post     = (int) ( $context['post'] ?? 0 );
 		$template = (string) ( $context['template'] ?? ( $post ? get_page_template_slug( $post ) : '' ) );
 		$frame    = (string) ( $context['frame'] ?? ( $post ? get_post_meta( $post, self::FRAME_META, true ) : '' ) );
 		// A write is measured against the saved page too; the audit reports the saved page as it is.

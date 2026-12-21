@@ -115,7 +115,7 @@ final class Read_Plan {
 		$points = array_values( array_filter( array_map( static fn( $p ): string => sanitize_text_field( (string) $p ), array_slice( (array) ( $input['points'] ?? array() ), 0, self::MAX_POINTS ) ) ) );
 		$frame  = self::frame( (string) ( $input['frame'] ?? '' ), $goal );
 		if ( ! $frame ) {
-			return Gateway\Rejection::make( 'leitvia_invalid_input', __( 'The contract has no page frame of this type.', 'leitvia-studio' ), 400, 'input', array(), 'leitvia/get-contract', 'once' );
+			return Gateway\Rejection::make( 'leitvia_invalid_input', __( 'The contract has no page frame of this type.', 'leitvia-studio' ) . Gateway\Composition::frame_list( leitvia_studio_contract()->data() ), 400, 'input', array(), 'leitvia/get-contract', 'once' );
 		}
 		$plan = self::rules( $frame, $points );
 		if ( ! filter_var( $input['ai'] ?? false, FILTER_VALIDATE_BOOLEAN ) ) {

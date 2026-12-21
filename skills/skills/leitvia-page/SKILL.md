@@ -32,7 +32,7 @@ You turn a goal and a few content points into a page that reads as designed: a c
 - Every text you write passes the anti-AI gate and the SEO and GEO gate before you send it, and every page the layout rules of the anti-AI gate (never two sections of the same build in a row, numbers only for a real sequence): [text gates](references/text-gates.md).
 - Every teaser card ends in a call to action; keep it and give it a target ([links](references/content.md#links)).
 - Replace every sample text of every pattern you use, and never fill a slot with an assumption about the business ([content rules](references/content.md#texts)).
-- **Save context.** Read a design file, concept or SEO brief page by page, only the part of the page you build. Look at an image only when you choose it; alt text comes from the design. Fetch a pattern by slug with `leitvia/get-pattern`, or search with `leitvia/list-patterns` (`search`, `role`, `area`, `source`, `fields: compact`) instead of paging through all of them. Write large answers to a file. Several pages run as one task per page.
+- **Save context.** Read a design file, concept or SEO brief page by page, only the part you build; look at an image only when you choose it. Fetch a pattern by slug (`leitvia/get-pattern`) or with a filtered `leitvia/list-patterns`, never page after page. One task per page.
 
 ## Procedure
 
@@ -41,12 +41,12 @@ You turn a goal and a few content points into a page that reads as designed: a c
 Collect, before any call: the goal of the page (what should a visitor do), the content points, the audience, the language of the page, the links the buttons should lead to, and the images you may use. Facts you do not have stay open questions. Then read:
 
 - `leitvia/get-contract`: `contract.pageFrames` (frame types, their template, slots and the section kinds they require or recommend), `contract.sectionKinds`, `contract.compositionRules`, `contract.templates`, `contract.roles` and `contract.blockStyles`.
-- `leitvia/list-patterns`: filter by `search` (words in slug, title or description), `role`, `tone`, `layout`, `provides` (a section kind such as `faq`), `area` or `source`; `fields: compact` returns only slug, title, area and role, enough to choose. Each full item has `composition`, `images`, `useWhen`, `avoidWhen`, `provides`, `continues`, `status`, `replacedBy` and `successor` (the newer form of an older pattern that stays approved, [sections with icons](references/icon-sections.md)). Use only patterns with `status` `approved` ([why](../../handbook/README.md#read-before-write)); narrow the filter before you page up to `pages` (20 per page); the resource `leitvia://patterns` holds every page in full, read it only into a file.
+- `leitvia/list-patterns`: filter by `search`, `role`, `tone`, `layout`, `provides` (a section kind such as `faq`), `area` or `source`; `fields: compact` (slug, title, area, role) is enough to choose. A full item adds `composition`, `images`, `useWhen`, `avoidWhen`, `status`, `replacedBy` and `successor` ([sections with icons](references/icon-sections.md)). Use only patterns with `status` `approved` ([why](../../handbook/README.md#read-before-write)); `leitvia://patterns` holds every page, read it only into a file.
 - [`leitvia/list-building-blocks`](../../handbook/abilities/leitvia-list-building-blocks.md): a pattern in `patterns` of a block with `installed: false` shows nothing until the block is on the site. Add just that block with [`leitvia/add-building-block`](../../handbook/abilities/leitvia-add-building-block.md) (`name`, your `package` key; sample entries come as drafts) once the person agreed, never a whole recipe: a recipe also replaces design, header and front page.
 
 ### 2. Plan the outline
 
-Call `leitvia/plan-page` with `goal`, `points` and `frame` (`home`, `service`, `hub`, `topic`, `audience`, `about`, `contact`, `article`). A hub is the overview of a topic with offers (prices and steps), a topic page the overview of a place or a topic without them, an audience page is for one group of people; all three have sections they require: [page frames with required sections](references/composition.md#page-frames-with-required-sections). Without an AI connector the plan comes from the rules of the contract (`source: rules`) and is the same for the same input; that is normal, not a fault. The rules leave out patterns that need images while the media library has none, post teasers below three posts, and proof or offer patterns, which carry facts of the person; on a shop the home plan uses the shop patterns. Leave `ai` false unless the person wants the goal and points sent to the AI provider the site owner set up.
+Call `leitvia/plan-page` with `goal`, `points` and `frame` (`home`, `service`, `hub`, `topic`, `audience`, `about`, `contact`, `tool`, `article`). A hub is the overview of a topic with offers (prices and steps), a topic page the overview of a place or a topic without them, an audience page is for one group of people, a tool page holds a plugin output; all four have sections they require: [page frames with required sections](references/composition.md#page-frames-with-required-sections). Without an AI connector the plan comes from the rules of the contract (`source: rules`) and is the same for the same input; that is normal, not a fault. The rules leave out patterns that need images while the media library has none, post teasers below three posts, and proof or offer patterns, which carry facts of the person; on a shop the home plan uses the shop patterns. Leave `ai` false unless the person wants the goal and points sent to the AI provider the site owner set up.
 
 The plan gives per section the pattern, its role, its slot, text lengths (`length.heading`, `length.text` in characters) and the points it carries. Replace a planned section when:
 
@@ -54,6 +54,7 @@ The plan gives per section the pattern, its role, its slot, text lengths (`lengt
 - it has texts you cannot replace, for example a caption;
 - its `avoidWhen` matches your content, or it needs an image you do not have;
 - visitors should write from the page: [contact form](references/contact-form.md).
+- it holds the output of a plugin: [tool and plugin pages](references/plugin-output.md).
 
 Pick the replacement with the same `role` from `leitvia/list-patterns`, and prefer the one whose `tone` and `layout` differ from both neighbors. Show the outline (section, pattern, what it says) to the person before you build: checkpoint **Outline confirmed**.
 
@@ -75,8 +76,7 @@ A post or an entry of a post type of the content model is no page: `leitvia/comp
 
 ## Verification
 
-- `leitvia/check-composition` with `post` set to the new page: the score must match the score of the outline.
-- `leitvia/get-page-outline` with `post`: status, template and the sections.
+- `leitvia/check-composition` with `post`: the score matches the outline. `leitvia/get-page-outline` only when status, template or sections are in doubt.
 - `leitvia/audit-site` for published pages: pass the ID before the page as `after` and `limit: 1`, or page through with `next`. The page needs no findings.
 - When the page is live, run the [page check](../leitvia-a11y/references/page-check.md) on its URL: 1920 to 320 px, axe, other hosts.
 - Before a site goes to a person, the skill `leitvia-audit` checks every block, every page and the site as a whole.
@@ -95,13 +95,13 @@ Page ID, URL, `mode` of the write as the result says it (never live when it says
 
 ## Escalation
 
-Stop and ask the person at these checkpoints, then continue with the answer:
+Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)), then continue with the answer or the state reached:
 
-- **Brief unclear:** goal, audience, language or link targets are missing.
-- **Outline confirmed:** show the sections with pattern and content before `leitvia/compose-page`.
-- **Facts from the person:** prices, legal texts (imprint, privacy, terms, withdrawal, accessibility statement), company name, address, phone, e-mail, register numbers, opening hours, figures, testimonials and team members; a missing fact is a question in your report, never a placeholder. The pipeline also holds writes of the content kinds `prices`, `legal` and `organization` at least as suggestions for a person.
-- **Score still too low:** below `min_score` after the one revision.
-- **Held for a person:** the result says `package` or `draft` and the person expected a live page. Give the package ID; a person applies it in the inbox.
+- **Brief unclear** (approval): goal, audience, language or link targets are missing.
+- **Outline confirmed** (approval): show the sections with pattern and content before `leitvia/compose-page`.
+- **Facts from the person** (approval): prices, legal texts (imprint, privacy, terms, withdrawal, accessibility statement), company name, address, phone, e-mail, register numbers, opening hours, figures, testimonials and team members; a missing fact is a question in your report, never a placeholder. The pipeline also holds writes of the content kinds `prices`, `legal` and `organization` at least as suggestions for a person.
+- **Score still too low** (approval): below `min_score` after the one revision.
+- **Held for a person** (state): the result says `package` or `draft` and the person expected a live page. Give the package ID; a person applies it in the inbox.
 
 ## Unattended
 

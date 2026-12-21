@@ -96,11 +96,11 @@ Write the report in the chat, in the language of the person:
 
 ## Escalation
 
-Stop and ask the person at these checkpoints, then continue with the answer:
+Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)), then continue with the answer or the state reached:
 
-- **Plan confirmed:** the products and changes of step 2, before the first write.
-- **Facts from the person:** prices, product facts or claims without a source, and every computed sale price.
-- **Package applied:** the person reviews and applies the package in the inbox before you check the shop or set images of a second package.
+- **Plan confirmed** (approval): the products and changes of step 2, before the first write.
+- **Facts from the person** (approval): prices, product facts or claims without a source, and every computed sale price.
+- **Package applied** (state): the package is applied, by the person in the inbox or by a host that applies packages itself, before you check the shop or set images of a second package.
 
 ## Unattended
 

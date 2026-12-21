@@ -14,8 +14,8 @@ defined( 'ABSPATH' ) || exit;
  * it lags behind a release: translate.wordpress.org learns new strings only with the release and translates them
  * later. So the zip fills what the pack lacks, string by string, in PHP as in scripts; a string the pack has keeps
  * its translation. PHP strings need only the header Domain Path when there is no pack; scripts are looked up in
- * WP_LANG_DIR alone, so they go through the filters here. The zip holds de_DE only: de_DE_formal, de_AT, de_CH and
- * the other German variants read that file for every string their own pack lacks instead of showing English.
+ * WP_LANG_DIR alone, so they go through the filters here. The zip holds de_DE, fr_FR and es_ES; de_DE_formal, de_AT,
+ * de_CH and the other German variants read de_DE for every string their own pack lacks instead of showing English.
  * ponytail: after switch_to_locale() core loads the pack of the new locale alone; mails in another language may show
  * a new string in English until the pack has it.
  */
@@ -37,11 +37,13 @@ final class Translations {
 	 * after_setup_theme, the earliest point core allows loading a domain.
 	 */
 	public static function load(): void {
-		if ( ! str_starts_with( determine_locale(), 'de_' ) ) {
+		$locale = determine_locale();
+		$file   = dirname( LEITVIA_STUDIO_FILE ) . '/languages/' . self::DOMAIN . '-' . ( str_starts_with( $locale, 'de_' ) ? 'de_DE' : $locale ) . '.mo';
+		if ( ! is_readable( $file ) ) {
 			return;
 		}
 		get_translations_for_domain( self::DOMAIN );
-		load_textdomain( self::DOMAIN, dirname( LEITVIA_STUDIO_FILE ) . '/languages/' . self::DOMAIN . '-de_DE.mo' );
+		load_textdomain( self::DOMAIN, $file );
 	}
 
 	/**

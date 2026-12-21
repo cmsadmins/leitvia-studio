@@ -94,6 +94,120 @@ final class Faq {
 	}
 
 	/**
+	 * Markup of a new section with the questions of the old one, for replace-pattern with carry: the details blocks
+	 * beside the first one of the new section give way to one per details block of the old section, in order, each
+	 * with its summary, anchor and answer blocks (paragraphs and lists in the muted body text of the pattern), built
+	 * like the first details block of the new section (open) or like its second. So questions and answers move over as
+	 * pairs, and there are as many as before. A details block an edit changed ($keep) stays at its place. null when
+	 * either section has no details block.
+	 *
+	 * @param array<mixed> $old    Parsed old section.
+	 * @param string       $markup Markup of the new section.
+	 * @param string[]     $keep   Path IDs of blocks an edit changed.
+	 */
+	public static function carry( array $old, string $markup, array $keep ): ?string {
+		$questions = self::all_details( array( $old ) );
+		$blocks    = parse_blocks( $markup );
+		if ( ! $questions ) {
+			return null;
+		}
+		$index = 0;
+		foreach ( $blocks as $at => $block ) {
+			if ( null === $block['blockName'] && '' === trim( (string) $block['innerHTML'] ) ) {
+				continue;
+			}
+			$new = self::swap( $block, 'p:' . ( $index++ ), $questions, $keep );
+			if ( null !== $new ) {
+				$blocks[ $at ] = $new;
+				/**
+				 * The blocks of the section, swap() returns a parsed block.
+				 *
+				 * @var array<int|string, array{blockName: string|null, attrs: array<string, mixed>, innerBlocks: array<array<string, mixed>>, innerHTML: string, innerContent: array<string|null>}> $blocks
+				 */
+				return serialize_blocks( $blocks );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Details blocks in document order, not those inside another one.
+	 *
+	 * @param array<mixed> $blocks Parsed blocks.
+	 * @return list<array<string, mixed>>
+	 */
+	private static function all_details( array $blocks ): array {
+		$found = array();
+		foreach ( $blocks as $block ) {
+			if ( 'core/details' === $block['blockName'] ) {
+				$found[] = $block;
+				continue;
+			}
+			$found = array_merge( $found, self::all_details( (array) $block['innerBlocks'] ) );
+		}
+		return $found;
+	}
+
+	/**
+	 * The block with the questions in place of the details blocks of the parent of its first one, see carry(); null
+	 * when it holds none.
+	 *
+	 * @param array<string, mixed>       $block     Parsed block.
+	 * @param string                     $path      Its path ID.
+	 * @param list<array<string, mixed>> $questions Details blocks of the old section.
+	 * @param string[]                   $keep      Path IDs of blocks an edit changed.
+	 * @return array<string, mixed>|null
+	 */
+	private static function swap( array $block, string $path, array $questions, array $keep ): ?array {
+		$inner = (array) $block['innerBlocks'];
+		foreach ( $inner as $at => $child ) {
+			if ( 'core/details' !== $child['blockName'] ) {
+				$new = self::swap( $child, $path . '.' . $at, $questions, $keep );
+				if ( null !== $new ) {
+					$block['innerBlocks'][ $at ] = $new;
+					return $block;
+				}
+				continue;
+			}
+			$slots = array();
+			foreach ( $inner as $i => $sibling ) {
+				if ( 'core/details' === $sibling['blockName'] ) {
+					$here    = $path . '.' . $i;
+					$slots[] = array(
+						'block' => $sibling,
+						'kept'  => (bool) array_filter( $keep, static fn( string $edited ): bool => $edited === $here || str_starts_with( $edited, $here . '.' ) ),
+					);
+				}
+			}
+			$entries = array();
+			foreach ( $questions as $i => $question ) {
+				if ( isset( $slots[ $i ] ) && $slots[ $i ]['kept'] ) {
+					$entries[] = $slots[ $i ]['block'];
+					continue;
+				}
+				$summary   = preg_match( '#<summary\b[^>]*>(.*?)</summary>#is', (string) ( $question['innerContent'][0] ?? '' ), $match ) ? self::inline( $match[1] ) : '';
+				$entries[] = self::details( $slots[ 0 === $i ? 0 : min( 1, count( $slots ) - 1 ) ]['block'], $summary, (string) ( $question['attrs']['anchor'] ?? '' ), array_map( array( self::class, 'answer' ), self::named( (array) $question['innerBlocks'] ) ) );
+			}
+			// A question an edit set beyond those of the old section stays as well.
+			foreach ( array_slice( $slots, count( $questions ) ) as $slot ) {
+				if ( $slot['kept'] ) {
+					$entries[] = $slot['block'];
+				}
+			}
+			$children = array();
+			foreach ( $inner as $i => $sibling ) {
+				if ( 'core/details' !== $sibling['blockName'] ) {
+					$children[] = $sibling;
+				} elseif ( $i === $at ) {
+					$children = array_merge( $children, $entries );
+				}
+			}
+			return self::with_inner( $block, $children );
+		}
+		return null;
+	}
+
+	/**
 	 * The question of a block, null when it is none: html (inline markup without links), id (of a heading, else '')
 	 * and rest, an answer paragraph with the text after a bold question, null without one.
 	 *

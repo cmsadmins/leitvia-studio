@@ -120,14 +120,32 @@ final class Entry_View {
 	/**
 	 * Puts the overview page of the type between Home and the entry in the breadcrumbs of an entry of the model, when
 	 * the type has no archive. The overview is the first published page with a query of the type (entries.md), not
-	 * the front page. Runs on block_core_breadcrumbs_items.
+	 * the front page. With an archive its item is named like the published page at its address (a page that keeps the
+	 * base in a migration, see Registrar::hand_over()), with Polylang its translation in the current language, else
+	 * like the type in that language (languageLabels), not "<type> archives". Runs on block_core_breadcrumbs_items.
 	 *
 	 * @param array<int, array<string, mixed>> $items Breadcrumb items.
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function breadcrumbs( array $items ): array {
 		$type = is_singular() ? (string) get_post_type() : '';
-		if ( '' === $type || ! Registrar::owns_post_type( $type ) || get_post_type_archive_link( $type ) ) {
+		if ( '' === $type || ! Registrar::owns_post_type( $type ) ) {
+			return $items;
+		}
+		$archive = get_post_type_archive_link( $type );
+		if ( $archive ) {
+			$path = trim( substr( (string) wp_parse_url( $archive, PHP_URL_PATH ), strlen( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) ) ), '/' );
+			// With Polylang the archive carries the prefix of the language (de/docs); the page there is the translation.
+			$lang = Languages::current();
+			$path = '' !== $lang && str_starts_with( $path . '/', $lang . '/' ) ? substr( $path, strlen( $lang ) + 1 ) : $path;
+			$page = '' !== $path ? get_page_by_path( $path ) : null;
+			$page = $page instanceof \WP_Post && '' !== $lang && Languages::managed( 'page' ) ? get_post( Languages::translations( $page->ID )[ $lang ] ?? 0 ) : $page;
+			foreach ( $items as &$item ) {
+				if ( ( $item['url'] ?? '' ) === $archive ) {
+					$item['label'] = $page instanceof \WP_Post && 'publish' === $page->post_status ? get_the_title( $page ) : (string) get_post_type_object( $type )?->labels->name;
+				}
+			}
+			unset( $item );
 			return $items;
 		}
 		// ponytail: LIKE search over page content per entry view; store the overview page in the model if it gets slow.
@@ -296,6 +314,16 @@ final class Entry_View {
 		if ( ! $post || Registrar::is_repeater( $post->post_type ) || str_contains( $post->post_content, self::FACTS ) ) {
 			return $html;
 		}
+		/**
+		 * Filters whether the page of an entry lists its facts before its content; entryFacts false in the model turns
+		 * it off for a type, such as one whose content starts with a hero or whose template shows the facts.
+		 *
+		 * @param bool     $show Whether the facts show.
+		 * @param \WP_Post $post Entry.
+		 */
+		if ( ! apply_filters( 'leitvia_studio_entry_facts', false !== ( Model::current()['postTypes'][ $post->post_type ]['entryFacts'] ?? true ), $post ) ) {
+			return $html;
+		}
 		$rows = '';
 		preg_match_all( '#"source":"(?:leitvia/meta|core/post-meta)","args":\{"key":"([^"]+)"|"source":"leitvia/relation","args":\{"relation":"([^"]+)"#', $post->post_content, $bound );
 		foreach ( self::fact_rows( $post, array_values( array_filter( array_merge( $bound[1], $bound[2] ) ) ) ) as $row ) {
@@ -344,7 +372,7 @@ final class Entry_View {
 		foreach ( (array) ( $model['taxonomies'] ?? array() ) as $key => $taxonomy ) {
 			$terms = in_array( $post->post_type, (array) ( $taxonomy['postTypes'] ?? array() ), true ) ? get_the_terms( $post, (string) $key ) : false;
 			if ( is_array( $terms ) && $terms ) {
-				$rows[] = array( (string) ( 1 === count( $terms ) ? ( $taxonomy['singularLabel'] ?? $taxonomy['label'] ) : $taxonomy['label'] ), esc_html( implode( ', ', wp_list_pluck( $terms, 'name' ) ) ) );
+				$rows[] = array( Languages::label( (array) $taxonomy, ( 1 === count( $terms ) ? 'singularLabel' : 'label' ) ), esc_html( implode( ', ', wp_list_pluck( $terms, 'name' ) ) ) );
 			}
 		}
 		foreach ( (array) ( $model['relations'] ?? array() ) as $key => $relation ) {
@@ -373,7 +401,7 @@ final class Entry_View {
 			if ( $links ) {
 				// The name of the linked type; the label of the relation describes it for editors ("Speakers of the session").
 				$type   = (array) ( $model['postTypes'][ $other ] ?? array() );
-				$label  = 1 === count( $links ) ? ( $type['singularLabel'] ?? '' ) : ( $type['label'] ?? '' );
+				$label  = Languages::label( $type, ( 1 === count( $links ) ? 'singularLabel' : 'label' ) );
 				$rows[] = array( (string) ( '' !== (string) $label ? $label : ( $relation['label'] ?? $key ) ), implode( ', ', $links ) );
 			}
 		}

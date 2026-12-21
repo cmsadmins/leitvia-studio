@@ -94,6 +94,7 @@ $leitvia_studio_uninstall_site = static function (): void {
 	$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}leitvia_audit, {$wpdb->prefix}leitvia_snapshots, {$wpdb->prefix}leitvia_oauth_tokens" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Own tables, removed on uninstall.
 	delete_option( 'leitvia_studio_db' );
 	delete_option( 'leitvia_studio_rewrite_front' );
+	delete_option( 'leitvia_studio_translated_types' );
 	delete_option( 'leitvia_studio_gateway' );
 	delete_option( 'leitvia_studio_recipe_writes' );
 	delete_option( 'leitvia_studio_oauth_clients' );

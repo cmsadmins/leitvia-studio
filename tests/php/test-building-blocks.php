@@ -340,6 +340,30 @@ class Test_Building_Blocks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A stored setting gets bindable when the block declares it now and the site lacks the key (update-site-values then
+	 * writes it); its label stays, and a bindable false of the site stays too.
+	 */
+	public function test_refresh_joins_bindable_of_stored_setting(): void {
+		$block = self::block();
+		update_option( Model::OPTION, array( 'version' => 1 ) + $block['model'] );
+		$block['model']['settings']['notes_owner'] = array( 'bindable' => true ) + $block['model']['settings']['notes_owner'];
+		self::register_blocks( array( 'leitvia/notes' => $block ) );
+		$stored                                     = Model::stored();
+		$stored['settings']['notes_owner']['label'] = 'Keeper';
+		update_option( Model::OPTION, $stored );
+		Building_Blocks::refresh();
+		$setting = Model::stored()['settings']['notes_owner'];
+		$this->assertTrue( $setting['bindable'] );
+		$this->assertSame( 'Keeper', $setting['label'] );
+
+		$stored                                        = Model::stored();
+		$stored['settings']['notes_owner']['bindable'] = false;
+		update_option( Model::OPTION, $stored );
+		Building_Blocks::refresh();
+		$this->assertFalse( Model::stored()['settings']['notes_owner']['bindable'], 'a bindable false of the site stays' );
+	}
+
+	/**
 	 * GET /leitvia-studio/v1/building-blocks: people who may edit the theme get every block with its state.
 	 */
 	public function test_rest_list(): void {

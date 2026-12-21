@@ -159,12 +159,12 @@ final class Read_Audit {
 			false,
 			null,
 			true,
-			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class, pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' )
+			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' )
 		);
 	}
 
 	/**
-	 * One page of the audit: per post its ID, type, title, slug, page kind and findings, and the cursor.
+	 * One page of the audit: per post its ID, type, title, slug, path, page kind and findings, and the cursor.
 	 *
 	 * @param int $after Post ID to start after.
 	 * @param int $limit Posts per page, 1 to MAX_LIMIT.
@@ -339,17 +339,30 @@ final class Read_Audit {
 				/* translators: 1: link, 2: current address. */
 				: self::finding( 'leitvia/broken-link', sprintf( __( 'The link %1$s leads to the old address of %2$s.', 'leitvia-studio' ), $href, $to ), __( 'Repair it with leitvia/repair-links and auto.', 'leitvia-studio' ) );
 		}
-		foreach ( wp_list_filter( self::empty_links( $post ), array( 'in' => 'page' ) ) as $link ) {
-			$findings[] = self::finding(
-				'leitvia/empty-link',
-				'' !== $link['source']
-					/* translators: 1: link text, 2: href, 3: class of the element the link comes from. */
-					? sprintf( __( 'The page shows the link "%1$s" with the address "%2$s", which leads nowhere. It is not in the content; it comes from the element with the class "%3$s" (template or plugin).', 'leitvia-studio' ), $link['text'], $link['href'], $link['source'] )
-					/* translators: 1: link text, 2: href. */
-					: sprintf( __( 'The page shows the link "%1$s" with the address "%2$s", which leads nowhere. It is not in the content; it comes from the template or a plugin.', 'leitvia-studio' ), $link['text'], $link['href'] ),
-				__( 'Find the plugin setting or the block of the template that prints the link and give it its target, for example the page a legal plugin links to. Plugin settings are for a person.', 'leitvia-studio' ),
-				'error'
-			);
+		// Links of the blocks of the content are leitvia/anchors and leitvia/link-text; here what renders around them.
+		$links  = array_filter( self::empty_links( $post ), static fn( array $link ): bool => 'content' !== $link['in'] );
+		$hidden = $links ? self::hidden( $post ) : '';
+		foreach ( $links as $link ) {
+			$output  = 'output' === $link['in'];
+			$message = match ( true ) {
+				/* translators: 1: link text, 2: href, 3: class of the element the link comes from. */
+				$output && '' !== $link['source'] => sprintf( __( 'The content shows the link "%1$s" with the address "%2$s", which leads nowhere. It is no block of the page: a shortcode or a block of a plugin prints it (element with the class "%3$s").', 'leitvia-studio' ), $link['text'], $link['href'], $link['source'] ),
+				/* translators: 1: link text, 2: href. */
+				$output => sprintf( __( 'The content shows the link "%1$s" with the address "%2$s", which leads nowhere. It is no block of the page: a shortcode or a block of a plugin prints it.', 'leitvia-studio' ), $link['text'], $link['href'] ),
+				/* translators: 1: link text, 2: href, 3: class of the element the link comes from. */
+				'' !== $link['source'] => sprintf( __( 'The page shows the link "%1$s" with the address "%2$s", which leads nowhere. It is not in the content; it comes from the element with the class "%3$s" (template or plugin).', 'leitvia-studio' ), $link['text'], $link['href'], $link['source'] ),
+				/* translators: 1: link text, 2: href. */
+				default => sprintf( __( 'The page shows the link "%1$s" with the address "%2$s", which leads nowhere. It is not in the content; it comes from the template or a plugin.', 'leitvia-studio' ), $link['text'], $link['href'] ),
+			};
+			$fix = $output
+				? __( 'A note, no error: the plugin decides about the link. Ask a person about the setting of the plugin, or replace the shortcode with blocks with leitvia/update-content.', 'leitvia-studio' )
+				: __( 'Find the plugin setting or the block of the template that prints the link and give it its target, for example the page a legal plugin links to. Plugin settings are for a person.', 'leitvia-studio' );
+			if ( '' !== $hidden ) {
+				/* translators: %s: why visitors do not see the page, such as "its address shows Changelog (ID 2707)". */
+				$message .= ' ' . sprintf( __( 'Visitors do not see this page: %s.', 'leitvia-studio' ), $hidden );
+				$fix      = __( 'A note, no error: the page is kept but not shown. Ask the person whether it may go to the trash (leitvia/trash-content).', 'leitvia-studio' );
+			}
+			$findings[] = self::finding( 'leitvia/empty-link', $message, $fix, $output || '' !== $hidden ? 'notice' : 'error' );
 		}
 		$news = \LeitviaStudio\Seo\Related_News::untopical( $post->ID, $post->post_content );
 		if ( $news ) {
@@ -378,9 +391,53 @@ final class Read_Audit {
 			'type'     => $post->post_type,
 			'title'    => html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
 			'slug'     => $post->post_name,
+			'path'     => (string) wp_make_link_relative( (string) get_permalink( $post ) ),
 			'kind'     => $kind,
 			'findings' => $findings,
 		);
+	}
+
+	/**
+	 * One warning per cause instead of one per page: patterns published content uses that wait for an approval
+	 * (unreviewed), approved ones with a part that waits (changed) and ones that no longer exist (unknown), each with
+	 * the number of pages, the list of patterns with their pages (patterns), the address of the Pattern Lab (url) and
+	 * the way there; the page composition score leaves the approval out (pendingPattern, Gateway\Composition::lab()).
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	private static function waiting_patterns(): array {
+		$where    = \LeitviaStudio\Lab\Approval::where(
+			array(
+				'source' => 'user',
+				'status' => 'draft,review',
+			)
+		);
+		$findings = array();
+		foreach ( \LeitviaStudio\Lab\Approval::waiting() as $kind => $patterns ) {
+			$count = count( $patterns );
+			$pages = count( array_unique( array_merge( ...array_column( $patterns, 'pages' ) ) ) );
+			/* translators: %d: number of pages. */
+			$on = sprintf( _n( '%d page', '%d pages', $pages, 'leitvia-studio' ), $pages );
+			if ( 'unknown' === $kind ) {
+				/* translators: 1: number of patterns, 2: number of pages such as 3 pages. */
+				$message = sprintf( _n( '%1$d pattern used on %2$s no longer exists or is not registered.', '%1$d patterns used on %2$s no longer exist or are not registered.', $count, 'leitvia-studio' ), $count, $on );
+				$fix     = __( 'Replace each section with leitvia/replace-pattern, or restore the pattern.', 'leitvia-studio' );
+			} else {
+				$message = 'changed' === $kind
+					/* translators: 1: number of patterns, 2: number of pages such as 3 pages. */
+					? sprintf( _n( '%1$d approved pattern used on %2$s contains patterns that wait for approval.', '%1$d approved patterns used on %2$s contain patterns that wait for approval.', $count, 'leitvia-studio' ), $count, $on )
+					/* translators: 1: number of patterns, 2: number of pages such as 3 pages. */
+					: sprintf( _n( '%1$d pattern on %2$s waits for approval.', '%1$d patterns on %2$s wait for approval.', $count, 'leitvia-studio' ), $count, $on );
+				/* translators: 1: way through the admin menu, 2: address of the Pattern Lab, 3: roles such as Administrator. */
+				$fix = sprintf( __( 'A person approves them in the Pattern Lab, one by one or all at once: %1$s (%2$s). It takes the role %3$s. Agents cannot approve patterns; until then the page composition score leaves the approval out.', 'leitvia-studio' ), $where['path'], $where['url'], $where['roles'] );
+			}
+			$findings[] = self::finding( 'leitvia/pattern-approval', $message, $fix ) + array(
+				'kind'     => $kind,
+				'url'      => $where['url'],
+				'patterns' => array_slice( $patterns, 0, \LeitviaStudio\Lab\Approval::LISTED ),
+			);
+		}
+		return $findings;
 	}
 
 	/**
@@ -410,11 +467,17 @@ final class Read_Audit {
 			/* translators: %s: captcha add-ons and forms with a reCAPTCHA field. */
 			$findings[] = self::finding( 'leitvia/form-captcha', sprintf( __( 'Gravity Forms loads a captcha from another host: %s. The captcha sends the IP address and details of the device of every visitor of a form page to the provider, before anyone agrees.', 'leitvia-studio' ), implode( ', ', $captchas ) ), __( 'A person deactivates the captcha add-on or removes the reCAPTCHA field and keeps the honeypot of Gravity Forms on against spam.', 'leitvia-studio' ) );
 		}
-		foreach ( self::part_links() as $part => $texts ) {
-			/* translators: 1: slug of the template part, 2: texts of the links. */
-			$findings[] = self::finding( 'leitvia/empty-link', sprintf( __( 'The template part %1$s has links that lead nowhere (empty href or # without target): %2$s.', 'leitvia-studio' ), $part, implode( ', ', $texts ) ), __( 'Give each link its target with leitvia/update-template-part, or remove it.', 'leitvia-studio' ), 'error' );
+		foreach ( self::part_links() as $part => $found ) {
+			if ( $found['links'] ) {
+				/* translators: 1: slug of the template part, 2: texts of the links. */
+				$findings[] = self::finding( 'leitvia/empty-link', sprintf( __( 'The template part %1$s has links that lead nowhere (empty href or # without target): %2$s.', 'leitvia-studio' ), $part, implode( ', ', $found['links'] ) ), __( 'Give each link its target with leitvia/update-template-part, or remove it.', 'leitvia-studio' ), 'error' );
+			}
+			if ( $found['menu'] ) {
+				/* translators: 1: slug of the template part, 2: labels of the menu links. */
+				$findings[] = self::finding( 'leitvia/empty-link', sprintf( __( 'The template part %1$s has menu links without a target (no address or # alone): %2$s.', 'leitvia-studio' ), $part, implode( ', ', $found['menu'] ) ), __( 'Give each menu link its url with leitvia/update-template-part (edits at the path IDs of the links), or remove it.', 'leitvia-studio' ), 'error' );
+			}
 		}
-		array_push( $findings, ...self::mega_menus() );
+		array_push( $findings, ...self::mega_menus(), ...self::waiting_patterns() );
 		$terms = self::term_h1();
 		if ( $terms ) {
 			/* translators: %s: names of terms with their taxonomy, separated by commas. */
@@ -577,24 +640,43 @@ final class Read_Audit {
 	}
 
 	/**
-	 * Texts of the links that lead nowhere per header and footer template part, by slug; parts without such links are
-	 * left out. Navigation blocks are not rendered, as in Content_Checks::render_post().
+	 * Texts of the links that lead nowhere per header and footer template part, by slug (links), and apart from them
+	 * the labels of menu links without a target (menu); parts without either are left out. Navigation blocks are not
+	 * rendered, as in Content_Checks::render_post(); the links a navigation holds itself (no menu of its own, such as
+	 * the text links of the app header) count when they have no address or only "#", a sample link of a pattern,
+	 * which core renders as a link without href.
 	 *
-	 * @return array<string, list<string>>
+	 * @return array<string, array{links: list<string>, menu: list<string>}>
 	 */
 	private static function part_links(): array {
-		$skip  = static fn( $pre, array $block ) => 'core/navigation' === $block['blockName'] ? '' : $pre;
+		$menu  = array();
+		$skip  = static function ( $pre, array $block ) use ( &$menu ) {
+			if ( 'core/navigation' !== $block['blockName'] ) {
+				return $pre;
+			}
+			array_push( $menu, ...self::unlinked( (array) $block['innerBlocks'] ) );
+			return '';
+		};
 		$parts = array();
 		add_filter( 'pre_render_block', $skip, 10, 2 );
 		ob_start();
 		try {
 			foreach ( array( 'header', 'footer', 'mega-menu' ) as $area ) {
 				foreach ( get_block_templates( array( 'area' => $area ), 'wp_template_part' ) as $part ) {
+					/**
+					 * Labels the pre_render_block filter above adds by reference while the part renders.
+					 *
+					 * @var list<string> $menu
+					 */
+					$menu = array();
 					// verify-ignore: readonly -- renders the part in memory for its links; render callbacks write at most caches.
 					$links = Gateway\Content_Checks::empty_links( do_blocks( (string) $part->content ) );
 					$texts = array_values( array_unique( array_map( static fn( array $link ): string => '' !== $link['text'] ? $link['text'] : '"' . $link['href'] . '"', $links ) ) );
-					if ( $texts ) {
-						$parts[ (string) $part->slug ] = $texts;
+					if ( $texts || $menu ) {
+						$parts[ (string) $part->slug ] = array(
+							'links' => $texts,
+							'menu'  => array_values( array_unique( $menu ) ),
+						);
 					}
 				}
 			}
@@ -603,6 +685,26 @@ final class Read_Audit {
 			remove_filter( 'pre_render_block', $skip, 10 );
 		}
 		return $parts;
+	}
+
+	/**
+	 * Labels of the navigation links of a menu (submenus included) without an address or with "#" alone.
+	 *
+	 * @param array<int|string, mixed> $blocks Parsed inner blocks of a navigation.
+	 * @return list<string>
+	 */
+	private static function unlinked( array $blocks ): array {
+		$labels = array();
+		foreach ( $blocks as $block ) {
+			if ( ! is_array( $block ) ) {
+				continue;
+			}
+			if ( 'core/navigation-link' === ( $block['blockName'] ?? '' ) && in_array( trim( (string) ( $block['attrs']['url'] ?? '' ) ), array( '', '#' ), true ) ) {
+				$labels[] = trim( wp_strip_all_tags( (string) ( $block['attrs']['label'] ?? '' ) ) );
+			}
+			array_push( $labels, ...self::unlinked( (array) ( $block['innerBlocks'] ?? array() ) ) );
+		}
+		return $labels;
 	}
 
 	/**
@@ -813,8 +915,10 @@ final class Read_Audit {
 
 	/**
 	 * Links of a post that lead nowhere (Content_Checks::empty_links()) on its rendered page, each with in: content when
-	 * the content holds it, page when the template or a plugin prints it. A post visitors cannot see, or one without a
-	 * template, has the links of its content only.
+	 * the blocks of the content hold it, output when the content prints it as it renders (a shortcode, a block of a
+	 * plugin, a filter of the_content), page when the template or a plugin around the content prints it. A link dead on
+	 * the page is dead in the content alone too, since the content has fewer ids. A post visitors cannot see, or one
+	 * without a template, has the links of its content only.
 	 *
 	 * @param \WP_Post $post Post.
 	 * @return list<array{href: string, text: string, source: string, in: string}>
@@ -824,13 +928,49 @@ final class Read_Audit {
 		// verify-ignore: readonly -- render_post() renders the page in memory with do_blocks() for its links, no HTTP request; render callbacks write at most caches.
 		$key     = static fn( array $link ): string => $link['href'] . '|' . wptexturize( $link['text'] );
 		$content = Gateway\Content_Checks::empty_links( $post->post_content );
-		$html    = is_post_publicly_viewable( $post ) ? Gateway\Content_Checks::render_post( $post ) : '';
-		$known   = array_flip( array_map( $key, $content ) );
-		$links   = array();
+		$shown   = '';
+		// First on the rendered content, before filters of plugins that print next to it (a note of a legal plugin).
+		$grab = static function ( $out ) use ( &$shown ) {
+			$shown .= (string) $out;
+			return $out;
+		};
+		add_filter( 'render_block_core/post-content', $grab, PHP_INT_MIN );
+		$html = is_post_publicly_viewable( $post ) ? Gateway\Content_Checks::render_post( $post ) : '';
+		remove_filter( 'render_block_core/post-content', $grab, PHP_INT_MIN );
+		$known  = array_flip( array_map( $key, $content ) );
+		$output = array_flip( array_map( $key, '' !== $shown ? Gateway\Content_Checks::empty_links( $shown ) : array() ) );
+		$links  = array();
 		foreach ( '' !== $html ? Gateway\Content_Checks::empty_links( $html ) : $content as $link ) {
-			$links[ $key( $link ) ] ??= $link + array( 'in' => isset( $known[ $key( $link ) ] ) ? 'content' : 'page' );
+			$links[ $key( $link ) ] ??= $link + array( 'in' => isset( $known[ $key( $link ) ] ) ? 'content' : ( isset( $output[ $key( $link ) ] ) ? 'output' : 'page' ) );
 		}
 		return array_values( $links );
+	}
+
+	/**
+	 * Why visitors do not see a published post at its address, '' when they do: a redirect of Studio answers its path,
+	 * or the address shows another post (a page whose path a docs entry or a post type of a plugin took over, as after
+	 * a migration). A translation of the post at that address counts as the post.
+	 *
+	 * @param \WP_Post $post Post.
+	 */
+	private static function hidden( \WP_Post $post ): string {
+		$url  = (string) get_permalink( $post );
+		$home = \LeitviaStudio\Seo\Redirects::path( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
+		$path = \LeitviaStudio\Seo\Redirects::path( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+		$path = '/' !== $home && str_starts_with( $path, $home . '/' ) ? substr( $path, strlen( $home ) ) : $path;
+		$rows = leitvia_studio_seo_plugin_active() ? array() : (array) leitvia_studio_setting( 'redirects' );
+		$row  = $rows && '' !== $path ? \LeitviaStudio\Seo\Redirects::find( $rows, $path, '' ) : null;
+		if ( is_array( $row ) ) {
+			/* translators: %s: target of the redirect, or 410 for a page marked as gone. */
+			return sprintf( __( 'its address is redirected (%s)', 'leitvia-studio' ), (string) ( $row['to'] ?? '410' ) );
+		}
+		$shown = url_to_postid( $url );
+		$same  = function_exists( 'pll_get_post_translations' ) ? array_map( 'intval', (array) pll_get_post_translations( $post->ID ) ) : array();
+		if ( $shown && $shown !== $post->ID && ! in_array( $shown, $same, true ) ) {
+			/* translators: 1: title of the post at the address, 2: its ID. */
+			return sprintf( __( 'its address shows %1$s (ID %2$d)', 'leitvia-studio' ), html_entity_decode( get_the_title( $shown ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), $shown );
+		}
+		return '';
 	}
 
 	/**
@@ -851,8 +991,9 @@ final class Read_Audit {
 			}
 		}
 		// Text that says it is a placeholder, as the legal pages of the recipes do ("Placeholder: …", "This page is a
-		// placeholder …") and those of the kits ("Open question: …"), in English and German: the sentence once.
-		preg_match_all( '/(?:\b(?:open question|offene frage):[^\n]*|[^.!?:\n]*\b(?:placeholder|platzhalter)\b[^.!?\n]*)/iu', $text, $said );
+		// placeholder …") and those of the kits ("Open question: …"), in the languages of the catalogs (English, German,
+		// French, Spanish): the sentence once.
+		preg_match_all( '/(?:\b(?:open question|offene frage|question ouverte|pregunta abierta)[\s\x{00A0}\x{202F}]?:[^\n]*|[^.!?:\n]*\b(?:placeholder|platzhalter|espace réservé|marcador de posición)(?!\p{L})[^.!?\n]*)/iu', $text, $said );
 		foreach ( $said[0] as $sentence ) {
 			$found[ mb_substr( trim( $sentence ), 0, 120 ) ] = true;
 		}

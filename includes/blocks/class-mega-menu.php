@@ -71,8 +71,11 @@ final class Mega_Menu {
 	 * Without the template part the item is only the link. With it, the panel follows in the HTML, so search engines,
 	 * crawlers and visitors without JavaScript reach every link: until view.js runs (it sets data-ready on the item),
 	 * the stylesheet shows the panel while the focus or the pointer is in the item, and Tab walks from the link into it.
-	 * The button stays hidden until view.js runs. An icon (attribute icon, a name of the icon set) stands before the
-	 * text, decorative and hidden from assistive technology.
+	 * The button stays hidden until view.js runs. An icon (attribute icon, a name of the icon set) or a small image
+	 * (attribute imageId, an image of the media library such as a product word mark, in place of the icon) stands
+	 * before the text. Beside a text both are decorative; an image without a text is the whole label, so its alt text
+	 * (else the title of the image) names the link. A template part that renders nothing to see opens no panel: the
+	 * item stays a plain link, never an empty disclosure.
 	 *
 	 * @param array<string, mixed> $attributes Block attributes.
 	 */
@@ -81,36 +84,77 @@ final class Mega_Menu {
 		$url         = (string) ( $attributes['url'] ?? '' );
 		$slug        = sanitize_title( (string) ( $attributes['slug'] ?? '' ) );
 		$description = (string) ( $attributes['description'] ?? '' );
-		$icon        = self::icon( (string) ( $attributes['icon'] ?? '' ) );
-		$text        = $icon . '<span class="wp-block-navigation-item__label">' . esc_html( $label ) . '</span>'
+		$image       = self::image( (int) ( $attributes['imageId'] ?? 0 ), '' === trim( $label ) );
+		$icon        = '' === $image['html'] ? self::icon( (string) ( $attributes['icon'] ?? '' ) ) : $image['html'];
+		$name        = '' === trim( $label ) ? $image['name'] : $label;
+		$text        = $icon . ( '' === trim( $label ) ? '' : '<span class="wp-block-navigation-item__label">' . esc_html( $label ) . '</span>' )
 			. ( '' === $description ? '' : '<span class="wp-block-navigation-item__description">' . esc_html( $description ) . '</span>' );
 		$html        = '' === $url
 			? '<span class="wp-block-navigation-item__content">' . $text . '</span>'
 			: '<a class="wp-block-navigation-item__content" href="' . esc_url( $url ) . '">' . $text . '</a>';
 
-		$part = '' === $slug ? null : get_block_template( get_stylesheet() . '//' . $slug, 'wp_template_part' );
-		if ( $part ) {
+		$part  = '' === $slug ? null : get_block_template( get_stylesheet() . '//' . $slug, 'wp_template_part' );
+		$panel = $part ? do_blocks(
+			get_comment_delimited_block_content(
+				'core/template-part',
+				array(
+					'slug'  => $slug,
+					'theme' => get_stylesheet(),
+				),
+				''
+			)
+		) : '';
+		if ( '' !== trim( wp_strip_all_tags( $panel ) ) || preg_match( '#<(?:img|svg|input|select|textarea|button)\b#i', $panel ) ) {
 			$id    = wp_unique_id( 'leitvia-mega-menu-' );
 			$html .= sprintf(
 				'<button type="button" class="wp-block-leitvia-mega-menu__toggle" aria-expanded="false" aria-controls="%1$s" aria-label="%2$s" hidden><svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.5 4L6 8l4.5-4" stroke-width="1.5"></path></svg></button><div id="%1$s" class="wp-block-leitvia-mega-menu__panel" data-column-label="%4$s">%3$s</div>',
 				esc_attr( $id ),
 				/* translators: %s: Menu item text. */
-				esc_attr( sprintf( __( '%s submenu', 'leitvia-studio' ), wp_strip_all_tags( $label ) ) ),
-				do_blocks(
-					get_comment_delimited_block_content(
-						'core/template-part',
-						array(
-							'slug'  => $slug,
-							'theme' => get_stylesheet(),
-						),
-						''
-					)
-				),
+				esc_attr( sprintf( __( '%s submenu', 'leitvia-studio' ), wp_strip_all_tags( $name ) ) ),
+				$panel,
 				/* translators: %s: Text of a column head in a mega menu panel. */
 				esc_attr( __( '%s column', 'leitvia-studio' ) )
 			);
 		}
 		return '<li ' . get_block_wrapper_attributes( array( 'class' => 'wp-block-navigation-item' ) ) . '>' . $html . '</li>';
+	}
+
+	/**
+	 * A small image of the media library for a menu item, in place of its icon. Beside a text it is decorative (empty
+	 * alt), since the text names the link. Without a text it is the whole label: its alt text, else the title of the
+	 * image, names the link. Loads the stylesheet of the block, which sizes it next to the text.
+	 *
+	 * @param int  $id    Attachment ID, 0 for none.
+	 * @param bool $label Whether the image is the whole label (the item has no text).
+	 * @return array{html: string, name: string} Image markup ('' for none or no image) and the accessible name.
+	 */
+	public static function image( int $id, bool $label ): array {
+		if ( $id <= 0 || ! wp_attachment_is_image( $id ) ) {
+			return array(
+				'html' => '',
+				'name' => '',
+			);
+		}
+		$alt  = trim( (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) );
+		$name = '' === $alt ? trim( wp_strip_all_tags( get_the_title( $id ) ) ) : $alt;
+		$html = wp_get_attachment_image(
+			$id,
+			'medium',
+			false,
+			array(
+				'class'    => 'leitvia-menu-image',
+				'alt'      => $label ? $name : '',
+				'loading'  => 'lazy',
+				'decoding' => 'async',
+			)
+		);
+		if ( '' !== $html ) {
+			wp_enqueue_style( 'leitvia-mega-menu-style' );
+		}
+		return array(
+			'html' => $html,
+			'name' => $name,
+		);
 	}
 
 	/**
@@ -309,6 +353,31 @@ final class Mega_Menu {
 		$tags->set_attribute( 'data-leitvia-collapsible', '' );
 		Animation::enqueue_module( 'leitvia/mega-menu' );
 		wp_enqueue_style( 'leitvia-mega-menu-style' );
+		return $tags->get_updated_html();
+	}
+
+	/**
+	 * Beside a mega menu with a panel, the submenus that open on click open on hover as well, as the panel does, so
+	 * one menu bar has one way to open. The items bind the hover actions of core (store core/navigation, which keeps
+	 * aria-expanded) to two events of their own; view.js sends them with the delays of the panels and never in the
+	 * overlay. Click and keyboard stay as they are. Runs on render_block_core/navigation.
+	 *
+	 * @param string $content Rendered navigation.
+	 */
+	public static function hover_submenus( string $content ): string {
+		if ( ! str_contains( $content, 'wp-block-leitvia-mega-menu__panel' ) || ! str_contains( $content, 'open-on-click' ) ) {
+			return $content;
+		}
+		$tags = new \WP_HTML_Tag_Processor( $content );
+		while ( $tags->next_tag(
+			array(
+				'tag_name'   => 'li',
+				'class_name' => 'open-on-click',
+			)
+		) ) {
+			$tags->set_attribute( 'data-wp-on--leitviaopen', 'actions.openMenuOnHover' );
+			$tags->set_attribute( 'data-wp-on--leitviaclose', 'actions.closeMenuOnHover' );
+		}
 		return $tags->get_updated_html();
 	}
 

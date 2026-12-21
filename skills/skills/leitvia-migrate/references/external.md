@@ -39,9 +39,9 @@ When no text holds an image (only lead images), one package is enough: `leitvia/
 
 ## 5. Reconciliation report
 
-One row per source page, after the person applied package B; `leitvia/list-content` gives the new entries with ID, `link` and `status`:
+One row per source page, once package B is applied; `leitvia/list-content` gives the new entries with ID, `link` and `status`:
 
 | Source URL | Target page (ID, URL) | Words source | Words target | Images source | Images target | Left out |
 |---|---|---|---|---|---|---|
 
-Words target counts the text of the new content the same way as the source, and the text and link comparison of [wording stays, form is new](wording.md) runs per page before the person reviews package B. A difference other than 0 needs a reason in "Left out" (cookie text, a form, a script). Then the navigation (each source item and its new target) and every alt text you wrote.
+Words target counts the text of the new content the same way as the source, and the text and link comparison of [wording stays, form is new](wording.md) runs per page before the person reviews package B. A difference other than 0 needs a reason in "Left out" (cookie text, a form, a script). Then the navigation (each source item and its new target), every alt text you wrote, and per old address that changed or was left out its redirect and the answer of the [check](addresses.md#check-old-addresses). Where the source shows structured data (a recipe, an event), add a column with its type in source and target.

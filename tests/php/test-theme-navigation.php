@@ -7,7 +7,8 @@
  */
 
 /**
- * Filters submenu_parent_link, page_list_parent_links, without_soft_hyphens and plain_breadcrumbs of functions.php.
+ * Filters submenu_parent_link, page_list_parent_links, navigation_fallback, without_soft_hyphens and plain_breadcrumbs of
+ * functions.php.
  */
 class Test_Theme_Navigation extends WP_UnitTestCase {
 
@@ -71,6 +72,43 @@ class Test_Theme_Navigation extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The fallback of a navigation without a menu, the page list of every page, becomes links to the first top-level
+	 * pages in menu order; a menu a person built stays as it is.
+	 */
+	public function test_fallback_shows_few_top_level_pages(): void {
+		$first = 0;
+		foreach ( range( 1, Leitvia\FALLBACK_PAGES + 2 ) as $i ) {
+			$id    = self::factory()->post->create(
+				array(
+					'post_type'  => 'page',
+					'post_title' => 'Page ' . $i,
+					'menu_order' => $i - 20,
+				)
+			);
+			$first = $first ? $first : $id;
+		}
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_title'  => 'Child',
+				'post_parent' => $first,
+				'menu_order'  => -30,
+			)
+		);
+		$blocks = Leitvia\navigation_fallback( array( array( 'blockName' => 'core/page-list' ) ) );
+		$this->assertSame( array( 'Page 1', 'Page 2', 'Page 3', 'Page 4', 'Page 5' ), array_column( array_column( $blocks, 'attrs' ), 'label' ) );
+		$this->assertSame( get_permalink( $first ), $blocks[0]['attrs']['url'] );
+
+		$own = array(
+			array(
+				'blockName' => 'core/navigation-link',
+				'attrs'     => array( 'label' => 'Shop' ),
+			),
+		);
+		$this->assertSame( $own, Leitvia\navigation_fallback( $own ) );
+	}
+
+	/**
 	 * Soft hyphens of a title stay out of the document title, the feed and the breadcrumbs.
 	 */
 	public function test_soft_hyphens_stay_on_the_page(): void {
@@ -84,6 +122,35 @@ class Test_Theme_Navigation extends WP_UnitTestCase {
 		$this->assertStringStartsWith( 'Barrierefreiheit', wp_get_document_title() );
 		$this->assertSame( 'Barrierefreiheit', get_the_title_rss( $page ) );
 		$this->assertSame( array( array( 'label' => 'Barrierefreiheit' ) ), apply_filters( 'block_core_breadcrumbs_items', array( array( 'label' => get_the_title( $page ) ) ) ) );
+	}
+
+	/**
+	 * A step without a link between the crumbs is plain text: only the last crumb keeps aria-current. A page with a
+	 * Breadcrumbs block in its content (in its hero) shows that one; the block of the template outside the content
+	 * renders nothing there, and on every other page it stays.
+	 */
+	public function test_breadcrumbs_in_the_content_and_one_current_crumb(): void {
+		$html = '<nav class="wp-block-breadcrumbs"><ol><li><a href="/">Home</a></li><li><span aria-current="page">Group</span></li><li><span aria-current="page">Page</span></li></ol></nav>';
+		$this->assertSame( 1, substr_count( Leitvia\one_current_crumb( $html ), 'aria-current' ) );
+		$this->assertStringContainsString( '<span aria-current="page">Page</span>', Leitvia\one_current_crumb( $html ) );
+
+		$own   = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:group --><div class="wp-block-group"><!-- wp:breadcrumbs /--></div><!-- /wp:group -->',
+			)
+		);
+		$plain = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$block = array( 'blockName' => 'core/breadcrumbs' );
+		$this->go_to( get_permalink( $own ) );
+		$this->assertSame( '', Leitvia\content_breadcrumbs_first( null, $block ) );
+		// The block in the content renders while the content does.
+		$inside = static fn(): string => null === Leitvia\content_breadcrumbs_first( null, $block ) ? 'rendered' : 'hidden';
+		add_filter( 'the_content', $inside );
+		$this->assertSame( 'rendered', apply_filters( 'the_content', '' ) );
+		remove_filter( 'the_content', $inside );
+		$this->go_to( get_permalink( $plain ) );
+		$this->assertNull( Leitvia\content_breadcrumbs_first( null, $block ) );
 	}
 
 	/**

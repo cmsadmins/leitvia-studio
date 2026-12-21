@@ -196,7 +196,8 @@ final class Preview {
 
 	/**
 	 * New states of the existing posts the open operations of a package change, by post ID; a later operation on the
-	 * same post wins.
+	 * same post wins. A step with base_fields shows what applying it writes (Packages::merged(): the current post with
+	 * its own fields), one in conflict its stored state.
 	 *
 	 * @param int $id Package ID.
 	 * @return array<int, array<string, mixed>>
@@ -206,7 +207,7 @@ final class Preview {
 		foreach ( Packages::operations( $id ) as $entry ) {
 			$post = (int) ( $entry['target']['post'] ?? 0 );
 			if ( $post && in_array( Packages::status( $entry ), array( 'open', 'conflict' ), true ) ) {
-				$states[ $post ] = (array) $entry['state'];
+				$states[ $post ] = Packages::merged( $entry ) ?? (array) $entry['state'];
 			}
 		}
 		return $states;

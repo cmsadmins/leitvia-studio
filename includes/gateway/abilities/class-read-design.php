@@ -441,6 +441,11 @@ final class Read_Design {
 						'maxLength'   => 20,
 						'description' => __( 'Limit to the blocks allowed for this post type.', 'leitvia-studio' ),
 					),
+					'type'      => array(
+						'type'        => 'string',
+						'maxLength'   => 20,
+						'description' => __( 'The same as post_type.', 'leitvia-studio' ),
+					),
 				),
 				'additionalProperties' => false,
 				'default'              => (object) array(),
@@ -469,7 +474,7 @@ final class Read_Design {
 					),
 				),
 			),
-			static fn( $input ) => self::blocks( (string) ( $input['post_type'] ?? '' ) )
+			static fn( $input ) => self::blocks( (string) ( $input['post_type'] ?? $input['type'] ?? '' ) )
 		);
 	}
 

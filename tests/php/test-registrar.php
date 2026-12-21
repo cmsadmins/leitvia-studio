@@ -711,6 +711,105 @@ class Test_Registrar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The site search of a migration finds the published entries and leaves out the kept pages (hideKeptPages), also
+	 * when a language plugin limits it to the posts of the current language: the type is not translated, so its
+	 * entries have no language and stay in the search of every language.
+	 */
+	public function test_search_finds_entries_beside_kept_pages(): void {
+		update_option(
+			Model::OPTION,
+			array_replace_recursive(
+				Model::stored(),
+				array(
+					'postTypes' => array(
+						'lv_guide' => array(
+							'label'         => 'Guides',
+							'singularLabel' => 'Guide',
+							'public'        => true,
+							'hierarchical'  => true,
+							'hasArchive'    => true,
+							'slug'          => 'guide',
+							'keepPages'     => true,
+							'hideKeptPages' => true,
+						),
+					),
+				)
+			)
+		);
+		Model::forget();
+		Registrar::register();
+		$page  = static fn( string $name, int $under = 0 ): int => self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_name'   => $name,
+				'post_parent' => $under,
+				'post_title'  => 'Threat categories',
+			)
+		);
+		$root  = $page( 'guide' );
+		$old   = $page( 'categories', $root );
+		$api   = self::factory()->post->create(
+			array(
+				'post_type'  => 'lv_guide',
+				'post_name'  => 'api',
+				'post_title' => 'API',
+			)
+		);
+		$entry = self::factory()->post->create(
+			array(
+				'post_type'   => 'lv_guide',
+				'post_name'   => 'threat-categories',
+				'post_parent' => $api,
+				'post_title'  => 'Threat categories',
+			)
+		);
+		$found = function (): array {
+			$this->go_to( home_url( '/?s=%22threat+categories%22' ) );
+			return wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' );
+		};
+		$this->assertSame( array( $entry ), $found() );
+
+		// Stand-in for Polylang: pages have a language, the type is not translated, the search asks for one language.
+		if ( ! function_exists( 'pll_is_translated_post_type' ) ) {
+			/**
+			 * Whether Polylang translates the post type, or every one of a list: posts and pages only in this test.
+			 *
+			 * @param string|array<string> $post_type Post type or list.
+			 */
+			function pll_is_translated_post_type( $post_type ): bool { // phpcs:ignore Universal.Files.SeparateFunctionsFromOO.Mixed -- Stand-in for Polylang.
+				return array() === array_diff( (array) $post_type, array( 'post', 'page' ) );
+			}
+		}
+		register_taxonomy( 'language', array( 'post', 'page' ), array( 'public' => false ) );
+		$english = (int) wp_insert_term( 'English', 'language', array( 'slug' => 'en' ) )['term_taxonomy_id'];
+		$other   = $page( 'threat-categories' );
+		foreach ( array( $root, $old, $other ) as $id ) {
+			wp_set_object_terms( $id, 'en', 'language' );
+		}
+		$language = static function ( \WP_Query $query ) use ( $english ): void {
+			if ( $query->is_main_query() && $query->is_search() ) {
+				$query->query_vars['tax_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- The clause Polylang adds.
+					array(
+						'taxonomy' => 'language',
+						'field'    => 'term_taxonomy_id',
+						'terms'    => $english,
+						'operator' => 'IN',
+					),
+				);
+			}
+		};
+		add_action( 'parse_query', $language );
+		remove_action( 'parse_tax_query', array( Registrar::class, 'search_entries' ) );
+		$this->assertSame( array( $other ), $found(), 'the language clause alone drops the entry' );
+		add_action( 'parse_tax_query', array( Registrar::class, 'search_entries' ) );
+		$this->assertEqualsCanonicalizing( array( $entry, $other ), $found() );
+
+		remove_action( 'parse_query', $language );
+		unregister_taxonomy( 'language' );
+		unregister_post_type( 'lv_guide' );
+	}
+
+	/**
 	 * A changed declaration asks for one rewrite flush on the next init.
 	 */
 	public function test_rewrite_flush_after_change(): void {

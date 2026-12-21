@@ -29,7 +29,7 @@ No ability or automated check decides these. List each one that applies to the c
 - **Keyboard and focus** across the whole page, including menus, dialogs and widgets of other plugins.
 - **Meaning of alt texts and link texts:** whether your texts say what matters on this page.
 - **Plain language and easy-to-read language** (Leichte Sprache): whether the texts are understandable for the audience, and whether the site needs an easy-to-read version (BITV 2.0 asks public bodies for one).
-- **Language changes** inside a text: passages in another language need `lang` on their element, which no ability sets.
+- **Language changes** inside a text: a passage of a few words in another language needs `lang` on its element, which no ability sets. A section in another language (the English version below a German legal text) gets `leitviaLang` on its group, a whole page in another language than the site `language` of `leitvia/set-page-structure` (see the page check).
 - **Videos and audio:** captions, audio description, transcripts; media embedded from other hosts also need a consent placeholder.
 - **Forms of other plugins** (contact forms, newsletter, shop checkout): labels, error messages, keyboard use; the checks of Studio do not see them. Gravity Forms: [rules](../../leitvia-page/references/gravity-forms.md#accessibility). Fluent Booking keeps one h1 per page ([contact form](../../leitvia-page/references/contact-form.md)). Content inside an embedded frame belongs to its provider: list it.
 - **Documents:** PDF and office files linked from the pages.

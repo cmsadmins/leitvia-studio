@@ -69,6 +69,7 @@ Key: 2 to 20 characters, `a-z`, `0-9`, `_`, starting with a letter, not starting
 | `slug` | URL part, `a-z`, `0-9`, `-`; default the key. Public types and taxonomies need different slugs, and none may be the slug of a published top-level page: its subpages would lead to a 404, so the ability refuses it. |
 | `withFront` | Only with `public`, also on taxonomies: addresses start with the prefix of the post permalinks (`/blog/<slug>/<entry>/`). Off by default, so entries sit at `/<slug>/<entry>/`. |
 | `singlePages` | Only with `public`; `false` gives entries no address of their own, no single template and no entry in search or sitemaps. Pages list them with a query loop, which keeps the type, and bindings. Link no title of such an entry: the link would lead nowhere. Use it for FAQs, testimonials, team members without a page. A type with `public` false shows nothing to visitors. |
+| `entryFacts` | `false` leaves out the list of fields above the content of an entry, for a type whose single template or content shows them itself. |
 | `hierarchical` | Entries have parents, like pages. |
 | `supports` | Any of `title`, `editor`, `author`, `thumbnail`, `excerpt`, `comments`, `revisions`, `page-attributes`. Default `title`, `editor`. A featured image needs `thumbnail`. |
 | `icon` | A Dashicon, `dashicons-<name>`. |
@@ -115,13 +116,13 @@ A link from entries of one type to entries of another, stored on the `from` type
 
 ### settings
 
-Values of the whole site, such as a phone number, by key with the field keys above. `bindable: true` lets blocks show the value to visitors through the source `leitvia/setting` ([bindings](../../leitvia-page/references/entries.md#values-of-fields-on-the-front-end)); a setting without it never reaches a page. Set the values with `leitvia/update-site-values`: `values` by key, `base_hash` the `settings_hash` of `leitvia/get-content-model`. It always waits in a change package for a person.
+Values of the whole site, such as a phone number, by key with the field keys above. `bindable: true` lets blocks show the value to visitors through the source `leitvia/setting` ([bindings](../../leitvia-page/references/entries.md#values-of-fields-on-the-front-end)); a setting without it never reaches a page. Set the values with `leitvia/update-site-values`: `values` by key, `base_hash` the `settings_hash` of `leitvia/get-content-model`. It always waits in a change package for a person. The same call takes `date_format` and `time_format` of WordPress (PHP date characters, such as `j. F Y` and `H:i`); with Polylang a page in another language shows the formats of its language as long as nobody set them: German and English from Leitvia Studio, every other language from the WordPress translation of that language (French `j F Y`, Spanish `j \d\e F \d\e Y`). A format you set applies to every language.
 
 A setting that got a new key lists its old keys in `renamedFrom` (`"renamedFrom": ["phone"]`). Studio copies the stored value to the new key once, keeps the old option, and bindings, checks and `leitvia/update-site-values` accept the old key and use the new one; the filter `leitvia_studio_setting_aliases` adds such pairs from code. The keys `phone`, `email` and `address` read the organization data of the site first (`organization_phone`, `organization_email`, street with postcode and town); the setting itself is the fallback. When you write one of them while organization data are set, the value is stored but the response carries `notices` with `code` `setting_shadowed_by_organization`: tell the person, and change the visible value with `leitvia/set-organization`.
 
 ## showInAbilities
 
-Agents may not set `showInAbilities`; a declaration that holds it is rejected with `leitvia_forbidden_field`. The abilities of Leitvia Studio (create-content, list-content, update-content and the others) reach every type of the content model without it. The flag only opens a type to abilities outside Leitvia, of WordPress itself or other plugins; that is a decision of the person and no step of a Leitvia workflow.
+Agents may not change `showInAbilities`: a declaration that sets another value than the stored one is rejected with `leitvia_forbidden_field`. The declaration of `leitvia/get-content-model` may go back whole to `leitvia/define-content-type`, with its `showInAbilities` and the unchanged entries declared in code. The abilities of Leitvia Studio (create-content, list-content, update-content and the others) reach every type of the content model without it. The flag only opens a type to abilities outside Leitvia, of WordPress itself or other plugins; that is a decision of the person and no step of a Leitvia workflow.
 
 ## Hash
 

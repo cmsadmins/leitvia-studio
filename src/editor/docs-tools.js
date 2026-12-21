@@ -1,6 +1,7 @@
 // Documentation helpers on core blocks, kept when the editor saves: file name and language in the head of a code block
 // (Code_Copy::block_args() and render() on the server) and the keys / and Ctrl+K of a search field
-// (Search_Shortcut::block_args() and render()).
+// (Search_Shortcut::block_args() and render()), and the language of a group in another language than its page
+// (Seo\Content_Language::args() and section()).
 import { __ } from '@wordpress/i18n';
 import { addFilter } from '@wordpress/hooks';
 import { createHigherOrderComponent } from '@wordpress/compose';
@@ -13,6 +14,7 @@ const ATTRIBUTES = {
 		leitviaLanguage: { type: 'string' },
 	},
 	'core/search': { leitviaShortcut: { type: 'boolean' } },
+	'core/group': { leitviaLang: { type: 'string' } },
 };
 
 addFilter(
@@ -31,6 +33,29 @@ addFilter(
 );
 
 function Panel( { name, attributes, setAttributes } ) {
+	if ( 'core/group' === name ) {
+		return (
+			<PanelBody
+				title={ __( 'Language', 'leitvia-studio' ) }
+				initialOpen={ !! attributes.leitviaLang }
+			>
+				<TextControl
+					__next40pxDefaultSize
+					label={ __( 'Language of this section', 'leitvia-studio' ) }
+					help={ __(
+						'Only for a part in another language than the page, such as en or de-DE. Screen readers then read it in that language.',
+						'leitvia-studio'
+					) }
+					value={ attributes.leitviaLang ?? '' }
+					onChange={ ( value ) =>
+						setAttributes( {
+							leitviaLang: value.trim() || undefined,
+						} )
+					}
+				/>
+			</PanelBody>
+		);
+	}
 	if ( 'core/search' === name ) {
 		return (
 			<PanelBody title={ __( 'Keyboard shortcut', 'leitvia-studio' ) }>

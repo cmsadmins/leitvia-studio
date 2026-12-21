@@ -77,13 +77,13 @@ A hidden site first, as high. Then package ID, Inbox link `/wp-admin/admin.php?p
 
 ## Escalation
 
-Stop and ask the person at these checkpoints, then continue with the answer:
+Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)), then continue with the answer or the state reached:
 
-- **Brief:** topics or sources are missing, or a source asks for a login.
-- **No news:** every candidate is a duplicate, or the cadence says it is too early. Report it; nothing to write.
-- **Facts from the person:** a fact the post needs is in no source item.
-- **Site hidden from search:** `indexable` is false ("Discourage search engines" in the reading settings). Only the person turns it off.
-- **Package applied:** a person reviews the draft, publishes or rejects it.
+- **Brief** (approval): topics or sources are missing, or a source asks for a login.
+- **No news** (state): every candidate is a duplicate, or the cadence says it is too early. Report it; nothing to write.
+- **Facts from the person** (approval): a fact the post needs is in no source item.
+- **Site hidden from search** (person): `indexable` is false ("Discourage search engines" in the reading settings). Only the person turns it off.
+- **Package applied** (state): a person reviews the draft, publishes or rejects it.
 
 ## Unattended
 

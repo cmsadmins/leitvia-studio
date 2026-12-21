@@ -93,14 +93,19 @@ final class Hashes {
 		$content = Abilities\Content::state( $post->ID, $post->post_type );
 		// Meta that is not set does not count, so hashes read before it existed stay valid: the author name (Studio
 		// 1.3.52) and the page of such an author, the lead symbol of a page, the kind of a page (before
-		// set-page-structure took kind), breadcrumbs a page shows (the default), offerings and a topic of news a page
-		// does not name; the hub of a post or entry, while pages have always counted their hub.
+		// set-page-structure took kind), breadcrumbs a page shows (the default), a short title or group of the
+		// breadcrumbs, the language of the text of a page, offerings and a topic of news a page does not name; the hub of a post or entry, while pages have
+		// always counted their hub.
 		$unset = array(
 			\LeitviaStudio\News\Schema::AUTHOR_NAME_META,
 			\LeitviaStudio\News\Schema::AUTHOR_PAGE_META,
 			\LeitviaStudio\Seo\Cluster::ICON_META,
 			'_leitvia_page_kind',
 			\LeitviaStudio\Seo\Cluster::NO_BREADCRUMBS_META,
+			\LeitviaStudio\Seo\Cluster::CRUMB_TITLE_META,
+			\LeitviaStudio\Seo\Cluster::CRUMB_GROUP_META,
+			\LeitviaStudio\Seo\Content_Language::META,
+			Composition::DESIGN_META,
 			\LeitviaStudio\Seo\Cluster::OFFERINGS_META,
 			\LeitviaStudio\Seo\Cluster::BOOKS_META,
 			\LeitviaStudio\Seo\Related_News::META,
@@ -121,6 +126,9 @@ final class Hashes {
 				unset( $content['meta_input'][ $key ] );
 			}
 		}
+		// The translations of Polylang do not count: they are part of every post of a translated type, and hashes read
+		// before Studio wrote them stay valid.
+		unset( $content['translations'] );
 		if ( $legacy && isset( $content['meta_input'] ) ) {
 			unset( $content['meta_input']['_wp_page_template'] );
 			if ( ! $content['meta_input'] ) {
@@ -147,6 +155,49 @@ final class Hashes {
 			}
 		}
 		return $state ? self::of( $state ) : '';
+	}
+
+	/**
+	 * Hash per field of the state of a post (Pipeline::state()), the meta per key under meta_input. A change package
+	 * keeps it of the state an operation starts from, so applying it tells which fields changed since
+	 * (Packages::merged()). Scalars count as strings: a stored state went through JSON.
+	 *
+	 * @param array<string, mixed> $state State.
+	 * @return array<string, mixed>
+	 */
+	public static function fields( array $state ): array {
+		$hash   = static fn( $value ): string => self::of( is_scalar( $value ) || null === $value ? (string) $value : $value );
+		$fields = array_map( $hash, array_diff_key( $state, array( 'meta_input' => true ) ) );
+		if ( isset( $state['meta_input'] ) ) {
+			$fields['meta_input'] = array_map( $hash, (array) $state['meta_input'] );
+		}
+		return $fields;
+	}
+
+	/**
+	 * Names of the fields and meta keys whose hash in fields() of a state differs from the given hashes.
+	 *
+	 * @param array<string, mixed> $hashes Hashes from fields().
+	 * @param array<string, mixed> $state  State.
+	 * @return list<string>
+	 */
+	public static function changed( array $hashes, array $state ): array {
+		$now     = self::fields( $state );
+		$changed = array();
+		foreach ( $hashes as $field => $hash ) {
+			if ( 'meta_input' !== $field ) {
+				if ( ( $now[ $field ] ?? null ) !== $hash ) {
+					$changed[] = (string) $field;
+				}
+				continue;
+			}
+			foreach ( (array) $hash as $key => $value ) {
+				if ( ( $now['meta_input'][ $key ] ?? null ) !== $value ) {
+					$changed[] = (string) $key;
+				}
+			}
+		}
+		return $changed;
 	}
 
 	/**

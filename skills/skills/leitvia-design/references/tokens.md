@@ -62,7 +62,7 @@ Every step of the theme with its default value (theme.json) and its purpose (`co
 | shadow | `subtle` | 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.06) | Lift a card off a tinted background without drawing attention. |
 | shadow | `raised` | 0 2px 6px rgb(0 0 0 / 0.05), 0 12px 24px rgb(0 0 0 / 0.07) | Overlays and elements that float above content, such as menus. |
 
-Layout: text width (`contentSize`) 37rem, wide bands (`wideSize`) 80rem, one left edge for every page; a token set may set `size.content` and `size.wide` ([widths](widths.md)). Optional roles a set may add: colors `button`, `on-button`, `button-hover`, `on-button-hover`, `band`, `band-button`, `on-band-button`, `band-accent`, `highlight`; font weights `heading`, `heading-s`, `eyebrow`; `iconStroke`.
+Layout: text width (`contentSize`) 37rem, wide bands (`wideSize`) 80rem, one left edge for every page; a token set may set `size.content` and `size.wide` ([widths](widths.md)). Optional roles a set may add: colors `button`, `on-button`, `button-hover`, `on-button-hover`, `band`, `band-button`, `on-band-button`, `band-accent`, `highlight`, `accent-soft`, `on-accent-soft`; font weights `heading`, `heading-s`, `eyebrow`; `iconStroke`; `eyebrowCase` (`none` or `uppercase`).
 
 Style variations (`contract.variations`): `warm-editorial-dark` (full, dark), `swiss-editorial-light` (full, light), `swiss-editorial-dark` (full, dark), `corporate-light` (full, light), `corporate-dark` (full, dark), `clay` (colors, light), `sage` (colors, light), `night` (colors, dark), `swiss` (typography), `corporate` (typography).
 <!-- /generated: token steps -->
@@ -82,6 +82,8 @@ By default the primary button and the dark bands (Inverse block style) take `ink
 | `highlight` | `accent` | A brand color too light for text (a yellow at 1.3:1 on paper; `accent` then takes a dark color that passes): icon accents, the border of `card-accent`, decorative underlines. No pair checks it; never text, ground or link color |
 | `button-hover` | `accent` | Fill and border of the primary button on hover |
 | `on-button-hover` | `on-accent` | Label on `button-hover` |
+| `accent-soft` | `surface-alt` | Pale tint of `accent` for a hero, icon tile or highlighted card; the one optional role a group or column may take as `backgroundColor` |
+| `on-accent-soft` | `ink` | Text on `accent-soft` (the theme sets it) |
 
 Add each one as a color token next to `ink`, in the same value format:
 
@@ -93,6 +95,7 @@ Example: a brand with mid blue buttons and white labels, near black blue text, d
 
 - The set is then also checked against `optionalPairs`: the label on its button (4.5:1, here 6.1:1 and 14.0:1), and `surface`, `stroke` and the focus ring on `band`. A role you left out counts with its fallback, so `button` alone still needs `surface` to read on it.
 - Hover is `button-hover` on `on-button-hover`, else `accent`. A `button` equal to `accent` needs a `button-hover` shade, or hover shows no change.
+- `accent-soft` needs 4.5:1 for `on-accent-soft` and `accent`, 3:1 for the focus ring.
 - `band` applies to the Inverse block style in a light set. A dark set keeps `surface-alt`, and a plain `ink` background stays `ink`.
 - Outline buttons, form buttons of Gravity Forms and the token editor of Leitvia Studio do not know these roles yet: outline and form buttons keep `ink`, the editor keeps the roles when it saves but has no fields for them. Change them through `leitvia/create-token-set`.
 
@@ -114,6 +117,14 @@ Optional top-level token `iconStroke`, a number from 1 to 3: the line width of t
 "iconStroke": { "$type": "number", "$value": 1.5 }
 ```
 
+## Eyebrow case
+
+Optional top-level token `eyebrowCase`: `none` sets eyebrows and badges as typed, without capitals and letter spacing, for labels in normal case. A child theme sets `settings.custom.eyebrowCase` `none` and `eyebrowTracking` `0` instead.
+
+```json
+"eyebrowCase": { "$value": "none" }
+```
+
 ## Format
 
 Copy the `document` of `leitvia/get-tokens` and change only `$value` entries. Keep every slug and add none, except the optional [button and band colors](#button-and-band-colors), [font weights](#font-weights) and [icon line width](#icon-line-width); see [`radius.media`](media-radius.md).
@@ -122,7 +133,7 @@ Colors as `{"colorSpace": "srgb", "components": [r, g, b], "hex": "#rrggbb"}` wi
 
 ## Extra surfaces
 
-Extra surfaces go in `color.surface-extra`: at most eight color tokens, names of lowercase letters and hyphens (`mint`), label in `com.leitvia` `name`. `ink` needs 4.5:1 on each. Errors: `leitvia_studio_dtcg_extra_contrast`, `leitvia_studio_dtcg_extra_limit`, `leitvia_studio_dtcg_extra_slug`. Use them for cards only, `"backgroundColor":"surface-extra-mint"`, text `ink`. Links turn `ink` where `accent` is below 4.5:1 (`accent_on_extra`, class `has-ink-links` on the group).
+Extra surfaces go in `color.surface-extra`: at most eight color tokens, names of lowercase letters and hyphens (`mint`), digits only after a hyphen (`blue-2`, not `blue2`), label in `com.leitvia` `name`. `ink` needs 4.5:1 on each. Errors: `leitvia_studio_dtcg_extra_contrast`, `leitvia_studio_dtcg_extra_limit`, `leitvia_studio_dtcg_extra_slug`. Use them for cards only, `"backgroundColor":"surface-extra-mint"`, text `ink`. Links turn `ink` where `accent` is below 4.5:1 (`accent_on_extra`, class `has-ink-links` on the group).
 
 ## Contrast
 

@@ -30,7 +30,7 @@ Ask the person once, before the first write, and keep the answer for the whole w
 
 In both modes Leitvia Studio itself writes nothing outside the abilities, and every rejection is corrected at most once (follow `message`, `next_ability` and `retry`); a second rejection of the same call, or `retry: never`, is a checkpoint: stop and show the person the rejection.
 
-When no person answers, the workflow runs in several unattended runs with the same key. Each checkpoint takes the answer of the section Unattended of its skill, and every write carries the key, even when the briefing says nobody visits the site: mode `direct` needs a person present. A run ends at the next checkpoint "Package applied" with its report. The next run starts with `leitvia/list-packages`: while the package of the key is still `open`, it reports that it waits and writes nothing; once a person applied it, the run goes on with the step after that checkpoint. Nothing goes live without a person applying a package.
+When no person answers, the workflow runs in several unattended runs with the same key. Each checkpoint takes the answer of the section Unattended of its skill, and every write carries the key, even when the briefing says nobody visits the site: mode `direct` needs a person present. A run ends at the next checkpoint "Package applied" with its report. The next run starts with `leitvia/list-packages`: while the package of the key is still `open`, it reports that it waits and writes nothing; once it is applied (by a person, or by a host that applies packages itself), the run goes on with the step after that checkpoint. A checkpoint of the kind approval ([kinds](../handbook/README.md#rules-for-every-task)) waits for the word of the person, also when its package is applied. The agent never applies a package itself.
 
 ## Steps of the person
 
@@ -47,7 +47,7 @@ Some steps belong to a person by design: the area `admin` is locked for agents, 
 | Publish drafts (mode `direct`) | Pages, Publish | Pages of a run in mode `direct` |
 | Open a content type to other AI tools (`showInAbilities`) | Leitvia › Content › Content Model (`/wp-admin/admin.php?page=leitvia-studio-content&tab=model`) | Only abilities outside Leitvia; Leitvia's own abilities do not need it |
 
-A second language: pages with slugs of their own, the rest is the [operator's](new-site-operator.md#a-second-language-polylang).
+A second language: [operator and agent](new-site-operator.md#a-second-language-polylang).
 
 The report lists the open ones under the heading "For the person", numbered, each with what to do, where, and which step of the workflow waits for it, for example: "1. Apply package 10 (26 operations) at `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=10`. Step 4 waits for it." The next run goes on as the section on the mode says, and checks the shop settings on the checkout page.
 
@@ -84,7 +84,7 @@ A briefing that says the site is invented (a demo, a test, a fictional brand) is
 ### 4. Review of the package
 
 - `leitvia/list-packages` with `state: open` shows exactly one package with your key; `leitvia/get-package` with its `id` lists every operation with its diff and the `preview` link. For a large package send `summary: true` first (operations with the number of changes) and then `operations` with the IDs whose diff you read. `preview` stays empty while the package only creates pages and nothing it changes has an address yet; the inbox shows the block diff all the same.
-- **Checkpoint "Package applied":** "Package <id> holds <n> changes: <short list>. Please review it in the inbox at `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=<id>` (block diff and preview) and apply it. Shall I wait?" Do not continue before the person applied it.
+- **Checkpoint "Package applied":** "Package <id> holds <n> changes: <short list>. Please review it in the inbox at `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=<id>` (block diff and preview) and apply it. Shall I wait?" Do not continue before it is applied; on a host that applies packages itself `leitvia/list-packages` already shows it applied.
 - After it is applied: `leitvia/apply-recipe` with the same recipe and key reports `package: 0`, `complete: true` and only `exists` (leitvia-setup, step 5).
 
 ### 5. Legal texts and activation

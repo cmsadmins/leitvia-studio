@@ -157,6 +157,20 @@ class Test_Gateway_Type_Edits extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-accent-color has-mono-font-family">01</mark> Consulting for <em class="has-ui-font-family">your</em> city', $content );
 
 		$this->assertWPError( Block_Edit::apply( $content, 'p:0', array( 'mark' => array( 'text' => 'city' ) ) ), 'mark without font, color or size' );
+		// A status role colors a mark, not a whole paragraph.
+		$status = Block_Edit::apply(
+			$content,
+			'p:0',
+			array(
+				'mark' => array(
+					'text'  => 'city',
+					'color' => 'success',
+				),
+			)
+		);
+		$this->assertIsString( $status, is_wp_error( $status ) ? $status->get_error_message() : '' );
+		$this->assertStringContainsString( '<mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-success-color">city</mark>', $status );
+		$this->assertWPError( Block_Edit::apply( $markup, 'p:0', array( 'attributes' => array( 'textColor' => 'success' ) ) ) );
 		$this->assertWPError(
 			Block_Edit::apply(
 				$content,

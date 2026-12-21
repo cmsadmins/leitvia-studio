@@ -274,7 +274,8 @@ final class Building_Blocks {
 	/**
 	 * Adds the fields a building block declares now to the post types and taxonomies of it the site stored before: an
 	 * update of the add-on with a new field reaches a site that added the block earlier, without a second
-	 * add-building-block. The same for its taxonomies and settings once the site stored a part of the block; a setting renamed with
+	 * add-building-block. The same for its taxonomies and settings once the site stored a part of the block, and bindable
+	 * for a stored setting without it; a setting renamed with
 	 * renamedFrom replaces the stored declaration of its old key (the option stays, see Setting_Aliases). Only missing
 	 * entries come in; stored fields and settings, their values and entries from code stay as they are, and a
 	 * declaration the model check refuses stays out. Runs on init, priority 8, before the model registers.
@@ -310,14 +311,18 @@ final class Building_Blocks {
 					continue;
 				}
 				if ( isset( $next['settings'][ $key ] ) ) {
-					// Declared by another block already: only its old keys join, so they keep resolving.
-					$known = (array) ( $next['settings'][ $key ]['renamedFrom'] ?? array() );
-					$all   = array_values( array_unique( array_merge( $known, (array) ( $setting['renamedFrom'] ?? array() ) ) ) );
-					if ( $all === $known ) {
+					// Stored already: only its old keys join, so they keep resolving, and bindable when the site lacks
+					// the key (a block that opens its setting to update-site-values later); the rest stays.
+					$known  = (array) ( $next['settings'][ $key ]['renamedFrom'] ?? array() );
+					$all    = array_values( array_unique( array_merge( $known, (array) ( $setting['renamedFrom'] ?? array() ) ) ) );
+					$joined = (array) $next['settings'][ $key ] + array_intersect_key( $setting, array( 'bindable' => true ) );
+					if ( $all !== $known ) {
+						$joined['renamedFrom'] = $all;
+					}
+					if ( $joined === $next['settings'][ $key ] ) {
 						continue;
 					}
-					$setting                = (array) $next['settings'][ $key ];
-					$setting['renamedFrom'] = $all;
+					$setting = $joined;
 				}
 				$next['settings'][ $key ] = $setting;
 				foreach ( (array) ( $setting['renamedFrom'] ?? array() ) as $old ) {
@@ -399,19 +404,20 @@ final class Building_Blocks {
 	 * @param bool   $samples Whether to add the sample entries.
 	 * @param string $package Package key, '' for building-block-<owner>-<name>.
 	 * @param bool   $settle  Apply what collects at once where Recipes::may_settle() allows it.
+	 * @param bool   $migration Whether published pages keep the base of the types until entries replace them.
 	 * @return array<string, mixed>|\WP_Error Block name, package ID (0 when nothing waits) and the steps with their
 	 *                                        status: live, draft, package, unchanged, exists, waiting or rejected; a
 	 *                                        settled run adds applied and partial, see Recipes::outcome().
 	 */
-	public static function add( string $name, bool $samples = true, string $package = '', bool $settle = false ) {
+	public static function add( string $name, bool $samples = true, string $package = '', bool $settle = false, bool $migration = false ) {
 		$block = leitvia_studio()->registry( 'building_blocks' )->get( $name );
 		if ( ! $block ) {
 			return Rejection::make( 'leitvia_unknown_building_block', __( 'There is no building block with this name.', 'leitvia-studio' ), 404, 'building_block', array( 'building_block' => $name ), '', 'never' );
 		}
 		$key = '' !== $package ? $package : substr( 'building-block-' . str_replace( '/', '-', $name ), 0, 64 );
-		$run = static function () use ( $name, $block, $samples, $key ): array {
+		$run = static function () use ( $name, $block, $samples, $key, $migration ): array {
 			// The entries need the types the model step registers; a run that settles gets them now, not after the Inbox.
-			$steps = self::settle( array( self::model_step( $name, $block, $key ) ), $key );
+			$steps = self::settle( array( self::model_step( $name, $block, $key, false, $migration ) ), $key );
 			$steps = array_merge( $steps, self::content_steps( $block, $samples, $key ) );
 			$steps = self::settle( $steps, $key );
 			$ids   = array_filter( array_column( $steps, 'package' ) );
@@ -432,9 +438,10 @@ final class Building_Blocks {
 	 * @param array<string, mixed> $block Registry entry.
 	 * @param string               $key   Package key.
 	 * @param bool                 $dry   Dry run.
+	 * @param bool                 $migration Input migration of define-content-type.
 	 * @return array<string, mixed>
 	 */
-	public static function model_step( string $name, array $block, string $key, bool $dry = false ): array {
+	public static function model_step( string $name, array $block, string $key, bool $dry = false, bool $migration = false ): array {
 		$ability = 'leitvia/define-content-type';
 		$target  = array( 'building_block' => $name );
 		$code    = Model::code();
@@ -454,7 +461,7 @@ final class Building_Blocks {
 		// The block declares its own showInAbilities, which agents may not set otherwise.
 		Abilities\Setup::$building_block = $model;
 		try {
-			$step = Recipes::call( 'contentModel', $ability, array( 'declaration' => $model ) + ( '' !== $key ? array( 'package' => $key ) : array() ) );
+			$step = Recipes::call( 'contentModel', $ability, array( 'declaration' => $model ) + ( $migration ? array( 'migration' => true ) : array() ) + ( '' !== $key ? array( 'package' => $key ) : array() ) );
 		} finally {
 			Abilities\Setup::$building_block = null;
 		}

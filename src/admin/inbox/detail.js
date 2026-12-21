@@ -236,6 +236,15 @@ function Operation( { item, checked, onToggle } ) {
 							__( 'after the agent read it', 'leitvia-studio' )
 						) }
 					</p>
+					{ item.conflict.fields?.length > 0 && (
+						<p>
+							{ sprintf(
+								/* translators: %s: comma-separated field names such as post_date. */
+								__( 'Changed since: %s', 'leitvia-studio' ),
+								item.conflict.fields.join( ', ' )
+							) }
+						</p>
+					) }
 					<Hashes
 						before={ item.conflict.base_hash }
 						now={ item.conflict.current_hash }

@@ -59,6 +59,14 @@ final class Dtcg {
 	public const ICON_STROKE_MIN = 1;
 	public const ICON_STROKE_MAX = 3;
 
+	/**
+	 * Optional token eyebrowCase: none sets eyebrows and badges of the theme as typed, without capitals and their letter
+	 * spacing, written as settings.custom.eyebrowCase none and eyebrowTracking 0, which core prints as
+	 * --wp--custom--eyebrow-case and --wp--custom--eyebrow-tracking. uppercase or no token keep the capitals of the theme.
+	 */
+	public const EYEBROW_CASE  = 'eyebrowCase';
+	public const EYEBROW_CASES = array( 'none', 'uppercase' );
+
 	public const MAX_BYTES     = 512 * 1024;
 	public const MAX_DEPTH     = 32;
 	private const ALIAS_DEPTH  = 10;
@@ -75,7 +83,7 @@ final class Dtcg {
 	 */
 	public const EXTRA       = 'surface-extra';
 	public const MAX_EXTRA   = 8;
-	private const EXTRA_NAME = '/^[a-z]+(-[a-z]+)*$/D';
+	private const EXTRA_NAME = '/^[a-z]+(-(?:[a-z]+|[0-9]+))*$/D';
 
 	/**
 	 * Builds a token document from merged theme.json settings. Only contract roles are exported.
@@ -145,6 +153,9 @@ final class Dtcg {
 				'$type'  => 'number',
 				'$value' => self::number( (string) $stroke ),
 			);
+		}
+		if ( 'none' === ( $settings['custom'][ self::EYEBROW_CASE ] ?? null ) ) {
+			$doc[ self::EYEBROW_CASE ] = array( '$value' => 'none' );
 		}
 		// The widths only when they differ from theme.json, so an export of the theme keeps following the theme.
 		$theme = (array) ( \WP_Theme_JSON_Resolver::get_theme_data()->get_settings()['layout'] ?? array() );
@@ -289,8 +300,42 @@ final class Dtcg {
 		if ( is_wp_error( $stroke ) ) {
 			return $stroke;
 		}
-		$custom = ( $weights ? array( 'fontWeight' => $weights ) : array() ) + ( null !== $stroke ? array( self::ICON_STROKE => $stroke ) : array() );
+		$case = self::eyebrow_case( $doc[ self::EYEBROW_CASE ] ?? null, array_key_exists( self::EYEBROW_CASE, $doc ) );
+		if ( is_wp_error( $case ) ) {
+			return $case;
+		}
+		$plain  = array(
+			self::EYEBROW_CASE => 'none',
+			'eyebrowTracking'  => '0',
+		);
+		$custom = ( $weights ? array( 'fontWeight' => $weights ) : array() ) + ( null !== $stroke ? array( self::ICON_STROKE => $stroke ) : array() )
+			+ ( 'none' === $case ? $plain : array() );
 		return $settings + ( $layout ? array( 'layout' => $layout ) : array() ) + ( $custom ? array( 'custom' => $custom ) : array() );
+	}
+
+	/**
+	 * Case of the token eyebrowCase, null without it: a token with the value none or uppercase.
+	 *
+	 * @param mixed $token Resolved node eyebrowCase.
+	 * @param bool  $given Whether the document has the node.
+	 * @return string|null|WP_Error
+	 */
+	private static function eyebrow_case( $token, bool $given ) {
+		if ( ! $given ) {
+			return null;
+		}
+		$value = is_array( $token ) ? ( $token['$value'] ?? null ) : null;
+		if ( ! in_array( $value, self::EYEBROW_CASES, true ) ) {
+			return self::error(
+				'eyebrow_case',
+				/* translators: 1: token, eyebrowCase, 2: none, 3: uppercase. */
+				__( 'The token %1$s must have the value %2$s (as typed) or %3$s (capitals).', 'leitvia-studio' ),
+				self::EYEBROW_CASE,
+				'none',
+				'uppercase'
+			);
+		}
+		return $value;
 	}
 
 	/**
@@ -389,8 +434,10 @@ final class Dtcg {
 	}
 
 	/**
-	 * Palette presets of the group color.surface-extra: up to eight surfaces, slugs of lowercase letters and hyphens,
-	 * each readable with ink at 4.5:1 since text on them stays ink. They get no role, so no contract pair covers them.
+	 * Palette presets of the group color.surface-extra: up to eight surfaces, each readable with ink at 4.5:1 since text
+	 * on them stays ink. They get no role, so no contract pair covers them. Slugs are lowercase letters and hyphens,
+	 * digits only as a part of their own after a hyphen (blue-2): core puts a hyphen between a letter and a digit in CSS
+	 * names, so blue2 would be surface-extra-blue-2 in classes and variables but surface-extra-blue2 in the palette.
 	 *
 	 * @param mixed                      $group Node color.surface-extra, a group of color tokens.
 	 * @param list<array<string, mixed>> $roles Color presets of the roles.
@@ -420,7 +467,7 @@ final class Dtcg {
 			$path = 'color.' . self::EXTRA . '.' . $slug;
 			if ( ! preg_match( self::EXTRA_NAME, $slug ) ) {
 				/* translators: %s: token path, for example color.surface-extra.mint. */
-				return self::error( 'extra_slug', __( 'The token %s needs a name of lowercase letters and hyphens.', 'leitvia-studio' ), $path );
+				return self::error( 'extra_slug', __( 'The token %s needs a name of lowercase letters and hyphens, starting with a letter; digits only as a part of their own after a hyphen, such as blue-2, not blue2.', 'leitvia-studio' ), $path );
 			}
 			if ( isset( $token['$type'] ) && 'color' !== $token['$type'] ) {
 				/* translators: %s: token path, for example color.focus. */

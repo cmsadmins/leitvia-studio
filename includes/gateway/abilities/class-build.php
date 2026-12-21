@@ -61,7 +61,7 @@ final class Build {
 	/**
 	 * Keys of a block edit that Block_Edit::apply() takes.
 	 */
-	private const CHANGES = array( 'attributes', 'text', 'link_text', 'url', 'add_link', 'unlink', 'emphasis', 'strike', 'nowrap', 'mark', 'replace_text', 'caption', 'anchor', 'columns', 'image', 'video', 'table', 'bind' );
+	private const CHANGES = array( 'attributes', 'text', 'link_text', 'url', 'add_link', 'links', 'unlink', 'emphasis', 'strike', 'nowrap', 'mark', 'replace_text', 'caption', 'anchor', 'columns', 'image', 'video', 'table', 'bind' );
 
 	/**
 	 * Registers the abilities. Runs on leitvia_studio_init.
@@ -88,13 +88,18 @@ final class Build {
 					'post'     => array(
 						'type'        => 'integer',
 						'minimum'     => 1,
-						'description' => __( 'ID of an existing page (or post for the frame article) to rebuild: its content becomes the sections, its address stays unless slug is given.', 'leitvia-studio' ),
+						'description' => __( 'ID of an existing page (or post for the frame article) to rebuild: its content becomes the sections, its address stays unless slug is given. An entry with a page of its own (an offering, a doc) is rebuilt the same way; type and template stay.', 'leitvia-studio' ),
 					),
 					'frame'    => array(
 						'type'        => 'string',
 						'description' => __( 'Type of a page frame from pageFrames in the contract, for example home or service.', 'leitvia-studio' ),
 					),
 					'sections' => self::sections_schema(),
+					'design'   => array(
+						'type'        => 'string',
+						'maxLength'   => 300,
+						'description' => __( 'Why the page follows an approved design, not the composition rules, such as the design file or who approved it; the check then holds no write back for a low score. Empty clears it.', 'leitvia-studio' ),
+					),
 					'kind'     => array(
 						'type' => 'string',
 						'enum' => self::PAGE_KINDS,
@@ -149,7 +154,7 @@ final class Build {
 			),
 			$edit,
 			array( self::class, 'describe_update' ),
-			details: __( 'Changes one block found by its ID or path ID: attributes from the block catalog and the level of a heading, the text of a paragraph, heading, list item or button, the citation of a quote, the summary of a details block, the link of a button or of the one link in a text (link_text names the linked part, also for a text that gets its first link), words in a text with replace_text (find and with), which keeps all links and inline formatting, also where text is refused for several links, in classic blocks too, the cells of a core/table or leitvia/comparison-table with table (head, rows, foot), or the image of an image or cover block with alt text. video sets the video of a core/video from the media library by its ID, with poster, controls and preload none, also on the empty video of a pattern. add_link sets a new link on a passage of a text, emphasis sets a passage in italics (with font in another font role), strike strikes one through, mark sets one in another font role, text color or size, caption the caption of an image, video, audio, gallery, table or embed, anchor the HTML anchor of a block with the support anchor (unique on the page), columns the column count of a grid (group or post template with the layout grid) or of a gallery. A heading or paragraph takes fontSize with a font size of the tokens, fontFamily with a font role (body, heading, mono, ui) and textAlign (left, center, right), a group with a light ground takes backgroundColor surface, surface-alt or an extra surface of the token set (surface-extra-<name>), each as attribute. A text style as className on a paragraph or heading, such as is-style-label, removes fixed textTransform, letterSpacing, fontStyle, fontWeight and lineHeight of the block, which would win over the style; notice names them. A core/cover takes overlayColor, a ground role of the palette (accent, ink, surface, surface-alt or an extra surface), in place of a fixed overlay color; null removes it. A core/navigation takes overlayMenu (never, mobile, always), overlayBackgroundColor and overlayTextColor (color roles or extra surfaces; not with the template part navigation-overlay, whose groups take backgroundColor with textColor as a pair of roles: surface, surface-alt or an extra surface with ink, ink with surface for a dark menu, accent with on-accent), hasIcon and icon (handle, menu), and text, the word on its menu button; a navigation link or submenu takes text and url. A core/column takes width in percent, a core/button fontSize. Text takes line breaks as a new line or <br>. label changes the name for screen readers (aria-label) of a slider, announcement bar or accessibility bar. A timeline entry takes date, dateLabel and heading as attributes. Attributes that a static block keeps in its markup, such as prefix, value, suffix and label of a counter, change like any other. query of a core/query merges into its settings. tracks of a core/video replaces its text tracks: each names a WebVTT file from leitvia/add-media by id, with kind, srclang and label. A spotlight point moves with attributes x and y in percent. The effect on scroll (leitviaAnimation, leitviaMotion) changes on every block that has it, core blocks and saved markup included, since only the block comment changes. Static markup is rebuilt with the HTML API; changes it cannot rebuild safely are rejected with leitvia_static_markup. remove, repeat, move, insert (with position) and replace change the blocks around it as an edit of leitvia/compose-page does: remove takes the block out of its parent, repeat adds copies, move puts it next to a sibling, insert adds a block of leitvia/list-blocks after or before it, such as core/read-more after the last block of the card of a query loop, replace puts a new block in its place, such as leitvia/consent-embed in place of a video of another host, wrap puts the block and the blocks after it (count) unchanged into a new core/group with a block style, such as a notice box with className is-style-note, and unwrap puts the blocks of a group back in its place. On the top level of older content (a paragraph, an image, a classic block, no section of a pattern) they work as well, with the top level as the parent. Read the post with leitvia/get-page-outline first and send its hash as base_hash; get-block shows the current attributes. For several text changes in one post use leitvia/update-content.', 'leitvia-studio' )
+			details: __( 'Changes one block found by its ID or path ID: attributes from the block catalog and the level of a heading, the text of a paragraph, heading, list item or button, the citation of a quote, the summary of a details block, the link of a button or of the one link in a text (link_text names the linked part, also for a text that gets its first link), words in a text with replace_text (find and with), which keeps all links and inline formatting, also where text is refused for several links, in classic blocks too, the cells of a core/table or leitvia/comparison-table with table (head, rows, foot; core/table cells keep code, strong, em and links with href), or the image of an image or cover block with alt text. video sets the video of a core/video from the media library by its ID, with poster, controls and preload none, also on the empty video of a pattern. add_link sets a new link on a passage of a text, emphasis sets a passage in italics (with font in another font role), strike strikes one through, mark sets one in another font role, text color or size, caption the caption of an image, video, audio, gallery, table or embed, anchor the HTML anchor of a block with the support anchor (unique on the page), columns the column count of a grid (group or post template with the layout grid) or of a gallery. A heading or paragraph takes fontSize with a font size of the tokens, fontFamily with a font role (body, heading, mono, ui) and textAlign (left, center, right), a group with a light ground takes backgroundColor surface, surface-alt or an extra surface of the token set (surface-extra-<name>), each as attribute. A text style as className on a paragraph or heading, such as is-style-label, removes fixed textTransform, letterSpacing, fontStyle, fontWeight and lineHeight of the block, which would win over the style; notice names them. A core/cover takes overlayColor, a ground role of the palette (accent, ink, surface, surface-alt or an extra surface), in place of a fixed overlay color; null removes it. A core/navigation takes overlayMenu (never, mobile, always), overlayBackgroundColor and overlayTextColor (color roles or extra surfaces; not with the template part navigation-overlay, whose groups take backgroundColor with textColor as a pair of roles: surface, surface-alt or an extra surface with ink, ink with surface for a dark menu, accent with on-accent), hasIcon and icon (handle, menu), and text, the word on its menu button; a navigation link or submenu takes text and url. A core/column takes width in percent, a core/button fontSize. Text takes line breaks as a new line or <br>. label changes the name for screen readers (aria-label) of a slider, announcement bar or accessibility bar. A timeline entry takes date, dateLabel and heading as attributes. Attributes that a static block keeps in its markup, such as prefix, value, suffix and label of a counter, change like any other. query of a core/query merges into its settings. tracks of a core/video replaces its text tracks: each names a WebVTT file from leitvia/add-media by id, with kind, srclang and label. A spotlight point moves with attributes x and y in percent. The effect on scroll (leitviaAnimation, leitviaMotion) changes on every block that has it, core blocks and saved markup included, since only the block comment changes. Static markup is rebuilt with the HTML API; changes it cannot rebuild safely are rejected with leitvia_static_markup. remove, repeat, move, insert (with position) and replace change the blocks around it as an edit of leitvia/compose-page does: remove takes the block out of its parent, repeat adds copies, move puts it next to a sibling, insert adds a block of leitvia/list-blocks after or before it, such as core/read-more after the last block of the card of a query loop, replace puts a new block in its place, such as leitvia/consent-embed in place of a video of another host or the block of a plugin in place of its shortcode, wrap puts the block and the blocks after it (count) unchanged into a new core/group, with a block style such as a notice box with className is-style-note or without one, with attributes of the group such as leitviaLang, and unwrap puts the blocks of a group back in its place. On the top level of older content (a paragraph, an image, a classic block, no section of a pattern) they work as well, with the top level as the parent. Read the post with leitvia/get-page-outline first and send its hash as base_hash; get-block shows the current attributes. For several text changes in one post use leitvia/update-content.', 'leitvia-studio' )
 		);
 		$content = array(
 			'type'      => 'string',
@@ -364,12 +369,12 @@ final class Build {
 				'block'      => array(
 					'type'        => 'string',
 					'pattern'     => '^[a-z0-9-]+/[a-z0-9-]+$',
-					'description' => __( 'Name of a block from leitvia/list-blocks, such as core/paragraph, core/heading, core/image (image with id and alt), core/audio (video with the id of an audio file), core/buttons with core/button, core/list with core/list-item, core/table, core/code, core/group with a notice style, core/details or leitvia/consent-embed; inner blocks may also be blocks that render on the server, such as gravityforms/form.', 'leitvia-studio' ),
+					'description' => __( 'Name of a block from leitvia/list-blocks, such as core/paragraph, core/heading, core/image (image with id and alt), core/audio (video with the id of an audio file), core/buttons with core/button, core/list with core/list-item, core/table, core/code, core/group with a notice style, core/details, core/shortcode (text with the shortcode of a plugin) or leitvia/consent-embed; a block of a plugin that renders on the server, such as gravityforms/form, goes in as well, also in place of its shortcode.', 'leitvia-studio' ),
 				),
 				'text'       => array(
 					'type'        => 'string',
 					'maxLength'   => 5000,
-					'description' => __( 'Plain text of a new paragraph, heading, list item, button or details summary; a line break (a new line or <br>) becomes a br, other markup stays text. In a core/code the text stays as typed, line breaks included.', 'leitvia-studio' ),
+					'description' => __( 'Plain text of a new paragraph, heading, list item, button or details summary; a line break (a new line or <br>) becomes a br, other markup stays text. In a core/code the text stays as typed, line breaks included; in a core/shortcode it is the shortcode of a plugin, such as [my_form id="3"].', 'leitvia-studio' ),
 				),
 				'link_text'  => array(
 					'type'        => 'string',
@@ -385,12 +390,7 @@ final class Build {
 				'table'      => self::table_schema(),
 				'caption'    => self::caption_schema(),
 				'columns'    => self::columns_schema(),
-				'links'      => array(
-					'type'        => 'array',
-					'maxItems'    => 20,
-					'items'       => self::add_link_schema(),
-					'description' => __( 'Several links in the text of a new paragraph, heading or list item, each with the exact words of text and its url, set in order as add_link sets one; for a line of links in one call.', 'leitvia-studio' ),
-				),
+				'links'      => self::links_schema(),
 				'attributes' => array(
 					'type'        => 'object',
 					'description' => __( 'Attributes from leitvia/list-blocks, checked as in leitvia/update-block; null keeps the default of an attribute.', 'leitvia-studio' ),
@@ -525,21 +525,24 @@ final class Build {
 			),
 			'wrap'     => array(
 				'type'                 => 'object',
-				'description'          => __( 'Puts the block and the blocks after it in the same parent, unchanged, into a new core/group with a block style, such as a heading and a list into a notice box: their text, bold, code and links stay as they are. Works in a section and on the top level of running text. The group gets the ID of the block, the blocks move one level deeper. To rewrite the text, use insert instead.', 'leitvia-studio' ),
+				'description'          => __( 'Puts the block and the blocks after it in the same parent, unchanged, into a new core/group: with a block style such as a notice box for a heading and a list, or without one as a plain group, for example for a part in another language with attributes {"leitviaLang": "de"}. Their text, bold, code and links stay as they are. Works in a section and on the top level of running text. The group takes the place of the block and gets an ID of its own, which the notice of the answer names; the blocks keep their IDs and move one level deeper. To rewrite the text, use insert instead.', 'leitvia-studio' ),
 				'properties'           => array(
-					'count'     => array(
+					'count'      => array(
 						'type'        => 'integer',
 						'minimum'     => 1,
-						'maximum'     => 50,
+						'maximum'     => 200,
 						'description' => __( 'Number of blocks from this one on that go into the group, 1 (the default) for the block alone.', 'leitvia-studio' ),
 					),
-					'className' => array(
+					'className'  => array(
 						'type'        => 'string',
 						'pattern'     => '^is-style-[a-z0-9-]+$',
-						'description' => __( 'Block style of the group: is-style-note, is-style-tip, is-style-warning or is-style-success for a notice box, or another style of core/group from leitvia/list-blocks.', 'leitvia-studio' ),
+						'description' => __( 'Block style of the group: is-style-note, is-style-tip, is-style-warning or is-style-success for a notice box, or another style of core/group from leitvia/list-blocks. Left out, the group has no style.', 'leitvia-studio' ),
+					),
+					'attributes' => array(
+						'type'        => 'object',
+						'description' => __( 'Attributes of the new group, as leitvia/update-block sets them on a group, such as leitviaLang for a part in another language than the page or backgroundColor; className goes next to it.', 'leitvia-studio' ),
 					),
 				),
-				'required'             => array( 'className' ),
 				'additionalProperties' => false,
 			),
 			'unwrap'   => array(
@@ -582,7 +585,7 @@ final class Build {
 				'text'         => array(
 					'type'        => 'string',
 					'maxLength'   => 5000,
-					'description' => __( 'Plain text of a paragraph, heading, list item or button, the citation of a quote, the summary of a details block, the text of a navigation link or submenu, or the word on the menu button of a core/navigation (instead of Menu, up to 30 characters). A line break (a new line or <br>) becomes a br in a paragraph, heading, list item or button; other markup stays text.', 'leitvia-studio' ),
+					'description' => __( 'Plain text of a paragraph, heading, list item or button, the citation of a quote, the summary of a details block, the text of a navigation link or submenu, the word on the menu button of a core/navigation (instead of Menu, up to 30 characters), or the shortcode of a plugin in a core/shortcode, such as [my_form id="3"]. A line break (a new line or <br>) becomes a br in a paragraph, heading, list item or button; other markup stays text.', 'leitvia-studio' ),
 				),
 				'link_text'    => array(
 					'type'        => 'string',
@@ -596,6 +599,7 @@ final class Build {
 					'description' => __( 'Link of a button, of a navigation link or submenu, or of the one link in a paragraph, heading or list item (mailto: and tel: work too); "" takes the link out and keeps the words. In a text with several links, link_text names the one to change.', 'leitvia-studio' ),
 				),
 				'add_link'     => self::add_link_schema(),
+				'links'        => self::links_schema(),
 				'unlink'       => self::unlink_schema(),
 				'emphasis'     => self::emphasis_schema(),
 				'strike'       => self::strike_schema(),
@@ -618,7 +622,7 @@ final class Build {
 
 		$schema['properties']['attributes'] = array(
 			'type'        => 'object',
-			'description' => __( 'Attributes from leitvia/list-blocks, such as the level of a heading, query of a core/query, color roles, fontSize, className with a block style, align or the width of a core/column; null puts an attribute back to its default. The skill leitvia-page lists what each block type takes (block edits, attributes).', 'leitvia-studio' ),
+			'description' => __( 'Attributes from leitvia/list-blocks, such as the level of a heading, query of a core/query, color roles, fontSize, className with a block style, align or the width of a core/column; null puts an attribute back to its default. leitviaVisibility logged-in or logged-out shows a block only to visitors logged in or not. The skill leitvia-page lists what each block type takes (block edits, attributes).', 'leitvia-studio' ),
 		);
 		return $schema;
 	}
@@ -690,6 +694,20 @@ final class Build {
 	}
 
 	/**
+	 * Schema of several new links in one text, shared by the block edits and the blocks of insert.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function links_schema(): array {
+		return array(
+			'type'        => 'array',
+			'maxItems'    => 20,
+			'items'       => self::add_link_schema(),
+			'description' => __( 'Several add_link in order, such as a line of links.', 'leitvia-studio' ),
+		);
+	}
+
+	/**
 	 * Schema of a passage in italics, shared by the block edits and the blocks of insert.
 	 *
 	 * @return array<string, mixed>
@@ -754,7 +772,7 @@ final class Build {
 	public static function mark_schema(): array {
 		return array(
 			'type'                 => 'object',
-			'description'          => __( 'A passage in another font role, text color or size, found like emphasis: text with at least one of font (body, heading, mono, ui), color (ink, ink-muted, accent) and size (a font size of leitvia/get-tokens).', 'leitvia-studio' ),
+			'description'          => __( 'A passage in another font role, text color or size, found like emphasis: text with at least one of font (body, heading, mono, ui), color (ink, ink-muted, accent, or a status in success, warning or danger) and size (a font size of leitvia/get-tokens).', 'leitvia-studio' ),
 			'properties'           => array(
 				'text'  => array(
 					'type'        => 'string',
@@ -824,7 +842,7 @@ final class Build {
 		);
 		return array(
 			'type'                 => 'object',
-			'description'          => __( 'All cells of a core/table or leitvia/comparison-table as plain text: head, rows (each as long as head) and for core/table foot. The table is rebuilt accessibly with column and row headers (row_headers false for none); its caption goes in caption of the same edit.', 'leitvia-studio' ),
+			'description'          => __( 'All cells of a core/table or leitvia/comparison-table as text: head, rows (each as long as head) and for core/table foot. A cell of a core/table may hold code, strong, em, br, a link with href (an anchor such as #part too) and mark with a text color role or status role such as <mark class="has-success-color">Blocked</mark> as inline markup; other tags show as text, and leitvia/comparison-table takes plain text only. The table is rebuilt accessibly with column and row headers (row_headers false for none); its caption goes in caption of the same edit.', 'leitvia-studio' ),
 			'properties'           => array(
 				'head'        => array( 'description' => __( 'The column headers in order.', 'leitvia-studio' ) ) + $cells,
 				'rows'        => array(
@@ -890,7 +908,7 @@ final class Build {
 			}
 		}
 		if ( ! $frame ) {
-			return Block_Edit::invalid( 'frame', __( 'The contract has no page frame of this type.', 'leitvia-studio' ), array(), 'leitvia/get-contract' );
+			return Block_Edit::invalid( 'frame', __( 'The contract has no page frame of this type.', 'leitvia-studio' ) . Composition::frame_list( leitvia_studio_contract()->data() ), array(), 'leitvia/get-contract' );
 		}
 		$sections = self::sections( (array) ( $input['sections'] ?? array() ) );
 		if ( is_wp_error( $sections ) ) {
@@ -904,6 +922,11 @@ final class Build {
 		if ( 'post' === $type && ( 'page' === ( $input['type'] ?? '' ) || ( $rebuilt && 'page' === get_post_type( $rebuilt ) ) ) ) {
 			$type              = 'page';
 			$frame['template'] = in_array( 'page-article', $known, true ) ? 'page-article' : 'page';
+		}
+		// An entry of the content model with a page of its own (an offering, a doc) is rebuilt in place: type and template stay.
+		$own = $rebuilt ? (string) get_post_type( $rebuilt ) : '';
+		if ( '' !== $own && ! in_array( $own, array( 'post', 'page' ), true ) && in_array( $own, Content::types(), true ) && is_post_type_viewable( $own ) && post_type_supports( $own, 'editor' ) ) {
+			$type = $own;
 		}
 		$template = (string) ( $input['template'] ?? $frame['template'] ?? 'page' );
 		if ( ! isset( $input['template'] ) && 'page' === $type && in_array( (string) ( $input['kind'] ?? '' ), self::LEGAL_TEMPLATE_KINDS, true ) && in_array( 'page-legal', $known, true ) ) {
@@ -933,6 +956,9 @@ final class Build {
 				Composition::FRAME_META => 'page' === $type ? (string) $frame['type'] : '',
 			)
 		);
+		if ( isset( $input['design'] ) ) {
+			$meta[ Composition::DESIGN_META ] = sanitize_text_field( (string) $input['design'] );
+		}
 		if ( $post && 'page' === $type ) {
 			// A rebuilt page takes the template of its new frame, also back to the default template.
 			$meta['_wp_page_template'] = 'page' !== $template ? $template : '';
@@ -1182,7 +1208,7 @@ final class Build {
 		// An SVG can carry scripts and links that run in the browser of a visitor, and core has no sanitizer for it: the
 		// logo goes in as a raster image instead, rendered from the SVG.
 		if ( ! $type && ( str_ends_with( strtolower( $name ), '.svg' ) || preg_match( '/^\s*(<\?xml[^>]*>\s*)?<svg\b/i', substr( $file, 0, 512 ) ) ) ) {
-			return Block_Edit::invalid( 'type', __( 'SVG files are not added: they can hold scripts that run in the browser of a visitor. Render the SVG as a PNG or WebP with a transparent background at twice the width it shows at (720 px for a logo 360 px wide) and add that file; the site logo then takes its ID with leitvia/set-site-identity.', 'leitvia-studio' ), array(), 'leitvia/set-site-identity' );
+			return Block_Edit::invalid( 'type', __( 'SVG files are not added: they can hold scripts that run in the browser of a visitor. Render the SVG as a PNG or WebP with a transparent background at twice the width it shows at (720 px for a logo 360 px wide) and add that file; the site logo then takes its ID with leitvia/set-site-identity, and its alt text may be the name of the site.', 'leitvia-studio' ), array(), 'leitvia/set-site-identity' );
 		}
 		if ( ! $type ) {
 			return Block_Edit::invalid( 'type', __( 'Only images of a type this site allows can be added, JPEG, PNG, GIF, WebP or AVIF, WebVTT files that start with WEBVTT in UTF-8, videos as MP4 with H.264 or WebM, audio as MP3, M4A or WAV, and PDF files.', 'leitvia-studio' ) );
@@ -1494,6 +1520,7 @@ final class Build {
 	 */
 	public static function edit( string $content, array $edits, array $target ) {
 		$anchors = array();
+		$notices = array();
 		foreach ( array_values( $edits ) as $index => $edit ) {
 			$block   = (string) ( $edit['block'] ?? '' );
 			$anchors = array_merge( $anchors, Block_Edit::anchors( (array) $edit ), Block_Edit::anchors( (array) ( $edit['insert'] ?? array() ) ), Block_Edit::anchors( (array) ( $edit['replace'] ?? array() ) ) );
@@ -1521,6 +1548,9 @@ final class Build {
 				default                        => Block_Edit::apply( $content, $block, $change, $target, false ),
 			};
 			$content = isset( $structure['replace'] ) && ! is_wp_error( $content ) ? Block_Edit::structure( $content, $block, array( 'remove' => true ), $target, false ) : $content;
+			// Each edit starts its own notices; the answer names those of all, such as the ID of a group of wrap.
+			$notices = array_merge( $notices, Block_Edit::notices() );
+			Block_Edit::notices( $notices );
 			if ( is_wp_error( $content ) ) {
 				// The edits of one call are one write: the first that fails stops all of them, and the rejection names it.
 				$data = (array) $content->get_error_data();

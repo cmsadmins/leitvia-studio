@@ -1,6 +1,6 @@
 # Block checks
 
-One pass per section of a page, block by block. Read the tree with `leitvia/get-page-outline`, a single block with `leitvia/get-block`, and look at the section in the screenshots at 1440 and 390 px. The rule behind a check stands where its link leads; this table names only the test.
+One pass per section of a page, block by block. Read the tree once per page with `leitvia/get-page-outline`; `leitvia/get-block` only for a block whose attributes or whole text a check needs. Look at the section in the screenshots at 1440 and 390 px. The rule behind a check stands where its link leads; this table names only the test.
 
 Where the fix says pattern, edit, site style or product: [decision path](../../leitvia-page/references/deviations.md#decision-path).
 

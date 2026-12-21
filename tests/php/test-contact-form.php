@@ -454,6 +454,49 @@ class Test_Contact_Form extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The phone field shows only with the attribute, after the email and not required; the note names optional fields.
+	 * A number goes into mail and filter, an empty one leaves no line, and a long one is cut at 50 characters. Without
+	 * the attribute a posted number is dropped.
+	 */
+	public function test_optional_phone_field(): void {
+		$html = $this->html( array() );
+		$this->assertStringNotContainsString( 'type="tel"', $html );
+		$this->assertStringContainsString( 'All fields are required.', $html );
+
+		$attributes = array(
+			'phone'     => true,
+			'recipient' => 'owner@example.com',
+		);
+		$html       = $this->html( $attributes );
+		$this->assertMatchesRegularExpression( '#autocomplete="email"[^>]*></div><div class="wp-block-leitvia-contact-form__field"><label for="[^"]+-phone">Phone \(optional\)</label><input type="tel" autocomplete="tel" value="" id="[^"]+-phone" name="leitvia_contact_phone" maxlength="50">#', $html );
+		$this->assertSame( 3, substr_count( $html, ' required data-error' ) );
+		$this->assertStringContainsString( 'All fields are required except those marked optional.', $html );
+		$labelled = array(
+			'phone'      => true,
+			'phoneLabel' => 'Call me',
+		);
+		$this->assertStringContainsString( '>Call me<', $this->html( $labelled ) );
+
+		$seen   = array();
+		$filter = static function ( $result, array $submission ) use ( &$seen ) {
+			$seen[] = $submission;
+			return null;
+		};
+		add_filter( 'leitvia_studio_contact_form_send', $filter, 10, 2 );
+		$this->submit( $attributes, array( 'phone' => '+49 89 123456' ) );
+		$this->submit( $attributes + array( 'subject' => 'No number' ) );
+		$this->submit( $attributes + array( 'subject' => 'Long number' ), array( 'phone' => str_repeat( '1', 80 ) ) );
+		$this->submit( array( 'subject' => 'Field off' ), array( 'phone' => '+49 89 123456' ) );
+		remove_filter( 'leitvia_studio_contact_form_send', $filter, 10 );
+
+		$this->assertSame( array( '+49 89 123456', '', str_repeat( '1', 50 ), '' ), array_column( $seen, 'phone' ) );
+		$this->assertCount( 4, $this->mails );
+		$this->assertStringContainsString( "Email address: alex@example.com\nPhone: +49 89 123456\n", $this->mails[0]['message'] );
+		$this->assertStringNotContainsString( 'Phone:', $this->mails[1]['message'] );
+		$this->assertStringNotContainsString( 'Phone:', $this->mails[3]['message'] );
+	}
+
+	/**
 	 * The address the redirect leads to shows the confirmation of this form only.
 	 */
 	public function test_confirmation_after_the_redirect(): void {

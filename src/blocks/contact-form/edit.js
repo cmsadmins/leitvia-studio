@@ -14,6 +14,7 @@ export default function Edit( { attributes, setAttributes } ) {
 	const { buttonText, successMessage, recipient, subject } = attributes;
 	const { privacyNote, privacyText } = attributes;
 	const { nameLabel, emailLabel, messageLabel, requiredNote } = attributes;
+	const { phone, phoneLabel } = attributes;
 	const set = ( name ) => ( value ) => setAttributes( { [ name ]: value } );
 	const empty = __( 'Empty: the translated default.', 'leitvia-studio' );
 	return (
@@ -60,6 +61,27 @@ export default function Edit( { attributes, setAttributes } ) {
 						value={ emailLabel }
 						onChange={ set( 'emailLabel' ) }
 					/>
+					<ToggleControl
+						label={ __( 'Phone field', 'leitvia-studio' ) }
+						help={ __(
+							'Optional, after the email address.',
+							'leitvia-studio'
+						) }
+						checked={ phone }
+						onChange={ set( 'phone' ) }
+					/>
+					{ phone && (
+						<TextControl
+							__next40pxDefaultSize
+							label={ __(
+								'Label of the phone field',
+								'leitvia-studio'
+							) }
+							help={ empty }
+							value={ phoneLabel }
+							onChange={ set( 'phoneLabel' ) }
+						/>
+					) }
 					<TextControl
 						__next40pxDefaultSize
 						label={ __(

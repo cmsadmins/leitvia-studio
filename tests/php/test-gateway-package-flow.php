@@ -183,6 +183,8 @@ class Test_Gateway_Package_Flow extends WP_UnitTestCase {
 					'op'           => 2,
 					'base_hash'    => $base,
 					'current_hash' => Hashes::document( $second ),
+					// What changed since the step was written.
+					'fields'       => array( 'post_content' ),
 				),
 			),
 			$report['conflicts']
@@ -615,6 +617,53 @@ class Test_Gateway_Package_Flow extends WP_UnitTestCase {
 		$this->assertStringContainsString( \LeitviaStudio\Tokens\Set_Preview::ARG . '=' . $set, $link );
 		wp_parse_str( (string) wp_parse_url( $link, PHP_URL_QUERY ), $args );
 		$this->assertIsArray( \LeitviaStudio\Tokens\Set_Preview::check( $set, $args[ \LeitviaStudio\Tokens\Set_Preview::KEY ] ) );
+	}
+
+	/**
+	 * The preview of a step shows what applying it writes, by the same merge: a change a person made since to a field
+	 * the step does not write stays, the fields of the step come on top. A step whose own field changed since shows
+	 * its stored state and carries the conflict once applying refused it.
+	 */
+	public function test_preview_shows_what_apply_writes(): void {
+		$post    = $this->post();
+		$package = $this->queue( $post, array( 'post_title' => 'Agent title' ) );
+		wp_set_current_user( $this->admin );
+		wp_update_post(
+			array(
+				'ID'           => $post,
+				'post_content' => self::paragraph( 'Person text' ),
+				'menu_order'   => 5,
+			)
+		);
+		// Saving gives the blocks their IDs, so the person's content is the stored one.
+		$person  = get_post_field( 'post_content', $post );
+		$preview = function ( int $package ) use ( $post ): \WP_Post {
+			$_GET[ Preview::ARG ]  = (string) $package;
+			$_GET[ Preview::SIGN ] = Preview::sign( $package );
+			return Preview::posts( array( get_post( $post ) ) )[0];
+		};
+		$fields  = static fn( \WP_Post $shown ): array => array( $shown->post_title, $shown->post_content, (int) $shown->menu_order );
+		$shown   = $fields( $preview( $package ) );
+		$this->assertSame( array( 'Agent title', $person, 5 ), $shown, 'the change of the person stays, the title of the step on top' );
+		$this->assertSame( array(), Packages::apply( $package )['conflicts'] );
+		$this->assertSame( $shown, $fields( get_post( $post ) ), 'applying writes what the preview showed' );
+
+		// The title of the step changed since: the preview shows the stored state, applying refuses with a conflict.
+		$second = $this->queue( $post, array( 'post_title' => 'Second title' ), 'second' );
+		wp_set_current_user( $this->admin );
+		wp_update_post(
+			array(
+				'ID'           => $post,
+				'post_title'   => 'Person title',
+				'post_content' => self::paragraph( 'Later text' ),
+			)
+		);
+		$stored = array( 'Second title', $person, 5 );
+		$this->assertSame( $stored, $fields( $preview( $second ) ) );
+		$this->assertContains( 'post_title', Packages::apply( $second )['conflicts'][0]['fields'] ?? array() );
+		$this->assertSame( 'conflict', Packages::detail( $second )['items'][0]['status'] );
+		$this->assertSame( $stored, $fields( $preview( $second ) ) );
+		$this->assertSame( 'Person title', get_post_field( 'post_title', $post ) );
 	}
 
 	/**

@@ -81,7 +81,7 @@ After the fixes, run the steps 2 to 6 once more on the changed pages and on the 
 - A section or image is blank in a screenshot: lazy images or an entry effect. The page check scrolls and reduces motion; with your own browser scroll at about 500 px per 250 ms and check `img.complete && naturalWidth > 0` before you call it empty.
 - The page check exits with 2: no browser or no sitemap. Follow [run it](../leitvia-a11y/references/page-check.md#run-it); with pages from `leitvia/list-content` pass `--pages`.
 - HTTP 401 on public pages: the folder protection is missing in the environment. Robots, sitemap and indexing checks on such a site are open, not failed.
-- `leitvia/check-composition` names `unknownPattern`: the section was built by hand or by another tool; that is finding B16, and its build is judged from the screenshot.
+- `leitvia/check-composition` names `unknownPattern`: the section was built by hand or by another tool; that is finding B16, and its build is judged from the screenshot. `pendingPattern` is a pattern that waits for approval: no finding of the page; list the `leitvia/pattern-approval` finding of `leitvia/audit-site` once, with its link, as an open decision.
 - `leitvia/check-composition` with `post` ends in `leitvia_invalid_input`: no section of the page comes from a pattern. That is B16 for every section; judge the sequence (P1) from the outline and the screenshots.
 - `leitvia_rate_limited`, or over OAuth HTTP 429 with `Retry-After`: wait that long and read again.
 - `leitvia_no_contract`: the active theme is not Leitvia; the audit ends with that sentence.
@@ -114,12 +114,12 @@ No verdict says ready before every page of the menu has its reading pass (P22). 
 
 ## Escalation
 
-Stop and ask the person at these checkpoints, then continue with the answer:
+Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)), then continue with the answer or the state reached:
 
-- **Scope:** a site with more than 30 published pages: all, or the selection of step 1.
-- **Level:** all three levels, or block and page for single pages.
-- **Browser:** no browser for the page check and the screenshots: wait for one, or audit the data only.
-- **Facts:** no briefing or source for the facts of the site: which page or document counts.
+- **Scope** (approval): a site with more than 30 published pages: all, or the selection of step 1.
+- **Level** (approval): all three levels, or block and page for single pages.
+- **Browser** (person): no browser for the page check and the screenshots: wait for one, or audit the data only.
+- **Facts** (approval): no briefing or source for the facts of the site: which page or document counts.
 
 ## Unattended
 

@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.77
+Stable tag: 1.3.78
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -103,7 +103,7 @@ Token sets can name [Libre Franklin](https://github.com/googlefonts/Libre-Frankl
 
 The Map block bundles [Leaflet](https://leafletjs.com/) 1.9.4 by Volodymyr Agafonkin and contributors into `build/blocks/map/leaflet.js`, loaded only after the visitor agrees to load the map, and ships its stylesheet as `build/blocks/map/leaflet.css`. Leaflet is licensed under the BSD 2-Clause License, which is compatible with the GPL; the license text is in `licenses/LEAFLET.txt`.
 
-Icons: 135 icons of [Lucide](https://lucide.dev/) 1.60.0, ISC License (some from Feather, MIT), in `assets/icons/lucide.json`, license in `licenses/LUCIDE.txt`.
+Icons: 147 icons of [Lucide](https://lucide.dev/) 1.60.0, ISC License (some from Feather, MIT), in `assets/icons/lucide.json`, license in `licenses/LUCIDE.txt`.
 
 The pattern illustration `assets/images/landscape.webp` was drawn for Leitvia by CMS ADMINS and is licensed under the GPL, version 2 or later, like the plugin.
 
@@ -167,7 +167,7 @@ Pages in easy language (Leichte Sprache), which public bodies in Germany offer u
 
 = Does the plugin work without the Leitvia theme? =
 
-Yes. It works with any block theme. The theme Leitvia adds a design contract with fixed roles for colors, spacing and font sizes, 103 patterns and shop templates, which AI agents and the Pattern Lab read.
+Yes. It works with any block theme. The theme Leitvia adds a design contract with fixed roles for colors, spacing and font sizes, 118 patterns and shop templates, which AI agents and the Pattern Lab read.
 
 = What happens when I deactivate Leitvia Studio? =
 
@@ -288,6 +288,14 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.78 =
+* New: The Pattern Lab approves patterns on their card and all chosen drafts at once; leitvia/audit-site and leitvia/check-composition report patterns that still wait for approval.
+* New: Translations with Polylang through the abilities: pages in a second language carry their language in the markup and in the structured data and stay out of the search of other languages.
+* New: leitvia/import-post takes long posts completely, keeps the anchor of a gallery and loads PDF and Office documents from links (filter leitvia_studio_import_file).
+* New: Mega menu entries with an image or a logo, an icon per menu link, twelve Lucide icons for security and technical topics and the token eyebrowCase.
+* New: The shortcode block in the abilities and checks, a migration mode for sites with pages of other plugins, and a contact form with an optional phone field.
+* Fix: Page links and the approval checkbox on the cards of the Lab are 24 px tall (WCAG 2.5.8); SEO titles are counted as they are output, breadcrumbs name the overview page in the language of the page, and dates follow the language files.
+
 = 1.3.77 =
 * Fix: An agent that may apply its own changes installs a font from the font library again. The font library's own request no longer counts as a write of the agent past the abilities.
 
@@ -315,12 +323,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * Fix: Claude connects again over OAuth: a further grant type in the client's document no longer ends the sign-in.
 * Fix: A template part takes no navigation links without an address from its pattern.
 
-= 1.3.73 =
-* Fix: The page check sees sections whose building block still waits in a package, so every kit applies with the default autonomy instead of failing on a missing h1.
-* Fix: A second kit on a site gets its own address for a content type whose address another kit already uses, such as /salon-service/; a building block keeps the stored address of its entry.
-* Fix: Under WordPress 7.2 images and links from agent edits stay, icons keep closed SVG shapes, tags get no double spaces, old addresses redirect again and markup is compared as markup.
-* Fix: Templates of inner blocks sit in the settings of the block type, without the deprecation of WordPress 7.2; radio options in the settings are at least 24 px high.
-* New: leitvia/list-patterns searches for words and filters by area and source; fields compact returns slug, title, area and role.
-* New: Social links without an address show the profile of their network from the settings; a row without a profile is left out.
-* New: leitvia/add-media takes audio, the category base may have several levels, and the contact form preselects the topic from the URL.
-* Fix: New terms keep their HTML description, and an unknown attribute of a block outside the catalog names what the block takes.

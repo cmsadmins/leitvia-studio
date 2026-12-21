@@ -27,7 +27,7 @@ Only the person changes indexing (untick 'Discourage search engines' in Settings
 | Title | At most 60 characters, the main topic first, unique on the site. Name what the page offers, not "Home" or "Welcome". An SEO plugin usually adds the site name; do not add it twice. Without one the title goes out as written. The front page may join name and claim up to 75 characters (`Name | Claim`); without a stored title it shows the site title and the tagline of `leitvia/set-site-identity` joined by ` | `. |
 | Description | 120 to 160 characters, one or two full sentences that say what a visitor finds and why it helps. Unique per page. No list of keywords, no quotation marks around the whole text. |
 | Language | The language of the page. A page in German gets a German title, whatever the language of the person. |
-| Numbers | Only numbers the page holds: prices, years, counts. `leitvia/update-seo` rejects the others with `unsupported_fact`. |
+| Numbers | Only numbers the page holds: prices, years, counts. A number the page writes as a word (sixteen, sechzehn, seize, dieciséis; 0 to 20, the tens, 100, 1000) and text that a shortcode of the page puts out count as held. `leitvia/update-seo` rejects the others with `unsupported_fact`. |
 
 Open Graph (the preview of a shared link): `leitvia/update-seo` writes `og_title` (at most 90 characters), `og_description` (at most 200) and `og_image` (image ID, 0 hands it back), only where the preview should differ from SEO texts and featured image. Without an SEO plugin Studio prints Open Graph and `twitter:card` on every page, falling back to SEO title and description, featured image, then logo or site icon; suggest a featured image for pages people share.
 

@@ -17,7 +17,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `leitvia/comparison-table` | Comparison table |  | A table with caption, row and column headers, an optional computed column and its source. Shown as cards on small screens. |  | align |
 | `leitvia/consent-embed` | Embed behind consent |  | Content of another provider in an iframe, such as a configurator or a booking tool, or a video or audio file of another host, that loads only after the visitor agrees. | `aspectRatio`: 16/9, 4/3, 1/1, 9/16, fixed; `height` (600) | align, spacing |
 | `leitvia/consent-settings` | Consent settings |  | Lists the providers a visitor always allows, such as YouTube, and lets them revoke each one. Place it on the privacy policy page. |  | spacing |
-| `leitvia/contact-form` | Contact form |  | Name, email and message, sent by email from this site. Works without JavaScript and stores nothing on the site. | `privacyNote` (true) | align, spacing |
+| `leitvia/contact-form` | Contact form |  | Name, email, an optional phone number and message, sent by email from this site. Works without JavaScript and stores nothing on the site. | `phone` (false); `privacyNote` (true) | align, spacing |
 | `leitvia/counter` | Counter |  | A key figure with prefix, suffix and label that counts up once it comes into view. |  | color, typography, spacing |
 | `leitvia/faq` | FAQ |  | Questions with answers that open on click, as details blocks. Adds FAQ structured data for search engines. | `schema` (true); `exclusive` (false) | align, color, spacing |
 | `leitvia/feature-group` | Feature group |  | A list of features with their count in the heading and an optional filter by plan that works without JavaScript. | `filter` (false) | align, spacing |
@@ -30,7 +30,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `leitvia/load-more` | Load more | `core/query` | A link to the next page of the surrounding Query Loop. With JavaScript the next posts are added below the list instead. |  | spacing |
 | `leitvia/map` | Map |  | A list of places with links to OpenStreetMap, plus an interactive map that loads only after the visitor agrees. | `zoom` (13); `height`: small, medium, large | align, spacing |
 | `leitvia/marquee` | Marquee |  | A list of logos or short statements that scrolls sideways, with a Pause button. Without JavaScript or with reduced motion it stays a still list. |  | align, typography, spacing |
-| `leitvia/mega-menu` | Mega menu | `core/navigation` | A menu item that links to an overview page and opens a large panel beside it. The panel is a template part in the area Mega menu. Without JavaScript the panel links stay in the page and open with the focus. | `icon` ("") |  |
+| `leitvia/mega-menu` | Mega menu | `core/navigation` | A menu item that links to an overview page and opens a large panel beside it. The panel is a template part in the area Mega menu. Without JavaScript the panel links stay in the page and open with the focus. | `icon` (""); `imageId` (0) |  |
 | `leitvia/pricing` | Pricing |  | Plans with monthly and yearly prices, a period switch that works without JavaScript and notes on tax and guarantee. |  | align, spacing |
 | `leitvia/pricing-plan` | Pricing plan | `leitvia/pricing` | One plan with its monthly and yearly price, the saving of the yearly price and its features. | `recommended` (false) |  |
 | `leitvia/product-compare` | Product comparison |  | Compares two to four WooCommerce products in a table with live prices, rating, chosen attributes, availability and an add to cart link. Shown as cards on small screens. |  | align |
@@ -48,7 +48,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 
 ## Block styles
 
-65 styles. Set a style with `className` `is-style-<style>` on the block. Theme styles carry the purpose of the design contract, Studio styles their label.
+68 styles. Set a style with `className` `is-style-<style>` on the block. Theme styles carry the purpose of the design contract, Studio styles their label.
 
 | Block | Style | From | Purpose or label |
 |---|---|---|---|
@@ -90,6 +90,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `core/heading` | `eyebrow` | Theme | The eyebrow of the paragraph on a heading: capitals by CSS, 12 px in the ui font, in accent, weight from fontWeight.eyebrow. |
 | `core/image` | `arch` | Theme | Photo with a round arch at the top and straight at the bottom: the pill radius on the upper corners, a half circle on images taller than half their width. On phones an arch photo up to 4:3 is a portrait (4:5), a wider one (its `aspectRatio`, else the photo) a square; from tablet width the aspect ratio of the block applies. |
 | `core/image` | `illustration` | Theme | Cut-out illustration on a transparent background: no media radius, no shadow. |
+| `core/image` | `light` | Theme | Light version of a logo, made for dark grounds: keeps its colors in a logo row (group style logos) on an inverse or ink band, where other logos are drawn in white. |
 | `core/image` | `screen` | Theme | Screenshot in the frame of a browser window: a bar with three dots above the image, hairline, media radius, raised shadow. |
 | `core/list` | `checklist` | Theme | Feature or benefit list with decorative check marks. |
 | `core/list` | `checklist-row` | Theme | Short facts in one wrapping row with check marks, for trust strips. |
@@ -97,9 +98,9 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `core/list` | `download` | Theme | List of files to download: no bullets, a decorative file mark before each item, hairlines between items; the link of each item stands on its own line in bold. |
 | `core/navigation` | `normal-case` | Theme | The items of the open menu as typed: the menu patterns of the part navigation-overlay (navigation-overlay-panel, -fill, -dark) set their items in capitals, this style keeps normal case and normal letter spacing. Outside the open menu nothing changes. |
 | `core/navigation` | `uppercase` | Theme | The items of the main menu in capitals by CSS, 13 px in the ui font, weight 600, letter spacing 0.08 em; submenus and the open mobile menu keep normal case. |
-| `core/paragraph` | `badge` | Theme | Small square label in caps on a tint, such as a plan highlight or a status. |
+| `core/paragraph` | `badge` | Theme | Small square label in caps on a tint, such as a plan highlight or a status; as typed when the token set has eyebrowCase none. |
 | `core/paragraph` | `claim` | Theme | One claim or motto in the heading font, large and italic; size between lead and h2, color inherits, so it works on every band. It wins over a fontSize lead and a textColor ink-muted the paragraph brings along. |
-| `core/paragraph` | `eyebrow` | Theme | Short label in capitals by CSS (text-transform, so type it in normal case), 12 px in the ui font, in accent; its weight follows fontWeight.eyebrow of the token set. |
+| `core/paragraph` | `eyebrow` | Theme | Short label in capitals by CSS (text-transform, so type it in normal case), 12 px in the ui font, in accent; its weight follows fontWeight.eyebrow of the token set, its case the token eyebrowCase (none sets eyebrows and badges as typed, without letter spacing). |
 | `core/paragraph` | `highlight` | Theme | One link or short text that stands out in a row of links, such as an emergency line in the service bar: bold, its link underlined in the accent color, also on dark bands. |
 | `core/paragraph` | `label` | Theme | Short label in normal case in the ui font, weight 600; size and color come from the block (meta and ink-muted in the patterns). The eyebrow without capitals and letter spacing. |
 | `core/post-terms` | `badge` | Theme | Category or tag links shown as pill labels. |
@@ -107,7 +108,9 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `core/quote` | `compact` | Theme | The same quote one size step smaller: body instead of lead, heading-m instead of heading-l, heading-s instead of heading-m. |
 | `core/site-logo` | `large-on-desktop` | Theme | The width of the logo block is its size from 1024 px up; on smaller screens the logo shows at 70 % of it. |
 | `core/site-logo` | `on-dark` | Theme | Draws a dark logo with a transparent background in white, for dark bands. |
+| `core/site-title` | `without-logo` | Theme | Renders the site title only while the site has no logo. |
 | `core/table` | `comparison` | Theme | Comparison or price tables with a strong header row; scrolls sideways as a named region. |
+| `core/table` | `log` | Theme | Short event or status table without a frame: hairlines in a tint of the text color, meta size, the first column (a time) in the mono face, the last one (a status) at the end, inline code (an address) as plain mono text. |
 | `core/video` | `loop` | Studio | Loop with pause button |
 | `leitvia/announcement-bar` | `inverse` | Studio | Inverse |
 | `leitvia/icon` | `field` | Studio | Icon field |
@@ -120,7 +123,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 
 ## Patterns of the theme
 
-126 patterns. Area, role, tone and density come from the design contract (`contract.patterns`); compose pages from them with `leitvia/compose-page` ([composition](composition.md)).
+143 patterns. Area, role, tone and density come from the design contract (`contract.patterns`); compose pages from them with `leitvia/compose-page` ([composition](composition.md)).
 
 | Pattern | Title | Categories | Area | Role | Tone | Density |
 |---|---|---|---|---|---|---|
@@ -148,22 +151,31 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `leitvia/content-overlap` | Text card over image | text, media | content | context | surface | regular |
 | `leitvia/content-pager` | Previous and next | text | content | close | surface | dense |
 | `leitvia/content-photo-collage` | Photo collage | media, gallery, text | content | context | surface | regular |
+| `leitvia/content-points-beside` | Points beside heading | text, featured | content | detail | surface | regular |
 | `leitvia/content-price-list` | Price list | text | content | offer | surface | dense |
 | `leitvia/content-price-list-services` | Price list of services | text, services | content | offer | surface | dense |
 | `leitvia/content-quote` | Large quote | text, testimonials | content | proof | surface-alt | airy |
+| `leitvia/content-row-list` | Row list with icons | text, featured | content | context | surface | regular |
+| `leitvia/content-row-list-badges` | Row list with badges | text, featured | content | detail | surface | regular |
 | `leitvia/content-statement` | Statement | text, banner | content | proof | accent | airy |
 | `leitvia/content-stats` | Key figures | text, featured | content | proof | surface | airy |
+| `leitvia/content-stats-beside` | Key figures beside heading | text, featured | content | proof | surface | regular |
 | `leitvia/content-steps` | Process steps | text, services | content | detail | surface | regular |
 | `leitvia/content-steps-images` | Process steps with images | text, services, media | content | detail | surface | regular |
+| `leitvia/content-steps-labels` | Steps with labels | text, services | content | detail | surface | regular |
 | `leitvia/content-term-chips` | Term chips | posts, query | content | context | surface | dense |
 | `leitvia/content-text` | Text section | text | content | context | surface | airy |
 | `leitvia/content-text-figures` | Text beside figures | text, media | content | detail | surface | regular |
 | `leitvia/content-text-illustration` | Text with illustration | text, media | content | context | surface | regular |
 | `leitvia/content-text-media` | Text and media | text, media | content | context | surface | regular |
+| `leitvia/content-tool` | Tool or plugin output | text | content | detail | surface | regular |
 | `leitvia/content-two-columns` | Two text columns | text | content | context | surface | regular |
 | `leitvia/content-video` | Video with transcript | media, text | content | detail | surface | regular |
 | `leitvia/content-video-split` | Text beside video | media, text | content | detail | surface | regular |
+| `leitvia/cta-action-bar` | Mobile action bar | call-to-action, contact | cta | close | surface | dense |
 | `leitvia/cta-banner` | Call to action banner | call-to-action | cta | close | accent | airy |
+| `leitvia/cta-banner-inverse` | Call to action banner, dark | call-to-action | cta | close | ink | airy |
+| `leitvia/cta-banner-row` | Call to action in one row | call-to-action | cta | close | accent | regular |
 | `leitvia/cta-contact` | Contact details | call-to-action, contact | cta | close | surface-alt | regular |
 | `leitvia/cta-contact-buttons` | Contact buttons | call-to-action, contact | cta | close | surface-alt | regular |
 | `leitvia/cta-newsletter` | Newsletter invitation | call-to-action | cta | close | surface-alt | airy |
@@ -175,6 +187,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `leitvia/footer-newsletter` | Footer with newsletter | footer, call-to-action | footer | frame | accent | regular |
 | `leitvia/header-centered` | Header centered | header | header | frame | surface | airy |
 | `leitvia/header-cta` | Header with button | header | header | frame | surface | regular |
+| `leitvia/header-cta-link` | Header with text link and button | header | header | frame | surface | regular |
 | `leitvia/header-default` | Header default | header | header | frame | surface | regular |
 | `leitvia/header-grid` | Header in grid cells | header | header | frame | surface | regular |
 | `leitvia/header-masthead` | Header masthead | header | header | frame | surface | regular |
@@ -195,9 +208,15 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `leitvia/hero-search` | Hero with search | banner, featured | hero | hook | surface | airy |
 | `leitvia/hero-split-image` | Hero split with image | banner | hero | hook | surface | regular |
 | `leitvia/hero-split-image-facts` | Hero split with image and facts | banner | hero | hook | surface | regular |
+| `leitvia/hero-split-panel` | Hero split with a dark panel | banner | hero | hook | surface | regular |
+| `leitvia/hero-split-panel-table` | Hero split with a status table | banner | hero | hook | surface | regular |
+| `leitvia/hero-split-panel-tiles` | Hero split with a panel of tiles | banner | hero | hook | surface | regular |
 | `leitvia/hero-teaser-trio` | Hero with three teasers | banner, featured | hero | hook | surface | regular |
 | `leitvia/hero-text` | Hero text | banner, featured | hero | hook | surface | regular |
+| `leitvia/hero-text-facts` | Hero text with key figures | banner, featured | hero | hook | surface | regular |
 | `leitvia/hidden-page-404` | Page not found | text | page | frame | surface | regular |
+| `leitvia/hidden-page-app-footer` | App footer | footer | page | frame | surface | regular |
+| `leitvia/hidden-page-app-header` | App header | header | page | frame | surface | regular |
 | `leitvia/hidden-page-author-no-results` | Author without posts | text | page | frame | surface | regular |
 | `leitvia/hidden-page-blog-heading` | Blog heading | text | page | frame | surface | regular |
 | `leitvia/hidden-page-category-chips` | Category chips | posts | page | frame | surface | regular |
@@ -242,6 +261,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `leitvia/teaser-featured-post` | Featured post | posts, featured | teaser | context | surface-alt | regular |
 | `leitvia/teaser-front-page` | Front page | posts | teaser | hook | surface | dense |
 | `leitvia/teaser-icon-tiles` | Icon tiles | text, featured | teaser | context | surface | regular |
+| `leitvia/teaser-logo-cards` | Logo cards | featured, text | teaser | context | surface-alt | regular |
 | `leitvia/teaser-pictogram-list` | Service cards with pictogram | text, featured | teaser | context | surface | regular |
 | `leitvia/teaser-pictogram-tiles` | Service tiles with drawing | text, featured | teaser | context | surface | regular |
 | `leitvia/teaser-posts-grid` | Posts grid | posts | teaser | context | surface | regular |
@@ -253,7 +273,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 
 ## Patterns of Leitvia Studio
 
-25 patterns. Header and mega menu patterns start template parts (header, mega menu panel) and carry no section facets.
+26 patterns. Header and mega menu patterns start template parts (header, mega menu panel) and carry no section facets.
 
 | Pattern | Title | Categories | Area | Role | Tone | Density |
 |---|---|---|---|---|---|---|
@@ -274,6 +294,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `leitvia-studio/cta-contact-form` | Contact form | call-to-action | cta | close | surface | regular |
 | `leitvia-studio/header-announcement` | Header with announcement | header |  |  |  |  |
 | `leitvia-studio/mega-menu-columns-card` | Mega menu with a highlighted card | header |  |  |  |  |
+| `leitvia-studio/mega-menu-image-entries` | Mega menu with image entries and a promo box | header |  |  |  |  |
 | `leitvia-studio/mega-menu-overview` | Mega menu with link columns and a card | header |  |  |  |  |
 | `leitvia-studio/mega-menu-panel` | Mega menu panel | header |  |  |  |  |
 | `leitvia-studio/offer-pricing-plans` | Pricing plans with comparison | call-to-action, text | offer | offer | surface-alt | dense |

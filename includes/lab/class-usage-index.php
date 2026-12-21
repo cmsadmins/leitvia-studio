@@ -233,6 +233,155 @@ final class Usage_Index {
 	}
 
 	/**
+	 * Posts of public types that use each pattern, as far as the user may read them, sorted by title: ID, title and the
+	 * address of the post, for the first $anchored of each pattern at the section of the pattern where it has an HTML
+	 * anchor. One query for all patterns; at most LIMIT posts per pattern.
+	 *
+	 * @param string[] $refs     Pattern references.
+	 * @param int      $anchored Posts per pattern whose content is read for the anchor.
+	 * @phpstan-param list<string> $refs
+	 * @return array<string, list<array{id: int, title: string, url: string}>>
+	 */
+	public static function pages( array $refs, int $anchored = 3 ): array {
+		global $wpdb;
+		$types = array_values( array_filter( self::types(), 'is_post_type_viewable' ) );
+		if ( ! $refs || ! $types ) {
+			return array();
+		}
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One indexed lookup for a page of the Lab.
+			$wpdb->prepare(
+				'SELECT m.meta_value, p.ID FROM %i m INNER JOIN %i p ON p.ID = m.post_id WHERE m.meta_key = %s AND m.meta_value IN (' . implode( ',', array_fill( 0, count( $refs ), '%s' ) ) . ') AND p.post_type IN (' . implode( ',', array_fill( 0, count( $types ), '%s' ) ) . ") AND p.post_status NOT IN ('trash', 'auto-draft', 'inherit') ORDER BY p.post_title, p.ID", // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders built per value.
+				array_merge( array( $wpdb->postmeta, $wpdb->posts, self::META ), $refs, $types )
+			)
+		);
+		_prime_post_caches( array_map( 'intval', wp_list_pluck( (array) $rows, 'ID' ) ), false, false );
+		$found = array();
+		foreach ( (array) $rows as $row ) {
+			$ref  = (string) $row->meta_value;
+			$post = get_post( (int) $row->ID );
+			$list = $found[ $ref ] ?? array();
+			if ( ! $post || count( $list ) >= self::LIMIT || ! current_user_can( 'read_post', $post->ID ) ) {
+				continue;
+			}
+			$anchor        = count( $list ) < $anchored ? self::anchor( $post->post_content, $ref ) : '';
+			$list[]        = array(
+				'id'    => $post->ID,
+				'title' => get_the_title( $post ),
+				'url'   => self::view_url( $post, $anchor ),
+			);
+			$found[ $ref ] = $list;
+		}
+		return $found;
+	}
+
+	/**
+	 * Address of a post for a person who checks it: the permalink when it is published, else its preview; with the
+	 * anchor of a section when one is given.
+	 *
+	 * @param \WP_Post $post   Post.
+	 * @param string   $anchor HTML anchor, '' for none.
+	 */
+	public static function view_url( \WP_Post $post, string $anchor = '' ): string {
+		$url = 'publish' === $post->post_status ? (string) get_permalink( $post ) : (string) get_preview_post_link( $post );
+		return '' === $anchor || '' === $url ? $url : $url . '#' . rawurlencode( $anchor );
+	}
+
+	/**
+	 * HTML anchor of a section of the pattern in block markup, '' when no section of it has one.
+	 *
+	 * @param string $content Block markup.
+	 * @param string $ref     Pattern reference.
+	 */
+	public static function anchor( string $content, string $ref ): string {
+		foreach ( self::sections( parse_blocks( $content ), $ref ) as $block ) {
+			$anchor = (string) ( $block['attrs']['anchor'] ?? '' );
+			if ( '' !== $anchor ) {
+				return $anchor;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Links and images of the copies of a pattern in block markup that the pattern itself does not have (page) and
+	 * those of the pattern its copies do not have (pattern), at most 20 each. Only copies inserted with
+	 * metadata.patternName count; a synced pattern (core/block) or core/pattern is the pattern itself. Null when the
+	 * markup holds no such copy.
+	 *
+	 * @param string $content Block markup of the post.
+	 * @param string $ref     Pattern reference.
+	 * @return array{links: array{page: list<string>, pattern: list<string>}, images: array{page: list<string>, pattern: list<string>}}|null
+	 */
+	public static function differences( string $content, string $ref ): ?array {
+		$sections = self::sections( parse_blocks( $content ), $ref );
+		if ( ! $sections ) {
+			return null;
+		}
+		$source = Status::content( $ref );
+		$page   = self::targets( implode( '', array_map( array( self::class, 'html' ), $sections ) ) );
+		$own    = self::targets( $source );
+		$result = array();
+		foreach ( array( 'links', 'images' ) as $kind ) {
+			$result[ $kind ] = array(
+				'page'    => array_slice( array_values( array_diff( $page[ $kind ], $own[ $kind ] ) ), 0, 20 ),
+				'pattern' => array_slice( array_values( array_diff( $own[ $kind ], $page[ $kind ] ) ), 0, 20 ),
+			);
+		}
+		return $result;
+	}
+
+	/**
+	 * Blocks inserted from the pattern (metadata.patternName), at any depth outside other inserted copies.
+	 *
+	 * @param array<array<string, mixed>> $blocks Parsed blocks.
+	 * @param string                      $ref    Pattern reference.
+	 * @return list<array<string, mixed>>
+	 */
+	private static function sections( array $blocks, string $ref ): array {
+		$found = array();
+		foreach ( $blocks as $block ) {
+			$name = (string) ( $block['attrs']['metadata']['patternName'] ?? '' );
+			if ( '' !== $name && Status::of_name( $name ) === $ref ) {
+				$found[] = $block;
+			} elseif ( '' === $name ) {
+				$found = array_merge( $found, self::sections( (array) ( $block['innerBlocks'] ?? array() ), $ref ) );
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * HTML of a parsed block and all its inner blocks, in no particular order; enough to collect its links and images.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 */
+	private static function html( array $block ): string {
+		return (string) ( $block['innerHTML'] ?? '' ) . implode( '', array_map( array( self::class, 'html' ), (array) ( $block['innerBlocks'] ?? array() ) ) );
+	}
+
+	/**
+	 * Distinct link targets and image addresses of block markup, without empty ones.
+	 *
+	 * @param string $markup Block markup.
+	 * @return array{links: list<string>, images: list<string>}
+	 */
+	private static function targets( string $markup ): array {
+		$found     = array(
+			'links'  => array(),
+			'images' => array(),
+		);
+		$processor = new \WP_HTML_Tag_Processor( $markup );
+		while ( $processor->next_tag() ) {
+			$tag   = $processor->get_tag();
+			$value = 'A' === $tag ? $processor->get_attribute( 'href' ) : ( 'IMG' === $tag ? $processor->get_attribute( 'src' ) : null );
+			if ( is_string( $value ) && '' !== trim( $value ) ) {
+				$found[ 'A' === $tag ? 'links' : 'images' ][ trim( $value ) ] = true;
+			}
+		}
+		return array_map( 'array_keys', $found );
+	}
+
+	/**
 	 * Patterns a pattern uses directly.
 	 *
 	 * @param string $ref Pattern reference.

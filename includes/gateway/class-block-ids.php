@@ -159,12 +159,12 @@ final class Block_Ids {
 	}
 
 	/**
-	 * An ID from a seed that is not taken yet.
+	 * An ID from a seed that is not taken yet; Block_Edit gives a group of wrap its ID with it.
 	 *
 	 * @param string             $seed  Seed.
 	 * @param array<string, int> $taken IDs in use.
 	 */
-	private static function fresh( string $seed, array $taken ): string {
+	public static function fresh( string $seed, array $taken = array() ): string {
 		do {
 			// 40 bits of the hash, 36^8 is a little above 2^41.
 			$id    = str_pad( base_convert( substr( hash( 'sha256', $seed ), 0, 10 ), 16, 36 ), 8, '0', STR_PAD_LEFT );

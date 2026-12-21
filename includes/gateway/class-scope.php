@@ -7,6 +7,7 @@
 
 namespace LeitviaStudio\Gateway;
 
+use LeitviaStudio\Model\Model;
 use LeitviaStudio\Model\Registrar;
 
 defined( 'ABSPATH' ) || exit;
@@ -61,17 +62,38 @@ final class Scope {
 	 */
 	public static function post_types(): array {
 		$model   = array_values( array_filter( Registrar::post_types(), static fn( string $type ): bool => ! Registrar::is_repeater( $type ) ) );
-		$default = array_merge( self::POST_TYPES, self::commerce() ? self::COMMERCE_TYPES : array(), $model );
+		$default = array_merge( self::POST_TYPES, self::commerce() ? self::COMMERCE_TYPES : array(), $model, self::adopted() );
 		/**
 		 * Filters the post types open to the gateway. A filter can remove types and add types of the content model
 		 * (repeaters included); other types and the blocked ones (privacy requests, fonts, change packages, orders) are
-		 * dropped.
+		 * dropped. Post types of other plugins come in through adoptedPostTypes of the content model.
 		 *
 		 * @param list<string> $post_types Post types.
 		 */
 		$filtered = (array) apply_filters( 'leitvia_studio_gateway_post_types', $default );
 		$possible = array_merge( $default, Registrar::post_types() );
 		return array_values( array_filter( array_unique( array_intersect( $possible, $filtered ) ), static fn( string $type ): bool => ! self::blocked( $type ) ) );
+	}
+
+	/**
+	 * Post types of other plugins the content model adopts (Model::adopted()) that are registered now, public with
+	 * single pages and in the REST API, and none of WooCommerce or the content model; the type stays as its plugin
+	 * registered it.
+	 *
+	 * @return list<string>
+	 */
+	public static function adopted(): array {
+		return array_values(
+			array_filter(
+				Model::adopted(),
+				static function ( string $type ): bool {
+					$object = get_post_type_object( $type );
+					return $object && $object->public && $object->show_in_rest && is_post_type_viewable( $object )
+						&& ! Registrar::owns_post_type( $type ) && ! Registrar::is_repeater( $type ) && ! self::blocked( $type )
+						&& ! in_array( $type, array_merge( self::POST_TYPES, self::COMMERCE_TYPES ), true );
+				}
+			)
+		);
 	}
 
 	/**

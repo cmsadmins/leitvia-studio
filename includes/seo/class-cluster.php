@@ -68,6 +68,24 @@ final class Cluster {
 	public const NO_BREADCRUMBS_META = '_leitvia_no_breadcrumbs';
 
 	/**
+	 * Post meta with the short title of a page in the breadcrumbs and the BreadcrumbList (leitvia/set-page-structure
+	 * breadcrumb_title), such as the name of a tool whose page title adds a claim; heading and SEO title stay.
+	 */
+	public const CRUMB_TITLE_META = '_leitvia_breadcrumb_title';
+
+	/**
+	 * Post meta with a step of the trail that has no page of its own (leitvia/set-page-structure breadcrumb_group), such
+	 * as the group of the menu a page stands in: plain text right before the page. The BreadcrumbList leaves it out,
+	 * every entry but the last needs an address there.
+	 */
+	public const CRUMB_GROUP_META = '_leitvia_breadcrumb_group';
+
+	/**
+	 * Most characters of a short title or a group in the breadcrumbs.
+	 */
+	public const CRUMB_MAX = 60;
+
+	/**
 	 * Article numbers of offerings: a letter or digit, then letters, digits, dots, hyphens and underscores.
 	 */
 	public const SKU = '^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$';
@@ -159,29 +177,74 @@ final class Cluster {
 
 	/**
 	 * Puts the hubs of the current page between Home and the page in the breadcrumbs block, in place of its parent
-	 * pages: the hub of the page wins over the hierarchy. Runs on block_core_breadcrumbs_items.
+	 * pages: the hub of the page wins over the hierarchy. Hubs, parents and the page take their short titles
+	 * (CRUMB_TITLE_META), and the group of the page (CRUMB_GROUP_META) stands as text right before it. Runs on
+	 * block_core_breadcrumbs_items.
 	 *
 	 * @param mixed $items Breadcrumb items, each with label and, except for the current page, url.
 	 * @return mixed
 	 */
 	public static function breadcrumbs( $items ) {
-		$hubs = is_page() ? self::hubs( (int) get_queried_object_id() ) : array();
-		if ( ! $hubs || ! is_array( $items ) || ! $items ) {
+		if ( ! is_page() || is_front_page() || ! is_array( $items ) || ! $items ) {
 			return $items;
 		}
-		$crumbs = array_map(
-			static fn( int $hub ): array => array(
-				'label' => get_the_title( $hub ),
-				'url'   => (string) get_permalink( $hub ),
-			),
-			$hubs
-		);
-		return array_merge( array( $items[0] ), $crumbs, count( $items ) > 1 ? array( end( $items ) ) : array() );
+		$page = (int) get_queried_object_id();
+		$hubs = self::hubs( $page );
+		if ( $hubs ) {
+			$crumbs = array_map(
+				static fn( int $hub ): array => array(
+					'label' => self::crumb_title( $hub ),
+					'url'   => (string) get_permalink( $hub ),
+				),
+				$hubs
+			);
+			$items  = array_merge( array( $items[0] ), $crumbs, count( $items ) > 1 ? array( end( $items ) ) : array() );
+		} else {
+			// The parent pages core put in, by their address, where they have a short title.
+			$short = array();
+			foreach ( get_post_ancestors( $page ) as $parent ) {
+				$title = trim( (string) get_post_meta( $parent, self::CRUMB_TITLE_META, true ) );
+				if ( '' !== $title ) {
+					$short[ (string) get_permalink( $parent ) ] = $title;
+				}
+			}
+			foreach ( $items as $index => $item ) {
+				if ( isset( $item['url'], $short[ $item['url'] ] ) ) {
+					$items[ $index ]['label'] = $short[ $item['url'] ];
+				}
+			}
+		}
+		// The page itself: the item without a link, or the one linking to it on a later page of a paged page.
+		$here = untrailingslashit( (string) get_permalink( $page ) );
+		foreach ( $items as $index => $item ) {
+			if ( is_array( $item ) && ( empty( $item['url'] ) || untrailingslashit( (string) $item['url'] ) === $here ) ) {
+				$title = trim( (string) get_post_meta( $page, self::CRUMB_TITLE_META, true ) );
+				if ( '' !== $title ) {
+					$items[ $index ]['label'] = $title;
+				}
+				$group = trim( (string) get_post_meta( $page, self::CRUMB_GROUP_META, true ) );
+				if ( '' !== $group ) {
+					array_splice( $items, $index, 0, array( array( 'label' => $group ) ) );
+				}
+				break;
+			}
+		}
+		return $items;
 	}
 
 	/**
-	 * BreadcrumbList of a page: Home, its hubs or else its parents, the page. Schema prints it on pages, unless the
-	 * breadcrumbs block of the page gave one.
+	 * Label of a page in the breadcrumbs: its short title (CRUMB_TITLE_META), else its title.
+	 *
+	 * @param int $page Page ID.
+	 */
+	public static function crumb_title( int $page ): string {
+		$title = trim( (string) get_post_meta( $page, self::CRUMB_TITLE_META, true ) );
+		return '' !== $title ? $title : get_the_title( $page );
+	}
+
+	/**
+	 * BreadcrumbList of a page: Home, its hubs or else its parents, the page, by their short titles; a group without a
+	 * page of its own is left out. Schema prints it on pages, unless the breadcrumbs block of the page gave one.
 	 *
 	 * @param WP_Post $page Page.
 	 * @return array<string, mixed>
@@ -201,7 +264,7 @@ final class Cluster {
 			$items[] = array(
 				'@type'    => 'ListItem',
 				'position' => count( $items ) + 1,
-				'name'     => Schema::text( get_the_title( $id ) ),
+				'name'     => Schema::text( self::crumb_title( $id ) ),
 				'item'     => (string) get_permalink( $id ),
 			);
 		}

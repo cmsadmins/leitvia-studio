@@ -162,6 +162,11 @@ final class Catalog {
 					'type' => 'string',
 					'enum' => array( 'wide', 'full' ),
 				),
+				'leitviaLang'     => array(
+					'type'        => 'string',
+					'comment'     => true,
+					'description' => 'The language of this part when it differs from the page, a BCP 47 tag such as de or en-GB; it becomes lang on the group (WCAG 3.1.2), null removes it. Blocks without a group of their own get one with the edit wrap, without className and with attributes {"leitviaLang": "de"}.',
+				),
 			),
 			'usage'      => array(
 				'useWhen'   => 'A notice box, or blocks that belong together inside a section.',

@@ -52,7 +52,7 @@ Per page: title missing, too long or the same as another page; description missi
 
 ### 4. Titles and descriptions
 
-For each page that needs it, write a title (at most 60 characters) and a description (120 to 160, see the [text gates](../leitvia-page/references/text-gates.md)) from the text of the page, in its language: `leitvia/update-seo` with `post`, `title`, `description`, `base_hash` from `leitvia/get-seo` and the `package` key. Keep the brand name out of the title when the plugin adds it already (look at the public `<title>`). An empty string hands a field back to the template of the plugin. `schema_type` of `leitvia/update-seo` sets the type of a page in structured data: `AboutPage`, `ContactPage` or `ProfilePage` on such pages (no article), `none` where the plugin puts an article on a page that is none, an article type only on articles. It reaches Yoast SEO, Rank Math and Studio without a plugin; `schema_type` of `leitvia/get-seo` shows what is set.
+For each page that needs it, write a title (at most 60 characters) and a description (120 to 160, see the [text gates](../leitvia-page/references/text-gates.md)) from the text of the page, in its language: `leitvia/update-seo` with `post`, `title`, `description`, `base_hash` from `leitvia/get-seo` and the `package` key. Leave out the brand name if the plugin adds it (see the public `<title>`). An empty string hands a field back to the template of the plugin. `schema_type` of `leitvia/update-seo` sets the type of a page in structured data: `AboutPage`, `ContactPage` or `ProfilePage` on such pages (no article), `none` where the plugin puts an article on a page that is none, an article type only on articles. It reaches Yoast SEO, Rank Math and Studio without a plugin; `schema_type` of `leitvia/get-seo` shows what is set.
 
 ### 5. Structure for search and AI answers
 
@@ -86,14 +86,14 @@ End with the scope, the SEO plugin and the date. Promise no rankings: search eng
 
 ## Escalation
 
-Stop and ask the person at these checkpoints, then continue with the answer:
+Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)), then continue with the answer or the state reached:
 
-- **Goal:** pages and audience when the request does not say it.
-- **Indexing:** any change of `noindex` or `nofollow`, and a site hidden from search engines.
-- **New text:** a text change beyond title and description that needs facts the page does not hold.
-- **AI crawlers:** whether AI crawlers may read the site.
-- **Rating:** value, count and source of a rating, before `aggregate_rating` with `confirmed` true.
-- **Package applied:** the person reviews and applies the package in the inbox.
+- **Goal** (approval): pages and audience when the request does not say it.
+- **Indexing** (approval): any change of `noindex` or `nofollow`, and a site hidden from search engines.
+- **New text** (approval): a text change beyond title and description that needs facts the page does not hold.
+- **AI crawlers** (approval): whether AI crawlers may read the site.
+- **Rating** (approval): value, count and source of a rating, before `aggregate_rating` with `confirmed` true.
+- **Package applied** (state): the package is applied, by the person in the inbox or by a host that applies packages itself.
 
 ## Unattended
 

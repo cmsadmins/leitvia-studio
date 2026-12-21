@@ -6,7 +6,7 @@
 	"title": "Contact form",
 	"category": "leitvia",
 	"icon": "email-alt",
-	"description": "Name, email and message, sent by email from this site. Works without JavaScript and stores nothing on the site.",
+	"description": "Name, email, an optional phone number and message, sent by email from this site. Works without JavaScript and stores nothing on the site.",
 	"keywords": [ "contact", "form", "email", "message", "enquiry" ],
 	"textdomain": "leitvia-studio",
 	"attributes": {
@@ -15,6 +15,14 @@
 			"default": ""
 		},
 		"emailLabel": {
+			"type": "string",
+			"default": ""
+		},
+		"phone": {
+			"type": "boolean",
+			"default": false
+		},
+		"phoneLabel": {
 			"type": "string",
 			"default": ""
 		},

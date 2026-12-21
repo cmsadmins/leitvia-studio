@@ -848,6 +848,32 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The ability list-content gives a written excerpt in full as stored, its code included, so it can be written back;
+	 * an excerpt cut from the text carries excerpt_truncated.
+	 */
+	public function test_list_content_excerpt(): void {
+		$long    = trim( str_repeat( 'word ', 60 ) );
+		$written = self::factory()->post->create( array( 'post_excerpt' => 'Run <code>status --json</code>. ' . $long ) );
+		$cut     = self::factory()->post->create(
+			array(
+				'post_excerpt' => '',
+				'post_content' => '<!-- wp:paragraph --><p>' . $long . '</p><!-- /wp:paragraph -->',
+			)
+		);
+		$short   = self::factory()->post->create(
+			array(
+				'post_excerpt' => '',
+				'post_content' => '<!-- wp:paragraph --><p>Short text.</p><!-- /wp:paragraph -->',
+			)
+		);
+		self::profile( 'standard' );
+		$items = array_column( self::call( 'leitvia/list-content' )['items'], null, 'id' );
+		$this->assertSame( array( 'Run <code>status --json</code>. ' . $long, false ), array( $items[ $written ]['excerpt'], $items[ $written ]['excerpt_truncated'] ) );
+		$this->assertSame( array( trim( str_repeat( 'word ', 40 ) ) . '…', true ), array( $items[ $cut ]['excerpt'], $items[ $cut ]['excerpt_truncated'] ) );
+		$this->assertSame( array( 'Short text.', false ), array( $items[ $short ]['excerpt'], $items[ $short ]['excerpt_truncated'] ) );
+	}
+
+	/**
 	 * The ability list-content with terms_of names every term of the taxonomy with ID, slug, plain name, count and parent, empty
 	 * ones included; a taxonomy outside the listed types is refused, and without terms_of there is no term_list.
 	 */

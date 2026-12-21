@@ -34,7 +34,7 @@ When the source is another site (any system, for example Wix), read only its pub
 - **Nothing gets lost.** Every sentence, list item, table cell, link and image of a post is in its block version, word for word; only the form is new. When you cannot place something, stop and ask; never drop it quietly.
 - **No classic block and no Custom HTML.** The pipeline refuses `core/freeform` and `core/html` from agents (`leitvia_unsafe_content`). Every piece of HTML becomes a registered block; the [translation details](references/translate.md#tag-to-block) name the block for each tag. A mere correction of words in a classic block of a post that stays as it is goes with `replace_text`, which keeps its markup.
 - **Themes and plugins belong to people.** The area `admin` is locked for agents. The theme switch, activating Leitvia Studio and every plugin change are checkpoints.
-- **Same URLs.** Keep titles, slugs, parent pages and post dates; a slug change is no part of a migration. New addresses, the permalink structure of the old site and redirects: [addresses](references/addresses.md).
+- **Same URLs.** Keep titles, slugs, parent pages and post dates; a slug change is no part of a migration. Old addresses of images and files (PDF) keep working too, and every old address you do not carry over gets a 301 or 410. New addresses, media, permalinks, redirects: [addresses](references/addresses.md).
 - **One write per post.** Send the whole new content of a post in one `leitvia/update-content` call. A later write to the same post in the same package builds on it and is applied after it.
 - Never write review notes or HTML comments into content. Open questions go into the report.
 - Texts you write (alt texts, titles, excerpts, menu labels) pass the [text gates](../leitvia-page/references/text-gates.md); moved wording stays as it was, its findings go into the report.
@@ -51,6 +51,7 @@ Do this while the classic theme is still active: after the switch its menus, wid
 - **Widgets:** text, links and images in sidebars and footer areas of the public pages. List them; they move only where the person says (step 6).
 - **Shop:** names of product attributes ([keep them](references/shop.md#product-attributes)) and the reviews of each product with their stars ([carry them over](references/shop.md#reviews)).
 - **Brand:** site title, logo (`img.custom-logo`), colors the Customizer prints into the page (`body.custom-background`, header text color, link and button colors in the theme stylesheet), fonts. Write down the values with their use.
+- **Types and media:** per kind of content (recipes, events, FAQ, products) the type of structured data the source shows, with a count, and the default type the person wants for posts; the paths of images and files the content links ([media addresses](references/addresses.md#media-addresses)).
 - **Things this skill does not move:** shortcodes, forms and blocks of other plugins, page builders, ACF blocks, custom post types without an editor. List each with the posts that use it.
 
 Show the person the inventory as a table: posts with their kind of content (images, tables, embeds, shortcodes), menus with their items, widgets, brand values, open items. Checkpoint **Inventory confirmed**.
@@ -74,7 +75,7 @@ For each post: `leitvia/get-block` with `block: "p:0"` (keep `document_hash` and
 
 **Write:** `leitvia/update-content` with `post`, `content` (the whole new block markup), `base_hash` (the `document_hash`) and the `package` key. The result has `mode: package`. Rejections and their fixes: [translation details](references/translate.md#rejections).
 
-**Sample of three first:** translate and write three posts with different content (one with images, one with a table, one with an embed when the site has them), run the [text and link comparison](references/wording.md) and stop at checkpoint **Sample of three**: the person checks the diff with `leitvia/get-package` or in the inbox. Change your translation where they ask, then do the rest.
+**Sample of three first:** translate and write three posts with different content (one with images, one with a table, one with an embed when the site has them), run the [text and link comparison](references/wording.md) and stop at checkpoint **Sample of three**: the person checks the diff with `leitvia/get-package` or in the inbox. Change your translation where they ask, then do the rest. Their yes holds for the whole migration; an applied package alone is no yes.
 
 ### 5. Navigation
 
@@ -86,15 +87,16 @@ Footer and sidebar menus are links in template parts; change them with `leitvia/
 
 Widgets do not move by themselves. For each widget of the inventory the person decides: into a page, into the footer (`leitvia/update-template-part`), or gone. Do what they decide with the `package` key.
 
-### 7. After the person applied the package
+### 7. After the package is applied
 
-The person applies your package (its ID comes with every write) in the inbox (checkpoint **Package applied**). Then run the checks of the verification.
+The person applies your package (its ID comes with every write) in the inbox, or the host does on a site that applies packages itself (checkpoint **Package applied**). Then run the checks of the verification.
 
 ## Verification
 
 - `leitvia/get-package` for conflicts.
 - `leitvia/audit-site` again: no item may still report `classic-content`, `leitvia_unknown_shortcode` or `leitvia_image_fixed_height` ([block markup](references/block-markup.md)).
 - The [page check](../leitvia-a11y/references/page-check.md) with `--old`; in the browser: embeds behind consent, submenus.
+- Old addresses of pages and media answer 200, or 301 to the same page or file, or 410: [check old addresses](references/addresses.md#check-old-addresses). A saved redirect is no proof.
 - Run the skill `leitvia-a11y` over the migrated pages.
 
 ## Failure modes / debugging
@@ -116,13 +118,13 @@ Write the report in the chat, in the language of the person:
 
 ## Escalation
 
-Stop and ask the person at these checkpoints, then continue with the answer:
+Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)), then continue with the answer or the state reached:
 
-- **Inventory confirmed:** pages, posts, menus, widgets, brand values and open items are complete.
-- **Theme switch:** the person activates Leitvia (and Leitvia Studio); you check with `leitvia/get-contract`.
-- **Sample of three:** the person checked three translated posts before you write the rest.
-- **Open items:** content without a block in this skill, images from other hosts, menus deeper than one sub level, widgets.
-- **Package applied:** the person reviews and applies the package in the inbox.
+- **Inventory confirmed** (approval): pages, posts, menus, widgets, brand values and open items are complete.
+- **Theme switch** (person): the person activates Leitvia (and Leitvia Studio); you check with `leitvia/get-contract`.
+- **Sample of three** (approval): the person checked three translated posts before you write the rest; the yes holds for the whole migration.
+- **Open items** (approval): content without a block in this skill, images from other hosts, menus deeper than one sub level, widgets.
+- **Package applied** (state): the package is applied, by the person in the inbox or by a host that applies packages itself.
 
 ## Unattended
 
@@ -130,6 +132,6 @@ Stop and ask the person at these checkpoints, then continue with the answer:
 |---|---|
 | Inventory confirmed | Take the inventory as complete; it is the first part of the report. |
 | Theme switch | Stop when `leitvia/get-contract` answers `leitvia_no_contract`: write nothing and report the inventory. After the switch, go on. |
-| Sample of three | Write the three posts into the package and stop; the rest belongs to the next run. |
+| Sample of three | Write the three posts into the package and stop. A later run writes the rest only after the person said yes to the sample (chat or briefing); an applied package is no yes. |
 | Open items | Skip the whole post that holds the item, so nothing gets lost; list post and item. |
 | Package applied | Stop; the checks of step 7 belong to the next run. |

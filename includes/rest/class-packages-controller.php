@@ -138,7 +138,7 @@ final class Packages_Controller extends \WP_REST_Controller {
 					'readonly' => true,
 				),
 				'applied'     => array( 'description' => __( 'IDs of the operations written now, after apply.', 'leitvia-studio' ) ) + $ids,
-				'conflicts'   => array( 'description' => __( 'Operations whose target changed since the package was made, with both hashes, after apply.', 'leitvia-studio' ) ) + $list,
+				'conflicts'   => array( 'description' => __( 'Operations whose own fields changed since the package was made, with both hashes, after apply.', 'leitvia-studio' ) ) + $list,
 				'errors'      => array( 'description' => __( 'Operations the pipeline refused, with code, message and findings, after apply.', 'leitvia-studio' ) ) + $list,
 				'rolled_back' => array( 'description' => __( 'IDs of the operations rolled back, after rollback.', 'leitvia-studio' ) ) + $ids,
 				'open'        => array(

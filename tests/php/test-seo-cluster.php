@@ -327,6 +327,109 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A short title and a group of the breadcrumbs through the ability: the trail reads Home, the hub by its short title,
+	 * the group as text without a link and the page by its short title; the BreadcrumbList of the trail and the one of
+	 * the visible crumbs name the same pages and leave the group out. The change rolls back.
+	 */
+	public function test_short_title_and_group_in_the_breadcrumbs(): void {
+		$hub  = $this->page( 'Free tools for every admin' );
+		$page = $this->page( 'Address checker: look up any record online' );
+		$this->assertSame( 'live', self::structure( $hub, array( 'breadcrumb_title' => 'Tools' ) )['mode'] );
+		$done = self::structure(
+			$page,
+			array(
+				'hub'              => $hub,
+				'breadcrumb_title' => 'Address checker',
+				'breadcrumb_group' => 'Addresses and networks',
+			)
+		);
+		$this->assertSame( 'live', $done['mode'], wp_json_encode( $done ) );
+
+		$this->go_to( get_permalink( $page ) );
+		$items = Cluster::breadcrumbs(
+			array(
+				array(
+					'label' => 'Home',
+					'url'   => home_url( '/' ),
+				),
+				array( 'label' => get_the_title( $page ) ),
+			)
+		);
+		$this->assertSame( array( 'Home', 'Tools', 'Addresses and networks', 'Address checker' ), array_column( $items, 'label' ) );
+		$this->assertArrayNotHasKey( 'url', $items[2] );
+		$this->assertSame( array( 'Bike Shop', 'Tools', 'Address checker' ), array_column( Cluster::trail( get_post( $page ) )['itemListElement'], 'name' ) );
+		Schema::remember_breadcrumbs( $items );
+		$visible = Schema::visible_breadcrumbs();
+		Schema::forget_breadcrumbs();
+		$this->assertSame( array( 'Home', 'Tools', 'Address checker' ), array_column( $visible['itemListElement'], 'name' ) );
+		$this->assertSame( get_permalink( $page ), $visible['itemListElement'][2]['item'] );
+
+		$this->assertSame( 'rolled_back', wp_get_ability( 'leitvia/rollback' )->execute( array( 'id' => $done['package'] ) )['state'] );
+		$this->assertSame( '', get_post_meta( $page, Cluster::CRUMB_GROUP_META, true ) );
+		$this->assertSame( '', get_post_meta( $page, Cluster::CRUMB_TITLE_META, true ) );
+	}
+
+	/**
+	 * A page in another language than the site through the ability: its main region carries lang, the structured data
+	 * names the language, the site search in English leaves it out and keeps the English page, and a word that is no
+	 * language tag is refused. The change rolls back.
+	 */
+	public function test_language_of_the_content(): void {
+		$terms   = $this->page( 'Nutzungsbedingungen Terms' );
+		$english = $this->page( 'Terms of use' );
+		$this->assertInstanceOf( \WP_Error::class, self::structure( $terms, array( 'language' => 'German' ) ) );
+		$done = self::structure( $terms, array( 'language' => 'de-DE' ) );
+		$this->assertSame( 'live', $done['mode'], wp_json_encode( $done ) );
+		$this->assertSame( 'de-DE', \LeitviaStudio\Seo\Content_Language::of( $terms ) );
+		$this->assertSame( 'de-DE', \LeitviaStudio\News\Schema::language( \LeitviaStudio\News\Schema::locale( get_post( $terms ) ) ) );
+
+		$this->go_to( get_permalink( $terms ) );
+		$main = '<!-- wp:group {"tagName":"main"} --><main class="wp-block-group"><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --></main><!-- /wp:group -->';
+		$this->assertStringContainsString( '<main lang="de-DE" class="wp-block-group', do_blocks( $main ) );
+		$this->go_to( get_permalink( $english ) );
+		$this->assertStringNotContainsString( 'lang=', do_blocks( $main ) );
+
+		$this->go_to( home_url( '/?s=Terms' ) );
+		$found = wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' );
+		$this->assertContains( $english, $found );
+		$this->assertNotContains( $terms, $found );
+
+		$this->assertSame( 'rolled_back', wp_get_ability( 'leitvia/rollback' )->execute( array( 'id' => $done['package'] ) )['state'] );
+		$this->assertSame( '', \LeitviaStudio\Seo\Content_Language::of( $terms ) );
+		$this->go_to( home_url( '/?s=Terms' ) );
+		$this->assertContains( $terms, wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' ) );
+	}
+
+	/**
+	 * A part of a page in another language: leitviaLang of a group becomes lang on its element, set by an edit like
+	 * any attribute; a word that is no language tag or a block other than a group is refused, null takes it away.
+	 */
+	public function test_language_of_a_section(): void {
+		$group = '<!-- wp:group {"leitviaLang":"en"} --><div class="wp-block-group"><!-- wp:paragraph --><p>Privacy Policy</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$this->assertStringContainsString( '<div lang="en" class="wp-block-group', do_blocks( $group ) );
+		$this->assertStringNotContainsString( 'lang=', do_blocks( str_replace( '"leitviaLang":"en"', '"leitviaLang":"English"', $group ) ) );
+
+		$plain = '<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>Datenschutz</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$edit  = static fn( string $content, string $block, $lang ) => \LeitviaStudio\Gateway\Abilities\Build::edit(
+			$content,
+			array(
+				array(
+					'block'      => $block,
+					'attributes' => array( 'leitviaLang' => $lang ),
+				),
+			),
+			array( 'post' => 1 )
+		);
+		$set   = $edit( $plain, 'p:0', 'de-DE' );
+		$this->assertIsString( $set, is_wp_error( $set ) ? $set->get_error_message() : '' );
+		$this->assertStringContainsString( '"leitviaLang":"de-DE"', $set );
+		$this->assertStringContainsString( '<div lang="de-DE" class="wp-block-group', do_blocks( $set ) );
+		$this->assertStringNotContainsString( 'leitviaLang', (string) $edit( $set, 'p:0', null ) );
+		$this->assertInstanceOf( \WP_Error::class, $edit( $plain, 'p:0', 'German' ) );
+		$this->assertInstanceOf( \WP_Error::class, $edit( $plain, 'p:0.0', 'de' ), 'a paragraph takes no language' );
+	}
+
+	/**
 	 * The llms.txt names the site, the hubs and the pages with a price; robots.txt keeps AI crawlers allowed until
 	 * set-llms switches them off.
 	 */
@@ -1160,6 +1263,41 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 		update_post_meta( $other, Composition::FRAME_META, 'article' );
 		$this->go_to( get_permalink( $other ) );
 		$this->assertSame( 'page-article.php', apply_filters( 'page_template_hierarchy', array( 'page.php' ) )[0] );
+	}
+
+	/**
+	 * Compose-page rebuilds an entry of the content model with a page of its own from sections: the content becomes the
+	 * sections, the entry keeps its type and gets no page template or frame.
+	 */
+	public function test_compose_rebuilds_an_entry(): void {
+		update_option( \LeitviaStudio\Model\Model::OPTION, json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/model/events.json' ), true ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Test fixture.
+		\LeitviaStudio\Model\Model::forget();
+		\LeitviaStudio\Model\Registrar::register();
+		$entry = self::factory()->post->create(
+			array(
+				'post_type'    => 'event',
+				'post_status'  => 'publish',
+				'post_title'   => 'Spring ride',
+				'post_content' => '<!-- wp:paragraph --><p>Old</p><!-- /wp:paragraph -->',
+			)
+		);
+		$done  = wp_get_ability( 'leitvia/compose-page' )->execute(
+			array(
+				'post'      => $entry,
+				'title'     => 'Spring ride',
+				'frame'     => 'article',
+				'sections'  => array( array( 'pattern' => 'leitvia/content-text' ) ),
+				'base_hash' => \LeitviaStudio\Gateway\Hashes::document( $entry ),
+			)
+		);
+		$this->assertIsArray( $done, is_wp_error( $done ) ? $done->get_error_message() . wp_json_encode( $done->get_error_data() ) : '' );
+		$post = get_post( $entry );
+		$this->assertSame( 'event', $post->post_type );
+		$this->assertStringNotContainsString( '>Old<', $post->post_content );
+		$this->assertSame( array( 'leitvia/content-text' ), Composition::sections( $post->post_content ) );
+		$this->assertSame( array( '', '' ), array( get_post_meta( $entry, Composition::FRAME_META, true ), get_page_template_slug( $entry ) ) );
+		delete_option( \LeitviaStudio\Model\Model::OPTION );
+		\LeitviaStudio\Model\Model::forget();
 	}
 
 	/**

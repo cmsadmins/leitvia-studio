@@ -10,6 +10,16 @@ A design file, a Figma frame or the brand rules of a site often differ from the 
 
 A new pattern of your own (skill `leitvia-pattern`) comes only after step 2 failed: the structure differs, not the look.
 
+## What a site style is not
+
+A site style changes the look of a pattern that is on the page. It never builds the page. These are wrong, also where a file would take them:
+
+- A page, template or template part of your own (front page, single post, archive, header, footer) with classes of your own. Pages come from `leitvia/compose-page`, templates and parts from `leitvia/update-template` and `leitvia/update-template-part`, the menu from `leitvia/update-navigation`; a menu is never a paragraph of links.
+- Script that builds a section, carries HTML or embeds fonts or images as Base64. Fonts go into the font library (`leitvia/install-font`), images into the media library, interaction into a block or a pattern.
+- CSS for content: a rule per post, per anchor on many pages, or a stylesheet that grows with every page. A site style is a handful of rules; when it grows past a few hundred lines, the look belongs in tokens, a block style or a finding for Leitvia.
+
+A shared file (the site stylesheet) is read before each write, and the write builds on the version you read: send its hash as `base_hash` where the ability takes one, and when another writer changed it in between, read again and merge; never overwrite their part.
+
 ## A site style finding
 
 Write it so the operator can copy it without a question:
@@ -37,7 +47,7 @@ For a design the person brings (canvas, HTML, image, Figma) on a site with `writ
 1. **Structure from patterns.** Per section the pattern with the same columns, order and place of the image. Remove, repeat, insert and move blocks until the parts are those of the design; an element no pattern has (a small box, a row of icons, a mosaic) is a group of core blocks inserted next to its neighbor.
 2. **Values from the token set:** colors, fonts, sizes, corners, spacing.
 3. **The rest is a site style.** Blocks take no class of their own (`className` takes block styles only) and many take no `style`, so capitals, weights, widths and overlaps of one section hang on an `anchor`: set it on the outer block of the section (edit or `leitvia/update-block` with `anchor`, such as `acme-hero`) and write `#acme-hero h1 { text-transform: uppercase; }` into `assets/css/site.css`. For these rules the anchor and fixed values are allowed; what repeats on every page stays on a block style.
-4. **Compare and fix,** at 1440 and 390 px, until nothing is left. The score of the composition and the order of tones do not count against the design; contrast, focus and alt texts do.
+4. **Compare and fix,** at 1440 and 390 px, until nothing is left. The score of the composition and the order of tones do not count against the design; contrast, focus and alt texts do. Send `design` with the reason (the design file, who approved it) in `leitvia/compose-page` or `leitvia/set-page-structure`: the composition check then holds no write of the page back for a low score, and `leitvia/check-composition` names the reason as `design`.
 
 ## Before the first site style
 

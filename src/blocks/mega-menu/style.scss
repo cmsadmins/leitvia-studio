@@ -99,7 +99,7 @@
 	// Four columns or a column with a card need more room than three, four columns and a card more still; :where()
 	// keeps the weight low for the overlay.
 	// view.js gives a wide panel the width of the header row (--leitvia-mega-width) and lines it up with it.
-	&:has(:where(.wp-block-column:nth-child(4))) {
+	&:has(:where(.wp-block-column:nth-child(4), .wp-block-column:not(:only-child) > :is(.is-style-inverse, .is-style-card-accent):only-child)) {
 		inline-size: var(--leitvia-mega-width, min(72rem, calc(100vw - 2 * var(--wp--preset--spacing--s, 1rem))));
 	}
 
@@ -107,6 +107,13 @@
 		inline-size: var(--leitvia-mega-width, min(80rem, calc(100vw - 2 * var(--wp--preset--spacing--s, 1rem))));
 	}
 
+}
+
+// A stack in a panel keeps one column. Core lets a vertical group wrap, and a column that may wrap sizes its children
+// before it stretches them: a row of columns in it took the height it has at the width of its content, one line of
+// text more than at the width of the panel. Set here, so panels saved without flexWrap are right as well.
+.wp-block-leitvia-mega-menu__panel .wp-block-group.is-vertical {
+	flex-wrap: nowrap;
 }
 
 // The type of a panel stays small whatever sizes its content sets: every size above lead is lead (the preset classes of
@@ -129,12 +136,84 @@ $footer: ":is(.leitvia-mega-menu-footer, .wp-block-template-part > .wp-block-gro
 		hyphens: manual;
 	}
 
+	// Entries with an image or logo (class leitvia-mega-menu-media, pattern mega-menu-image-entries): the image at a
+	// fixed height of 2.5rem beside the title and its one line, a word mark as wide as it needs up to 6rem, never cropped.
+	// A logo given a height of its own (height without width in the image block, such as a lockup at 1.5rem) keeps that
+	// height and is as wide as its aspect ratio needs, up to the width of the entry: its figure may shrink, so a lockup
+	// of 16:1 gets narrower (and shows lower) only where the entry is narrower than the lockup at that height.
+	.leitvia-mega-menu-media {
+		align-items: center;
+
+		> .wp-block-image {
+			flex: none;
+			margin: 0;
+
+			&:has(img[style*="width:auto"]) {
+				flex: 0 1 auto;
+				min-inline-size: 0;
+			}
+
+			img {
+				inline-size: auto;
+				max-inline-size: 6rem;
+				block-size: 2.5rem;
+				object-fit: contain;
+			}
+
+			// A square image of the pattern (aspectRatio 1) fills its square.
+			img[style*="aspect-ratio"] {
+				inline-size: 2.5rem;
+				object-fit: cover;
+			}
+
+			img[style*="width:auto"] {
+				max-inline-size: 100%;
+			}
+		}
+
+		p {
+			margin: 0;
+		}
+
+		> .wp-block-group > p:first-child:not(:last-child) {
+			font-weight: 600;
+		}
+	}
+
+	// The promo box of a panel on the dark band (block style Inverse): its padding like the card, the theme gives it
+	// the colors of the band. As the last column on the desktop it reaches over the whole height of the panel and to
+	// its edges, past the padding of the panel; the entries and the footer row stand in the column beside it.
+	.wp-block-column > .is-style-inverse:only-child {
+		padding: var(--wp--preset--spacing--m, 1.5rem);
+	}
+
+	&:not(.is-menu-open *) .wp-block-columns > .wp-block-column:last-child:not(:only-child):has(> .is-style-inverse:only-child) {
+		align-self: stretch;
+		margin-block: calc(-1 * var(--wp--preset--spacing--s, 1rem));
+		margin-inline-end: calc(-1 * var(--wp--preset--spacing--s, 1rem));
+
+		> .is-style-inverse {
+			box-sizing: border-box;
+			block-size: 100%;
+		}
+	}
+
+	// Entries with an image in a grid: every row as high as the highest, so the grid keeps its lines. An entry with a
+	// background color (accent-soft, the one most people start with) gets the padding the others keep without one.
+	.is-layout-grid:has(> .leitvia-mega-menu-media) {
+		grid-auto-rows: 1fr;
+
+		> .leitvia-mega-menu-media {
+			padding: var(--wp--preset--spacing--xs, 0.5rem) var(--wp--preset--spacing--s, 1rem);
+		}
+	}
+
 	.wp-block-column > .is-style-card-accent:only-child {
 		padding: var(--wp--preset--spacing--m, 1.5rem);
 		border-color: transparent;
 	}
 
-	.is-style-card-accent {
+	:is(.is-style-card-accent, .is-style-inverse) {
 		p:not(.is-style-eyebrow, .wp-block-button) {
 			font-size: var(--wp--preset--font-size--meta, 0.875rem);
 		}
@@ -145,7 +224,7 @@ $footer: ":is(.leitvia-mega-menu-footer, .wp-block-template-part > .wp-block-gro
 		}
 	}
 
-	.wp-block-column > .wp-block-group:not(.leitvia-mega-menu-head, .leitvia-mega-menu-entry, .is-style-card-accent) > p:first-child:not(:last-child, [class*="-font-size"]) {
+	.wp-block-column > .wp-block-group:not(.leitvia-mega-menu-head, .leitvia-mega-menu-entry, .is-style-card-accent, .is-style-inverse) > p:first-child:not(:last-child, [class*="-font-size"]) {
 		font-size: min(var(--wp--preset--font-size--body, 1rem), 1rem);
 		font-weight: 600;
 	}
@@ -176,9 +255,14 @@ $footer: ":is(.leitvia-mega-menu-footer, .wp-block-template-part > .wp-block-gro
 	}
 
 	// A link inside a sentence of the footer and the link to all of a topic read as links by their underline, not by
-	// colour alone (WCAG 1.4.1); the navigation around them takes it off.
+	// colour alone (WCAG 1.4.1); the navigation around them takes it off. A footer link beside its own icon stands
+	// alone, not in running text, so it goes without the line until hover and focus.
 	:is(.leitvia-mega-menu-footer, .leitvia-mega-menu-all) a {
 		text-decoration: underline;
+	}
+
+	.leitvia-mega-menu-footer :has(> .wp-block-leitvia-icon) > p > a:not(:hover, :focus-visible) {
+		text-decoration: none;
 	}
 }
 
@@ -188,7 +272,7 @@ $footer: ":is(.leitvia-mega-menu-footer, .wp-block-template-part > .wp-block-gro
 // enough for 1024 x 768 without scrolling inside. Five link columns and more go three by three (3 + 2), a card takes
 // the free cell of the second row, so the columns keep about 300 px for an entry with its price and need two rows.
 @media (min-width: 782px) {
-	.wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-columns > .wp-block-column:has(> .is-style-card-accent):not(:only-child) {
+	.wp-block-leitvia-mega-menu__panel:not(.is-menu-open *) .wp-block-columns > .wp-block-column:has(> :is(.is-style-card-accent, .is-style-inverse)):not(:only-child) {
 		flex: 0 0 18.75rem;
 	}
 }
@@ -342,7 +426,22 @@ $panel-motion: ":root:not(.leitvia-motion-off) body:not(.leitvia-motion-off) .wp
 	}
 }
 
-.wp-block-navigation-item__content:has(> .leitvia-icon) {
+// An image of the media library in place of the icon (attribute imageId), such as a product word mark: one line
+// high (1.5em), as wide as its aspect ratio needs up to 8em, never cropped.
+.wp-block-navigation-item__content > .leitvia-menu-image {
+	flex: none;
+	inline-size: auto;
+	max-inline-size: 8em;
+	block-size: 1.5em;
+	object-fit: contain;
+	vertical-align: middle;
+
+	&:not(:last-child) {
+		margin-inline-end: 0.5em;
+	}
+}
+
+.wp-block-navigation-item__content:has(> :is(.leitvia-icon, .leitvia-menu-image)) {
 	display: inline-flex;
 	align-items: center;
 }

@@ -41,7 +41,7 @@ final class Outline {
 			'status'   => $post->post_status,
 			'template' => (string) get_page_template_slug( $post ),
 			'kind'     => (string) get_post_meta( $post->ID, '_leitvia_page_kind', true ),
-		) + ( post_type_supports( $post->post_type, 'thumbnail' ) ? array( 'featured_image_place' => (string) get_post_meta( $post->ID, Abilities\Setup::FEATURED_IMAGE_META, true ) ) : array() ) + array(
+		) + ( post_type_supports( $post->post_type, 'thumbnail' ) ? array( 'featured_image_place' => (string) get_post_meta( $post->ID, Abilities\Setup::FEATURED_IMAGE_META, true ) ) : array() ) + \LeitviaStudio\Model\Languages::read( $post->ID ) + array(
 			'blocks' => self::tree( Block_Ids::blocks( parse_blocks( $post->post_content ) ), 'p:' ),
 		) + ( $shortcodes ? array( 'shortcodes' => $shortcodes ) : array() );
 	}

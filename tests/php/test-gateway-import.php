@@ -40,7 +40,11 @@ class Test_Gateway_Import extends WP_UnitTestCase {
 			'pre_http_request',
 			function ( $pre, array $args, string $url ) {
 				$this->requests[] = $url;
-				if ( ! empty( $args['filename'] ) ) {
+				if ( ! empty( $args['filename'] ) && str_ends_with( $url, '.pdf' ) ) {
+					// A PDF, or text that only calls itself one.
+					$bytes = str_contains( $url, 'fake' ) ? '<?php echo 1;' : '%PDF-1.4 1 0 obj << /Type /Catalog >> endobj trailer << /Root 1 0 R >> %%EOF';
+					file_put_contents( $args['filename'], $bytes ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Temporary file of the fake download.
+				} elseif ( ! empty( $args['filename'] ) ) {
 					copy( dirname( __DIR__ ) . '/fixtures/avatar.png', $args['filename'] );
 				}
 				return array(
@@ -454,6 +458,56 @@ class Test_Gateway_Import extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The dry run refuses a post type the import refuses, instead of answering create.
+	 */
+	public function test_dry_run_refuses_unknown_post_type(): void {
+		$result = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => self::SOURCE,
+				'post_type' => 'no_such_type',
+				'title'     => 'Opening',
+				'content'   => '<p>Text.</p>',
+				'dry_run'   => true,
+			)
+		);
+		$this->assertWPError( $result );
+		$real = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => self::SOURCE,
+				'post_type' => 'no_such_type',
+				'title'     => 'Opening',
+				'content'   => '<p>Text.</p>',
+			)
+		);
+		$this->assertWPError( $real );
+		$this->assertSame( $real->get_error_code(), $result->get_error_code(), 'same rejection as the import' );
+		$this->assertSame( $real->get_error_message(), $result->get_error_message() );
+	}
+
+	/**
+	 * Heading anchors stay as the attribute anchor (id on the heading, an empty a before it or in it), links to an
+	 * anchor stay, and anchors no heading takes and links without an address are listed in report.unmapped.
+	 */
+	public function test_heading_anchors_and_fragment_links(): void {
+		$import = new Import( self::SOURCE, array( 'old.example' ), false, array(), true );
+		$blocks = $import->convert(
+			'<p><a id="intro"></a></p><h2>Intro</h2><p>See <a href="#intro">the intro</a> and <a href="#">nothing</a>.</p>'
+			. '<h3 id="my part">Part</h3><h3><a name="named">Named</a></h3>'
+			. '<div id="box"><p>Text</p></div><span id="lost"></span><p>Between</p><h2>Plain</h2>'
+		);
+		$this->assertSame( $blocks, serialize_blocks( parse_blocks( $blocks ) ), 'well formed block markup' );
+		$this->assertStringContainsString( '<h2 class="wp-block-heading" id="intro">Intro</h2>', $blocks, 'empty a before the heading' );
+		$this->assertStringContainsString( '<h3 class="wp-block-heading" id="my-part">Part</h3>', $blocks, 'id of the heading, spaces as hyphens' );
+		$this->assertStringContainsString( '<h3 class="wp-block-heading" id="named">Named</h3>', $blocks, 'a name in the heading' );
+		$this->assertStringContainsString( '<h2 class="wp-block-heading">Plain</h2>', $blocks, 'text in between leaves the anchor out' );
+		$this->assertStringContainsString( '<a href="#intro">the intro</a>', $blocks, 'a link to an anchor stays' );
+		$this->assertStringContainsString( 'and nothing.', $blocks );
+		$anchors = array_values( array_filter( $import->report()['unmapped'], static fn( array $item ): bool => 'anchor' === $item['kind'] ) );
+		$this->assertSame( array( '#box', '#lost' ), array_column( $anchors, 'text' ) );
+		$this->assertContains( 'nothing', array_column( $import->report()['unmapped'], 'text' ), 'the link without an address' );
+	}
+
+	/**
 	 * The FAQ part of an old post becomes the block FAQ, with questions as h3 or bold paragraphs and answers of
 	 * paragraphs and lists; the text after it and a part without answers stay as they were; faq false keeps it all.
 	 */
@@ -512,5 +566,156 @@ class Test_Gateway_Import extends WP_UnitTestCase {
 		$again = wp_get_ability( Import::NAME )->execute( $input + array( 'media_hosts' => array( 'cdn.example' ) ) );
 		$this->assertIsArray( $again, is_wp_error( $again ) ? $again->get_error_message() : '' );
 		$this->assertSame( array( 'https://cdn.example/team.png' ), $this->requests );
+	}
+
+	/**
+	 * A long guide with 57 photos in a gallery of the block editor, a classic gallery, a numbered list (one step with a
+	 * nested list) and paragraphs, one photo used again and one as another size: the first call loads 30 and writes
+	 * nothing, the second goes on and writes the post with every photo in its place, a second import doubles nothing.
+	 */
+	public function test_long_guide_in_steps(): void {
+		$url      = static fn( int $n, string $size = '' ): string => 'https://old.example/wp-content/uploads/2024/05/photo-' . $n . $size . '.png';
+		$img      = static fn( int $n, string $size = '' ): string => '<img src="' . $url( $n, $size ) . '" alt="Step ' . $n . '">';
+		$expected = array();
+		$html     = '<p>What you need.</p><figure class="wp-block-gallery has-nested-images">';
+		foreach ( range( 1, 12 ) as $n ) {
+			$html      .= '<figure class="wp-block-image">' . $img( $n ) . '<figcaption>Photo ' . $n . '</figcaption></figure>';
+			$expected[] = $n;
+		}
+		$html .= '<figcaption class="blocks-gallery-caption">Material</figcaption></figure><div id="gallery-1" class="gallery gallery-columns-3">';
+		foreach ( range( 13, 21 ) as $n ) {
+			$html      .= '<dl class="gallery-item"><dt class="gallery-icon"><a href="' . $url( $n ) . '">' . $img( $n, '-150x150' ) . '</a></dt><dd class="wp-caption-text gallery-caption">Detail ' . $n . '</dd></dl>';
+			$expected[] = $n;
+		}
+		$html .= '</div><ol>';
+		foreach ( range( 22, 31 ) as $n ) {
+			$html      .= '<li>Step ' . ( $n - 21 ) . ': sew. ' . $img( $n ) . ( 26 === $n ? '<ul><li>Tip ' . $img( 32 ) . '</li></ul>' : '' ) . '</li>';
+			$expected[] = $n;
+			if ( 26 === $n ) {
+				$expected[] = 32;
+			}
+		}
+		$html .= '</ol>';
+		foreach ( range( 33, 57 ) as $n ) {
+			$html      .= '<p>Then part ' . $n . '.<br>' . $img( $n ) . '</p>';
+			$expected[] = $n;
+		}
+		$html      .= '<p>As in the first photo:</p><p>' . $img( 7 ) . '</p><div><span>Close up: ' . $img( 40, '-300x200' ) . '</span></div><p>Done.</p>';
+		$expected[] = 7;
+		$expected[] = 40;
+		$input      = array(
+			'source'    => 'https://old.example/guides/bag/',
+			'post_type' => 'post',
+			'title'     => 'Sewing a sports bag',
+			'content'   => $html,
+			'status'    => 'publish',
+		);
+		$library    = static fn(): int => count(
+			get_posts(
+				array(
+					'post_type'      => 'attachment',
+					'post_status'    => 'inherit',
+					'fields'         => 'ids',
+					'posts_per_page' => -1,
+				)
+			)
+		);
+		$before     = $library();
+		$this->assertSame( 59, Import::count_images( $html ) );
+
+		$first = wp_get_ability( Import::NAME )->execute( $input );
+		$this->assertIsArray( $first, is_wp_error( $first ) ? $first->get_error_message() : '' );
+		$this->assertSame( 'unchanged', $first['mode'] );
+		$this->assertSame( 'continue', $first['report']['action'] );
+		$this->assertSame( 30, $first['report']['images']['loaded'] );
+		$this->assertSame( 0, Import::find( $input['source'] ), 'no post with gaps' );
+		$this->assertSame( $before + 30, $library() );
+
+		$second = wp_get_ability( Import::NAME )->execute( $input );
+		$this->assertIsArray( $second, is_wp_error( $second ) ? $second->get_error_message() : '' );
+		$this->assertSame( 'created', $second['report']['action'], wp_json_encode( $second['report']['unmapped'] ) );
+		$this->assertSame( array(), $second['report']['unmapped'] );
+		$this->assertSame(
+			array(
+				'found'  => 59,
+				'placed' => 59,
+			),
+			$second['report']['images']
+		);
+		$this->assertSame( $before + 57, $library(), 'one attachment per photo, also for the photo used again and the other size' );
+		$content = (string) get_post_field( 'post_content', Import::find( $input['source'] ) );
+		preg_match_all( '/<!-- wp:image \{"id":(\d+)/', $content, $ids );
+		$this->assertSame( array_map( static fn( int $n ): int => Import::find( $url( $n ), 'attachment' ), $expected ), array_map( 'intval', $ids[1] ), 'every photo in the order of the source' );
+		$this->assertSame( 2, substr_count( $content, '<!-- wp:gallery ' ) );
+		$this->assertMatchesRegularExpression( '/<figure (?=[^>]*\bid="gallery-1")(?=[^>]*wp-block-gallery)/', $content, 'the gallery keeps its anchor' );
+		$this->assertStringContainsString( 'Detail 13</figcaption>', $content );
+		$this->assertStringContainsString( 'Material</figcaption>', $content );
+		$lists = array_values( array_filter( parse_blocks( $content ), static fn( array $block ): bool => 'core/list' === $block['blockName'] ) );
+		$this->assertSame( array( 0, 2, 3, 4, 5, 6, 7, 8, 9, 10 ), array_map( static fn( array $block ): int => (int) ( $block['attrs']['start'] ?? 0 ), $lists ), 'the numbered list goes on after each photo' );
+		$this->assertMatchesRegularExpression( '/<ol (?=[^>]*\bstart="2")[^>]*>/', $content );
+		$this->assertStringNotContainsString( 'old.example', $content );
+		$this->assertSame( $content, serialize_blocks( parse_blocks( $content ) ) );
+
+		$this->requests = array();
+		$again          = wp_get_ability( Import::NAME )->execute( $input );
+		$this->assertIsArray( $again, is_wp_error( $again ) ? $again->get_error_message() : '' );
+		$this->assertSame( 'updated', $again['report']['action'] );
+		$this->assertSame( array(), $this->requests );
+		$this->assertSame( $before + 57, $library() );
+	}
+
+	/**
+	 * The type chosen before the import lands as the schema type of the post, and a link to a file of the old site that
+	 * sits at another path here follows the file.
+	 */
+	public function test_schema_type_and_links_to_files(): void {
+		$pdf = self::factory()->attachment->create_object(
+			array(
+				'file'           => '2026/12/guide.pdf',
+				'post_mime_type' => 'application/pdf',
+				'post_title'     => 'Guide',
+			)
+		);
+		update_post_meta( $pdf, Import::SOURCE_META, 'https://old.example/wp-content/uploads/2013/12/Guide.pdf' );
+		$result = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => 'https://old.example/recipes/brownies/',
+				'post_type' => 'post',
+				'title'     => 'Brownies',
+				'content'   => '<p>The <a href="https://old.example/wp-content/uploads/2013/12/Guide.pdf">guide as PDF</a> and <a href="https://old.example/about/">about us</a>.</p>',
+				'status'    => 'publish',
+				'seo'       => array( 'schema_type' => 'BlogPosting' ),
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$post = Import::find( 'https://old.example/recipes/brownies/' );
+		$this->assertSame( 'BlogPosting', \LeitviaStudio\Gateway\Abilities\Seo::stored_schema_type( $post ) );
+		$content = (string) get_post_field( 'post_content', $post );
+		$this->assertStringContainsString( 'href="' . wp_parse_url( (string) wp_get_attachment_url( $pdf ), PHP_URL_PATH ) . '">guide as PDF', $content );
+		$this->assertStringContainsString( 'href="/about/"', $content );
+	}
+
+	/**
+	 * A PDF a link names comes into the library with the post and the link follows it; a file that only calls itself
+	 * a PDF stays out and is named in unmapped, as every image the result lacks.
+	 */
+	public function test_documents_of_links(): void {
+		$result = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => 'https://old.example/recipes/cake/',
+				'post_type' => 'post',
+				'title'     => 'Cake',
+				'content'   => '<p>The <a href="https://old.example/wp-content/uploads/2013/12/Manual.pdf">manual</a> and the <a href="https://old.example/wp-content/uploads/2013/12/fake.pdf">other one</a>.</p>',
+				'status'    => 'publish',
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$pdf = Import::find( 'https://old.example/wp-content/uploads/2013/12/Manual.pdf', 'attachment' );
+		$this->assertGreaterThan( 0, $pdf );
+		$this->assertSame( 'application/pdf', get_post_mime_type( $pdf ) );
+		$content = (string) get_post_field( 'post_content', Import::find( 'https://old.example/recipes/cake/' ) );
+		$this->assertStringContainsString( 'href="' . wp_parse_url( (string) wp_get_attachment_url( $pdf ), PHP_URL_PATH ) . '">manual', $content );
+		$this->assertSame( 0, Import::find( 'https://old.example/wp-content/uploads/2013/12/fake.pdf', 'attachment' ) );
+		$this->assertContains( 'file', array_column( $result['report']['unmapped'], 'kind' ), wp_json_encode( $result['report']['unmapped'] ) );
 	}
 }

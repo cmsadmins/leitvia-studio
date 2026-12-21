@@ -1,6 +1,6 @@
 # Rejections
 
-Generated from Leitvia Studio 1.3.77. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
+Generated from Leitvia Studio 1.3.78. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
 
 Every rejection of Leitvia Studio with its retry rule and next ability. Messages with `%s` or `%d` get a value at run time; codes with several rows come from several places.
 
@@ -33,6 +33,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_forbidden` | 403 | `never` | none | Previews of token sets need the right to edit theme options. |
 | `leitvia_forbidden` | 403 | `never` | none | Sign in as a user who may edit content. |
 | `leitvia_forbidden` | 403 | `never` | `leitvia/list-packages` | This change package belongs to someone else. |
+| `leitvia_forbidden` | 403 | `never` | none | Your user may not add product lines. |
 | `leitvia_forbidden` | 403 | `never` | none | Your user may not assign terms of this taxonomy. |
 | `leitvia_forbidden` | 403 | `never` | none | Your user may not change this object. |
 | `leitvia_forbidden` | 403 | `never` | none | Your user may not create change packages. |
@@ -41,11 +42,12 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_forbidden` | 403 | `never` | none | Your user may not publish this. |
 | `leitvia_forbidden` | 403 | `never` | none | Your user may not read the versions of this site. |
 | `leitvia_forbidden` | 403 | `never` | none | Your user may not read this token set. |
-| `leitvia_forbidden_field` | 403 | `once` | none | Agents may not set showInAbilities. Whether content is open to AI abilities is the decision of a person; remove the field and try again. |
+| `leitvia_forbidden_field` | 403 | `once` | none | Agents may not change showInAbilities. Whether content is open to AI abilities is the decision of a person; send the value leitvia/get-content-model returns or remove the field, and try again. |
 | `leitvia_foreign_host` | 422 | `once` | none | From other hosts only images are fetched, over https, up to 5 MB. Send other files as Base64 data instead. |
 | `leitvia_import_conflict` | 409 | `never` | none | Targets changed on this site since the package was made. Nothing was imported; compare and export again. |
 | `leitvia_invalid_input` | 422 | `never` | set at run time | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `once` | set at run time | Built at run time; read the message. |
+| `leitvia_invalid_input` | 422 | `never` | none | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | none | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/list-content` | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | none | Coordinates are off on this site. Ask a person to choose a service under Leitvia › Settings › Coordinates; until then leave latitude and longitude empty. |
@@ -67,10 +69,15 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_invalid_input` | 422 | `never` | none | Send at least one item. |
 | `leitvia_invalid_input` | 422 | `never` | none | Send at least one of vat, prenotice, retention, legal and legal_note. |
 | `leitvia_invalid_input` | 422 | `never` | none | Send at least one product. A product left out goes back to draft. |
+| `leitvia_invalid_input` | 422 | `once` | `leitvia/list-packages` | Send id, the ID of the change package from leitvia/list-packages or from package in the result of a write. |
+| `leitvia_invalid_input` | 422 | `never` | set at run time | Send term to change a line, or name (and slug) to add one. |
+| `leitvia_invalid_input` | 422 | `never` | `leitvia/get-package` | The comparison reads the public page: apply the change package and publish the post first. |
 | `leitvia_invalid_input` | 400 | `once` | `leitvia/get-contract` | The contract has no page frame of this type. |
 | `leitvia_invalid_input` | 400 | `once` | `leitvia/get-contract` | The contract has no page frame of this type. |
+| `leitvia_invalid_input` | 422 | `once` | none | The old page could not be read. Send its address as source, or its HTML as source_html when the old site is gone. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/get-page-outline` | The post does not use this address. Read the post for the address as it stands in the content. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/update-content` | The post holds no WPBakery or Impreza shortcodes, ACF blocks or ACF fields. Classic content moves with leitvia/update-content. |
+| `leitvia_invalid_input` | 422 | `once` | none | The public page of the post could not be read from this site. |
 | `leitvia_invalid_input` | 422 | `never` | none | The publisher ID of AdSense is ca-pub- followed by 10 to 20 digits. |
 | `leitvia_invalid_input` | 422 | `never` | none | The value is not valid for this option. |
 | `leitvia_invalid_input` | 400 | `never` | none | This decision is not known. |
@@ -78,18 +85,20 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/add-building-block` | This site has no products yet. Add the building block Products from leitvia/list-building-blocks with leitvia/add-building-block first; with WooCommerce use its products. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/add-building-block` | This site has no reviews yet. Add the building block Reviews from leitvia/list-building-blocks with leitvia/add-building-block first. |
 | `leitvia_invalid_input` | 422 | `never` | none | With legal request, legal_note needs a way of contact (an email address, a phone number or a link), at most 500 characters. |
-| `leitvia_invalid_input` | 422 | `never` | `leitvia/list-content` | order may only hold documentation pages directly below parent. Take the IDs from leitvia/list-content with post_type docs. |
+| `leitvia_invalid_input` | 422 | `never` | `leitvia/list-content` | order may only hold documentation pages directly below parent, published or drafts. Take the IDs from leitvia/list-content with post_type docs; a page that waits in a change package gets its ID once a person applies the package. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/list-content` | page must be a published page, or 0 for none. |
+| `leitvia_invalid_input` | 422 | `never` | none | source must be the http or https address of the old site. |
 | `leitvia_invalid_input` | 422 | `never` | none | source must be the http or https address of the post on the old site. |
 | `leitvia_invalid_package` | 400 | `never` | none | Built at run time; read the message. |
+| `leitvia_locked` | 403 | `never` | none | Agents may not add product lines at this autonomy level of the area content. A person adds the line under Products, Lines, or changes the autonomy settings. |
 | `leitvia_locked` | 403 | `never` | none | Agents may not change this area. A person can change the autonomy settings. |
 | `leitvia_media_in_use` | 409 | `never` | `leitvia/update-block` | Published content or the site still uses this file: %s. Replace it there with leitvia/update-block first, or send force to delete it anyway; those places then show no image. |
 | `leitvia_media_missing` | 422 | `never` | `leitvia/add-media` | The file of a new image is not on this site any more. Add the image again with leitvia/add-media, then export. |
 | `leitvia_media_missing` | 409 | `never` | none | The image this content uses is not applied yet. Apply the image first. |
 | `leitvia_needs_approve` | 403 | `never` | none | Only a person who connected with the right to approve changes decides in a view. Decide in the Inbox. |
 | `leitvia_needs_human` | 403 | `never` | none | A person has to bring this back: roll the package back in the inbox, or restore the entry from the trash in the WordPress admin. |
-| `leitvia_needs_human` | 403 | `never` | none | A person has to decide on these operations: open the link in inbox and apply them in the WordPress admin. A call with an application password or over MCP never counts as a person, also for an administrator. Apply only operations whose area is autonomous for you. |
-| `leitvia_needs_human` | 403 | `never` | none | This package was rolled back. Only a person can apply it again, in the inbox. |
+| `leitvia_needs_human` | 403 | `never` | none | A person has to decide on these operations: signed in to the WordPress admin, they apply the package at the link in inbox, or they run wp leitvia package apply \<ID> --user=\<their login> on the server. An application password or MCP never counts as a person, also for an administrator. Apply only operations whose area is autonomous for you. |
+| `leitvia_needs_human` | 403 | `never` | none | This package was rolled back. Only a person can apply it again: in the inbox of the WordPress admin, or on the server with wp leitvia package apply and --user set to their own login. |
 | `leitvia_no_contract` | 409 | `never` | none | The active theme has no valid Leitvia contract. Activate the Leitvia theme or fix its contract file. |
 | `leitvia_no_replacement` | 422 | `never` | `leitvia/list-patterns` | There is no deprecated pattern with an available replacement here. Choose a pattern and change the section by hand or with leitvia/compose-page. |
 | `leitvia_no_seo_plugin` | 422 | `never` | none | %s keeps the schema type in its own settings, where Leitvia Studio cannot write it. Report the wish to the person. |
@@ -123,11 +132,13 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_recipe_unavailable` | 422 | `never` | `leitvia/list-recipes` | Built at run time; read the message. |
 | `leitvia_rollback_conflict` | 409 | `never` | `leitvia/get-package` | Someone changed the content after the package was applied. Nothing was rolled back; compare the changes and decide by hand. |
 | `leitvia_seal_invalid` | 409 | `once` | none | The view showed this change package too long ago or not at all. Load it again and decide on what it shows. |
+| `leitvia_stale_hash` | 409 | `once` | set at run time | The file changed since it was read. Nothing was written: merge your change into the current text and send it with the current hash. |
 | `leitvia_stale_hash` | 409 | `once` | `leitvia/get-consent-providers` | The providers changed since they were read. Read them with leitvia/get-consent-providers and repeat the change on the current list with base_hash %s. |
 | `leitvia_stale_hash` | 409 | `once` | `leitvia/get-content-model` | The site settings changed since they were read. Read them with leitvia/get-content-model and repeat the change on the current values with base_hash %s. |
 | `leitvia_stale_hash` | 409 | `once` | none or `leitvia/get-page-outline` | The target changed since it was read. Read it again and repeat the change on the current state with base_hash %s. |
 | `leitvia_stale_hash` | 409 | `once` | none or `leitvia/get-page-outline` | The target changed since it was read. Read it again and repeat the change on the current state. |
 | `leitvia_stale_hash` | 409 | `once` | set at run time | These settings changed since they were read. Read them again with %2$s and repeat the change with base_hash %1$s, or send no base_hash to write over the current values. |
+| `leitvia_stale_hash` | 409 | `once` | set at run time | This file exists already: send base_hash, the hash get-custom-code returns with the file, so no change of another writer gets lost. |
 | `leitvia_static_markup` | 422 | `once` | `leitvia/get-block` | The text holds more than one link, so text cannot keep them. Change words in it with replace_text (find and with), which keeps links and inline formatting, or set a new link on a passage with add_link. |
 | `leitvia_static_markup` | 422 | `once` | `leitvia/compose-page` | This change needs markup that cannot be rebuilt safely. Insert the pattern again with leitvia/compose-page, or change a block that supports it. |
 | `leitvia_too_large` | 413 | `once` | none | The change is too large to compare (more than %d KB). Split it into smaller changes. |

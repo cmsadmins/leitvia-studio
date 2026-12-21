@@ -34,7 +34,7 @@ final class Diff {
 	/**
 	 * Post fields compared as text besides the content.
 	 */
-	private const FIELDS = array( 'post_title', 'post_excerpt', 'post_status', 'post_name', 'post_parent', 'menu_order', 'post_date', 'terms', 'meta_input', 'rows', 'product', 'term', 'attribute', 'review', 'value' );
+	private const FIELDS = array( 'post_title', 'post_excerpt', 'post_status', 'post_name', 'post_parent', 'menu_order', 'post_date', 'terms', 'meta_input', 'rows', 'translations', 'product', 'term', 'attribute', 'review', 'value' );
 
 	/**
 	 * Diff of a stored operation against the current state of its target. A delete-media shows one entry file with the
@@ -239,6 +239,7 @@ final class Diff {
 			'terms'        => __( 'Categories and tags', 'leitvia-studio' ),
 			'value'        => __( 'Setting', 'leitvia-studio' ),
 			'rows'         => __( 'Table rows', 'leitvia-studio' ),
+			'translations' => __( 'Translations', 'leitvia-studio' ),
 			'product'      => __( 'Product data', 'leitvia-studio' ),
 			'term'         => __( 'Category or tag', 'leitvia-studio' ),
 			'attribute'    => __( 'Product attribute', 'leitvia-studio' ),

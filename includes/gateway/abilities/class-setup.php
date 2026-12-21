@@ -11,6 +11,7 @@ use LeitviaStudio\Gateway\Abilities;
 use LeitviaStudio\Gateway\Block_Edit;
 use LeitviaStudio\Gateway\Content_Checks;
 use LeitviaStudio\Gateway\Hashes;
+use LeitviaStudio\Gateway\Packages;
 use LeitviaStudio\Admin\Settings;
 use LeitviaStudio\Blocks\Icon;
 use LeitviaStudio\Blocks\Mega_Menu;
@@ -101,6 +102,19 @@ final class Setup {
 	 */
 	public static ?array $building_block = null;
 
+	/**
+	 * Input migration of define-content-type and add-building-block.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function migration_schema(): array {
+		return array(
+			'type'        => 'boolean',
+			'default'     => false,
+			'description' => __( 'True when a published page has the base of the type now, such as a section of a migrated site: the type takes no address that a published page has until an entry of the type with that path is published, and the archive follows once no published page has the base.', 'leitvia-studio' ),
+		);
+	}
+
 	public const NAVIGATION_KEEP = array( 'submenuVisibility', 'overlay', 'overlayMenu', 'overlayBackgroundColor', 'overlayTextColor', 'ariaLabel' );
 
 	/**
@@ -127,7 +141,7 @@ final class Setup {
 		Abilities::write(
 			'leitvia/create-token-set',
 			__( 'Create token set', 'leitvia-studio' ),
-			__( 'Creates a token set from a DTCG document. Start from the document leitvia/get-tokens returns; base_hash is empty for the new set. It must compile against the contract and pass every token set check; contrast findings name the failing pair and the ratio it needs. Optional group size: page widths. Look at it with leitvia/preview-token-set, activate it with leitvia/activate-token-set.', 'leitvia-studio' ),
+			__( 'Creates a token set from a DTCG document. Start from the document leitvia/get-tokens returns; base_hash is empty for the new set. It must compile against the contract and pass every token set check; contrast findings name the failing pair and the ratio it needs. Optional: group size (page widths), tokens iconStroke and eyebrowCase (none or uppercase). Look at it with leitvia/preview-token-set, activate it with leitvia/activate-token-set.', 'leitvia-studio' ),
 			'setup',
 			$add,
 			array(
@@ -295,6 +309,11 @@ final class Setup {
 			$replace,
 			array(
 				'properties' => array(
+					'language'         => array(
+						'type'        => 'string',
+						'pattern'     => '^[a-z0-9_-]+$',
+						'description' => __( 'With Polylang: the slug of a language, such as de. The fields sent (only description, contact_type, founder, copyright_holder, area_served and people) then hold for pages in that language and replace the values for all languages there; an empty value hands a field back to them.', 'leitvia-studio' ),
+					),
 					'type'             => array(
 						'type' => 'string',
 						'enum' => Organization::TYPES,
@@ -482,7 +501,7 @@ final class Setup {
 				),
 			) + $object,
 			array( self::class, 'describe_set_organization' ),
-			details: __( 'Sets the details of the organization behind the site: kind of business (type, Organization, NGO for a club, an association or a charity, or a type of LocalBusiness; type falls back to Organization), a description of what it does (description, at most 500 characters, printed as description of the Organization or LocalBusiness), a logo for structured data (logo, ID of a raster image from leitvia/list-media of at least 112 pixels each way, 0 for the logo of the header; search engines show it on white, so a header with a light logo on a dark background can hand them a dark one), the page with the editorial guidelines (editorial_page, ID of a page, 0 clears it; printed as publishingPrinciples of the organization, also as publisher of news posts, and linked from the author box of the theme; without it the only published page with the page kind editorial counts, with several none), address, phone, email, founding date (founding_date, YYYY, YYYY-MM or YYYY-MM-DD), founder or owner (founder, a person, printed as schema.org founder), people (people, profiles with name, job_title, description, image as media ID, same_as with https profiles, knows_about with topics, page as the ID of the page about the person, where the author name of a user with the same public name links on every post instead of the author archive; the list replaces the saved one, at most 10; Leitvia Studio prints each as a Person with one @id for the founder of the same name, the author of articles with the same author name and the main entity of a ProfilePage on its page), the copyright line of the footer (copyright_since, the first year as YYYY, and copyright_holder, the name after the years; the theme Leitvia then shows the first year, a dash, the current year and the holder), area served (area_served, places), opening hours or service times (opening_hours, rows of days with opens and closes as HH:MM; a local business prints them as openingHoursSpecification, every type as hoursAvailable of the ContactPoint), what phone and email are for (contact_type, contactType of the ContactPoint that every type with a phone or an email gets, customer service by default), profiles on other sites (same_as, https addresses), the rating on a review site (aggregate_rating: value 1 to 5, count of reviews, source_url where it is shown, confirmed true only after a person checked it there; printed as aggregateRating and allowed as a star in SEO titles only when confirmed, with count and source; null removes it) and how the default texts visitors read address them (address: informal, the default, or formal, in German du or Sie; it covers messages, hints, confirmations and emails of forms and the dialog of the privacy settings, also those of add-ons that register their texts; a site language such as de_DE_formal is formal anyway). Leitvia Studio prints them as structured data on the front page and as publisher of posts while no SEO plugin is active; the name stays that of the site, the logo too unless logo names one. Only the fields you send change, an empty string or an empty list clears one. leitvia/get-seo returns the current values and organization_hash, the base_hash; an empty base_hash writes over the current state. Use only facts the person gave or the site shows; never guess opening hours. Like every setting it waits in a change package for a person.', 'leitvia-studio' )
+			details: __( 'Sets the details of the organization behind the site: kind of business (type, Organization, NGO for a club, an association or a charity, or a type of LocalBusiness; type falls back to Organization), a description of what it does (description, at most 500 characters, printed as description of the Organization or LocalBusiness), a logo for structured data (logo, ID of a raster image from leitvia/list-media of at least 112 pixels each way, 0 for the logo of the header; search engines show it on white, so a header with a light logo on a dark background can hand them a dark one), the page with the editorial guidelines (editorial_page, ID of a page, 0 clears it; printed as publishingPrinciples of the organization, also as publisher of news posts, and linked from the author box of the theme; without it the only published page with the page kind editorial counts, with several none), address, phone, email, founding date (founding_date, YYYY, YYYY-MM or YYYY-MM-DD), founder or owner (founder, a person, printed as schema.org founder), people (people, profiles with name, job_title, description, image as media ID, same_as with https profiles, knows_about with topics, page as the ID of the page about the person, where the author name of a user with the same public name links on every post instead of the author archive; the list replaces the saved one, at most 10; Leitvia Studio prints each as a Person with one @id for the founder of the same name, the author of articles with the same author name and the main entity of a ProfilePage on its page), the copyright line of the footer (copyright_since, the first year as YYYY, and copyright_holder, the name after the years; the theme Leitvia then shows the first year, a dash, the current year and the holder), area served (area_served, places), opening hours or service times (opening_hours, rows of days with opens and closes as HH:MM; a local business prints them as openingHoursSpecification, every type as hoursAvailable of the ContactPoint), what phone and email are for (contact_type, contactType of the ContactPoint that every type with a phone or an email gets, customer service by default), profiles on other sites (same_as, https addresses), the rating on a review site (aggregate_rating: value 1 to 5, count of reviews, source_url where it is shown, confirmed true only after a person checked it there; printed as aggregateRating and allowed as a star in SEO titles only when confirmed, with count and source; null removes it) and how the default texts visitors read address them (address: informal, the default, or formal, in German du or Sie; it covers messages, hints, confirmations and emails of forms and the dialog of the privacy settings, also those of add-ons that register their texts; a site language such as de_DE_formal is formal anyway). Leitvia Studio prints them as structured data on the front page and as publisher of posts while no SEO plugin is active; the name stays that of the site, the logo too unless logo names one. Only the fields you send change, an empty string or an empty list clears one. leitvia/get-seo returns the current values and organization_hash, the base_hash; an empty base_hash writes over the current state. Use only facts the person gave or the site shows; never guess opening hours. Like every setting it waits in a change package for a person. With Polylang language sets description, contact_type, founder, copyright_holder, area_served and people for pages in one language (get-seo shows them under organization_languages); without people of their own, people link the translation of their page in that language.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-redirects',
@@ -817,7 +836,7 @@ final class Setup {
 		Abilities::write(
 			'leitvia/define-content-type',
 			__( 'Define content type', 'leitvia-studio' ),
-			__( 'Adds entries to the content model (postTypes, taxonomies, relations, settings) and keeps the others; an entry that exists is merged, and nothing is removed through this ability. Read the declaration with leitvia/get-content-model first; its hash is the base_hash. A new address that a published page or another public type already has is refused.', 'leitvia-studio' ),
+			__( 'Adds entries to the content model (postTypes, taxonomies, relations, settings) and keeps the others; an entry that exists is merged, and nothing is removed through this ability. Read the declaration with leitvia/get-content-model first; its hash is the base_hash. A new address that a published page or another public type already has is refused; with migration true a published page keeps its addresses until entries replace it. adoptedPostTypes opens public post types of other plugins to the abilities without registering them again.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -826,11 +845,12 @@ final class Setup {
 						'type'        => 'object',
 						'description' => __( 'Content model declaration with the entries to add or replace, see leitvia/get-content-model.', 'leitvia-studio' ),
 					),
+					'migration'   => self::migration_schema(),
 				),
 				'required'   => array( 'declaration' ),
 			) + $object,
 			array( self::class, 'describe_define_content_type' ),
-			details: __( 'Adds entries to the content model (postTypes, taxonomies, relations, settings) and keeps the others. An entry that exists is merged: the input sets its own keys and fields, fields, repeaters and supports it does not name stay, and the postTypes of a taxonomy are joined; relations and settings are replaced whole. Nothing is removed through this ability: an entry, field, repeater or supports value can only be removed by a person on the Model screen. Read the declaration with leitvia/get-content-model first. The base hash is the hash of the content model. leitvia/get-content-model returns it as hash. showInAbilities stays a decision of a person: agents may not set it. A new address (slug, or the key) that a published page or another public type already has is refused: the subpages of such a page would lead to a 404.', 'leitvia-studio' )
+			details: __( 'Adds entries to the content model (postTypes, taxonomies, relations, settings) and keeps the others. An entry that exists is merged: the input sets its own keys and fields, fields, repeaters and supports it does not name stay, and the postTypes of a taxonomy are joined; relations and settings are replaced whole. Nothing is removed through this ability: an entry, field, repeater or supports value can only be removed by a person on the Model screen. Read the declaration with leitvia/get-content-model first. The base hash is the hash of the content model. leitvia/get-content-model returns it as hash. showInAbilities stays a decision of a person: agents may not change it, but the declaration of leitvia/get-content-model may come back whole, with its showInAbilities and the unchanged entries declared in code. A new address (slug, or the key) that a published page or another public type already has is refused: the subpages of such a page would lead to a 404. With migration true a published page may keep the base while the type moves in: each address stays with its published page until an entry of the type with that path is published, and the archive follows once no published page has the base (set that page to draft, which keeps its subpages working; trash renames its slug). keepPages false on the type hands every address to it; hideKeptPages true on a type with keepPages, also one of a building block, leaves its kept pages out of the site search in every language. languageLabels on a type or taxonomy names it per Polylang language ({"de": {"label": "Dokumentation"}}) for breadcrumbs, archive title and structured data. adoptedPostTypes lists public post types of other plugins with show_in_rest, such as news of a news plugin: agents then list them and change their entries (leitvia/list-content, leitvia/update-content with content, SEO and template) and their templates single-<type> and archive-<type> (leitvia/update-template), while the type stays as its plugin registered it and new entries come from that plugin; posts, pages and types of the content model are no adopted types.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/update-site-values',
@@ -847,14 +867,14 @@ final class Setup {
 						'type'                 => 'object',
 						'minProperties'        => 1,
 						'maxProperties'        => 50,
-						'description'          => __( 'New values by setting key, for example {"opening_hours": "Mon to Fri 8 to 18"}; only settings with bindable true.', 'leitvia-studio' ),
+						'description'          => __( 'New values by setting key, for example {"opening_hours": "Mon to Fri 8 to 18"}; only settings with bindable true, and date_format and time_format of the site (PHP date characters, such as j. F Y).', 'leitvia-studio' ),
 						'additionalProperties' => array( 'type' => array( 'string', 'number', 'boolean' ) ),
 					),
 				),
 				'required'   => array( 'values' ),
 			) + $object,
 			array( self::class, 'describe_update_site_values' ),
-			details: __( 'Sets values of site settings of the content model declared with bindable true, the values blocks show on every page through the binding source leitvia/setting, such as opening hours or a phone number. values names them by key; the settings you leave out stay. Each value follows the field type of its setting, an empty string empties a text. leitvia/get-content-model returns the values as settings_values and their hash as settings_hash, the base_hash. Like every setting it waits in a change package for a person, and leitvia/rollback undoes it once applied. Declare a new setting with leitvia/define-content-type first.', 'leitvia-studio' )
+			details: __( 'Sets values of site settings of the content model declared with bindable true, the values blocks show on every page through the binding source leitvia/setting, such as opening hours or a phone number. values names them by key; the settings you leave out stay. Each value follows the field type of its setting, an empty string empties a text. leitvia/get-content-model returns the values as settings_values and their hash as settings_hash, the base_hash. Like every setting it waits in a change package for a person, and leitvia/rollback undoes it once applied. Declare a new setting with leitvia/define-content-type first. date_format and time_format set the formats of WordPress for dates and times, such as j. F Y and H:i; with Polylang a page in another language shows the formats of its language while nobody chose them.', 'leitvia-studio' )
 		);
 		$icon = array(
 			'type'        => 'string',
@@ -867,9 +887,8 @@ final class Setup {
 			'properties'           => array(
 				'label'       => array(
 					'type'        => 'string',
-					'minLength'   => 1,
 					'maxLength'   => 100,
-					'description' => __( 'Text of the link; it names the target.', 'leitvia-studio' ),
+					'description' => __( 'Text of the link; it names the target. Empty only for a mega menu with image: the image is the whole label then.', 'leitvia-studio' ),
 				),
 				'url'         => array(
 					'type'        => 'string',
@@ -891,6 +910,11 @@ final class Setup {
 					'type'        => 'string',
 					'maxLength'   => 200,
 					'description' => __( 'Only with type mega: a short text below the label, left out by most menus.', 'leitvia-studio' ),
+				),
+				'image'       => array(
+					'type'        => 'integer',
+					'minimum'     => 1,
+					'description' => __( 'Only with type mega: ID of an image of the media library (leitvia/list-media), such as a product word mark, shown in place of the icon. Beside a label it is decorative; with an empty label it is the whole label, so its alt text names the link and must not be empty.', 'leitvia-studio' ),
 				),
 				'icon'        => $icon,
 				'items'       => array(
@@ -924,7 +948,7 @@ final class Setup {
 		Abilities::write(
 			'leitvia/update-navigation',
 			__( 'Update navigation', 'leitvia-studio' ),
-			__( 'Replaces the links of a navigation menu, by default the one published last: items with one level of sub items, or block markup. Links point to this site, use https, mailto: or tel: and need a text that names their target; type mega with panel makes a mega menu. The change publishes the menu. The base hash is the hash of the menu from hashes.navigation of leitvia/get-contract, empty when the site has none.', 'leitvia-studio' ),
+			__( 'Replaces the links of a navigation menu, by default the one published last: items with one level of sub items, or block markup. Links point to this site, use https, mailto: or tel: and need a text that names their target; type mega with panel makes a mega menu; create true makes another menu, title names or renames one. The change publishes the menu. The base hash is the hash of the menu from hashes.navigation of leitvia/get-contract, empty when the site has none or for a new one.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -943,10 +967,20 @@ final class Setup {
 						'type'      => 'string',
 						'minLength' => 1,
 					),
+					'create'     => array(
+						'type'        => 'boolean',
+						'description' => __( 'true makes another menu with items or content; base_hash is empty.', 'leitvia-studio' ),
+					),
+					'title'      => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'maxLength'   => 100,
+						'description' => __( 'Title of the menu; alone it renames the menu.', 'leitvia-studio' ),
+					),
 				),
 			) + $object,
 			array( self::class, 'describe_update_navigation' ),
-			details: __( 'Replaces the links of a navigation menu, by default the one published last, which headers without a chosen menu show. Send items (with one level of sub items) or block markup of navigation links, submenus, page lists and mega menus. Links point to this site, use https, mailto: or tel:, and need a text that names their target. An item with type mega and panel is a mega menu: a link to the overview page in url and a button that opens the panel, a template part in the area Mega menu that leitvia/update-template-part fills first (part mega-menu-<name>, pattern and edits). icon puts an icon of the icon set (enum of the attribute icon of leitvia/icon in leitvia/list-blocks) before the text of an item or sub item. The change publishes the menu, a draft one too, since core shows no draft menu. The base hash is the hash of the menu, empty when the site has none. leitvia/get-contract returns it per published menu under hashes.navigation.', 'leitvia-studio' )
+			details: __( 'Replaces the links of a navigation menu, by default the one published last, which headers without a chosen menu show. Send items (with one level of sub items) or block markup of navigation links, submenus, page lists and mega menus. Links point to this site, use https, mailto: or tel:, and need a text that names their target. An item with type mega and panel is a mega menu: a link to the overview page in url and a button that opens the panel, a template part in the area Mega menu that leitvia/update-template-part fills first (part mega-menu-<name>, pattern and edits). icon puts an icon of the icon set (enum of the attribute icon of leitvia/icon in leitvia/list-blocks) before the text of an item or sub item. The change publishes the menu, a draft one too, since core shows no draft menu. The base hash is the hash of the menu, empty when the site has none. leitvia/get-contract returns it per published menu under hashes.navigation. create true makes another menu, such as one for a second language; target.post is its ID, the ref for core/navigation. title names or renames a menu.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/update-template-part',
@@ -1000,7 +1034,7 @@ final class Setup {
 				'required'   => array( 'template' ),
 			) + $object,
 			array( self::class, 'describe_update_template' ),
-			details: __( 'Replaces a template with a template pattern made for it or with changed block markup. Slugs, such as single, single-product or taxonomy-product_cat, come from the templates of leitvia/get-contract and the templates the theme ships; WooCommerce templates need WooCommerce. A pattern fits when its templateTypes hold the slug; the rejection leitvia_unknown_pattern lists the patterns that fit in patterns. Templates for single posts and pages keep a core/post-content block. The change publishes the template; where the area level is draft a new one waits in a change package. A rollback restores the template as it was, the one of the theme when there was no saved one. The base hash is the hash of the saved template, empty when the theme template has not been saved yet. leitvia/get-contract returns it per template under hashes.templates.', 'leitvia-studio' )
+			details: __( 'Replaces a template with a template pattern made for it or with changed block markup. Slugs, such as single, single-product or taxonomy-product_cat, come from the templates of leitvia/get-contract and the templates the theme ships; WooCommerce templates need WooCommerce. single-<type> and archive-<type> are open for each post type of the content model and each one it adopts (adoptedPostTypes), archive-<type> when the type has an archive; core falls back to single and archive without them. To show the entries of one type without comments or the author box, read single with leitvia/get-template and send its markup as content of single-<type> without the core/comments block and the core/pattern leitvia/hidden-page-post-author. A pattern fits when its templateTypes hold the slug, for single-<type> and archive-<type> also single or archive; the rejection leitvia_unknown_pattern lists the patterns that fit in patterns. Templates for single posts and pages keep a core/post-content block. The change publishes the template; where the area level is draft a new one waits in a change package. A rollback restores the template as it was, the one of the theme when there was no saved one. The base hash is the hash of the saved template, empty when the theme template has not been saved yet. leitvia/get-contract returns it per template under hashes.templates.', 'leitvia-studio' )
 		);
 	}
 
@@ -1220,6 +1254,9 @@ final class Setup {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	public static function describe_set_organization( array $input ) {
+		if ( isset( $input['language'] ) ) {
+			return self::describe_organization_language( $input );
+		}
 		$fields = array();
 		foreach ( Organization::FIELDS as $field ) {
 			if ( isset( $input[ $field ] ) ) {
@@ -1272,6 +1309,68 @@ final class Setup {
 			'target'    => $target,
 			'base_hash' => $base,
 			'change'    => static fn( array $state ): array => array( 'value' => $fields + (array) $state['value'] ),
+		);
+	}
+
+	/**
+	 * Operation of set-organization with language: the fields of Organization::LANGUAGE_FIELDS for pages in that
+	 * language of Polylang, kept in the setting Organization::LANGUAGES. A value replaces the one for all languages
+	 * there, an empty one removes it, so the value for all languages applies again; the fields left out stay.
+	 *
+	 * @param array<string, mixed> $input Input.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function describe_organization_language( array $input ) {
+		$target   = array( 'option' => Settings::OPTION );
+		$language = (string) $input['language'];
+		$known    = \LeitviaStudio\Model\Languages::list();
+		if ( ! in_array( $language, $known, true ) ) {
+			return Block_Edit::invalid( 'language', __( 'language is the slug of a language of Polylang; the site has no such language or no Polylang.', 'leitvia-studio' ), $target + array( 'language' => $language ) );
+		}
+		$other = array_diff( array_keys( $input ), Organization::LANGUAGE_FIELDS, array( 'language', 'base_hash', 'package' ) );
+		if ( $other ) {
+			/* translators: 1: fields set with language, 2: fields sent */
+			return Block_Edit::invalid( 'language', sprintf( __( 'With language only these fields take a value of their own: %1$s. Send the others without language (%2$s).', 'leitvia-studio' ), implode( ', ', Organization::LANGUAGE_FIELDS ), implode( ', ', $other ) ), $target );
+		}
+		$values = array();
+		foreach ( array_intersect_key( $input, array_flip( Organization::LANGUAGE_FIELDS ) ) as $field => $value ) {
+			$values[ $field ] = Settings::sanitize_value( 'organization_' . $field, $value );
+		}
+		foreach ( (array) ( $values['people'] ?? array() ) as $person ) {
+			$page = (int) ( $person['page'] ?? 0 );
+			if ( $page && 'page' !== get_post_type( $page ) ) {
+				return Block_Edit::invalid( 'people', __( 'page of a person is the ID of a page from leitvia/list-content.', 'leitvia-studio' ), $target + array( 'page' => $page ), 'leitvia/list-content' );
+			}
+		}
+		if ( ! $values ) {
+			/* translators: %s: list of field names. */
+			return Block_Edit::invalid( 'change', sprintf( __( 'Name what to change: %s.', 'leitvia-studio' ), implode( ', ', Organization::LANGUAGE_FIELDS ) ), $target );
+		}
+		$base = self::settings_base( $input, self::ORGANIZATION_KEYS, 'leitvia/get-seo' );
+		if ( is_wp_error( $base ) ) {
+			return $base;
+		}
+		return array(
+			'area'      => 'structure',
+			'target'    => $target,
+			'base_hash' => $base,
+			'change'    => static function ( array $state ) use ( $language, $values ): array {
+				$all  = (array) ( $state['value'][ Organization::LANGUAGES ] ?? array() );
+				$mine = (array) ( $all[ $language ] ?? array() );
+				foreach ( $values as $field => $value ) {
+					if ( '' === $value || array() === $value ) {
+						unset( $mine[ $field ] );
+					} else {
+						$mine[ $field ] = $value;
+					}
+				}
+				if ( $mine ) {
+					$all[ $language ] = $mine;
+				} else {
+					unset( $all[ $language ] );
+				}
+				return array( 'value' => array( Organization::LANGUAGES => $all ) + (array) $state['value'] );
+			},
 		);
 	}
 
@@ -1724,19 +1823,40 @@ final class Setup {
 
 	/**
 	 * Operation of define-content-type: the entries of the input over the stored declaration, see merge_entry(). An
-	 * entry keeps the showInAbilities a person set.
+	 * entry keeps the showInAbilities a person set. The declaration of get-content-model may come back whole: a
+	 * showInAbilities equal to the one in effect and an unchanged entry declared in code pass, only a change of them is
+	 * refused.
 	 *
 	 * @param array<string, mixed> $input Input.
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	public static function describe_define_content_type( array $input ) {
-		$decl   = (array) ( $input['declaration'] ?? array() );
-		$opened = static fn( array $model ): array => array_map( static fn( $section ): array => array_filter( array_map( static fn( $entry ) => is_array( $entry ) ? ( $entry['showInAbilities'] ?? null ) : null, (array) $section ), static fn( $value ): bool => null !== $value ), array_intersect_key( $model, array_flip( Model::SECTIONS ) ) );
-		if ( self::has_key( $decl, 'showInAbilities' ) && ( null === self::$building_block || $opened( $decl ) != $opened( self::$building_block ) ) ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- Same values per entry, order aside.
-			return Rejection::make( 'leitvia_forbidden_field', __( 'Agents may not set showInAbilities. Whether content is open to AI abilities is the decision of a person; remove the field and try again.', 'leitvia-studio' ), 403, 'show_in_abilities', array( 'option' => Pipeline::MODEL_OPTION ) );
+		$decl      = (array) ( $input['declaration'] ?? array() );
+		$reference = self::$building_block ?? Model::current();
+		$code      = Model::code();
+		$check     = $decl;
+		foreach ( Model::SECTIONS as $section ) {
+			foreach ( (array) ( $decl[ $section ] ?? array() ) as $key => $entry ) {
+				if ( is_array( $entry ) && isset( $code[ $section ][ $key ] ) && $code[ $section ][ $key ] == $entry ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- Same entry, order of keys aside.
+					unset( $decl[ $section ][ $key ], $check[ $section ][ $key ] );
+				} elseif ( is_array( $entry ) && array_key_exists( 'showInAbilities', $entry ) && (bool) ( $reference[ $section ][ $key ]['showInAbilities'] ?? false ) === (bool) $entry['showInAbilities'] ) {
+					unset( $check[ $section ][ $key ]['showInAbilities'] );
+				}
+			}
+		}
+		if ( self::has_key( $check, 'showInAbilities' ) ) {
+			return Rejection::make( 'leitvia_forbidden_field', __( 'Agents may not change showInAbilities. Whether content is open to AI abilities is the decision of a person; send the value leitvia/get-content-model returns or remove the field, and try again.', 'leitvia-studio' ), 403, 'show_in_abilities', array( 'option' => Pipeline::MODEL_OPTION ) );
 		}
 		// A building block keeps the address the site stored for its entry, such as one a recipe gave it.
 		$from_block = null !== self::$building_block;
+		// A migration lets published pages keep their addresses until entries replace them, see Registrar::hand_over().
+		if ( ! empty( $input['migration'] ) ) {
+			foreach ( (array) ( $decl['postTypes'] ?? array() ) as $key => $entry ) {
+				if ( is_array( $entry ) ) {
+					$decl['postTypes'][ $key ]['keepPages'] = true;
+				}
+			}
+		}
 		return array(
 			'area'   => 'structure',
 			'target' => array( 'option' => Pipeline::MODEL_OPTION ),
@@ -1757,6 +1877,10 @@ final class Setup {
 					if ( $entries + $kept ) {
 						$merged[ $section ] = $entries + $kept;
 					}
+				}
+				$adopted = Model::join_adopted( $stored, $decl );
+				if ( $adopted ) {
+					$merged[ Model::ADOPTED ] = $adopted;
 				}
 				$valid = Model::save( $merged, true );
 				if ( is_wp_error( $valid ) ) {
@@ -1784,7 +1908,9 @@ final class Setup {
 	/**
 	 * Findings for entries of the input that take an address another one has: the base of a published page (its
 	 * subpages would lead to a 404, since the rules of the type come first) or of another public post type or
-	 * taxonomy. Only an address the entry does not have yet counts, so a known clash does not block other changes.
+	 * taxonomy. Only an address the entry does not have yet counts, so a known clash does not block other changes. A
+	 * post type with keepPages leaves each address to its page until an entry takes it (Registrar::hand_over()), so a
+	 * page is no clash for it.
 	 *
 	 * @param array<string, mixed> $decl   Declaration of the input.
 	 * @param array<string, mixed> $merged Declaration after the change.
@@ -1831,8 +1957,10 @@ final class Setup {
 					}
 				}
 				$page    = get_page_by_path( $base );
+				$keeps   = 'postTypes' === $section && ! empty( $merged['postTypes'][ $key ]['keepPages'] );
+				$page    = $page instanceof \WP_Post && 'publish' === $page->post_status && ! $keeps ? $page : null;
 				$message = match ( true ) {
-					$page instanceof \WP_Post && 'publish' === $page->post_status => sprintf(
+					null !== $page => sprintf(
 						/* translators: 1: address such as /services/, 2: page title, 3: page ID */
 						__( 'The address %1$s belongs to the published page %2$s (ID %3$d). Its subpages would lead to a 404 once the content type takes the address.', 'leitvia-studio' ),
 						'/' . $base . '/',
@@ -1849,9 +1977,9 @@ final class Setup {
 						'severity' => 'error',
 						'block'    => '/' . $section . '/' . $key . '/slug',
 						'message'  => $message,
-						'fix'      => $page instanceof \WP_Post && 'publish' === $page->post_status
+						'fix'      => null !== $page
 							/* translators: %d: page ID */
-							? sprintf( __( 'Give page %d another slug with leitvia/update-content (slug) or move it under another parent, then repeat the call; the content type then takes the address. Or choose another slug for the content type.', 'leitvia-studio' ), $page->ID )
+							? sprintf( __( 'To move the pages over one by one, repeat the call with migration true: each address stays with its page until an entry with that path is published. Or give page %d another slug with leitvia/update-content (slug) or move it under another parent, then repeat the call. Or choose another slug for the content type.', 'leitvia-studio' ), $page->ID )
 							: __( 'Choose another slug, or move or rename the page first.', 'leitvia-studio' ),
 					);
 				}
@@ -1930,6 +2058,20 @@ final class Setup {
 		}
 		$batch = array();
 		foreach ( $values as $key => $value ) {
+			// The date and time format of the site (PHP date characters, such as j. F Y), options of WordPress itself.
+			if ( in_array( $key, array( 'date_format', 'time_format' ), true ) ) {
+				$format = is_string( $value ) ? trim( $value ) : '';
+				if ( '' === $format || strlen( $format ) > 40 || wp_strip_all_tags( $format ) !== $format ) {
+					return Block_Edit::invalid( 'value', __( 'A date or time format is a short text of PHP date characters, such as j. F Y or H:i.', 'leitvia-studio' ), array( 'option' => $key ) );
+				}
+				$batch[] = array(
+					'area'      => 'structure',
+					'target'    => array( 'option' => $key ),
+					'base_hash' => Hashes::of( (string) wp_json_encode( get_option( $key ) ) ),
+					'change'    => static fn(): array => array( 'value' => sanitize_option( $key, $format ) ),
+				);
+				continue;
+			}
 			// An old key of a renamed setting writes the new one (Setting_Aliases).
 			$key    = Setting_Aliases::resolve( (string) $key );
 			$option = Registrar::SETTING_PREFIX . $key;
@@ -2046,14 +2188,20 @@ final class Setup {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	public static function describe_update_navigation( array $input ) {
-		if ( isset( $input['items'] ) === isset( $input['content'] ) ) {
-			return Block_Edit::invalid( 'change', __( 'Send either items or content.', 'leitvia-studio' ) );
+		$create = ! empty( $input['create'] );
+		$title  = isset( $input['title'] ) ? sanitize_text_field( (string) $input['title'] ) : null;
+		$links  = isset( $input['items'] ) || isset( $input['content'] );
+		if ( ( isset( $input['items'] ) && isset( $input['content'] ) ) || ( ! $links && ( $create || null === $title ) ) ) {
+			return Block_Edit::invalid( 'change', __( 'Send either items or content; title alone renames a menu.', 'leitvia-studio' ) );
 		}
 		$id = (int) ( $input['navigation'] ?? 0 );
+		if ( $create && $id ) {
+			return Block_Edit::invalid( 'navigation', __( 'create makes a new menu: leave out navigation.', 'leitvia-studio' ), array( 'post' => $id ) );
+		}
 		if ( $id && 'wp_navigation' !== get_post_type( $id ) ) {
 			return Block_Edit::invalid( 'navigation', __( 'There is no navigation menu with this ID.', 'leitvia-studio' ), array( 'post' => $id ) );
 		}
-		if ( ! $id ) {
+		if ( ! $id && ! $create ) {
 			$latest = get_posts(
 				array(
 					'post_type'      => 'wp_navigation',
@@ -2071,25 +2219,30 @@ final class Setup {
 				return $invalid;
 			}
 		}
-		$content = isset( $input['content'] ) ? (string) $input['content'] : serialize_blocks( self::links( (array) $input['items'] ) );
-		$target  = $id ? array( 'post' => $id ) : array(
+		if ( ! $links && ! $id ) {
+			return Block_Edit::invalid( 'navigation', __( 'The site has no menu to rename; make one with items or content.', 'leitvia-studio' ) );
+		}
+		$content = match ( true ) {
+			isset( $input['content'] ) => (string) $input['content'],
+			isset( $input['items'] )   => serialize_blocks( self::links( (array) $input['items'] ) ),
+			default                    => null,
+		};
+		$target = $id ? array( 'post' => $id ) : array(
 			'post'      => 0,
 			'post_type' => 'wp_navigation',
 		);
 		return array(
 			'area'   => 'structure',
 			'target' => $target,
-			'change' => static function ( array $state ) use ( $content, $target ) {
-				$findings = self::navigation_findings( parse_blocks( $content ), 'p:' );
+			'notice' => $create ? __( 'target.post is the ID of the new menu: set it as ref of core/navigation in the part that shows it, such as header-de, with leitvia/update-template-part.', 'leitvia-studio' ) : '',
+			'change' => static function ( array $state ) use ( $content, $target, $title ) {
+				$findings = null === $content ? array() : self::navigation_findings( parse_blocks( $content ), 'p:' );
 				if ( $findings ) {
 					return self::check_failed( $target, $findings, 'leitvia/list-blocks' );
 				}
-				$new = $state['post_title'] ? array() : array( 'post_title' => __( 'Navigation', 'leitvia-studio' ) );
+				$new = null !== $title ? array( 'post_title' => $title ) : ( $state['post_title'] ? array() : array( 'post_title' => __( 'Navigation', 'leitvia-studio' ) ) );
 				// Core renders only a published menu: a draft one (from an earlier run) is published with the change.
-				return array(
-					'post_content' => $content,
-					'post_status'  => 'publish',
-				) + $new + $state;
+				return ( null === $content ? array() : array( 'post_content' => $content ) ) + array( 'post_status' => 'publish' ) + $new + $state;
 			},
 		);
 	}
@@ -2129,7 +2282,17 @@ final class Setup {
 		}
 		// Edits alone change the part as it is stored, or as the theme ships it.
 		$template = get_block_template( get_stylesheet() . '//' . $name, 'wp_template_part' );
-		$stored   = ! empty( $input['edits'] ) && ! isset( $input['pattern'] ) && ! isset( $input['content'] ) && $template;
+		// A new part that waits in the open package of this key: edits build on it, and the write takes its place there
+		// (Packages::add()), so applying creates one part and not <part>-2.
+		$waiting = $template && $template->wp_id ? array() : Packages::waiting_create( '' !== (string) ( $input['package'] ?? '' ) ? Packages::operations( Packages::find( (string) $input['package'] ) ) : array(), 'wp_template_part', $name );
+		if ( $waiting ) {
+			$template = (object) array(
+				'content' => (string) ( $waiting['state']['post_content'] ?? '' ),
+				'title'   => (string) ( $waiting['state']['post_title'] ?? $name ),
+				'wp_id'   => 0,
+			);
+		}
+		$stored = ! empty( $input['edits'] ) && ! isset( $input['pattern'] ) && ! isset( $input['content'] ) && $template;
 		if ( ! $stored && isset( $input['pattern'] ) === isset( $input['content'] ) ) {
 			return Block_Edit::invalid( 'change', __( 'Send either a pattern or content.', 'leitvia-studio' ), array( 'part' => $name ) );
 		}
@@ -2355,8 +2518,12 @@ final class Setup {
 		// One category or tag of its own (category-<slug>, tag-<slug>) is in the hierarchy of core, which falls back to
 		// category or archive; a topic hub with an offer of its own starts there.
 		$known = $known || (bool) preg_match( '/^(category|tag)-[a-z0-9-]+$/', $slug );
+		// single-<type> and archive-<type> of a post type of the content model or one it adopts are in the hierarchy of
+		// core, which falls back to single and archive.
+		$type  = self::type_template( $slug );
+		$known = $known || '' !== $type;
 		if ( ! $known ) {
-			return Block_Edit::invalid( 'template', __( 'Use a template of the contract or of the theme. WooCommerce templates need WooCommerce.', 'leitvia-studio' ), array( 'template' => $slug ), 'leitvia/get-contract' );
+			return Block_Edit::invalid( 'template', __( 'Use a template of the contract or of the theme, or single-<type> and archive-<type> of a post type agents may change (archive only with an archive). WooCommerce templates need WooCommerce.', 'leitvia-studio' ), array( 'template' => $slug ), 'leitvia/get-contract' );
 		}
 		if ( isset( $input['pattern'] ) === isset( $input['content'] ) ) {
 			return Block_Edit::invalid( 'change', __( 'Send either a pattern or content.', 'leitvia-studio' ), array( 'template' => $slug ) );
@@ -2364,8 +2531,10 @@ final class Setup {
 		$content = (string) ( $input['content'] ?? '' );
 		if ( isset( $input['pattern'] ) ) {
 			$registry = \WP_Block_Patterns_Registry::get_instance();
-			$fits     = static fn( $pattern ): bool => is_array( $pattern ) && in_array( $slug, (array) ( $pattern['templateTypes'] ?? array() ), true );
-			$pattern  = $registry->get_registered( (string) $input['pattern'] );
+			// A template of a post type also takes the patterns of single or archive, the templates core falls back to.
+			$generic = '' !== $type ? (string) strstr( $slug, '-', true ) : $slug;
+			$fits    = static fn( $pattern ): bool => is_array( $pattern ) && (bool) array_intersect( array( $slug, $generic ), (array) ( $pattern['templateTypes'] ?? array() ) );
+			$pattern = $registry->get_registered( (string) $input['pattern'] );
 			if ( ! is_array( $pattern ) || ! $fits( $pattern ) ) {
 				// leitvia/list-patterns lists the patterns of the contract, template patterns of add-ons are not among them.
 				$names = array_values( wp_list_pluck( array_filter( $registry->get_all_registered(), $fits ), 'name' ) );
@@ -2422,6 +2591,20 @@ final class Setup {
 				'post_status'  => 'publish',
 			) + $new + $state,
 		);
+	}
+
+	/**
+	 * The post type of a template slug single-<type> or archive-<type>: a type of the content model or one it adopts
+	 * (Content::types()), for archive-<type> one with an archive. '' for any other slug.
+	 *
+	 * @param string $slug Template slug.
+	 */
+	public static function type_template( string $slug ): string {
+		if ( ! preg_match( '/^(single|archive)-([a-z0-9_-]+)$/', $slug, $match ) || in_array( $match[2], array( 'post', 'page' ), true ) || ! in_array( $match[2], Content::types(), true ) ) {
+			return '';
+		}
+		$object = get_post_type_object( $match[2] );
+		return $object && is_post_type_viewable( $object ) && ( 'single' === $match[1] || $object->has_archive ) ? $match[2] : '';
 	}
 
 	/**
@@ -2498,7 +2681,18 @@ final class Setup {
 	private static function invalid_item( array $item, int $index ): ?\WP_Error {
 		$target = array( 'item' => $index );
 		if ( 'mega' !== ( $item['type'] ?? 'link' ) ) {
-			return isset( $item['panel'] ) || isset( $item['description'] ) ? Block_Edit::invalid( 'panel', __( 'panel and description belong to an item with type mega.', 'leitvia-studio' ), $target ) : null;
+			if ( isset( $item['panel'] ) || isset( $item['description'] ) || isset( $item['image'] ) ) {
+				return Block_Edit::invalid( 'panel', __( 'panel, description and image belong to an item with type mega.', 'leitvia-studio' ), $target );
+			}
+			return '' === trim( (string) ( $item['label'] ?? '' ) ) ? Block_Edit::invalid( 'label', __( 'A link needs label, the text that names its target.', 'leitvia-studio' ), $target ) : null;
+		}
+		$image = (int) ( $item['image'] ?? 0 );
+		if ( $image && ! wp_attachment_is_image( $image ) ) {
+			return Block_Edit::invalid( 'image', __( 'image is no image of the media library. Take an ID from leitvia/list-media.', 'leitvia-studio' ), $target, 'leitvia/list-media' );
+		}
+		// The alt text, not the title fallback of Mega_Menu::image(): a file name as title names nothing.
+		if ( '' === trim( (string) ( $item['label'] ?? '' ) ) && ( ! $image || '' === trim( (string) get_post_meta( $image, '_wp_attachment_image_alt', true ) ) ) ) {
+			return Block_Edit::invalid( 'label', __( 'A mega menu without label needs image with an alt text, which then names the link. Send label, or set the alt text of the image with leitvia/set-alt-text first.', 'leitvia-studio' ), $target );
 		}
 		if ( ! empty( $item['items'] ) ) {
 			return Block_Edit::invalid( 'items', __( 'A mega menu shows its panel, not sub items. Put the links in the panel, or make the item a submenu without type mega.', 'leitvia-studio' ), $target );
@@ -2516,8 +2710,8 @@ final class Setup {
 	/**
 	 * Navigation blocks of items: links, submenus and mega menus, each with its icon.
 	 *
-	 * @param array<mixed> $items Items with label, url, type, panel, description, icon and sub items.
-	 * @return list<array{blockName: string, attrs: array<string, string>, innerBlocks: list<array<string, mixed>>, innerHTML: string, innerContent: list<null>}>
+	 * @param array<mixed> $items Items with label, url, type, panel, description, image, icon and sub items.
+	 * @return list<array{blockName: string, attrs: array<string, string|int>, innerBlocks: list<array<string, mixed>>, innerHTML: string, innerContent: list<null>}>
 	 */
 	private static function links( array $items ): array {
 		$blocks = array();
@@ -2532,8 +2726,9 @@ final class Setup {
 							'slug'        => (string) ( $item['panel'] ?? '' ),
 							'description' => (string) ( $item['description'] ?? '' ),
 							'icon'        => (string) ( $item['icon'] ?? '' ),
+							'imageId'     => (int) ( $item['image'] ?? 0 ),
 						),
-						static fn( string $value ): bool => '' !== $value
+						static fn( $value ): bool => '' !== $value && 0 !== $value
 					),
 					'innerBlocks'  => array(),
 					'innerHTML'    => '',
@@ -2593,7 +2788,12 @@ final class Setup {
 				if ( ! self::link_target( $url ) ) {
 					$findings[] = self::finding( $id, __( 'The link goes to another site without https, or to no page.', 'leitvia-studio' ), __( 'Link to a page of this site, an https address, an email address (mailto:) or a phone number (tel:).', 'leitvia-studio' ) );
 				}
-				$link = '<!-- wp:paragraph --><p><a href="' . esc_url( $url ) . '">' . esc_html( wp_strip_all_tags( (string) ( $block['attrs']['label'] ?? '' ) ) ) . '</a></p><!-- /wp:paragraph -->';
+				$label = (string) ( $block['attrs']['label'] ?? '' );
+				if ( '' === trim( $label ) && 'leitvia/mega-menu' === $name ) {
+					// Without a label the alt text of its image names the mega menu (Mega_Menu::image()).
+					$label = (string) get_post_meta( (int) ( $block['attrs']['imageId'] ?? 0 ), '_wp_attachment_image_alt', true );
+				}
+				$link = '<!-- wp:paragraph --><p><a href="' . esc_url( $url ) . '">' . esc_html( wp_strip_all_tags( $label ) ) . '</a></p><!-- /wp:paragraph -->';
 				foreach ( Content_Checks::link_text( $link, array( 'post_type' => 'page' ) ) as $finding ) {
 					$findings[] = array( 'block' => $id ) + $finding;
 				}

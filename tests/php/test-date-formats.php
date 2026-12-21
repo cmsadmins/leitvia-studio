@@ -77,4 +77,32 @@ class Test_Date_Formats extends WP_UnitTestCase {
 		$this->assertSame( 'j/n/Y', Date_Formats::formats( 'xx_XX' )['date'] );
 		remove_filter( 'leitvia_studio_date_formats', $filter );
 	}
+
+	/**
+	 * With Polylang a French page of an English site shows the format of the French language files of WordPress once
+	 * the request speaks French (Befund: "décembre 20, 2026"); a format someone chose stays in every language.
+	 */
+	public function test_page_language_reads_the_language_files(): void {
+		require_once __DIR__ . '/stubs/polylang.php';
+		$GLOBALS['leitvia_studio_test_pll']['locale'] = 'fr_FR';
+		$map    = array(
+			'F j, Y' => 'j F Y',
+			'g:i a'  => 'G\hi',
+		);
+		$french = static fn( $translation, $text, $domain ) => 'default' === $domain ? ( $map[ $text ] ?? $translation ) : $translation;
+		$locale = static fn(): string => 'fr_FR';
+		add_filter( 'gettext', $french, 10, 3 );
+		try {
+			$this->assertSame( 'F j, Y', get_option( 'date_format' ), 'no switch of the locale inside an option read' );
+			add_filter( 'locale', $locale );
+			$this->assertSame( 'j F Y', get_option( 'date_format' ) );
+			$this->assertSame( 'G\hi', get_option( 'time_format' ) );
+			update_option( 'date_format', 'Y-m-d' );
+			$this->assertSame( 'Y-m-d', get_option( 'date_format' ) );
+		} finally {
+			remove_filter( 'locale', $locale );
+			remove_filter( 'gettext', $french );
+			unset( $GLOBALS['leitvia_studio_test_pll']['locale'] );
+		}
+	}
 }

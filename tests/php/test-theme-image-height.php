@@ -7,8 +7,8 @@
  */
 
 /**
- * An image block with a height but no aspect ratio takes its height from the image; one with an aspect ratio, and one
- * without a height, render as core renders them.
+ * An image block with a width and a height but no aspect ratio takes its height from the image, one with a height alone
+ * its width; one with an aspect ratio, and one without a height, render as core renders them.
  */
 class Test_Theme_Image_Height extends WP_UnitTestCase {
 
@@ -36,6 +36,41 @@ class Test_Theme_Image_Height extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'style="width:900px;height:auto"', $html );
 		$this->assertStringNotContainsString( '200px', $html );
 		$this->assertStringNotContainsString( '!important', $html );
+	}
+
+	/**
+	 * A height without a width, as for a logo: the height stays, the width follows from the file (width auto), and a
+	 * narrow column shrinks the image inside its box (object-fit contain) instead of squeezing it.
+	 */
+	public function test_height_alone_keeps_the_ratio_of_the_file(): void {
+		$html = do_blocks( '<!-- wp:image {"height":"1.5rem","sizeSlug":"full","linkDestination":"none"} --><figure class="wp-block-image size-full is-resized"><img src="https://example.org/logo.svg" alt="A" style="height:1.5rem"/></figure><!-- /wp:image -->' );
+		$this->assertStringContainsString( 'style="height:1.5rem;width:auto;object-fit:contain"', $html );
+		// Aspect ratio auto (Original, as Studio writes a height alone) is no ratio of its own, and its inline value goes:
+		// it hid the ratio of the width and height attributes from a lazy image with sizes="auto" (size-contained).
+		$html = do_blocks( '<!-- wp:image {"aspectRatio":"auto","height":"3rem","sizeSlug":"full","linkDestination":"none"} --><figure class="wp-block-image size-full is-resized"><img src="https://example.org/logo.svg" alt="A" style="aspect-ratio:auto;height:3rem"/></figure><!-- /wp:image -->' );
+		$this->assertStringContainsString( 'style="height:3rem;width:auto;object-fit:contain"', $html );
+		$html = Leitvia\image_height_from_file(
+			'<figure class="wp-block-image"><img src="a.png" alt="" style="height:3rem;aspect-ratio:auto"/></figure>',
+			array(
+				'attrs' => array(
+					'aspectRatio' => 'auto',
+					'height'      => '3rem',
+				),
+			)
+		);
+		$this->assertStringContainsString( 'style="height:3rem;width:auto;object-fit:contain"', $html );
+	}
+
+	/**
+	 * On a single post the lightbox of core opens images with an alt text, but not one with a height alone (a logo or
+	 * lockup), unless its editor switched it on.
+	 */
+	public function test_height_alone_gets_no_lightbox(): void {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$this->assertTrue( is_singular() );
+		$this->assertSame( array( 'enabled' => false ), Leitvia\lightbox_image( parse_blocks( '<!-- wp:image {"height":"1.5rem"} --><figure class="wp-block-image is-resized"><img src="a.png" alt="Logo"/></figure><!-- /wp:image -->' )[0] )['attrs']['lightbox'] );
+		$this->assertArrayNotHasKey( 'lightbox', Leitvia\lightbox_image( parse_blocks( '<!-- wp:image --><figure class="wp-block-image"><img src="a.png" alt="Photo"/></figure><!-- /wp:image -->' )[0] )['attrs'] );
+		$this->assertSame( array( 'enabled' => true ), Leitvia\lightbox_image( parse_blocks( '<!-- wp:image {"lightbox":{"enabled":true},"height":"1.5rem"} --><figure class="wp-block-image is-resized"><img src="a.png" alt="Logo"/></figure><!-- /wp:image -->' )[0] )['attrs']['lightbox'] );
 	}
 
 	/**
@@ -99,7 +134,15 @@ class Test_Theme_Image_Height extends WP_UnitTestCase {
 	 * Only the property height changes, not max-height or line-height.
 	 */
 	public function test_only_the_height_property_changes(): void {
-		$html = Leitvia\image_height_from_file( '<figure class="wp-block-image"><img src="a.jpg" alt="" style="max-height:10rem;height:12rem;line-height:1"/></figure>', array( 'attrs' => array( 'height' => '12rem' ) ) );
+		$html = Leitvia\image_height_from_file(
+			'<figure class="wp-block-image"><img src="a.jpg" alt="" style="max-height:10rem;height:12rem;line-height:1"/></figure>',
+			array(
+				'attrs' => array(
+					'width'  => '20rem',
+					'height' => '12rem',
+				),
+			)
+		);
 		$this->assertStringContainsString( 'style="max-height:10rem;height:auto;line-height:1"', $html );
 	}
 

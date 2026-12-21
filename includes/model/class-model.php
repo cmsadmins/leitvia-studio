@@ -38,6 +38,11 @@ final class Model {
 	public const SECTIONS = array( 'postTypes', 'taxonomies', 'relations', 'settings' );
 
 	/**
+	 * Key of the list of adopted post types of other plugins.
+	 */
+	public const ADOPTED = 'adoptedPostTypes';
+
+	/**
 	 * Query vars and core names that post types, taxonomies and fields must not use. From the core documentation of
 	 * register_post_type() and register_taxonomy().
 	 */
@@ -211,7 +216,32 @@ final class Model {
 				$merged[ $section ] = $entries;
 			}
 		}
+		$adopted = self::join_adopted( $first, $second );
+		if ( $adopted ) {
+			$merged[ self::ADOPTED ] = $adopted;
+		}
 		return $merged;
+	}
+
+	/**
+	 * The adopted post types of two declarations, joined.
+	 *
+	 * @param array<string, mixed> $first  Declaration.
+	 * @param array<string, mixed> $second Other declaration.
+	 * @return list<string>
+	 */
+	public static function join_adopted( array $first, array $second ): array {
+		return array_values( array_unique( array_map( 'strval', array_merge( (array) ( $first[ self::ADOPTED ] ?? array() ), (array) ( $second[ self::ADOPTED ] ?? array() ) ) ) ) );
+	}
+
+	/**
+	 * Post types of other plugins the declaration adopts (adoptedPostTypes): AI abilities list and change their
+	 * entries, see Scope::post_types(); the type stays as its plugin registered it.
+	 *
+	 * @return list<string>
+	 */
+	public static function adopted(): array {
+		return array_values( array_map( 'strval', (array) ( self::current()[ self::ADOPTED ] ?? array() ) ) );
 	}
 
 	/**
@@ -430,6 +460,15 @@ final class Model {
 		}
 
 		$check_fields( (array) ( $decl['settings'] ?? array() ), '/settings' );
+
+		// A plugin that is inactive for now leaves its type out of scope; it does not make the declaration invalid.
+		foreach ( (array) ( $decl[ self::ADOPTED ] ?? array() ) as $index => $adopted ) {
+			if ( isset( $type_keys[ $adopted ] ) ) {
+				$errors[] = self::error( '/' . self::ADOPTED . "/$index", __( 'The content model declares this post type itself.', 'leitvia-studio' ) );
+			} elseif ( in_array( $adopted, self::RESERVED, true ) || in_array( $adopted, array( 'post', 'page' ), true ) || str_starts_with( $adopted, 'wp_' ) ) {
+				$errors[] = self::error( '/' . self::ADOPTED . "/$index", __( 'Post types of WordPress are not adopted: posts and pages are open to AI abilities anyway.', 'leitvia-studio' ) );
+			}
+		}
 		return $errors;
 	}
 

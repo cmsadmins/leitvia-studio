@@ -15,8 +15,11 @@ const FOCUSABLE =
 	'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select, textarea, [tabindex]:not([tabindex^="-"])';
 const menus = [];
 const inOverlay = ( el ) => !! el.closest( '.is-menu-open' );
+// Core submenus that open on click beside a mega menu: the server bound core's own hover actions to two events
+// (Mega_Menu::hover_submenus()), sent from here with the delays of the panels, so core keeps their state.
+const SUBMENUS = '[data-wp-on--leitviaopen]';
 
-// A button in each column head that has more than its head, after the title; the label pattern comes from the server
+// A button in each column head that has something to show below it, after the title; the label pattern comes from the server
 // (%s submenu, as on the button of the item). It only shows in the overlay (style.scss).
 function columns( panel, button ) {
 	const name = panel.dataset.columnLabel || '%s';
@@ -24,7 +27,16 @@ function columns( panel, button ) {
 		'.wp-block-column > .leitvia-mega-menu-head'
 	) ) {
 		const column = head.parentElement;
-		if ( column.children.length < 2 ) {
+		// A head with nothing to show below it (no text, image or link, such as an empty list) stays a plain head:
+		// a button that opens nothing reads as broken.
+		const content = [ ...column.children ].filter(
+			( el ) =>
+				el !== head &&
+				( el.textContent.trim() ||
+					el.matches( FOCUSABLE ) ||
+					el.querySelector( `img, svg, ${ FOCUSABLE }` ) )
+		);
+		if ( ! content.length ) {
 			continue;
 		}
 		const toggler = document.createElement( 'button' );
@@ -74,6 +86,11 @@ function toggle( menu, open, byHover = false ) {
 	clearTimeout( menu.timer );
 	if ( open && ! inOverlay( menu.item ) ) {
 		menus.forEach( ( other ) => other !== menu && toggle( other, false ) );
+		document
+			.querySelectorAll( SUBMENUS )
+			.forEach( ( item ) =>
+				item.dispatchEvent( new Event( 'leitviaclose' ) )
+			);
 	}
 	menu.byHover = open && byHover;
 	menu.button.setAttribute( 'aria-expanded', String( open ) );
@@ -86,9 +103,13 @@ function toggle( menu, open, byHover = false ) {
 	}
 }
 
-// A wide panel (four columns or more) lines up with the row of the header around the menu, or stands in the middle of
-// the window; another one moves sideways until it stays 16 px inside the window. A tall one scrolls inside itself from
-// 16 px above the bottom of the window, so no link ends up below it (WCAG 2.4.11).
+// A wide panel (four columns or more, or columns beside a promo box on the dark band or a card) lines up with the row
+// of the header around the menu, or stands in the middle of the window; another one moves sideways until it stays
+// 16 px inside the window. A tall one scrolls inside itself from 16 px above the bottom of the window, so no link
+// ends up below it (WCAG 2.4.11).
+const WIDE =
+	'.wp-block-column:nth-child(4), .wp-block-column:not(:only-child) > :is(.is-style-inverse, .is-style-card-accent):only-child';
+
 function fit( panel ) {
 	panel.style.removeProperty( '--leitvia-mega-shift' );
 	panel.style.removeProperty( '--leitvia-mega-max' );
@@ -96,10 +117,9 @@ function fit( panel ) {
 	if ( inOverlay( panel ) ) {
 		return;
 	}
-	// A wide panel (four columns or more) takes the width of the row of the header around the menu and lines up with it.
-	const row =
-		panel.querySelector( '.wp-block-column:nth-child(4)' ) &&
-		panel.closest( '.alignwide' );
+	// A wide panel takes the width of the row of the header around the menu and lines up with it.
+	const wide = panel.querySelector( WIDE );
+	const row = wide && panel.closest( '.alignwide' );
 	if ( row ) {
 		panel.style.setProperty(
 			'--leitvia-mega-width',
@@ -115,7 +135,6 @@ function fit( panel ) {
 	// A wide panel without a header row around it stands in the middle of the window, as the wide content does; a
 	// narrower one starts below its item (the end of the item in a right-to-left page) and moves only until it stays
 	// 16 px inside the window.
-	const wide = panel.querySelector( '.wp-block-column:nth-child(4)' );
 	const item = panel.parentElement.getBoundingClientRect();
 	const rtl = 'rtl' === window.getComputedStyle( panel ).direction;
 	let shift = rtl ? item.right - box.right : item.left - box.left;
@@ -207,6 +226,33 @@ for ( const item of document.querySelectorAll(
 			clearTimeout( menu.timer );
 		}
 	} );
+}
+
+for ( const item of document.querySelectorAll( SUBMENUS ) ) {
+	let timer = 0;
+	const later = ( open, delay ) => {
+		clearTimeout( timer );
+		timer = setTimeout( () => {
+			if ( open ) {
+				menus.forEach( ( menu ) => toggle( menu, false ) );
+			}
+			item.dispatchEvent(
+				new Event( open ? 'leitviaopen' : 'leitviaclose' )
+			);
+		}, delay );
+	};
+	item.addEventListener(
+		'pointerenter',
+		( event ) =>
+			'mouse' === event.pointerType &&
+			hover.matches &&
+			! inOverlay( item ) &&
+			later( true, 150 )
+	);
+	item.addEventListener(
+		'pointerleave',
+		( event ) => 'mouse' === event.pointerType && later( false, 300 )
+	);
 }
 
 document.addEventListener( 'click', ( event ) => {

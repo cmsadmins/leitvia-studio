@@ -11,12 +11,14 @@ use LeitviaStudio\Organization\Organization;
 defined( 'ABSPATH' ) || exit;
 
 return array(
-	'title'  => __( 'Business and SEO', 'leitvia-studio' ),
-	'intro'  => __( 'These facts go into the structured data that search engines show next to your site.', 'leitvia-studio' ),
-	'option' => Settings::OPTION,
-	'order'  => 30,
-	'doc'    => 'settings/business',
-	'fields' => array(
+	'title'    => __( 'Business and SEO', 'leitvia-studio' ),
+	'intro'    => __( 'These facts go into the structured data that search engines show next to your site.', 'leitvia-studio' ),
+	'option'   => Settings::OPTION,
+	'order'    => 30,
+	'doc'      => 'settings/business',
+	// The values per language of set-organization language (Organization::LANGUAGES); agents set them, the screen does not.
+	'internal' => array( Organization::LANGUAGES ),
+	'fields'   => array(
 		'organization_type'             => array(
 			'type'     => 'enum',
 			'enum'     => Organization::TYPES,

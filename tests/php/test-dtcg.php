@@ -144,7 +144,7 @@ class Test_Dtcg extends WP_UnitTestCase {
 
 	/**
 	 * Up to eight extra surfaces become palette presets surface-extra-<slug> after the roles and survive the export;
-	 * a surface ink does not reach 4.5:1 on, a ninth surface and a slug with digits or capitals are rejected.
+	 * a surface ink does not reach 4.5:1 on, a ninth surface and a slug with digits glued to letters or capitals are rejected; digits as a part of their own (blue-2) pass.
 	 */
 	public function test_extra_surfaces(): void {
 		$c     = leitvia_studio_contract();
@@ -195,7 +195,10 @@ class Test_Dtcg extends WP_UnitTestCase {
 		$many['color']['surface-extra']['i'] = $color( '#ffffff' );
 		$this->assertSame( 'leitvia_studio_dtcg_extra_limit', Dtcg::to_settings( $many, $c )->get_error_code() );
 
-		foreach ( array( 'mint2', 'Mint', 'mint_green', '-mint', '', 'a--b' ) as $slug ) {
+		$digits                                     = self::minimal();
+		$digits['color']['surface-extra']['blue-2'] = $color( '#ffffff' );
+		$this->assertNotWPError( Dtcg::to_settings( $digits, $c ) );
+		foreach ( array( 'mint2', 'Mint', 'mint_green', '-mint', '', 'a--b', '2-mint', 'mint-2a' ) as $slug ) {
 			$bad                                    = self::minimal();
 			$bad['color']['surface-extra'][ $slug ] = $color( '#ffffff' );
 			$this->assertSame( 'leitvia_studio_dtcg_extra_slug', Dtcg::to_settings( $bad, $c )->get_error_code(), $slug );

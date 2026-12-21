@@ -117,7 +117,7 @@ class Test_Page_Symbol extends WP_UnitTestCase {
 
 	/**
 	 * The field breadcrumbs false hides the breadcrumbs block of the template on that page alone, get-seo shows it, true shows
-	 * them again; a post is refused.
+	 * them again; a post or an entry hides them the same way.
 	 */
 	public function test_breadcrumbs_hidden_on_a_page(): void {
 		$page  = self::factory()->post->create(
@@ -146,7 +146,8 @@ class Test_Page_Symbol extends WP_UnitTestCase {
 		$this->assertNotWPError( self::structure( $page, array( 'breadcrumbs' => true ) ) );
 		$this->assertSame( '', get_post_meta( $page, Cluster::NO_BREADCRUMBS_META, true ) );
 		$post = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-		$this->assertWPError( self::structure( $post, array( 'breadcrumbs' => false ) ) );
+		$this->assertNotWPError( self::structure( $post, array( 'breadcrumbs' => false ) ) );
+		$this->assertSame( '1', get_post_meta( $post, Cluster::NO_BREADCRUMBS_META, true ) );
 	}
 
 	/**
@@ -175,6 +176,10 @@ class Test_Page_Symbol extends WP_UnitTestCase {
 		$this->assertNotWPError( self::structure( $entry, array( 'hub' => $hub ) ) );
 		$this->assertSame( $hub, (int) get_post_meta( $entry, Cluster::HUB_META, true ) );
 		$this->assertSame( $hub, wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $entry ) ) )['items'][0]['structure']['hub'] );
+		// An entry hides its breadcrumbs as a page does.
+		$this->assertNotWPError( self::structure( $entry, array( 'breadcrumbs' => false ) ) );
+		$this->assertSame( '1', get_post_meta( $entry, Cluster::NO_BREADCRUMBS_META, true ) );
+		$this->assertFalse( wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $entry ) ) )['items'][0]['structure']['breadcrumbs'] );
 
 		$GLOBALS['post'] = get_post( $entry ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The entry being rendered.
 		$card            = do_blocks( Aside::post_end( '' ) );
@@ -276,5 +281,30 @@ class Test_Page_Symbol extends WP_UnitTestCase {
 			$doc[ Dtcg::ICON_STROKE ]['$value'] = $wrong;
 			$this->assertSame( 'leitvia_studio_dtcg_icon_stroke', Dtcg::to_settings( $doc, $contract )->get_error_code() );
 		}
+	}
+
+	/**
+	 * The token eyebrowCase none sets eyebrows and badges as typed: settings.custom.eyebrowCase none and eyebrowTracking 0,
+	 * exported again; uppercase writes nothing, any other value is refused.
+	 */
+	public function test_eyebrow_case_token(): void {
+		$contract = leitvia_studio_contract();
+		$doc      = Dtcg::from_settings( wp_get_global_settings(), $contract );
+		$this->assertArrayNotHasKey( Dtcg::EYEBROW_CASE, $doc );
+
+		$doc[ Dtcg::EYEBROW_CASE ] = array( '$value' => 'none' );
+		$settings                  = Dtcg::to_settings( $doc, $contract );
+		$this->assertNotWPError( $settings );
+		$this->assertSame( 'none', $settings['custom'][ Dtcg::EYEBROW_CASE ] );
+		$this->assertSame( '0', $settings['custom']['eyebrowTracking'] );
+
+		$back = Dtcg::from_settings( array( 'custom' => array( Dtcg::EYEBROW_CASE => 'none' ) ) + wp_get_global_settings(), $contract );
+		$this->assertSame( 'none', $back[ Dtcg::EYEBROW_CASE ]['$value'] );
+
+		$doc[ Dtcg::EYEBROW_CASE ]['$value'] = 'uppercase';
+		$this->assertArrayNotHasKey( Dtcg::EYEBROW_CASE, Dtcg::to_settings( $doc, $contract )['custom'] ?? array() );
+
+		$doc[ Dtcg::EYEBROW_CASE ]['$value'] = 'lowercase';
+		$this->assertSame( 'leitvia_studio_dtcg_eyebrow_case', Dtcg::to_settings( $doc, $contract )->get_error_code() );
 	}
 }

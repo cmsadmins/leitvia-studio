@@ -42,7 +42,7 @@ Sort the findings by area. `check` holds the name of the check with the prefix `
 | `broken-link` | internal links | `leitvia/repair-links` |
 | `alt-text` | alt text | `leitvia/set-alt-text` |
 | `link-text` | link texts and `#` links | `leitvia/update-block` (one link), `leitvia/update-content` (several texts) |
-| `empty-link` | links without target outside the content | part: `leitvia/update-template-part`, else report |
+| `empty-link` | links without target outside the content | part: `leitvia/update-template-part`, else report (`notice`: plugin output or hidden page) |
 | `deprecated-pattern`, `successor-pattern` (notice) | sections | `leitvia/replace-pattern` |
 | `button-color` | buttons with fixed colors | `leitvia/fix-button-colors` (many posts, one package), `leitvia/update-block` (one button) |
 | `cover-color` | covers with a fixed overlay color | `leitvia/fix-cover-colors` (many posts, one package, contrast of the texts checked), `leitvia/update-block` with `overlayColor` (one cover) |
@@ -54,6 +54,7 @@ Sort the findings by area. `check` holds the name of the check with the prefix `
 | `privacy-page` | contact form without a published privacy policy page | `leitvia/set-privacy-page`, a person applies it |
 | `stale-package` (part `site` of page 1) | open packages | report with the inbox link |
 | `page-kind`, `block-validity`, `legal-placeholder`, `missing-page`, `classic-content`, `unregistered` | needs a person | report only |
+| `pattern-approval` | patterns waiting in the Lab | report once with its `url`; only a person approves |
 | `author-login` | author slug is the login | report only, never name the login |
 
 ### 2. Broken links
@@ -79,8 +80,8 @@ A section that shows nothing on the public page may need a building block the si
 Every write of the run carries the same `package` key. After the last write:
 
 - `leitvia/get-package` with the `package` ID of your writes: the diff per operation. Check that every operation does what you meant.
-- Do not call `leitvia/apply-package` for operations of areas that are not `autonomous` for you; it answers `leitvia_needs_human`, whose `data.inbox` is the link for the person. That holds over REST with the application password of an administrator too: a call with an application password or over MCP never counts as a person, so a person applies the package in the inbox of the WordPress admin. Where the host lets the agent decide, a write goes live at once: trust `mode` and `notice`.
-- A package that took a wrong turn: `leitvia/reject-package` with `id`, for your own package. Open operations stay unwritten, waiting files go, applied ones stay; the package and the audit log remain. Start again with a new `package` key.
+- Do not call `leitvia/apply-package` for operations of areas that are not `autonomous` for you; it answers `leitvia_needs_human`, whose `data.inbox` is the link for the person. That holds over REST with the application password of an administrator too: a call with an application password or over MCP never counts as a person. Tell the person: open `data.inbox` signed in to the WordPress admin and select Apply, or run `wp leitvia package apply <id> --user=<their login>` on the server. Where the host lets the agent decide, a write goes live at once: trust `mode` and `notice`.
+- A package that took a wrong turn: `leitvia/reject-package` with `id` (or `package`, as in all package abilities), for your own package. Open operations stay unwritten, waiting files go, applied ones stay; the package and the audit log remain. Start again with a new `package` key.
 
 The person reviews the package in the inbox (handbook, Approval). Checkpoint **Package applied**.
 
@@ -96,7 +97,7 @@ Only when a person asks for it, never to tidy up your own run. The one descripti
 
 After the person applied the package:
 
-- `leitvia/list-packages` with `state: applied`, and `leitvia/get-package`: operations with a `conflict` were not written because the post changed in between, also by another package (the hash covers the whole post, so keep the changes of one post under one `package` key). Read the post again and repeat that change once in a new run; never force it.
+- `leitvia/list-packages` with `state: applied`, and `leitvia/get-package`: a `conflict` was not written: the post changed in between (`conflict.fields` says what), also by another package, so keep the changes of one post under one `package` key. A step compares only what it changes; a date or order Polylang copied is no conflict. Read the post again and repeat that change once in a new run; never force it.
 - `leitvia/audit-site` again over all pages: the "after" of your report.
 - Request the repaired links again; each answers 200.
 
@@ -104,7 +105,7 @@ After the person applied the package:
 
 - Every write ends with 403 and the abilities answer 404: Leitvia Studio is not active. The role stores no capability, so without Studio the agent can change nothing on the site. Tell the person and stop; do not try core routes. The password works again once a person activates Studio. After Studio was deleted the password is gone and a person creates a new one.
 - `leitvia_check_failed`: the write adds a finding or makes one worse; the message names it. Correct once.
-- `leitvia_needs_human` from `leitvia/apply-package`: expected; `data.inbox` is the link for the person.
+- `leitvia_needs_human` from `leitvia/apply-package`: expected; give the person the two ways above.
 
 ## Report
 
@@ -118,13 +119,13 @@ Write the report in the chat, in the language of the person:
 
 ## Escalation
 
-Stop and ask the person at these checkpoints, then continue with the answer:
+Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)), then continue with the answer or the state reached:
 
-- **Link targets:** a broken link has no address that clearly fits its text.
-- **Section without replacement:** `leitvia_no_replacement`.
-- **Facts from the person:** prices, legal texts, organization data or figures without a source.
-- **Package applied:** the person reviews and applies the package in the inbox before you audit again.
-- **Rollback confirmed:** the person names the package to roll back.
+- **Link targets** (approval): a broken link has no address that clearly fits its text.
+- **Section without replacement** (approval): `leitvia_no_replacement`.
+- **Facts from the person** (approval): prices, legal texts, organization data or figures without a source.
+- **Package applied** (state): the package is applied, by the person in the inbox or by a host that applies packages itself, before you audit again.
+- **Rollback confirmed** (approval): the person names the package to roll back.
 
 ## Unattended
 

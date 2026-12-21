@@ -275,7 +275,7 @@ class Test_Model extends WP_UnitTestCase {
 	 * The schema stays inside the subset rest_validate_value_from_schema() understands.
 	 */
 	public function test_schema_uses_the_core_subset_only(): void {
-		$allowed = array( '$schema', 'title', 'description', 'type', 'properties', 'additionalProperties', 'patternProperties', 'required', 'enum', 'pattern', 'minLength', 'maxLength', 'minimum', 'maximum', 'items' );
+		$allowed = array( '$schema', 'title', 'description', 'type', 'properties', 'additionalProperties', 'patternProperties', 'required', 'enum', 'pattern', 'minLength', 'maxLength', 'minimum', 'maximum', 'items', 'maxItems', 'uniqueItems' );
 		$walk    = function ( array $node ) use ( &$walk, $allowed ): void {
 			foreach ( $node as $key => $child ) {
 				$this->assertContains( $key, $allowed );

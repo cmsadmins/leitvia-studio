@@ -49,6 +49,7 @@ final class Plugin {
 		add_action( 'init', array( $studio, 'register_blocks' ), 20 );
 		add_action( 'wp_abilities_api_categories_init', array( $studio, 'register_ability_category' ) );
 		add_action( 'wp_abilities_api_init', array( $studio, 'register_abilities' ) );
+		add_filter( 'wp_ability_validate_input', array( Gateway\Abilities::class, 'all_missing' ), 10, 3 );
 		add_action( 'rest_api_init', array( new Rest\Extensions_Controller( $studio ), 'register_routes' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'register_api_script' ) );
 
@@ -146,6 +147,11 @@ final class Plugin {
 		add_action( 'init', array( Model\Setting_Aliases::class, 'maybe_migrate' ), 8 );
 		add_action( 'init', array( Model\Registrar::class, 'register' ), 9 );
 		add_action( 'init', array( Model\Registrar::class, 'maybe_flush' ), 999 );
+		// With Polylang the types of the content model with pages of their own are translated like posts and pages.
+		add_filter( 'pll_get_post_types', array( Model\Languages::class, 'post_types' ), 10, 2 );
+		add_action( 'init', array( Model\Languages::class, 'settle' ), 998 );
+		// Labels per language (languageLabels) where Polylang knows the language only from the content, after init.
+		add_action( 'pll_language_defined', array( Model\Languages::class, 'relabel' ) );
 		add_filter( 'wp_insert_post_data', array( Model\Registrar::class, 'force_inherit' ) );
 		Model\Entries::register();
 		add_action( 'enqueue_block_editor_assets', array( Model\Registrar::class, 'enqueue_editor' ) );
@@ -161,10 +167,18 @@ final class Plugin {
 		add_filter( 'render_block_core/group', array( Model\Entry_View::class, 'hide_empty_author' ), 10, 2 );
 		add_filter( 'render_block_core/post-excerpt', array( Model\Entry_View::class, 'hide_made_excerpt' ), 10, 3 );
 		add_filter( 'get_the_excerpt', array( Model\Entry_View::class, 'excerpt' ), 9, 2 );
+		// Inline code of an excerpt keeps --json and straight quotes (wptexturize), cut from the content or written.
+		add_filter( 'render_block_data', array( Blocks\Excerpt_Code::class, 'enter' ) );
+		add_filter( 'render_block_core/post-excerpt', array( Blocks\Excerpt_Code::class, 'leave' ), 1 );
+		add_filter( 'the_content', array( Blocks\Excerpt_Code::class, 'keep' ), 99 );
+		add_filter( 'get_the_excerpt', array( Blocks\Excerpt_Code::class, 'keep' ), 11 );
 		add_filter( 'render_block_core/post-featured-image', array( Model\Entry_View::class, 'featured_image' ), 10, 3 );
 		add_filter( 'render_block_core/post-content', array( Model\Entry_View::class, 'entry_facts' ), 10, 3 );
 		add_action( 'transition_post_status', array( Model\Registrar::class, 'follow_entry' ), 10, 3 );
 		add_action( 'before_delete_post', array( Model\Registrar::class, 'trash_children' ), 10, 2 );
+		add_filter( 'request', array( Model\Registrar::class, 'hand_over' ) );
+		add_action( 'pre_get_posts', array( Model\Registrar::class, 'hide_kept_pages' ) );
+		add_action( 'parse_tax_query', array( Model\Registrar::class, 'search_entries' ) );
 		add_filter( 'map_meta_cap', array( Model\Registrar::class, 'map_row_caps' ), 10, 4 );
 		add_action( 'switch_blog', array( Model\Model::class, 'forget' ) );
 		add_action( 'rest_api_init', static fn() => ( new Rest\Model_Controller() )->register_routes() );
@@ -190,6 +204,10 @@ final class Plugin {
 		add_filter( 'wp_insert_post_data', array( News\Modified::class, 'keep' ), 99, 2 );
 		add_filter( 'block_core_breadcrumbs_items', array( Seo\Cluster::class, 'breadcrumbs' ) );
 		add_filter( 'pre_render_block', array( Seo\Cluster::class, 'hide_breadcrumbs' ), 10, 2 );
+		add_filter( 'render_block_core/group', array( Seo\Content_Language::class, 'main' ), 10, 2 );
+		add_filter( 'register_block_type_args', array( Seo\Content_Language::class, 'args' ), 10, 2 );
+		add_filter( 'render_block_core/group', array( Seo\Content_Language::class, 'section' ), 10, 2 );
+		add_action( 'pre_get_posts', array( Seo\Content_Language::class, 'search' ) );
 		add_filter( 'block_core_breadcrumbs_items', array( News\Schema::class, 'remember_breadcrumbs' ), PHP_INT_MAX );
 		// llms.txt and the AI crawlers in robots.txt, redirects of moved addresses before canonical redirects.
 		add_action( 'template_redirect', array( Seo\Llms::class, 'maybe_render' ), 0 );
@@ -229,6 +247,8 @@ final class Plugin {
 		add_filter( 'leitvia_featured_image_place', array( Gateway\Abilities\Setup::class, 'featured_image_place' ), 10, 2 );
 		add_action( 'wp_after_insert_post', array( Gateway\Abilities\Setup::class, 'privacy_page' ), 10, 2 );
 		add_action( 'init', array( Date_Formats::class, 'maybe_apply' ) );
+		add_filter( 'option_date_format', array( Date_Formats::class, 'per_language' ), 10, 2 );
+		add_filter( 'option_time_format', array( Date_Formats::class, 'per_language' ), 10, 2 );
 		add_action( 'leitvia_studio_init', array( Blocks\Blocks::class, 'register' ) );
 		add_filter( 'block_categories_all', array( Blocks\Blocks::class, 'category' ) );
 		add_filter( 'render_block_core/tabs', array( Blocks\Tabs::class, 'render_tabs' ) );
@@ -307,6 +327,11 @@ final class Plugin {
 		add_filter( 'render_block_core/video', array( Blocks\Video_Loop::class, 'render' ) );
 		add_filter( 'render_block_core/group', array( Blocks\Blocks::class, 'list_group' ), 10, 2 );
 		add_filter( 'render_block_data', array( Blocks\Social_Profiles::class, 'fill' ) );
+		// After plugins that swap the ref of a menu per language (priority 10).
+		add_filter( 'render_block_data', array( Overlay_Menu::class, 'inherit' ), 20 );
+		// Buttons, groups and menu links only for visitors who are logged in, or only for those who are not.
+		add_filter( 'register_block_type_args', array( Visibility::class, 'args' ), 10, 2 );
+		add_filter( 'render_block', array( Visibility::class, 'render' ), 10, 2 );
 		add_filter( 'render_block_core/social-links', array( Blocks\Social_Profiles::class, 'drop_empty' ) );
 		add_action( 'init', array( Blocks\Lightbox_Focus::class, 'register_module' ) );
 		add_filter( 'render_block_core/image', array( Blocks\Lightbox_Focus::class, 'render' ), 20 );
@@ -323,6 +348,7 @@ final class Plugin {
 		add_action( 'enqueue_block_editor_assets', array( Blocks\Consent_Embed::class, 'editor_data' ) );
 		add_action( 'switch_blog', array( Blocks\Icon::class, 'flush' ) );
 		add_filter( 'render_block_core/navigation', array( Blocks\Mega_Menu::class, 'collapsible_overlay' ), 10, 2 );
+		add_filter( 'render_block_core/navigation', array( Blocks\Mega_Menu::class, 'hover_submenus' ) );
 		add_filter( 'render_block_core/navigation', array( Blocks\Mega_Menu::class, 'menu_text' ), 10, 2 );
 		add_filter( 'query_loop_block_query_vars', array( Blocks\Query_Filter::class, 'query_vars' ), 10, 2 );
 		add_filter( 'leitvia_studio_consent_services', array( Blocks\Map::class, 'service' ) );

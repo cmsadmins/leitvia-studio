@@ -45,7 +45,7 @@ final class Compiler {
 		$findings = array();
 		foreach ( array_keys( $doc ) as $group ) {
 			$group = (string) $group;
-			if ( str_starts_with( $group, '$' ) || isset( Dtcg::GROUPS[ $group ] ) || in_array( $group, array( 'size', 'fontWeight', Dtcg::ICON_STROKE ), true ) ) {
+			if ( str_starts_with( $group, '$' ) || isset( Dtcg::GROUPS[ $group ] ) || in_array( $group, array( 'size', 'fontWeight', Dtcg::ICON_STROKE, Dtcg::EYEBROW_CASE ), true ) ) {
 				continue;
 			}
 			$findings[] = array(
@@ -305,6 +305,13 @@ final class Compiler {
 		unset( $data['settings']['custom'][ Dtcg::ICON_STROKE ] );
 		if ( isset( $settings['custom'][ Dtcg::ICON_STROKE ] ) ) {
 			$data['settings']['custom'][ Dtcg::ICON_STROKE ] = $settings['custom'][ Dtcg::ICON_STROKE ];
+		}
+		// Eyebrows and badges as typed (token eyebrowCase); a set without it gives the capitals of the theme back.
+		foreach ( array( Dtcg::EYEBROW_CASE, 'eyebrowTracking' ) as $key ) {
+			unset( $data['settings']['custom'][ $key ] );
+			if ( isset( $settings['custom'][ $key ] ) ) {
+				$data['settings']['custom'][ $key ] = $settings['custom'][ $key ];
+			}
 		}
 		return self::weights( $data, (array) ( $settings['custom']['fontWeight'] ?? array() ) );
 	}

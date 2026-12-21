@@ -473,8 +473,9 @@ class Test_Gateway_Composition extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Approved Lab patterns count as known sections, with the composition of the theme pattern they vary; drafts stay
-	 * unknown. compose-page names Lab sections core/block/<ID> as core does, and sections() reads them as block:<ID>.
+	 * Approved Lab patterns count as known sections, with the composition of the theme pattern they vary; drafts join
+	 * as pending and cost no points (pendingPattern). compose-page names Lab sections core/block/<ID> as core does, and
+	 * sections() reads them as block:<ID>.
 	 */
 	public function test_lab_patterns(): void {
 		$lab      = fn( string $status, array $meta = array() ): int => self::factory()->post->create(
@@ -491,13 +492,15 @@ class Test_Gateway_Composition extends WP_UnitTestCase {
 		$draft    = $lab( 'draft' );
 		$slugs    = array( 'leitvia/hero-centered', 'block:' . $grid, 'block:' . $own, 'block:' . $draft, 'leitvia/cta-contact' );
 		$contract = Composition::lab( $slugs, self::contract() );
-		$this->assertSame( array( 'block:' . $grid, 'block:' . $own ), array_column( $contract['labPatterns'], 'slug' ) );
+		$this->assertSame( array( 'block:' . $grid, 'block:' . $own, 'block:' . $draft ), array_column( $contract['labPatterns'], 'slug' ) );
+		$this->assertSame( 'draft', $contract['labPatterns'][2]['pending'] );
 		$this->assertSame( array_column( self::contract()['patterns'], 'composition', 'slug' )['leitvia/content-feature-grid'], $contract['labPatterns'][0]['composition'] );
 		$this->assertArrayNotHasKey( 'composition', $contract['labPatterns'][1] );
 		$this->assertSame( $contract['labPatterns'][0]['composition'], Composition::lab( array( 'block:' . $variant ), self::contract() )['labPatterns'][0]['composition'] );
 
 		$result = Read_Composition::check( array( 'slugs' => $slugs ) );
-		$this->assertSame( array( array( 'unknownPattern', 3 ) ), array_map( static fn( array $issue ): array => array( $issue['rule'], $issue['index'] ), $result['issues'] ) );
+		$this->assertSame( array( array( 'pendingPattern', 3 ) ), array_map( static fn( array $issue ): array => array( $issue['rule'], $issue['index'] ), $result['issues'] ) );
+		$this->assertSame( 100, $result['score'], 'The approval is no matter of the score.' );
 
 		$markup = '<!-- wp:group {"metadata":{"patternName":"leitvia/hero-centered"}} --><div class="wp-block-group"></div><!-- /wp:group -->'
 			. '<!-- wp:paragraph {"metadata":{"patternName":"core/block/' . $grid . '"}} --><p>Lab</p><!-- /wp:paragraph -->';
@@ -519,6 +522,18 @@ class Test_Gateway_Composition extends WP_UnitTestCase {
 		$this->assertSame( 'warning', $found[0]['severity'] );
 		$this->assertSame( 75, $found[0]['score'] );
 		$this->assertSame( array(), Composition::page( $low, array( 'post_type' => 'leitvia_tokens' ) ) );
+		// A design exception holds nothing back: given with the write, or kept by the page.
+		$this->assertSame( array(), Composition::page( $low, array( 'post_type' => 'page', 'design' => 'Approved design file' ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One context.
+		$designed = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_content' => $low,
+				'meta_input'   => array( Composition::DESIGN_META => 'Approved design file' ),
+			)
+		);
+		$this->assertSame( array(), Composition::page( $low, array( 'post_type' => 'page', 'post' => $designed ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One context.
+		$this->assertSame( 'Approved design file', \LeitviaStudio\Gateway\Abilities\Read_Composition::check( array( 'post' => $designed ) )['design'] );
 
 		$page   = self::factory()->post->create(
 			array(

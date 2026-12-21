@@ -8,6 +8,7 @@
 
 use LeitviaStudio\Blocks\Mega_Menu;
 use LeitviaStudio\Gateway\Block_Edit;
+use LeitviaStudio\Gateway\Content_Checks;
 use LeitviaStudio\Lab\Token_Lint;
 
 /**
@@ -63,6 +64,23 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 		$this->assertNotContains( 'no-unknown-preset', $rules );
 		$rules = array_column( Token_Lint::lint_markup( '<!-- wp:group {"backgroundColor":"surface-extra-sky"} --><div class="wp-block-group"></div><!-- /wp:group -->' ), 'rule' );
 		$this->assertContains( 'no-unknown-preset', $rules );
+	}
+
+	/**
+	 * The colors accent-soft and on-accent-soft are block colors without a preset as well: the theme gives their classes the
+	 * fallback, so the token check passes them, a group takes accent-soft and a heading on-accent-soft, and the contrast
+	 * check compares their fallbacks.
+	 */
+	public function test_accent_soft_without_a_preset(): void {
+		$markup = '<!-- wp:group {"backgroundColor":"accent-soft","layout":{"type":"constrained"}} --><div class="wp-block-group has-accent-soft-background-color has-background"><!-- wp:heading {"textColor":"on-accent-soft"} --><h2 class="wp-block-heading has-on-accent-soft-color has-text-color">Title</h2><!-- /wp:heading --></div><!-- /wp:group -->';
+		$this->assertNotContains( 'no-unknown-preset', array_column( Token_Lint::lint_markup( $markup ), 'rule' ) );
+		$this->assertSame( array(), Content_Checks::contrast( $markup, array( 'post_type' => 'page' ) ) );
+		$group = Block_Edit::apply( '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --></div><!-- /wp:group -->', 'p:0', array( 'attributes' => array( 'backgroundColor' => 'accent-soft' ) ) );
+		$this->assertIsString( $group, is_wp_error( $group ) ? $group->get_error_message() : '' );
+		$this->assertStringContainsString( 'has-accent-soft-background-color has-background', $group );
+		$heading = Block_Edit::apply( '<!-- wp:heading --><h2 class="wp-block-heading">Title</h2><!-- /wp:heading -->', 'p:0', array( 'attributes' => array( 'textColor' => 'on-accent-soft' ) ) );
+		$this->assertIsString( $heading, is_wp_error( $heading ) ? $heading->get_error_message() : '' );
+		$this->assertStringContainsString( 'has-on-accent-soft-color', $heading );
 	}
 
 	/**
@@ -305,6 +323,31 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 		$html  = do_blocks( $marks );
 		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:0.41"[^>]*alt="Long"#', $html );
 		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:1"[^>]*alt="Mark"#', $html );
+		$this->assertStringNotContainsString( 'leitvia-logo-share', $html );
+		// A vertical stack: each logo gets its share of the widest, so all stand at one height.
+		$html = do_blocks( str_replace( '{"className":"is-style-logos"}', '{"className":"is-style-logos","layout":{"type":"flex","orientation":"vertical"}}', $marks ) );
+		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:0.41;--leitvia-logo-share:1"[^>]*alt="Long"#', $html );
+		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:1;--leitvia-logo-share:0.273"[^>]*alt="Mark"#', $html );
+		$this->assertMatchesRegularExpression( '#<div [^>]*style="--leitvia-logo-widest:11"#', $html );
+	}
+
+	/**
+	 * A grid of cards with a logo alone in each Logo row, or of entries with an image of a height alone, names the
+	 * widest lockup on the grid, so the theme shows them at one height; a logo beside others in its row and a nested
+	 * grid do not count, and a grid without lockups stays as it is.
+	 */
+	public function test_grid_names_its_widest_lockup(): void {
+		$card  = static fn( string $alt, int $width ): string => '<!-- wp:group --><div class="wp-block-group"><!-- wp:group {"className":"is-style-logos","layout":{"type":"flex","flexWrap":"nowrap"}} --><div class="wp-block-group is-style-logos"><!-- wp:image --><figure class="wp-block-image"><img src="/' . $alt . '.png" alt="' . $alt . '" width="' . $width . '" height="96"/></figure><!-- /wp:image --></div><!-- /wp:group --></div><!-- /wp:group -->';
+		$entry = '<!-- wp:group --><div class="wp-block-group"><!-- wp:image {"height":"1.5rem"} --><figure class="wp-block-image is-resized"><img src="/e.png" alt="Entry" width="1440" height="96" style="height:1.5rem"/></figure><!-- /wp:image --></div><!-- /wp:group -->';
+		$grid  = static fn( string $inner ): string => '<!-- wp:group {"style":{"spacing":{"margin":{"top":"1rem"}}},"layout":{"type":"grid","columnCount":3}} --><div class="wp-block-group" style="margin-top:1rem">' . $inner . '</div><!-- /wp:group -->';
+		$this->assertStringContainsString( 'style="margin-top:1rem;--leitvia-logo-grid:16.04"', do_blocks( $grid( $card( 'Alpha', 1152 ) . $card( 'Beta', 1540 ) ) ) );
+		$this->assertMatchesRegularExpression( '#<div class="wp-block-group[^"]*is-layout-grid[^"]*" style="margin-top:1rem;--leitvia-logo-grid:15"#', do_blocks( $grid( $entry ) ) );
+		$row    = '<!-- wp:group {"className":"is-style-logos"} --><div class="wp-block-group is-style-logos"><!-- wp:image --><figure class="wp-block-image"><img src="/a.png" alt="A" width="960" height="96"/></figure><!-- /wp:image --><!-- wp:image --><figure class="wp-block-image"><img src="/b.png" alt="B" width="96" height="96"/></figure><!-- /wp:image --></div><!-- /wp:group -->';
+		$nested = $grid( $card( 'Inner', 960 ) );
+		$html   = do_blocks( $grid( $row . $nested ) );
+		$this->assertSame( 1, substr_count( $html, '--leitvia-logo-grid' ), $html );
+		$this->assertStringContainsString( '--leitvia-logo-grid:10', $html );
+		$this->assertStringNotContainsString( '--leitvia-logo-grid', do_blocks( $grid( '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' ) ) );
 	}
 
 	/**
@@ -660,6 +703,116 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 		$attrs   = parse_blocks( (string) $content )[0]['attrs'];
 		$this->assertSame( array( 'my-plugin/events', 6, 'post' ), array( $attrs['namespace'], $attrs['query']['perPage'], $attrs['query']['postType'] ) );
 		$this->assertWPError( Block_Edit::apply( $query, 'p:0', array( 'attributes' => array( 'namespace' => 'Events' ) ) ) );
+	}
+
+	/**
+	 * The edit links sets several links in the text of a block that exists, as it does on a new one; a rejected input of an
+	 * ability names every required property it lacks.
+	 */
+	public function test_links_on_existing_text_and_all_missing(): void {
+		$markup  = '<!-- wp:paragraph --><p>Imprint and privacy</p><!-- /wp:paragraph -->';
+		$content = Block_Edit::apply(
+			$markup,
+			'p:0',
+			array(
+				'links' => array(
+					array(
+						'text' => 'Imprint',
+						'url'  => '/imprint/',
+					),
+					array(
+						'text' => 'privacy',
+						'url'  => '/privacy/',
+					),
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertMatchesRegularExpression( '#<a href="[^"]*/imprint/">Imprint</a> and <a href="[^"]*/privacy/">privacy</a>#', $content );
+
+		// An earlier test class may have unregistered the abilities of Leitvia: register them anew, as Test_Gateway_Setup does.
+		foreach ( wp_get_abilities() as $ability ) {
+			if ( 'leitvia' === $ability->get_category() ) {
+				wp_unregister_ability( $ability->get_name() );
+			}
+		}
+		if ( wp_has_ability_category( 'leitvia' ) ) {
+			wp_unregister_ability_category( 'leitvia' );
+		}
+		leitvia_studio()->reset_for_tests();
+		do_action( 'wp_abilities_api_categories_init' );
+		do_action( 'wp_abilities_api_init' );
+		$error = \LeitviaStudio\Gateway\Abilities::all_missing( new WP_Error( 'ability_invalid_input', 'first only' ), array( 'sections' => array( array( 'edits' => array() ) ) ), 'leitvia/compose-page' );
+		$this->assertWPError( $error );
+		$this->assertSame( array( 'input[title]', 'input[frame]', 'input[base_hash]', 'input[sections][0][pattern]' ), $error->get_error_data()['missing'] );
+		$this->assertTrue( \LeitviaStudio\Gateway\Abilities::all_missing( true, array(), 'leitvia/compose-page' ) );
+	}
+
+	/**
+	 * Page numbers go into a query loop after its post template, with previous, numbers and next.
+	 */
+	public function test_insert_query_pagination(): void {
+		$query   = '<!-- wp:query {"queryId":1,"query":{"perPage":10,"postType":"post","inherit":true}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->';
+		$content = Block_Edit::structure( $query, 'p:0.0', array( 'insert' => array( 'block' => 'core/query-pagination' ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame( array( 'core/post-template', 'core/query-pagination' ), array_column( parse_blocks( $content )[0]['innerBlocks'], 'blockName' ) );
+		$this->assertStringContainsString( '<!-- wp:query-pagination-numbers /-->', $content );
+	}
+
+	/**
+	 * The attribute leitviaVisibility shows a button only to visitors logged in or not; null takes it away, a value outside the list
+	 * is refused.
+	 */
+	public function test_visibility_by_login(): void {
+		$markup  = '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/login/">Log in</a></div><!-- /wp:button --></div><!-- /wp:buttons -->';
+		$content = Block_Edit::apply( $markup, 'p:0.0', array( 'attributes' => array( 'leitviaVisibility' => 'logged-out' ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertStringContainsString( '<!-- wp:button {"leitviaVisibility":"logged-out"} -->', $content );
+		$this->assertWPError( Block_Edit::apply( $markup, 'p:0.0', array( 'attributes' => array( 'leitviaVisibility' => 'admins' ) ) ) );
+		$this->assertStringContainsString( '<!-- wp:button -->', (string) Block_Edit::apply( $content, 'p:0.0', array( 'attributes' => array( 'leitviaVisibility' => null ) ) ) );
+
+		wp_set_current_user( 0 );
+		$this->assertStringContainsString( 'Log in', do_blocks( $content ) );
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertStringNotContainsString( 'Log in', do_blocks( $content ) );
+	}
+
+	/**
+	 * A shortcode in a text keeps its quotes, with text as with replace_text, so its attributes still parse; quotes
+	 * outside it are escaped as before.
+	 */
+	public function test_shortcode_in_text_keeps_quotes(): void {
+		$markup  = '<!-- wp:paragraph --><p>Old</p><!-- /wp:paragraph -->';
+		$content = (string) Block_Edit::apply( $markup, 'p:0', array( 'text' => 'Sites: [plugin_stat key="sites"] "now"' ) );
+		$this->assertStringContainsString( '<p>Sites: [plugin_stat key="sites"] &quot;now&quot;</p>', $content );
+		$content = (string) Block_Edit::apply(
+			$content,
+			'p:0',
+			array(
+				'replace_text' => array(
+					'find' => 'Sites:',
+					'with' => "[plugin_stat key='label']",
+				),
+			)
+		);
+		$this->assertStringContainsString( "<p>[plugin_stat key='label'] [plugin_stat key=\"sites\"]", $content );
+	}
+
+	/**
+	 * A height alone (a logo lockup) is saved in rem, also when sent in px, with aspect ratio auto, so the theme keeps
+	 * it and the width follows the file; a width beside it takes the auto ratio away again.
+	 */
+	public function test_image_height_alone(): void {
+		$markup  = '<!-- wp:image {"sizeSlug":"full"} --><figure class="wp-block-image size-full"><img src="https://example.org/logo.png" alt="Logo"/></figure><!-- /wp:image -->';
+		$content = Block_Edit::apply( $markup, 'p:0', array( 'attributes' => array( 'height' => '48px' ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$block = parse_blocks( $content )[0];
+		$this->assertSame( array( '3rem', 'auto' ), array( $block['attrs']['height'], $block['attrs']['aspectRatio'] ) );
+		$this->assertStringContainsString( 'style="aspect-ratio:auto;height:3rem"', $content );
+		$this->assertStringContainsString( 'height:3rem', do_blocks( $content ) );
+
+		$content = (string) Block_Edit::apply( $content, 'p:0', array( 'attributes' => array( 'width' => '10rem' ) ) );
+		$this->assertArrayNotHasKey( 'aspectRatio', parse_blocks( $content )[0]['attrs'] );
 	}
 
 	/**

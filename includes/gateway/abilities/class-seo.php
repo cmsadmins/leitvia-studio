@@ -16,6 +16,7 @@ use LeitviaStudio\Gateway\Scope;
 use LeitviaStudio\Gateway\Composition;
 use LeitviaStudio\Organization\Organization;
 use LeitviaStudio\Seo\Cluster;
+use LeitviaStudio\Seo\Content_Language;
 use LeitviaStudio\Seo\Related_News;
 
 defined( 'ABSPATH' ) || exit;
@@ -240,9 +241,72 @@ final class Seo {
 	private const SCHEMA_PLUGINS = array( 'yoast', 'rank-math', 'leitvia' );
 
 	/**
+	 * Number words in English, German, French and Spanish by number, as alternatives of a pattern: a page that writes
+	 * sixteen says 16 (unsupported()).
+	 * shortcut: 0 to 20, the tens, 100 and 1000 only; compounds such as dreiundzwanzig need digits on the page.
+	 */
+	private const NUMBER_WORDS = array(
+		0    => 'zero|null|zéro|cero',
+		1    => 'one|eins?|eine|un|une|uno|una',
+		2    => 'two|zwei|deux|dos',
+		3    => 'three|drei|trois|tres',
+		4    => 'four|vier|quatre|cuatro',
+		5    => 'five|fünf|cinq|cinco',
+		6    => 'six|sechs|seis',
+		7    => 'seven|sieben|sept|siete',
+		8    => 'eight|acht|huit|ocho',
+		9    => 'nine|neun|neuf|nueve',
+		10   => 'ten|zehn|dix|diez',
+		11   => 'eleven|elf|onze|once',
+		12   => 'twelve|zwölf|douze|doce',
+		13   => 'thirteen|dreizehn|treize|trece',
+		14   => 'fourteen|vierzehn|quatorze|catorce',
+		15   => 'fifteen|fünfzehn|quinze|quince',
+		16   => 'sixteen|sechzehn|seize|dieciséis',
+		17   => 'seventeen|siebzehn|dix-sept|diecisiete',
+		18   => 'eighteen|achtzehn|dix-huit|dieciocho',
+		19   => 'nineteen|neunzehn|dix-neuf|diecinueve',
+		20   => 'twenty|zwanzig|vingt|veinte',
+		30   => 'thirty|dreißig|trente|treinta',
+		40   => 'forty|vierzig|quarante|cuarenta',
+		50   => 'fifty|fünfzig|cinquante|cincuenta',
+		60   => 'sixty|sechzig|soixante|sesenta',
+		70   => 'seventy|siebzig|soixante-dix|setenta',
+		80   => 'eighty|achtzig|quatre-vingts?|ochenta',
+		90   => 'ninety|neunzig|quatre-vingt-dix|noventa',
+		100  => 'hundred|hundert|cent|cien|ciento',
+		1000 => 'thousand|tausend|mille|mil',
+	);
+
+	/**
 	 * Texts update-seo writes, checked for length and facts.
 	 */
 	private const TEXTS = array( 'title', 'description', 'og_title', 'og_description' );
+
+	/**
+	 * Common variables of title templates per SEO plugin, by what they print: the title of the post or term, the
+	 * separator, the name of the site and the number of the page (empty on the first one), see printed_length().
+	 */
+	private const TITLE_VARS = array(
+		'yoast'     => array(
+			'%%title%%'    => 'title',
+			'%%sep%%'      => 'sep',
+			'%%sitename%%' => 'site',
+			'%%page%%'     => 'page',
+		),
+		'rank-math' => array(
+			'%title%'    => 'title',
+			'%sep%'      => 'sep',
+			'%sitename%' => 'site',
+			'%page%'     => 'page',
+		),
+		'seopress'  => array(
+			'%%post_title%%'         => 'title',
+			'%%sep%%'                => 'sep',
+			'%%sitetitle%%'          => 'site',
+			'%%current_pagination%%' => 'page',
+		),
+	);
 
 	/**
 	 * Registers the abilities. Runs on leitvia_studio_init.
@@ -371,6 +435,10 @@ final class Seo {
 					'llms'                   => array( 'type' => 'object' ),
 					'robots'                 => array( 'type' => 'object' ),
 					'organization_hash'      => $string + array( 'description' => __( 'Hash of the organization settings, the base_hash of leitvia/set-organization; writes of other settings leave it as it is.', 'leitvia-studio' ) ),
+					'organization_languages' => array(
+						'type'        => 'object',
+						'description' => __( 'With Polylang: the values of set-organization language by language slug, which pages in that language show in place of organization.', 'leitvia-studio' ),
+					),
 					'organization'           => array(
 						'type'       => 'object',
 						'properties' => array(
@@ -504,12 +572,12 @@ final class Seo {
 			),
 			array( self::class, 'describe_update' ),
 			/* translators: 1: most characters of a title, 2: fewest characters of a description, 3: most characters of a description, 4: most characters of the title of the front page, 5: most characters of an Open Graph title, 6: most characters of an Open Graph description */
-			details: sprintf( __( 'Writes SEO title, meta description, robots and Open Graph of one post through the active SEO plugin. The heading of the page stays. og_title (at most %5$d characters) and og_description (at most %6$d) are the title and text of the preview when the page is shared, og_image its image as the ID of an image from leitvia/list-media (0 hands it back); without them the preview takes the SEO title and description and the featured image, else the logo or site icon. Without an SEO plugin Leitvia Studio prints them as Open Graph and Twitter Card tags. It covers posts, pages and entries in Yoast SEO, Rank Math, SEOPress or The SEO Framework; without an SEO plugin Leitvia Studio stores them and prints them in the head, the title as written, followed by " | " and the site name where it fits (leitvia/set-seo-titles); with another SEO plugin it is rejected with leitvia_no_seo_plugin. Read the post with leitvia/get-seo first and send its hash as base_hash. A title has at most %1$d characters (the front page %4$d, for the name of the site and its claim), a description %2$d to %3$d (else written with a notice); an empty string hands the field back to the template of the plugin, without a plugin to what WordPress prints. Say only what the page says: every number in title or description must appear in the title, excerpt or content of the post. A star rating (a number beside a star sign or written as 4.8/5) needs the confirmed aggregate_rating of leitvia/set-organization and must equal its value; its count of reviews counts as said, and so does a number a waiting change of the same package key brings to the page. schema_type sets the type of the page in structured data (AboutPage for an about page, none for no article), in Yoast SEO, Rank Math or Leitvia Studio. Autonomy and change packages work as for leitvia/update-content; a live write gets a change package for leitvia/rollback. term in place of post sets title and description of a category, tag or other term (the meta of its archive) in Rank Math, SEOPress or Yoast SEO, without an SEO plugin in Leitvia Studio; send the hash of the term from get-seo as base_hash. The facts count against the name and description of the term. Yoast SEO keeps them in a setting of its own, so there the change waits in a change package for a person; The SEO Framework is not supported for terms.', 'leitvia-studio' ), self::TITLE_MAX, self::DESCRIPTION_MIN, self::DESCRIPTION_MAX, self::FRONT_TITLE_MAX, self::OG_TITLE_MAX, self::OG_DESCRIPTION_MAX )
+			details: sprintf( __( 'Writes SEO title, meta description, robots and Open Graph of one post through the active SEO plugin. The heading of the page stays. og_title (at most %5$d characters) and og_description (at most %6$d) are the title and text of the preview when the page is shared, og_image its image as the ID of an image from leitvia/list-media (0 hands it back); without them the preview takes the SEO title and description and the featured image, else the logo or site icon. Without an SEO plugin Leitvia Studio prints them as Open Graph and Twitter Card tags. It covers posts, pages and entries in Yoast SEO, Rank Math, SEOPress or The SEO Framework; without an SEO plugin Leitvia Studio stores them and prints them in the head, the title as written, followed by " | " and the site name where it fits (leitvia/set-seo-titles); with another SEO plugin it is rejected with leitvia_no_seo_plugin. Read the post with leitvia/get-seo first and send its hash as base_hash. A title has at most %1$d characters as the page prints it (the front page %4$d, for the name of the site and its claim), a description %2$d to %3$d (else written with a notice); an empty string hands the field back to the template of the plugin, without a plugin to what WordPress prints. Say only what the page says: every number in title or description must appear in the title, excerpt or content of the post. A star rating (a number beside a star sign or written as 4.8/5) needs the confirmed aggregate_rating of leitvia/set-organization and must equal its value; its count of reviews counts as said, and so does a number a waiting change of the same package key brings to the page. schema_type sets the type of the page in structured data (AboutPage for an about page, none for no article), in Yoast SEO, Rank Math or Leitvia Studio. Autonomy and change packages work as for leitvia/update-content; a live write gets a change package for leitvia/rollback. term in place of post sets title and description of a category, tag or other term (the meta of its archive) in Rank Math, SEOPress or Yoast SEO, without an SEO plugin in Leitvia Studio; send the hash of the term from get-seo as base_hash. The facts count against the name and description of the term. Yoast SEO keeps them in a setting of its own, so there the change waits in a change package for a person; The SEO Framework is not supported for terms.', 'leitvia-studio' ), self::TITLE_MAX, self::DESCRIPTION_MIN, self::DESCRIPTION_MAX, self::FRONT_TITLE_MAX, self::OG_TITLE_MAX, self::OG_DESCRIPTION_MAX )
 		);
 		Abilities::write(
 			'leitvia/set-page-structure',
 			__( 'Set page structure', 'leitvia-studio' ),
-			__( 'Sets what a page is within the site, for breadcrumbs, structured data, llms.txt and the composition check: kind (such as imprint), page frame, hub (the overview page it belongs to), breadcrumbs, and the service it offers with price, packages or software details. Use only what the page itself says; an empty value clears a field. Send the hash of leitvia/get-page-outline as base_hash.', 'leitvia-studio' ),
+			__( 'Sets what a page is within the site, for breadcrumbs, structured data, llms.txt and the composition check: kind (such as imprint), page frame, hub (the overview page it belongs to), breadcrumbs, the language of its text where it differs from the site, its translations with Polylang, and the service it offers with price, packages or software details. Use only what the page itself says; an empty value clears a field. Send the hash of leitvia/get-page-outline as base_hash.', 'leitvia-studio' ),
 			'maintain',
 			array(
 				'destructive' => false,
@@ -517,12 +585,12 @@ final class Seo {
 			),
 			array(
 				'properties'           => array(
-					'post'        => array(
+					'post'             => array(
 						'type'        => 'integer',
 						'minimum'     => 1,
 						'description' => __( 'ID of a page from leitvia/list-content.', 'leitvia-studio' ),
 					),
-					'news'        => array(
+					'news'             => array(
 						'type'                 => array( 'object', 'null' ),
 						'description'          => __( 'Topic of the news of a page: categories and tags by ID or slug, as posts carry them (terms in leitvia/list-content). The pattern Related news on the page lists the latest posts with any of them, the latest posts when none has one. null clears it.', 'leitvia-studio' ),
 						'properties'           => array(
@@ -547,31 +615,62 @@ final class Seo {
 						),
 						'additionalProperties' => false,
 					),
-					'frame'       => array(
+					'frame'            => array(
 						'type'        => 'string',
 						'maxLength'   => 40,
 						'description' => __( 'Type of a page frame of the contract, for example hub; empty clears it.', 'leitvia-studio' ),
 					),
-					'kind'        => array(
+					'design'           => array(
+						'type'        => 'string',
+						'maxLength'   => 300,
+						'description' => __( 'Why the page follows an approved design, not the composition rules, such as the design file or who approved it; the check then holds no write back for a low score. Empty clears it.', 'leitvia-studio' ),
+					),
+					'kind'             => array(
 						'type'        => 'string',
 						'enum'        => array_merge( array( '' ), Build::PAGE_KINDS ),
 						'description' => __( 'Kind of the page, such as imprint or privacy for a legal text that was imported or written before; empty clears it. A legal kind (imprint, privacy, terms, withdrawal, accessibility) keeps the page at suggest: the change waits in a package for a person.', 'leitvia-studio' ),
 					),
-					'hub'         => array(
+					'hub'              => array(
 						'type'        => 'integer',
 						'minimum'     => 0,
 						'description' => __( 'ID of the published overview page above this page; 0 clears it. For a post or an entry with a page of its own (such as documentation): the page of the service it is about, shown as a card beside or below it.', 'leitvia-studio' ),
 					),
-					'breadcrumbs' => array(
+					'breadcrumbs'      => array(
 						'type'        => 'boolean',
-						'description' => __( 'false hides the breadcrumbs of the template on this page, and their BreadcrumbList with them, such as on a page whose title section stands right below the header as in the design; true shows them again (the default).', 'leitvia-studio' ),
+						'description' => __( 'false hides the breadcrumbs of the template on this page, post or entry, and their BreadcrumbList with them, such as on a page or an entry whose title section stands right below the header as in the design; true shows them again (the default).', 'leitvia-studio' ),
 					),
-					'icon'        => array(
+					'breadcrumb_title' => array(
+						'type'        => 'string',
+						'maxLength'   => Cluster::CRUMB_MAX,
+						'description' => __( 'Short title of the page in the breadcrumbs and their BreadcrumbList, also where it stands above other pages as their hub, such as the name of a tool whose page title adds a claim. Heading and SEO title stay; empty clears it.', 'leitvia-studio' ),
+					),
+					'breadcrumb_group' => array(
+						'type'        => 'string',
+						'maxLength'   => Cluster::CRUMB_MAX,
+						'description' => __( 'A step of the breadcrumbs without a page of its own, shown as plain text right before the page, such as the group of the menu it stands in. The BreadcrumbList leaves it out; empty clears it.', 'leitvia-studio' ),
+					),
+					'language'         => array(
+						'type'        => 'string',
+						'maxLength'   => 35,
+						'pattern'     => '^(' . substr( Content_Language::PATTERN, 1, -1 ) . ')?$',
+						'description' => __( 'Language of the text of the page where it differs from the language of the site or of its translation plugin, as a BCP 47 tag such as de or de-DE, for a legal text in German on an English site. The main region of the page carries it as lang, the structured data as inLanguage, and the site search in another language leaves the page out; the address stays. Empty clears it.', 'leitvia-studio' ),
+					),
+					'translations'     => array(
+						'type'                 => 'object',
+						'minProperties'        => 1,
+						'maxProperties'        => 20,
+						'additionalProperties' => array(
+							'type'    => array( 'integer', 'null' ),
+							'minimum' => 1,
+						),
+						'description'          => __( 'With Polylang: translations by language slug, such as {"de": 878}. The ID of a post of the same type in that language links it as the translation, the ID of this post itself sets its own language, null unlinks the translation of that language; languages you leave out stay. leitvia/list-content and leitvia/get-page-outline show language and translations.', 'leitvia-studio' ),
+					),
+					'icon'             => array(
 						'type'        => 'string',
 						'maxLength'   => 40,
 						'description' => __( 'Lead symbol of a hub: the name of an icon from leitvia/list-blocks (Lucide), shown by icon blocks bound to leitvia/page-symbol, such as the panel of the pattern hero-symbol; empty clears it.', 'leitvia-studio' ),
 					),
-					'service'     => array(
+					'service'          => array(
 						'type'                 => array( 'object', 'null' ),
 						'properties'           => array(
 							'name'                 => array(
@@ -675,7 +774,7 @@ final class Seo {
 						'required'             => array( 'name' ),
 						'additionalProperties' => false,
 					),
-					'books'       => array(
+					'books'            => array(
 						'type'        => array( 'array', 'null' ),
 						'maxItems'    => Cluster::MAX_BOOKS,
 						'description' => __( 'Books the page presents, each printed as a Book in structured data: name, and where the page states them author (a person), isbn, publisher, date_published (a year, a month or a day), image (ID of the cover from leitvia/list-media) and url (the address of the book, https). The list replaces the stored one; null or an empty list clears it.', 'leitvia-studio' ),
@@ -728,7 +827,7 @@ final class Seo {
 							'additionalProperties' => false,
 						),
 					),
-					'offerings'   => array(
+					'offerings'        => array(
 						'type'                 => array( 'object', 'null' ),
 						'description'          => __( 'Offerings an add-on keeps that this page presents: line is the slug of a line of offerings, skus lists article numbers of single offerings (they win over line). Leitvia Studio stores the link; an add-on that keeps offerings shows them on the page and gives the page its service from them. null clears it.', 'leitvia-studio' ),
 						'properties'           => array(
@@ -754,7 +853,7 @@ final class Seo {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_structure' ),
-			details: __( 'Sets what a page is within the site, for breadcrumbs, structured data, llms.txt and the composition check. kind is the kind of the page as compose-page sets it, such as imprint or privacy for a legal text that came in with leitvia/import-post; a legal kind keeps the page at suggest. frame is the type of a page frame of the contract (hub for the overview of a topic with offers, topic for a place or topic without offers, audience, service), so check-composition counts the sections that frame requires or recommends; compose-page sets it too. hub is the ID of the overview page the page belongs to: pages keep flat addresses, and the breadcrumbs (block and BreadcrumbList) show Home, the hub of the hub, the hub and the page; the hub wins over a parent page, and a page without a hub keeps the trail of its parents. breadcrumbs false hides the breadcrumbs of the template on this page alone, true shows them again. service is what the page offers: name, description, price as a number, currency (EUR), vat_included (false for a net price) and unit (per month); with a price Leitvia Studio prints a Service with an Offer and a UnitPriceSpecification, without an SEO plugin. type software makes it a SoftwareApplication (a plugin, an app) with application_category, operating_system and download_url, with or without a price (0 for free software). The kinds about and contact print an AboutPage and a ContactPage. max_price makes the price a range (from price up to max_price, an AggregateOffer); offers lists the packages of the service, each with name, price and optional max_price (its price is a range), description and unit (up to 10), printed as one Offer per package in an AggregateOffer with the lowest price and the highest of all prices and ranges, and price may then stay empty. offerings links the page to offerings an add-on keeps (line: slug of a line, skus: article numbers); such an add-on shows them on the page and takes the service of the page from them. Use only what the page itself says. An empty string, 0 or null clears a field. Read the page with leitvia/get-page-outline first and send its hash as base_hash; autonomy and change packages work as for leitvia/update-content.', 'leitvia-studio' )
+			details: __( 'Sets what a page is within the site, for breadcrumbs, structured data, llms.txt and the composition check. kind is the kind of the page as compose-page sets it, such as imprint or privacy for a legal text that came in with leitvia/import-post; a legal kind keeps the page at suggest. frame is the type of a page frame of the contract (hub for the overview of a topic with offers, topic for a place or topic without offers, audience, service), so check-composition counts the sections that frame requires or recommends; compose-page sets it too. hub is the ID of the overview page the page belongs to: pages keep flat addresses, and the breadcrumbs (block and BreadcrumbList) show Home, the hub of the hub, the hub and the page; the hub wins over a parent page, and a page without a hub keeps the trail of its parents. breadcrumbs false hides the breadcrumbs of the template on this page alone, true shows them again. breadcrumb_title is the short title of the page in the breadcrumbs and the BreadcrumbList, here and below it as a hub, while heading and SEO title stay; breadcrumb_group a step without a page of its own, plain text right before the page and not in the BreadcrumbList. language is the language of the text of a page that differs from the site (de for a legal text in German on an English site): lang on the main region, inLanguage in the structured data, and no hit in the site search of another language. service is what the page offers: name, description, price as a number, currency (EUR), vat_included (false for a net price) and unit (per month); with a price Leitvia Studio prints a Service with an Offer and a UnitPriceSpecification, without an SEO plugin. type software makes it a SoftwareApplication (a plugin, an app) with application_category, operating_system and download_url, with or without a price (0 for free software). The kinds about and contact print an AboutPage and a ContactPage. max_price makes the price a range (from price up to max_price, an AggregateOffer); offers lists the packages of the service, each with name, price and optional max_price (its price is a range), description and unit (up to 10), printed as one Offer per package in an AggregateOffer with the lowest price and the highest of all prices and ranges, and price may then stay empty. offerings links the page to offerings an add-on keeps (line: slug of a line, skus: article numbers); such an add-on shows them on the page and takes the service of the page from them. Use only what the page itself says. An empty string, 0 or null clears a field. translations with Polylang links the post with its translations by language slug: the ID of a post of the same type that has that language, the ID of the post itself to set its own language (also on a post, page or entry), null to unlink; Polylang then prints hreflang and the language menu leads to the translation. Read the page with leitvia/get-page-outline first and send its hash as base_hash; autonomy and change packages work as for leitvia/update-content.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-seo-titles',
@@ -808,10 +907,10 @@ final class Seo {
 		$post   = (int) ( $input['post'] ?? 0 );
 		$target = array( 'post' => $post );
 		$type   = get_post_type( $post );
-		// Posts and entries with a page of their own (docs, a type of the content model) take only the hub.
+		// Posts and entries with a page of their own (docs, a type of the content model) take only the hub and breadcrumbs.
 		$entry = is_string( $type ) && 'page' !== $type && in_array( $type, Content::types(), true ) && is_post_type_viewable( $type );
-		if ( $entry && Scope::readable( $post ) && array_diff( array_keys( $input ), array( 'post', 'hub', 'base_hash', 'package' ) ) ) {
-			return Block_Edit::invalid( 'post', __( 'A post or an entry takes only hub, the page of the service it is about.', 'leitvia-studio' ), $target );
+		if ( $entry && Scope::readable( $post ) && array_diff( array_keys( $input ), array( 'post', 'hub', 'breadcrumbs', 'translations', 'base_hash', 'package' ) ) ) {
+			return Block_Edit::invalid( 'post', __( 'A post or an entry takes only hub, the page of the service it is about, breadcrumbs and translations.', 'leitvia-studio' ), $target );
 		}
 		if ( ! ( 'page' === $type || $entry ) || ! Scope::readable( $post ) ) {
 			return Block_Edit::invalid( 'post', __( 'Set the structure of a page agents can read.', 'leitvia-studio' ), $target, 'leitvia/list-content' );
@@ -820,9 +919,12 @@ final class Seo {
 		if ( array_key_exists( 'frame', $input ) ) {
 			$frame = (string) $input['frame'];
 			if ( '' !== $frame && ! Composition::frame( $frame, leitvia_studio_contract()->data() ) ) {
-				return Block_Edit::invalid( 'frame', __( 'The contract has no page frame of this type.', 'leitvia-studio' ), $target, 'leitvia/get-contract' );
+				return Block_Edit::invalid( 'frame', __( 'The contract has no page frame of this type.', 'leitvia-studio' ) . Composition::frame_list( leitvia_studio_contract()->data() ), $target, 'leitvia/get-contract' );
 			}
 			$meta[ Composition::FRAME_META ] = $frame;
+		}
+		if ( array_key_exists( 'design', $input ) ) {
+			$meta[ Composition::DESIGN_META ] = sanitize_text_field( (string) $input['design'] );
 		}
 		if ( array_key_exists( 'kind', $input ) ) {
 			if ( 'page' !== $type ) {
@@ -831,10 +933,16 @@ final class Seo {
 			$meta['_leitvia_page_kind'] = (string) $input['kind'];
 		}
 		if ( array_key_exists( 'breadcrumbs', $input ) ) {
-			if ( 'page' !== $type ) {
-				return Block_Edit::invalid( 'breadcrumbs', __( 'Only pages hide their breadcrumbs.', 'leitvia-studio' ), $target );
-			}
 			$meta[ Cluster::NO_BREADCRUMBS_META ] = false === $input['breadcrumbs'] ? '1' : '';
+		}
+		foreach ( array(
+			'breadcrumb_title' => Cluster::CRUMB_TITLE_META,
+			'breadcrumb_group' => Cluster::CRUMB_GROUP_META,
+			'language'         => Content_Language::META,
+		) as $key => $meta_key ) {
+			if ( array_key_exists( $key, $input ) ) {
+				$meta[ $meta_key ] = sanitize_text_field( (string) $input[ $key ] );
+			}
 		}
 		if ( array_key_exists( 'hub', $input ) ) {
 			$hub = (int) $input['hub'];
@@ -957,8 +1065,12 @@ final class Seo {
 			}
 			$meta[ Related_News::META ] = array_filter( $news ) ? array_filter( $news ) : '';
 		}
-		if ( ! $meta ) {
-			return Block_Edit::invalid( 'change', __( 'Name what to change: kind, frame, hub, icon, service, books, offerings, news or breadcrumbs.', 'leitvia-studio' ), $target );
+		$translations = isset( $input['translations'] ) ? (array) $input['translations'] : null;
+		if ( null !== $translations && ( ! $translations || ! \LeitviaStudio\Model\Languages::managed( (string) $type ) ) ) {
+			return Block_Edit::invalid( 'translations', __( 'translations need Polylang, a type Polylang translates and at least one language.', 'leitvia-studio' ), $target );
+		}
+		if ( ! $meta && null === $translations ) {
+			return Block_Edit::invalid( 'change', __( 'Name what to change: kind, frame, hub, icon, service, books, offerings, news, breadcrumbs, breadcrumb_title, breadcrumb_group, language or translations.', 'leitvia-studio' ), $target );
 		}
 		return array(
 			'area'   => 'content',
@@ -966,7 +1078,10 @@ final class Seo {
 			// A page that becomes a legal text waits for a person like one that is one already (Autonomy).
 			'kinds'  => in_array( $meta['_leitvia_page_kind'] ?? '', \LeitviaStudio\Gateway\Autonomy::LEGAL_PAGES, true ) ? array( 'legal' ) : array(),
 			'record' => true,
-			'change' => static fn( array $state ): array => array( 'meta_input' => $meta + (array) ( $state['meta_input'] ?? array() ) ) + $state,
+			'change' => static function ( array $state ) use ( $meta, $translations, $post, $target ) {
+				$state = array( 'meta_input' => $meta + (array) ( $state['meta_input'] ?? array() ) ) + $state;
+				return null === $translations ? $state : \LeitviaStudio\Model\Languages::change( $state, $translations, $post, $target );
+			},
 		);
 	}
 
@@ -1131,18 +1246,22 @@ final class Seo {
 				'schema_type' => self::schema_type( $post ),
 			) + ( 'page' === $post->post_type ? array(
 				'structure' => array(
-					'frame'       => (string) get_post_meta( $id, Composition::FRAME_META, true ),
-					'hub'         => (int) get_post_meta( $id, Cluster::HUB_META, true ),
-					'icon'        => (string) get_post_meta( $id, Cluster::ICON_META, true ),
-					'breadcrumbs' => '1' !== get_post_meta( $id, Cluster::NO_BREADCRUMBS_META, true ),
-					'service'     => Cluster::service( $id ),
-					'books'       => Cluster::books( $id ),
-					'offerings'   => Cluster::offerings( $id ),
-					'news'        => Related_News::of( $id ),
+					'frame'            => (string) get_post_meta( $id, Composition::FRAME_META, true ),
+					'hub'              => (int) get_post_meta( $id, Cluster::HUB_META, true ),
+					'icon'             => (string) get_post_meta( $id, Cluster::ICON_META, true ),
+					'breadcrumbs'      => '1' !== get_post_meta( $id, Cluster::NO_BREADCRUMBS_META, true ),
+					'breadcrumb_title' => (string) get_post_meta( $id, Cluster::CRUMB_TITLE_META, true ),
+					'breadcrumb_group' => (string) get_post_meta( $id, Cluster::CRUMB_GROUP_META, true ),
+					'language'         => Content_Language::of( $id ),
+					'service'          => Cluster::service( $id ),
+					'books'            => Cluster::books( $id ),
+					'offerings'        => Cluster::offerings( $id ),
+					'news'             => Related_News::of( $id ),
 				),
 			) : array() ) + ( 'page' !== $post->post_type && is_post_type_viewable( $post->post_type ) ? array(
 				'structure' => array(
-					'hub' => (int) get_post_meta( $id, Cluster::HUB_META, true ),
+					'hub'         => (int) get_post_meta( $id, Cluster::HUB_META, true ),
+					'breadcrumbs' => '1' !== get_post_meta( $id, Cluster::NO_BREADCRUMBS_META, true ),
 				),
 			) : array() );
 			if ( isset( $item['structure'] ) ) {
@@ -1179,6 +1298,7 @@ final class Seo {
 			'news_sitemap_held_back' => \LeitviaStudio\News\Sitemap::held_back(),
 			'organization'           => Organization::details(),
 			'organization_hash'      => Setup::settings_hash_of( Setup::ORGANIZATION_KEYS ),
+			'organization_languages' => (object) Organization::languages(),
 			'redirects'              => array_values( (array) leitvia_studio_setting( 'redirects' ) ),
 			'llms'                   => array(
 				'requested'   => (bool) leitvia_studio_setting( 'llms_txt' ),
@@ -1255,17 +1375,7 @@ final class Seo {
 		);
 		$texts = null;
 		try {
-			// Rank Math sets up its variables on wp or admin_enqueue_scripts, which a REST or MCP request never runs.
-			if ( 'rank-math' === self::plugin() && function_exists( 'rank_math' ) ) {
-				$vars = rank_math()->variables ?? null;
-				if ( is_object( $vars ) && method_exists( $vars, 'setup' ) ) {
-					$vars->setup();
-				}
-			}
-			// It keeps the values of variables for the whole request; each post or term needs its own.
-			if ( class_exists( '\\RankMath\\Replace_Variables\\Replacer' ) ) {
-				\RankMath\Replace_Variables\Replacer::$replacements_cache = array();
-			}
+			self::rank_math_variables();
 			$texts = match ( self::plugin() ) {
 				'yoast'     => function_exists( 'YoastSEO' ) ? self::yoast_texts( $term ? YoastSEO()->meta->for_term( $subject->term_id ) : YoastSEO()->meta->for_post( $subject->ID ) ) : null,
 				// The order of Rank Math (Paper\Taxonomy, Paper\Singular): own value, for a post the excerpt, then the template.
@@ -1303,6 +1413,69 @@ final class Seo {
 				'description' => $source( 'description', $texts['description'] ),
 			),
 		);
+	}
+
+	/**
+	 * Sets up the variables of Rank Math for the next post or term. Rank Math sets them up on wp or
+	 * admin_enqueue_scripts, which a REST or MCP request never runs, and keeps their values for the whole request.
+	 */
+	private static function rank_math_variables(): void {
+		if ( 'rank-math' === self::plugin() && function_exists( 'rank_math' ) ) {
+			$vars = rank_math()->variables ?? null;
+			if ( is_object( $vars ) && method_exists( $vars, 'setup' ) ) {
+				$vars->setup();
+			}
+		}
+		if ( class_exists( '\\RankMath\\Replace_Variables\\Replacer' ) ) {
+			\RankMath\Replace_Variables\Replacer::$replacements_cache = array();
+		}
+	}
+
+	/**
+	 * Characters of a title as the page prints it: variables of the SEO plugin (TITLE_VARS, such as %sep% and
+	 * %sitename% of Rank Math) count with their output. Rank Math and Yoast SEO replace them where their code is loaded;
+	 * otherwise the common ones are replaced here and any other variable counts as written.
+	 *
+	 * @param string               $title  Title.
+	 * @param array<string, mixed> $target Target with post or term.
+	 */
+	public static function printed_length( string $title, array $target ): int {
+		$key  = self::plugin();
+		$vars = self::TITLE_VARS[ $key ] ?? array();
+		if ( ! $vars || ! str_contains( $title, '%' ) ) {
+			return mb_strlen( $title );
+		}
+		$id      = (int) ( $target['post'] ?? 0 );
+		$subject = $id ? get_post( $id ) : ( isset( $target['term'] ) ? get_term( (int) $target['term'] ) : null );
+		$subject = $subject instanceof \WP_Post || $subject instanceof \WP_Term ? $subject : null;
+		$printed = null;
+		try {
+			if ( 'rank-math' === $key && class_exists( '\\RankMath\\Helper' ) ) {
+				self::rank_math_variables();
+				$printed = (string) \RankMath\Helper::replace_vars( $title, $subject ?? array() );
+			} elseif ( 'yoast' === $key && function_exists( 'wpseo_replace_vars' ) ) {
+				$printed = (string) wpseo_replace_vars( $title, $subject ?? array() );
+			}
+		} catch ( \Throwable $e ) {
+			unset( $e );
+			$printed = null;
+		}
+		if ( null === $printed ) {
+			// shortcut: the separator of Yoast SEO without its code is its default, the dash.
+			$sep = match ( $key ) {
+				'rank-math' => ( (array) get_option( 'rank-math-options-titles' ) )['title_separator'] ?? '-',
+				'seopress'  => ( (array) get_option( 'seopress_titles_option_name' ) )['seopress_titles_sep'] ?? '-',
+				default     => '-',
+			};
+			$values  = array(
+				'title' => $subject instanceof \WP_Term ? $subject->name : ( $subject ? $subject->post_title : null ),
+				'sep'   => html_entity_decode( (string) $sep, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'site'  => get_bloginfo( 'name' ),
+				'page'  => '',
+			);
+			$printed = strtr( $title, array_filter( array_map( static fn( string $what ): ?string => $values[ $what ], $vars ), 'is_string' ) );
+		}
+		return mb_strlen( trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $printed ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) );
 	}
 
 	/**
@@ -1781,10 +1954,11 @@ final class Seo {
 		$texts = array_map( static fn( string $text ): string => trim( (string) preg_replace( '/\s+/u', ' ', $text ) ), $texts );
 		$found = array();
 		$max   = (int) ( $target['post'] ?? 0 ) && (int) get_option( 'page_on_front' ) === (int) $target['post'] && 'page' === get_option( 'show_on_front' ) ? self::FRONT_TITLE_MAX : self::TITLE_MAX;
-		// keep_length: a title that ranks on the old site moves along as it is.
-		if ( isset( $texts['title'] ) && mb_strlen( $texts['title'] ) > $max && empty( $input['keep_length'] ) ) {
-			/* translators: %d: most characters */
-			$found[] = sprintf( __( 'The title is too long; search results cut it after about %d characters. Shorten it.', 'leitvia-studio' ), $max );
+		// keep_length: a title that ranks on the old site moves along as it is. The length is the one the page prints.
+		$printed = isset( $texts['title'] ) ? self::printed_length( $texts['title'], $target ) : 0;
+		if ( $printed > $max && empty( $input['keep_length'] ) ) {
+			/* translators: 1: characters of the title as the page prints it, 2: most characters */
+			$found[] = sprintf( __( 'The title has %1$d characters as the page prints it; search results cut it after about %2$d. Shorten it.', 'leitvia-studio' ), $printed, $max );
 		}
 		$length = isset( $texts['description'] ) ? mb_strlen( $texts['description'] ) : 0;
 		if ( $length && ( $length < self::DESCRIPTION_MIN || $length > self::DESCRIPTION_MAX ) ) {
@@ -1928,7 +2102,8 @@ final class Seo {
 	 * Numbers of a text that the title, excerpt and content of the post do not contain. A number is the commonest fact
 	 * a summary invents (prices, years, counts). The year the post appears in and the year of its last change count as
 	 * said: the page shows its date, and a new post without a date appears now.
-	 * A confirmed rating of the organization counts as said, see stars() for the star itself.
+	 * A confirmed rating of the organization counts as said, see stars() for the star itself. The page says a number
+	 * also as a word (NUMBER_WORDS) and through the output of its shortcodes, as visitors read it.
 	 * ponytail: numbers only; names and claims without digits pass, the skill asks agents to keep to the page.
 	 *
 	 * @param string               $text   New title and description.
@@ -1941,13 +2116,14 @@ final class Seo {
 		$post   = (int) ( $target['post'] ?? 0 );
 		$date   = (string) ( $state['post_date'] ?? '' );
 		$years  = substr( '' !== $date ? $date : current_time( 'mysql' ), 0, 4 ) . ' ' . ( $post ? substr( (string) get_post_field( 'post_modified', $post, 'raw' ), 0, 4 ) : '' );
-		$source = (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( ( $state['post_title'] ?? '' ) . ' ' . ( $state['post_excerpt'] ?? '' ) . ' ' . ( $state['post_content'] ?? '' ) . ' ' . $pending . ' ' . get_bloginfo( 'name' ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) . ' ' . $years;
+		$source = (string) preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( ( $state['post_title'] ?? '' ) . ' ' . ( $state['post_excerpt'] ?? '' ) . ' ' . Outline::plain( (string) ( $state['post_content'] ?? '' ) ) . ' ' . $pending . ' ' . get_bloginfo( 'name' ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) . ' ' . $years;
 		// A confirmed rating is a fact of the site: its value (also with a comma, and the 5 of n/5) and its count.
 		$rating = Organization::confirmed_rating();
 		if ( $rating ) {
 			$source .= ' ' . $rating['value'] . ' ' . str_replace( '.', ',', $rating['value'] ) . ' 5 ' . $rating['count'];
 		}
 		preg_match_all( '/\d+(?:[.,:]\d+)*/u', $text, $numbers );
-		return array_values( array_unique( array_filter( $numbers[0], static fn( string $number ): bool => ! str_contains( $source, $number ) ) ) );
+		$said = static fn( string $number ): bool => str_contains( $source, $number ) || ( isset( self::NUMBER_WORDS[ $number ] ) && 1 === preg_match( '/(?<![\p{L}-])(?:' . self::NUMBER_WORDS[ $number ] . ')(?![\p{L}-])/iu', $source ) );
+		return array_values( array_unique( array_filter( $numbers[0], static fn( string $number ): bool => ! $said( $number ) ) ) );
 	}
 }

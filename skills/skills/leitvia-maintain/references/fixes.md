@@ -50,7 +50,7 @@ Roll back only when a person asks for it, never to tidy up your own run.
 2. `leitvia/rollback` with `id`. It restores the snapshots of every applied operation, newest first.
 3. `leitvia_rollback_conflict` (`retry: never`): someone changed a post after the package was applied. Nothing was rolled back. `data.conflicts` lists per operation both hashes and the `diff` (what changed since). Show the person the diff and stop; never overwrite a change of a person, and never rebuild the old state by hand.
 4. `leitvia_needs_human`: the operations belong to an area that is not `autonomous` for you; the person rolls back in the inbox or, with Leitvia Pro, in the view History of changes.
-5. A rolled back package is applied again only by a person (Apply again in the inbox); `leitvia/apply-package` gives you `leitvia_needs_human`. Never rebuild it with new writes.
+5. A rolled back package is applied again only by a person (Apply again in the inbox, or `wp leitvia package apply <id> --user=<their admin login>` on the server); `leitvia/apply-package` gives you `leitvia_needs_human`. Never rebuild it with new writes.
 
 ## Speed
 

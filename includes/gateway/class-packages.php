@@ -19,8 +19,10 @@ defined( 'ABSPATH' ) || exit;
  * so no callback is stored. A later operation on the same target builds on the state of the earlier one (follows) and
  * applies on the hash the earlier one left. A setting with target page points to a page the package creates and gets
  * its ID when applied. An applied operation keeps applied (post, hash after the write, snapshot),
- * an operation whose target changed keeps conflict (op, base_hash, current_hash). Rolling back writes the snapshots
- * back through the pipeline, newest first, only while every target still has the hash the package left.
+ * an operation whose own fields changed since it was written keeps conflict (op, base_hash, current_hash, fields: what
+ * changed since). An operation on a post applies while the fields and meta keys it changes stayed as they were
+ * (merged()), and its preview shows the same merge. Rolling back writes the snapshots back through the pipeline,
+ * newest first, only while every target still has the hash the package left.
  */
 final class Packages {
 
@@ -105,7 +107,16 @@ final class Packages {
 	public static function add( string $key, array $entry ) {
 		$id         = '' !== $key ? self::find( $key ) : 0;
 		$operations = $id ? self::operations( $id ) : array();
-		$entry      = array( 'id' => count( $operations ) + 1 ) + $entry;
+		// A template or template part the package creates already, by the same slug: the new state takes its place, so
+		// applying creates one post and not <slug>-2.
+		$waiting = empty( $entry['target']['post'] ) ? self::waiting_create( $operations, (string) ( $entry['target']['post_type'] ?? '' ), (string) ( $entry['state']['post_name'] ?? '' ) ) : array();
+		if ( $waiting ) {
+			$entry      = array( 'id' => (int) $waiting['id'] ) + $entry;
+			$operations = array_map( static fn( array $earlier ): array => (int) $earlier['id'] === $entry['id'] ? $entry : $earlier, $operations );
+			$saved      = self::save( $id, $operations );
+			return is_wp_error( $saved ) ? $saved : $id;
+		}
+		$entry = array( 'id' => count( $operations ) + 1 ) + $entry;
 		// Counted now: once applied, the diff against the live state is empty, and the list title must not change.
 		$changes = self::changed_blocks( $entry, $operations );
 		$counts  = $id ? array_filter( (array) get_post_meta( $id, self::CHANGES_META, true ), 'is_int' ) : array();
@@ -283,6 +294,27 @@ final class Packages {
 			)
 		);
 		return (int) ( $ids[0] ?? 0 );
+	}
+
+	/**
+	 * The operation of a package that creates a template or template part with this slug and is not applied yet, an
+	 * empty array for none. Other post types may hold the same slug twice on purpose (core numbers them).
+	 *
+	 * @param list<array<string, mixed>> $operations Operations of the package.
+	 * @param string                     $type       Post type, wp_template or wp_template_part.
+	 * @param string                     $slug       Slug.
+	 * @return array<string, mixed>
+	 */
+	public static function waiting_create( array $operations, string $type, string $slug ): array {
+		if ( '' === $slug || ! in_array( $type, array( 'wp_template', 'wp_template_part' ), true ) ) {
+			return array();
+		}
+		foreach ( $operations as $entry ) {
+			if ( empty( $entry['target']['post'] ) && ! isset( $entry['applied'] ) && ( $entry['target']['post_type'] ?? '' ) === $type && ( $entry['state']['post_name'] ?? '' ) === $slug ) {
+				return $entry;
+			}
+		}
+		return array();
 	}
 
 	/**
@@ -656,7 +688,9 @@ final class Packages {
 				$item['undo']     = self::consequence( $entry );
 			}
 			if ( ! isset( $entry['rolled_back'] ) && ( ! isset( $entry['applied'] ) || is_array( $earlier ) ) ) {
-				$diff           = is_array( $earlier ) ? Diff::states( $earlier, (array) $entry['state'] ) : Diff::operation( $entry );
+				// A step shows the fields it changes, not fields that changed since (see merged()).
+				$merged         = is_array( $earlier ) ? null : self::merged( $entry );
+				$diff           = is_array( $earlier ) ? Diff::states( $earlier, (array) $entry['state'] ) : Diff::operation( $merged ? array( 'state' => $merged ) + $entry : $entry );
 				$item['diff']   = is_wp_error( $diff ) ? array() : $diff;
 				$item['fields'] = Diff::fields( $item['diff'] );
 				if ( is_wp_error( $diff ) ) {
@@ -677,6 +711,52 @@ final class Packages {
 			'reapply'  => 'rolled_back' === self::state( $id ) && self::reapplicable( $id ),
 			'items'    => $operations,
 		);
+	}
+
+	/**
+	 * State to write for a stored operation on a post: the current state with the fields and meta keys the operation
+	 * changes, so fields that changed since stay as they are now, such as a date or order Polylang copied from a
+	 * translation or a date a person set. Null when the operation builds on an earlier one, kept no base_fields (stored
+	 * before they existed), changes nothing, or a field or meta key it changes changed since as well: that is a conflict.
+	 * apply_locked() writes it, Preview::states() shows it.
+	 *
+	 * @param array<string, mixed> $entry Stored operation.
+	 * @return array<string, mixed>|null
+	 */
+	public static function merged( array $entry ): ?array {
+		$base = $entry['base_fields'] ?? null;
+		$post = (int) ( $entry['target']['post'] ?? 0 );
+		if ( ! is_array( $base ) || ! $post || isset( $entry['follows'] ) ) {
+			return null;
+		}
+		$state = (array) $entry['state'];
+		$own   = Hashes::changed( $base, $state );
+		$now   = Pipeline::state( $post );
+		if ( ! $own || array_intersect( $own, Hashes::changed( $base, $now ) ) ) {
+			return null;
+		}
+		$meta = (array) ( $base['meta_input'] ?? array() );
+		foreach ( $own as $key ) {
+			if ( array_key_exists( $key, $meta ) ) {
+				$now['meta_input'][ $key ] = $state['meta_input'][ $key ] ?? '';
+			} else {
+				$now[ $key ] = $state[ $key ] ?? null;
+			}
+		}
+		return $now;
+	}
+
+	/**
+	 * Fields and meta keys of the target post of a stored operation that changed since it was written, empty where the
+	 * operation kept no base_fields.
+	 *
+	 * @param array<string, mixed> $entry Stored operation.
+	 * @return list<string>
+	 */
+	private static function changed_since( array $entry ): array {
+		$base = $entry['base_fields'] ?? null;
+		$post = (int) ( $entry['target']['post'] ?? 0 );
+		return is_array( $base ) && $post ? Hashes::changed( $base, Pipeline::state( $post ) ) : array();
 	}
 
 	/**
@@ -744,11 +824,11 @@ final class Packages {
 
 	/**
 	 * Applies the open operations of a package, all or the listed ones. Each runs through Pipeline::run() live and
-	 * checks its base hash there; an operation whose target changed stays open with a conflict, one the pipeline
-	 * rejects otherwise stays open with the error, the others are written with snapshot and audit entry. The package
-	 * becomes applied when nothing is open, partial when something was applied. A rolled back package can be applied
-	 * again (Undo after a rollback in the Inbox); its operations check the base hash as before. Fires
-	 * leitvia_studio_package_applied.
+	 * checks its base hash there; an operation whose own fields changed since it was written stays open with a conflict
+	 * (see merged()), one the pipeline rejects otherwise stays open with the error, the others are written with snapshot
+	 * and audit entry. The package becomes applied when nothing is open, partial when something was applied. A rolled
+	 * back package can be applied again (Undo after a rollback in the Inbox); its operations check the base hash as
+	 * before. Fires leitvia_studio_package_applied.
 	 *
 	 * @param int   $id     Package ID.
 	 * @param int[] $only   Operation IDs, empty for every open operation.
@@ -791,7 +871,7 @@ final class Packages {
 		if ( ! $person && ( 'rolled_back' === $state || $back ) ) {
 			return Rejection::make(
 				'leitvia_needs_human',
-				__( 'This package was rolled back. Only a person can apply it again, in the inbox.', 'leitvia-studio' ),
+				__( 'This package was rolled back. Only a person can apply it again: in the inbox of the WordPress admin, or on the server with wp leitvia package apply and --user set to their own login.', 'leitvia-studio' ),
 				403,
 				'autonomy',
 				array( 'package' => $id ),
@@ -807,6 +887,7 @@ final class Packages {
 			'package'   => $id,
 			'state'     => $state,
 			'applied'   => array(),
+			'created'   => array(),
 			'conflicts' => array(),
 			'errors'    => array(),
 		);
@@ -818,6 +899,12 @@ final class Packages {
 			unset( $operations[ $index ]['conflict'], $operations[ $index ]['error'], $operations[ $index ]['rolled_back'] );
 			$new  = (array) $entry['state'];
 			$base = (string) $entry['base_hash'];
+			// A step on a post applies on the current post while the fields it changes stayed as they were.
+			$merged = self::merged( $entry );
+			if ( $merged ) {
+				$new  = $merged;
+				$base = Hashes::document( (int) $entry['target']['post'] );
+			}
 			if ( isset( $entry['follows'] ) ) {
 				// It applies on the hash the earlier operation left; without that one applied it conflicts.
 				$earlier = array_column( $operations, 'applied', 'id' )[ $entry['follows'] ] ?? array();
@@ -857,6 +944,7 @@ final class Packages {
 						'op'           => (int) $entry['id'],
 						'base_hash'    => $base,
 						'current_hash' => (string) ( $data['current_hash'] ?? '' ),
+						'fields'       => self::changed_since( $entry ),
 					);
 					$report['conflicts'][]            = $operations[ $index ]['conflict'];
 					continue;
@@ -876,6 +964,15 @@ final class Packages {
 				'snapshot' => (int) $result['snapshot'],
 			) + array_intersect_key( $result, array( 'slug_changed' => true ) );
 			$report['applied'][]             = (int) $entry['id'];
+			// A new post (create-content, import-post) has its ID only now: the caller needs it for the next step.
+			if ( empty( $entry['target']['post'] ) && $operations[ $index ]['applied']['post'] && isset( $result['target']['post'] ) ) {
+				$report['created'][] = array(
+					'operation' => (int) $entry['id'],
+					'post'      => $operations[ $index ]['applied']['post'],
+					'type'      => (string) get_post_type( $operations[ $index ]['applied']['post'] ),
+					'title'     => html_entity_decode( get_the_title( $operations[ $index ]['applied']['post'] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				);
+			}
 		}
 		$open            = count( array_filter( $operations, static fn( array $entry ): bool => ! isset( $entry['applied'] ) ) );
 		$report['state'] = match ( true ) {

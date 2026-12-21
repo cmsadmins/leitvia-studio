@@ -217,7 +217,7 @@ final class Status {
 	 *
 	 * @param string $ref Pattern reference.
 	 */
-	private static function content( string $ref ): string {
+	public static function content( string $ref ): string {
 		if ( str_starts_with( $ref, 'pattern:' ) ) {
 			$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( substr( $ref, 8 ) );
 			return (string) ( $pattern['content'] ?? '' );

@@ -30,11 +30,13 @@ final class Packages {
 	 * Registers the five abilities. Runs on leitvia_studio_init.
 	 */
 	public static function register(): void {
-		$id     = array(
+		$id = array(
 			'type'        => 'integer',
 			'minimum'     => 1,
 			'description' => __( 'Change package ID.', 'leitvia-studio' ),
 		);
+		// The writes name a package as package in their results, so package is the same ID as id.
+		$alias  = array( 'description' => __( 'Change package ID, the same as id.', 'leitvia-studio' ) ) + $id;
 		$object = array(
 			'type'       => 'object',
 			'properties' => array(
@@ -108,6 +110,7 @@ final class Packages {
 				'type'                 => 'object',
 				'properties'           => array(
 					'id'         => $id,
+					'package'    => $alias,
 					'summary'    => array(
 						'type'        => 'boolean',
 						'default'     => false,
@@ -122,7 +125,6 @@ final class Packages {
 						'description' => __( 'IDs of the operations to return, all by default.', 'leitvia-studio' ),
 					),
 				),
-				'required'             => array( 'id' ),
 				'additionalProperties' => false,
 			),
 			array(
@@ -134,20 +136,20 @@ final class Packages {
 					),
 				),
 			) + $object,
-			static fn( $input ) => self::own( (int) ( $input['id'] ?? 0 ) ) ?? self::detail( (int) $input['id'], ! empty( $input['summary'] ), array_map( 'intval', (array) ( $input['operations'] ?? array() ) ) ),
+			static fn( $input ) => self::own( self::id( $input ) ) ?? self::detail( self::id( $input ), ! empty( $input['summary'] ), array_map( 'intval', (array) ( $input['operations'] ?? array() ) ) ),
 			details: __( 'Returns a change package with its operations: status, the post each applied operation wrote, conflicts and, for open operations, a block diff against the current state (per block added, removed, moved or changed with text before and after, for a block without text its label, address or image, and the changed attributes with their values in attrs; a value with keys such as the content model one entry per changed key, whole). applied.post is the ID a new post got, applied.hash its hash after the write. A large package reads in two steps: summary true gives each operation with target, status, level, findings and the number of changes (changes) instead of the diff, operations with IDs gives the full diff of those only. preview is the link to the changed page with the open operations applied: it shows them only to a person logged in who may edit that page, a visitor without login goes to the login first; send the diff to anyone else.', 'leitvia-studio' )
 		);
 		self::write(
 			'leitvia/apply-package',
 			__( 'Apply change package', 'leitvia-studio' ),
-			__( 'Applies the open operations of a change package, all or the listed ones. Find the package with leitvia/list-packages and check its diff with leitvia/get-package first. Each operation checks its base hash; one whose target changed stays open with a conflict, the others are written with snapshot and audit entry. Agents may only apply operations whose autonomy level is autonomous.', 'leitvia-studio' ),
+			__( 'Applies the open operations of a change package, all or the listed ones. Find the package with leitvia/list-packages and check its diff with leitvia/get-package first. Each operation checks its base hash; one whose own fields changed since it was written stays open with a conflict, the others are written with snapshot and audit entry. Agents may only apply operations whose autonomy level is autonomous.', 'leitvia-studio' ),
 			true,
 			$id,
 			static function ( array $input ) {
 				$only = array_map( 'intval', (array) ( $input['operations'] ?? array() ) );
 				// A rolled back package or step comes back only by a person; Packages::apply() checks it again under its lock.
-				return self::guard( (int) $input['id'], static fn( array $entry ): bool => ! isset( $entry['applied'] ) && ( ! $only || in_array( (int) $entry['id'], $only, true ) ) )
-					?? Store::apply( (int) $input['id'], $only, Gateway::person_decides() || Gateway::agent_decides() );
+				return self::guard( self::id( $input ), static fn( array $entry ): bool => ! isset( $entry['applied'] ) && ( ! $only || in_array( (int) $entry['id'], $only, true ) ) )
+					?? Store::apply( self::id( $input ), $only, Gateway::person_decides() || Gateway::agent_decides() );
 			}
 		);
 		self::write(
@@ -156,7 +158,7 @@ final class Packages {
 			__( 'Rejects an open or partly applied change package. Its open operations stay unwritten and their waiting files are deleted, operations already applied stay. Use it for your own package when a run took a wrong turn; users with manage_options may reject any package. The package stays with the state rejected and the audit log keeps the call. It cannot be undone, so build the change again with a new package key.', 'leitvia-studio' ),
 			false,
 			$id,
-			static fn( array $input ) => self::own( (int) $input['id'] ) ?? Store::reject( (int) $input['id'] )
+			static fn( array $input ) => self::own( self::id( $input ) ) ?? Store::reject( self::id( $input ) )
 		);
 		self::write(
 			'leitvia/rollback',
@@ -164,7 +166,7 @@ final class Packages {
 			__( 'Rolls back the applied operations of a change package from their snapshots. Package IDs come from leitvia/list-packages. If anyone changed a target since, nothing is rolled back and leitvia_rollback_conflict lists both hashes and the diff. Agents may only roll back operations whose autonomy level is autonomous.', 'leitvia-studio' ),
 			false,
 			$id,
-			static fn( array $input ) => self::guard( (int) $input['id'], static fn( array $entry ): bool => isset( $entry['applied'] ) ) ?? Store::rollback( (int) $input['id'] )
+			static fn( array $input ) => self::guard( self::id( $input ), static fn( array $entry ): bool => isset( $entry['applied'] ) ) ?? Store::rollback( self::id( $input ) )
 		);
 	}
 
@@ -243,7 +245,8 @@ final class Packages {
 					'enum' => Store::STATES,
 				),
 				'applied'     => $ids + array( 'description' => __( 'apply-package: IDs of the operations applied; leitvia/get-package shows the post and hash each one left.', 'leitvia-studio' ) ),
-				'conflicts'   => $objects + array( 'description' => __( 'apply-package: operations whose target changed since, with base_hash and current_hash; they stay open.', 'leitvia-studio' ) ),
+				'created'     => $objects + array( 'description' => __( 'apply-package: the posts the operations created (create-content, import-post), each with operation, post (the new ID), type and title.', 'leitvia-studio' ) ),
+				'conflicts'   => $objects + array( 'description' => __( 'apply-package: operations whose own fields changed since, with base_hash, current_hash and fields (the fields and meta keys that changed); they stay open.', 'leitvia-studio' ) ),
 				'errors'      => $objects + array( 'description' => __( 'apply-package: operations that failed, with code, message and findings; they stay open.', 'leitvia-studio' ) ),
 				'rolled_back' => $ids + array( 'description' => __( 'rollback: IDs of the operations rolled back.', 'leitvia-studio' ) ),
 			),
@@ -297,10 +300,21 @@ final class Packages {
 	private static function input( array $id ): array {
 		return array(
 			'type'                 => 'object',
-			'properties'           => array( 'id' => $id ),
-			'required'             => array( 'id' ),
+			'properties'           => array(
+				'id'      => $id,
+				'package' => array( 'description' => __( 'Change package ID, the same as id.', 'leitvia-studio' ) ) + $id,
+			),
 			'additionalProperties' => false,
 		);
+	}
+
+	/**
+	 * The package ID of the input: id, or package as the writes name it in their results; 0 without either.
+	 *
+	 * @param mixed $input Input.
+	 */
+	private static function id( $input ): int {
+		return is_array( $input ) ? (int) ( $input['id'] ?? $input['package'] ?? 0 ) : 0;
 	}
 
 	/**
@@ -309,6 +323,9 @@ final class Packages {
 	 * @param int $id Package ID.
 	 */
 	private static function own( int $id ): ?\WP_Error {
+		if ( $id < 1 ) {
+			return Rejection::make( 'leitvia_invalid_input', __( 'Send id, the ID of the change package from leitvia/list-packages or from package in the result of a write.', 'leitvia-studio' ), 422, 'id', array(), 'leitvia/list-packages', 'once' );
+		}
 		if ( '' === Store::state( $id ) ) {
 			return Store::unknown( $id );
 		}
@@ -343,7 +360,7 @@ final class Packages {
 		}
 		return Rejection::make(
 			'leitvia_needs_human',
-			__( 'A person has to decide on these operations: open the link in inbox and apply them in the WordPress admin. A call with an application password or over MCP never counts as a person, also for an administrator. Apply only operations whose area is autonomous for you.', 'leitvia-studio' ),
+			__( 'A person has to decide on these operations: signed in to the WordPress admin, they apply the package at the link in inbox, or they run wp leitvia package apply <ID> --user=<their login> on the server. An application password or MCP never counts as a person, also for an administrator. Apply only operations whose area is autonomous for you.', 'leitvia-studio' ),
 			403,
 			'autonomy',
 			array( 'package' => $id ),

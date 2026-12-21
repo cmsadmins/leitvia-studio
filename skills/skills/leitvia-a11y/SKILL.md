@@ -49,7 +49,7 @@ Ask which pages to check when the person did not say it; default is every publis
 | `content-contrast` | 1.4.3 | text role of a block on its ground (own, nearest around it, inverse for `is-style-inverse`) that is no pair of the contract and misses 4.5:1 |
 
 - `leitvia/get-tokens`: `contrast` lists the pairs of the active palette that miss their minimum. Hand the palette to the skill `leitvia-design`; do not change colors in content.
-- Public pages: run the [page check](references/page-check.md) over the scope, then check what the audit does not see, because it comes from the template or a plugin: `<html lang>` matches the language of the page, `<title>` names the page, exactly one `h1`, every `img` has `alt`, every link and button has a name, the skip link is the first focusable element.
+- Public pages: run the [page check](references/page-check.md) over the scope, then check what the audit does not see, because it comes from the template or a plugin: `<html lang>` matches the language of the page (a page whose text is in another language than the site, such as a German legal text on an English site, gets `language` of `leitvia/set-page-structure`, a BCP 47 tag such as `de`: its main region then carries that `lang`; a page in two languages keeps the language of the site and marks the other part with `leitviaLang` on its group, so the search of the site language still finds it), `<title>` names the page, exactly one `h1`, every `img` has `alt`, every link and button has a name, the skip link is the first focusable element.
 
 Keep this list: it is the "before" of your report.
 
@@ -82,7 +82,7 @@ A legal text: content and legal statements come from the person ([accessibility 
 
 - `leitvia_check_failed`: the write adds a finding or makes one worse; the message names it. Correct once.
 - `leitvia_stale_hash` on a second write to the same post: read `leitvia/get-page-outline` again and send its `hash`.
-- `leitvia_needs_human` from `leitvia/apply-package`: expected; `data.inbox` is the link for the person.
+- `leitvia_needs_human` from `leitvia/apply-package`: expected; the person opens `data.inbox` in the admin and selects Apply, or runs `wp leitvia package apply <id> --user=<their login>`.
 - A finding in header, footer or navigation: it sits in a template part; report it, a person decides.
 
 ## Report
@@ -97,13 +97,13 @@ End with the scope (pages, date, language) and the sentence that the report cove
 
 ## Escalation
 
-Stop and ask the person at these checkpoints, then continue with the answer:
+Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)), then continue with the answer or the state reached:
 
-- **Scope:** pages to check when the request does not say it.
-- **Link targets:** a link to `#` or a vague link whose target you cannot tell.
-- **AI for alt text:** before images go to the AI provider of the site.
-- **Package applied:** the person reviews and applies the package in the inbox.
-- **Accessibility statement:** facts and legal statements come from the person.
+- **Scope** (approval): pages to check when the request does not say it.
+- **Link targets** (approval): a link to `#` or a vague link whose target you cannot tell.
+- **AI for alt text** (approval): before images go to the AI provider of the site.
+- **Package applied** (state): the package is applied, by the person in the inbox or by a host that applies packages itself.
+- **Accessibility statement** (approval): facts and legal statements come from the person.
 
 ## Unattended
 

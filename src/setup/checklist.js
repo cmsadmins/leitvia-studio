@@ -1,6 +1,6 @@
 // The checklist after the setup (done page and page Start) as rows of the StatusList. A missing address leaves the row
 // without a link.
-import { __ } from '@wordpress/i18n';
+import { __, _x } from '@wordpress/i18n';
 
 /**
  * @param {Object} urls         { home, imprint, privacy }: edit addresses of the pages, '' for a page that is not there.
@@ -16,7 +16,7 @@ export function checklistRows( { home = '', imprint = '', privacy = '' } ) {
 		title: __( 'to do', 'leitvia-studio' ),
 		text,
 		link,
-		linkText: link ? __( 'Open', 'leitvia-studio' ) : '',
+		linkText: link ? _x( 'Open', 'link to a page', 'leitvia-studio' ) : '',
 	} );
 	return [
 		row(

@@ -95,11 +95,11 @@ After the person applied the activation:
 
 ## Escalation
 
-Stop and wait for the person at each of these checkpoints. Report the values, the computed ratios and the exact question.
+Stop at each of these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)). Report the values, the computed ratios and the exact question.
 
-1. **Brand confirmed:** colors with their use, fonts, radii, spacing and logo come from the source the person named.
-2. **Contrast correction accepted:** you changed a brand value to meet a contrast pair; the person agrees to the new value (or the second attempt failed and you show both finding lists).
-3. **Package applied:** the person applied the package with the token set, and later the package with the activation, in the inbox of Leitvia Studio.
+1. **Brand confirmed** (approval): colors with their use, fonts, radii, spacing and logo come from the source the person named.
+2. **Contrast correction accepted** (approval): you changed a brand value to meet a contrast pair; the person agrees to the new value (or the second attempt failed and you show both finding lists).
+3. **Package applied** (state): the package with the token set, and later the one with the activation, is applied, by the person in the inbox of Leitvia Studio or by a host that applies packages itself.
 
 ## Unattended
 

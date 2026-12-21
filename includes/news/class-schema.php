@@ -377,7 +377,8 @@ final class Schema {
 	/**
 	 * BreadcrumbList from the breadcrumbs the page shows, so both name the same trail; null when the page shows none
 	 * or a single item. The current page has no link on screen; here it carries its own address, as the computed trail
-	 * does, so a reader that requires item on every entry takes the list.
+	 * does, so a reader that requires item on every entry takes the list. A step without a link before the last (a
+	 * group without a page of its own, Cluster::CRUMB_GROUP_META) is text on screen only and stays out.
 	 *
 	 * @return array<string, mixed>|null
 	 */
@@ -385,8 +386,9 @@ final class Schema {
 		$items  = array();
 		$object = get_queried_object();
 		$here   = $object instanceof WP_Post ? (string) get_permalink( $object ) : ( $object instanceof WP_Term ? self::term_link( $object ) : '' );
-		foreach ( self::$trail as $crumb ) {
-			$name = is_array( $crumb ) ? self::text( (string) ( $crumb['label'] ?? '' ) ) : '';
+		$end    = array_key_last( self::$trail );
+		foreach ( self::$trail as $index => $crumb ) {
+			$name = is_array( $crumb ) && ( $index === $end || '' !== (string) ( $crumb['url'] ?? '' ) ) ? self::text( (string) ( $crumb['label'] ?? '' ) ) : '';
 			if ( '' !== $name ) {
 				$items[] = array(
 					'@type'    => 'ListItem',
@@ -467,6 +469,11 @@ final class Schema {
 	 * @param WP_Post $post Post.
 	 */
 	public static function locale( WP_Post $post ): string {
+		// A page whose text is in another language than the site names it (set-page-structure language).
+		$tag = \LeitviaStudio\Seo\Content_Language::of( $post->ID );
+		if ( '' !== $tag ) {
+			return str_replace( '-', '_', $tag );
+		}
 		$locale = function_exists( 'pll_get_post_language' ) ? pll_get_post_language( $post->ID, 'locale' ) : '';
 		return is_string( $locale ) && '' !== $locale ? $locale : get_locale();
 	}

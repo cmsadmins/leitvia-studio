@@ -14,6 +14,16 @@
 				1
 			]
 		},
+		"adoptedPostTypes": {
+			"type": "array",
+			"maxItems": 20,
+			"uniqueItems": true,
+			"description": "Public post types of other plugins (with show_in_rest) that AI abilities list and change without registering them again: content, SEO, template of an entry and the templates single-<type> and archive-<type>. New entries come from the plugin that registers the type.",
+			"items": {
+				"type": "string",
+				"pattern": "^[a-z0-9_-]{1,20}$"
+			}
+		},
 		"postTypes": {
 			"type": "object",
 			"additionalProperties": false,
@@ -37,6 +47,31 @@
 							"minLength": 1,
 							"maxLength": 100,
 							"pattern": "^[^<>]*$"
+						},
+						"languageLabels": {
+							"type": "object",
+							"description": "With Polylang: label and singularLabel per language slug (de, fr) for the pages of that language: breadcrumbs, archive title, document title, facts and structured data. A language or key without its own keeps label and singularLabel; the admin too.",
+							"additionalProperties": false,
+							"patternProperties": {
+								"^[a-z][a-z0-9_-]{1,9}$": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"label": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 100,
+											"pattern": "^[^<>]*$"
+										},
+										"singularLabel": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 100,
+											"pattern": "^[^<>]*$"
+										}
+									}
+								}
+							}
 						},
 						"description": {
 							"type": "string",
@@ -62,6 +97,18 @@
 						"withFront": {
 							"type": "boolean",
 							"description": "Only with public: addresses start with the prefix of the post permalinks, such as /blog/. Off by default."
+						},
+						"keepPages": {
+							"type": "boolean",
+							"description": "Only with public: a published page keeps an address of the type (the base and the paths below it) until an entry of the type with that path is published, so a section of a migrated site moves over one page at a time. Off by default."
+						},
+						"hideKeptPages": {
+							"type": "boolean",
+							"description": "Only with keepPages, on any type such as one of a building block: the site search leaves out the published pages at the base and below it, with Polylang those of each language, so it finds the new entries and not the old pages they replace; the pages keep their addresses. Off by default."
+						},
+						"entryFacts": {
+							"type": "boolean",
+							"description": "Whether the page of an entry lists its fields, terms and relations before its content when the content has no facts list of its own. On by default; false for a type whose content starts with its own hero or whose template shows the facts."
 						},
 						"hierarchical": {
 							"type": "boolean"
@@ -345,6 +392,31 @@
 							"minLength": 1,
 							"maxLength": 100,
 							"pattern": "^[^<>]*$"
+						},
+						"languageLabels": {
+							"type": "object",
+							"description": "With Polylang: label and singularLabel per language slug (de, fr) for the pages of that language: breadcrumbs, archive title, document title, facts and structured data. A language or key without its own keeps label and singularLabel; the admin too.",
+							"additionalProperties": false,
+							"patternProperties": {
+								"^[a-z][a-z0-9_-]{1,9}$": {
+									"type": "object",
+									"additionalProperties": false,
+									"properties": {
+										"label": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 100,
+											"pattern": "^[^<>]*$"
+										},
+										"singularLabel": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 100,
+											"pattern": "^[^<>]*$"
+										}
+									}
+								}
+							}
 						},
 						"description": {
 							"type": "string",

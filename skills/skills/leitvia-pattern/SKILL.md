@@ -72,7 +72,7 @@ Every new pattern and variant starts with Lab status `draft` and version 0.1.0. 
 ## Verification
 
 - `leitvia/get-page-outline` with `post` set to the `target.post` of the write: type `wp_block`, status, title and the block tree.
-- A page can use it only after a person approved it in the Lab ([read before write](../../handbook/README.md#read-before-write)); until then `leitvia/check-composition` counts it as `unknownPattern`, after it with the composition of the pattern it varies. Say so in your report instead of working around it.
+- A page can use it only after a person approved it in the Lab ([read before write](../../handbook/README.md#read-before-write)); until then `leitvia/check-composition` names it `pendingPattern` (no points off) and `leitvia/audit-site` lists it in `leitvia/pattern-approval` with the `url` of the filtered Pattern Lab. Agents cannot approve: give the person that link in your report, never work around it.
 - `leitvia/list-patterns` lists the Lab patterns after those of the theme and of Studio, as `block:<ID>` with `status`, `version` and `hash`.
 
 ## Failure modes / debugging
@@ -88,12 +88,12 @@ Pattern ID, title, `mode` of the write, which rules you followed for colors and 
 
 ## Escalation
 
-Stop and ask the person at these checkpoints, then continue with the answer:
+Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task)), then continue with the answer or the state reached:
 
-- **Need confirmed:** no existing pattern or edit covers the section.
-- **Fixed texts and images:** texts and images that will stay in the pattern on every page come from the person.
-- **Review in the Lab:** the person reviews the draft, moves it to review and approves it. Do not use a draft pattern on live pages before that.
-- **Deprecated without replacement:** `leitvia_no_replacement`.
+- **Need confirmed** (approval): no existing pattern or edit covers the section.
+- **Fixed texts and images** (approval): texts and images that will stay in the pattern on every page come from the person.
+- **Review in the Lab** (person): the person approves the draft in the Pattern Lab, one by one or all at once, from the link of `leitvia/pattern-approval`. Do not use a draft pattern on live pages before that.
+- **Deprecated without replacement** (approval): `leitvia_no_replacement`.
 
 ## Unattended
 

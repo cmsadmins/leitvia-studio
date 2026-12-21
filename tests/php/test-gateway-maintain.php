@@ -1674,6 +1674,128 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An FAQ of the block leitvia/faq into the pattern leitvia/content-faq with carry: six questions move over as pairs
+	 * with their answers (two paragraphs, a list), none slips to the question before (the intro paragraph of the pattern
+	 * has no counterpart) and none drops for the five of the pattern; the first stays open, answers get its text style.
+	 */
+	public function test_replace_pattern_carries_faq_pairs(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$details = '';
+		foreach ( range( 1, 6 ) as $n ) {
+			$answer   = 3 === $n
+				? '<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item --><li>Answer 3</li><!-- /wp:list-item --></ul><!-- /wp:list -->'
+				: self::paragraph( 'Answer ' . $n ) . ( 2 === $n ? self::paragraph( 'Answer 2 more' ) : '' );
+			$details .= '<!-- wp:details --><details class="wp-block-details"><summary>Question ' . $n . '?</summary>' . $answer . '</details><!-- /wp:details -->';
+		}
+		$page   = $this->page( '<!-- wp:group --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">Our questions</h2><!-- /wp:heading --><!-- wp:leitvia/faq --><div class="wp-block-leitvia-faq">' . $details . '</div><!-- /wp:leitvia/faq --></div><!-- /wp:group -->' );
+		$result = $this->assert_ok(
+			self::call(
+				'leitvia/replace-pattern',
+				$page,
+				array(
+					'post'    => $page,
+					'block'   => 'p:0',
+					'pattern' => 'leitvia/content-faq',
+				)
+			)
+		);
+		$this->assertStringNotContainsString( 'did not move over', (string) ( $result['notice'] ?? '' ) );
+		$found = array();
+		foreach ( new \RecursiveIteratorIterator( new \RecursiveArrayIterator( parse_blocks( get_post_field( 'post_content', $page ) ) ), \RecursiveIteratorIterator::SELF_FIRST ) as $block ) {
+			if ( is_array( $block ) && 'core/details' === ( $block['blockName'] ?? '' ) ) {
+				$found[] = $block;
+			}
+		}
+		$this->assertCount( 6, $found );
+		foreach ( $found as $at => $block ) {
+			$n = $at + 1;
+			$this->assertStringContainsString( '<summary>Question ' . $n . '?</summary>', $block['innerContent'][0] );
+			$this->assertStringContainsString( 'Answer ' . $n, serialize_blocks( $block['innerBlocks'] ), 'answer ' . $n . ' under question ' . $n );
+			$this->assertStringNotContainsString( 'Answer ' . ( $n + 1 ), serialize_blocks( $block['innerBlocks'] ) );
+		}
+		$this->assertMatchesRegularExpression( '/<details\b[^>]*\sopen[\s>]/', $found[0]['innerContent'][0] );
+		$this->assertDoesNotMatchRegularExpression( '/<details\b[^>]*\sopen[\s>]/', $found[1]['innerContent'][0] );
+		$this->assertCount( 2, $found[1]['innerBlocks'] );
+		$this->assertSame( 'core/list', $found[2]['innerBlocks'][0]['blockName'] );
+		$this->assertStringContainsString( 'has-ink-muted-color', $found[0]['innerBlocks'][0]['innerHTML'] );
+		$this->assertStringContainsString( 'Our questions</h2>', get_post_field( 'post_content', $page ) );
+	}
+
+	/**
+	 * A height on an image of a saved template part (the logo of a mega menu panel) is written with mode live; the same
+	 * edit again writes nothing, and its mode unchanged comes with a notice that the part holds the value already.
+	 */
+	public function test_template_part_image_height_then_unchanged(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$part = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_template_part',
+				'post_name'    => 'mega-menu-probe',
+				'post_status'  => 'publish',
+				'post_content' => wp_slash( \LeitviaStudio\Gateway\Block_Edit::pattern_content( 'leitvia-studio/mega-menu-image-entries' ) ),
+			)
+		);
+		wp_set_object_terms( $part, get_stylesheet(), 'wp_theme' );
+		wp_set_object_terms( $part, 'mega-menu', 'wp_template_part_area' );
+		$find  = static function ( array $blocks, string $prefix ) use ( &$find ): string {
+			foreach ( array_values( array_filter( $blocks, static fn( array $block ): bool => null !== $block['blockName'] ) ) as $at => $block ) {
+				$path = 'core/image' === $block['blockName'] ? $prefix . $at : $find( (array) $block['innerBlocks'], $prefix . $at . '.' );
+				if ( '' !== $path ) {
+					return $path;
+				}
+			}
+			return '';
+		};
+		$image = $find( parse_blocks( get_post_field( 'post_content', $part ) ), 'p:' );
+		$this->assertNotSame( '', $image, 'part ' . wp_json_encode( $part ) . ': ' . get_post_field( 'post_content', $part ) );
+		$edit = static fn() => wp_get_ability( 'leitvia/update-template-part' )->execute(
+			array(
+				'part'      => 'mega-menu-probe',
+				'edits'     => array(
+					array(
+						'block'      => $image,
+						'attributes' => array( 'height' => '1.5rem' ),
+					),
+				),
+				'base_hash' => Hashes::document( $part ),
+			)
+		);
+		$this->assertSame( 'live', $this->assert_ok( $edit() )['mode'] );
+		$this->assertStringContainsString( '"height":"1.5rem"', get_post_field( 'post_content', $part ) );
+		$again = $this->assert_ok( $edit() );
+		$this->assertSame( 'unchanged', $again['mode'] );
+		$this->assertStringContainsString( 'already holds these values', (string) ( $again['notice'] ?? '' ) );
+	}
+
+	/**
+	 * Texts of the old section without a place in the new pattern are named in the notice, not dropped silently.
+	 */
+	public function test_replace_pattern_names_texts_without_place(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$texts  = implode( '', array_map( array( self::class, 'paragraph' ), array( 'Our lead', 'Second extra', 'Third extra', 'Fourth extra', 'Fifth extra' ) ) );
+		$page   = $this->page( '<!-- wp:group --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">Our offer</h2><!-- /wp:heading -->' . $texts . '</div><!-- /wp:group -->' );
+		$result = $this->assert_ok(
+			self::call(
+				'leitvia/replace-pattern',
+				$page,
+				array(
+					'post'    => $page,
+					'block'   => 'p:0',
+					'pattern' => 'leitvia/cta-banner',
+					'edits'   => array(
+						array(
+							'block' => 'p:0.0.1.1.0',
+							'url'   => '/contact/',
+						),
+					),
+				)
+			)
+		);
+		$this->assertStringContainsString( '"Fifth extra"', (string) ( $result['notice'] ?? '' ), (string) wp_json_encode( $result ) );
+		$this->assertStringNotContainsString( '"Our lead"', (string) ( $result['notice'] ?? '' ) );
+	}
+
+	/**
 	 * A section back into its own pattern with carry: a group of the pattern the old section has no counterpart for
 	 * (the key figure of the timeline) goes as a whole instead of a rejection, and stays with the texts of edits that
 	 * name its blocks by the path IDs of the pattern outline (leitvia/get-pattern).

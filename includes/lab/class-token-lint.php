@@ -131,8 +131,9 @@ final class Token_Lint {
 	}
 
 	/**
-	 * Preset slugs the active theme has, by type: the roles of the contract, its coreAliases and the extra surfaces of
-	 * the token set; empty without a contract.
+	 * Preset slugs the active theme has, by type: the roles of the contract, its coreAliases, the extra surfaces of the
+	 * token set and the optional roles a block may take as a color (Block_Edit::SOFT_COLORS, the theme gives them their
+	 * fallback); empty without a contract.
 	 *
 	 * @return array<string, list<string>>
 	 */
@@ -145,7 +146,7 @@ final class Token_Lint {
 		foreach ( $contract->core_aliases() as $type => $aliases ) {
 			$known[ $type ] = array_merge( $known[ $type ] ?? array(), array_map( 'strval', array_keys( $aliases ) ) );
 		}
-		$known['color'] = array_merge( $known['color'] ?? array(), \LeitviaStudio\Gateway\Block_Edit::extra_surfaces() );
+		$known['color'] = array_merge( $known['color'] ?? array(), \LeitviaStudio\Gateway\Block_Edit::extra_surfaces(), array_values( \LeitviaStudio\Gateway\Block_Edit::SOFT_COLORS ) );
 		return $known;
 	}
 

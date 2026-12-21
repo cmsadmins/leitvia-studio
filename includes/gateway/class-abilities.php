@@ -25,6 +25,63 @@ final class Abilities {
 	private static bool $batching = false;
 
 	/**
+	 * A rejected input of a Leitvia ability names every required property it lacks, not only the first one the schema
+	 * check of core stops at, so an agent fixes a call (a section, an insert, a frame) in one round. Filter
+	 * wp_ability_validate_input; other results stay as they are.
+	 *
+	 * @param true|\WP_Error $valid Result of the schema check.
+	 * @param mixed          $input Input.
+	 * @param string         $name  Ability name.
+	 * @return true|\WP_Error
+	 */
+	public static function all_missing( $valid, $input, $name ) {
+		$ability = is_wp_error( $valid ) && str_starts_with( (string) $name, 'leitvia' ) && function_exists( 'wp_get_ability' ) ? wp_get_ability( (string) $name ) : null;
+		$missing = $ability ? self::missing( $input, (array) $ability->get_input_schema(), 'input' ) : array();
+		if ( count( $missing ) < 2 ) {
+			return $valid;
+		}
+		return new \WP_Error(
+			'ability_invalid_input',
+			/* translators: 1: ability name, 2: list of properties such as input[sections][0][pattern] */
+			sprintf( __( 'Ability "%1$s" has invalid input. These required properties are missing: %2$s.', 'leitvia-studio' ), $name, implode( ', ', $missing ) ),
+			array( 'missing' => $missing )
+		);
+	}
+
+	/**
+	 * Paths of the required properties a value lacks, through objects and lists of its schema.
+	 *
+	 * @param mixed                $value  Value.
+	 * @param array<string, mixed> $schema JSON schema.
+	 * @param string               $path   Path of the value.
+	 * @return list<string>
+	 */
+	private static function missing( $value, array $schema, string $path ): array {
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+		if ( array_is_list( $value ) && isset( $schema['items'] ) && is_array( $schema['items'] ) ) {
+			$found = array();
+			foreach ( $value as $index => $item ) {
+				$found = array_merge( $found, self::missing( $item, $schema['items'], $path . '[' . $index . ']' ) );
+			}
+			return $found;
+		}
+		$found = array();
+		foreach ( (array) ( $schema['required'] ?? array() ) as $key ) {
+			if ( ! array_key_exists( (string) $key, $value ) ) {
+				$found[] = $path . '[' . $key . ']';
+			}
+		}
+		foreach ( (array) ( $schema['properties'] ?? array() ) as $key => $property ) {
+			if ( isset( $value[ $key ] ) && is_array( $property ) ) {
+				$found = array_merge( $found, self::missing( $value[ $key ], $property, $path . '[' . $key . ']' ) );
+			}
+		}
+		return $found;
+	}
+
+	/**
 	 * Registers a read ability in the group read. Call on leitvia_studio_init.
 	 *
 	 * @param string               $name          Ability name, leitvia/<name>.
@@ -194,6 +251,10 @@ final class Abilities {
 		}
 		// A notice may also be a callable, read after the change ran (update-block, Block_Edit::notices()).
 		$notice = is_callable( $parts['notice'] ?? null ) ? (string) ( $parts['notice'] )() : (string) ( $parts['notice'] ?? '' );
+		// Unchanged is no failure: an earlier write (or an applied package) set the same values already.
+		if ( 'unchanged' === $result['mode'] ) {
+			$notice = trim( $notice . ' ' . __( 'Nothing to write: the target already holds these values, for example from an earlier call or an applied change package. Read it again to see them.', 'leitvia-studio' ) );
+		}
 		// A host that lets the agent decide (Gateway::agent_decides()) gets the change at once, unless the caller collects
 		// it in a package of its own key; the package stays for leitvia/rollback.
 		if ( 'package' === $result['mode'] && $result['package'] && '' === (string) ( $input['package'] ?? '' ) && Gateway::agent_decides() ) {
@@ -279,7 +340,8 @@ final class Abilities {
 		$key     = $collect ? substr( str_replace( '/', '-', $name ) . '-' . wp_generate_password( 12, false ), 0, 64 ) : $key;
 		$applied = 0;
 		$failed  = null;
-		$run     = static function () use ( $name, $batch, $key, &$applied, &$failed ): array {
+		$notices = array();
+		$run     = static function () use ( $name, $batch, $key, &$applied, &$failed, &$notices ): array {
 			$items  = array();
 			$hashes = array();
 			foreach ( $batch as $parts ) {
@@ -292,6 +354,8 @@ final class Abilities {
 				$seen   = (int) ( $parts['target']['post'] ?? 0 ) . ':' . $base;
 				$op     = new Operation( $name, (string) ( $parts['area'] ?? '' ), (array) ( $parts['target'] ?? array() ), $hashes[ $seen ] ?? $base, $parts['change'], array_values( (array) ( $parts['kinds'] ?? array() ) ), $key );
 				$result = Pipeline::run( $op );
+				// A notice may be a callable, read right after its operation ran (update-content, Block_Edit::notices()).
+				$notices[] = is_callable( $parts['notice'] ?? null ) ? (string) ( $parts['notice'] )() : (string) ( $parts['notice'] ?? '' );
 				if ( is_wp_error( $result ) ) {
 					$failed  = $failed ?? $result;
 					$items[] = self::item_error( $result );
@@ -343,7 +407,7 @@ final class Abilities {
 				$modes[] = 'live';
 			}
 		}
-		$notices = array_filter( array_map( static fn( $parts ): string => is_array( $parts ) ? (string) ( $parts['notice'] ?? '' ) : '', $batch ) );
+		$notices = array_filter( $notices );
 		$details = array_merge( ...array_map( static fn( $parts ): array => is_array( $parts ) ? array_values( (array) ( $parts['notices'] ?? array() ) ) : array(), $batch ) );
 		return ( $notices ? array( 'notice' => implode( ' ', $notices ) ) : array() ) + ( $details ? array( 'notices' => $details ) : array() ) + array(
 			'mode'     => match ( true ) {

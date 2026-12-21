@@ -46,9 +46,16 @@ final class Table_Of_Contents {
 	private static array $handed = array();
 
 	/**
+	 * True while fill() renders the table of contents into the place of a template.
+	 *
+	 * @var bool
+	 */
+	private static bool $placing = false;
+
+	/**
 	 * Entries per post and levels.
 	 *
-	 * @var array<string, array<int, array{level: int, text: string, id: string, own: bool, part: int}>>
+	 * @var array<string, array<int, array{level: int, text: string, label: string, id: string, own: bool, part: int}>>
 	 */
 	private static array $cache = array();
 
@@ -103,14 +110,24 @@ final class Table_Of_Contents {
 		$companion = 'companion' === ( $attributes['display'] ?? 'inline' );
 		$title     = sprintf( '<h2 id="%1$s" class="wp-block-leitvia-table-of-contents__title">%2$s</h2>', esc_attr( $title_id ), esc_html__( 'On this page', 'leitvia-studio' ) );
 		$count     = count( $entries );
-		// A long list starts closed: the title and the number of sections open it, the list works as before.
-		$inline = $count < self::COLLAPSE_FROM ? $title . $list : sprintf(
+		$total     = esc_html(
+			/* translators: %d: number of sections listed in the table of contents. */
+			sprintf( _n( '%d section', '%d sections', $count, 'leitvia-studio' ), $count )
+		);
+		// A long list starts closed: the title and the number of sections open it, the list works as before. In the
+		// place of a template (fill()) the title stays above: closed below 782 px, where the columns stack, and the
+		// same list open beside the text from there, by CSS alone (only one of the two is displayed).
+		$inline = $count < self::COLLAPSE_FROM ? $title . $list : ( self::$placing ? sprintf(
+			'%1$s<details class="wp-block-leitvia-table-of-contents__details is-narrow"><summary><span class="wp-block-leitvia-table-of-contents__total">%2$s</span></summary>%3$s</details>%3$s',
+			$title,
+			$total,
+			$list
+		) : sprintf(
 			'<details class="wp-block-leitvia-table-of-contents__details"><summary>%1$s <span class="wp-block-leitvia-table-of-contents__total">%2$s</span></summary>%3$s</details>',
 			$title,
-			/* translators: %d: number of sections listed in the table of contents. */
-			esc_html( sprintf( _n( '%d section', '%d sections', $count, 'leitvia-studio' ), $count ) ),
+			$total,
 			$list
-		);
+		) );
 		return sprintf(
 			'<nav %1$s>%2$s%3$s</nav>',
 			get_block_wrapper_attributes(
@@ -127,8 +144,8 @@ final class Table_Of_Contents {
 	/**
 	 * Entries as nested lists by level, empty without entries.
 	 *
-	 * @param \WP_Post                                                                      $post    Post.
-	 * @param array<int, array{level: int, text: string, id: string, own: bool, part: int}> $entries Entries.
+	 * @param \WP_Post                                                                                     $post    Post.
+	 * @param array<int, array{level: int, text: string, label: string, id: string, own: bool, part: int}> $entries Entries.
 	 */
 	private static function nested( \WP_Post $post, array $entries ): string {
 		$list  = '';
@@ -146,7 +163,7 @@ final class Table_Of_Contents {
 				$list .= '</li>';
 			}
 			$url   = self::link( $post, $entry['part'], $entry['id'] );
-			$list .= sprintf( '<li><a href="%1$s">%2$s</a>', '#' === $url[0] ? esc_attr( $url ) : esc_url( $url ), esc_html( $entry['text'] ) );
+			$list .= sprintf( '<li><a href="%1$s">%2$s</a>', '#' === $url[0] ? esc_attr( $url ) : esc_url( $url ), $entry['label'] );
 		}
 		return $list . str_repeat( '</li></ol>', count( $stack ) );
 	}
@@ -291,7 +308,8 @@ final class Table_Of_Contents {
 		if ( ! in_array( self::PLACE, explode( ' ', (string) ( $block['attrs']['className'] ?? '' ) ), true ) || ! empty( $block['innerBlocks'] ) || ! is_singular() ) {
 			return $content;
 		}
-		$toc = render_block(
+		self::$placing = true;
+		$toc           = render_block(
 			array(
 				'blockName'    => self::BLOCK,
 				'attrs'        => array(
@@ -303,7 +321,8 @@ final class Table_Of_Contents {
 				'innerContent' => array(),
 			)
 		);
-		$at  = strrpos( $content, '</' );
+		self::$placing = false;
+		$at            = strrpos( $content, '</' );
 		return '' === $toc || false === $at ? $content : substr_replace( $content, $toc, $at, 0 );
 	}
 
@@ -384,7 +403,7 @@ final class Table_Of_Contents {
 	 *
 	 * @param \WP_Post|int $post   Post or post ID; a post object may carry content not yet saved.
 	 * @param array<int>   $levels Heading levels.
-	 * @return array<int, array{level: int, text: string, id: string, own: bool, part: int}>
+	 * @return array<int, array{level: int, text: string, label: string, id: string, own: bool, part: int}>
 	 */
 	public static function entries( $post, array $levels ): array {
 		$post = get_post( $post );
@@ -407,7 +426,10 @@ final class Table_Of_Contents {
 			if ( ! $own ) {
 				// The id stays the one of a plain space, as before the text kept its non-breaking spaces.
 				$base = sanitize_title( str_replace( array( "\u{00A0}", "\u{202F}", "\u{2007}" ), ' ', $heading['text'] ) );
-				$base = ( '' === $base || str_contains( $base, '%' ) ) ? 'section' : $base;
+				// Signs without a Latin form (§, ¶, non-Latin scripts) come back percent-encoded: they drop out, the rest
+				// stays the slug; only a text of nothing else falls back to section.
+				$base = trim( (string) preg_replace( array( '/(?:%[0-9a-f]{2})+/', '/-{2,}/' ), array( '', '-' ), $base ), '-' );
+				$base = '' === $base ? 'section' : $base;
 				$id   = $base;
 				for ( $n = 2; isset( $used[ $id ] ); $n++ ) {
 					$id = $base . '-' . $n;
@@ -417,6 +439,7 @@ final class Table_Of_Contents {
 			$entries[] = array(
 				'level' => $heading['level'],
 				'text'  => $heading['text'],
+				'label' => self::label( $heading['html'] ),
 				'id'    => $id,
 				'own'   => $own,
 				'part'  => $heading['part'],
@@ -424,6 +447,35 @@ final class Table_Of_Contents {
 		}
 		self::$cache[ $key ] = $entries;
 		return $entries;
+	}
+
+	/**
+	 * Link text of an entry, escaped: the text of the heading with its inline code (code, kbd) kept as such, so the
+	 * typography of WordPress (wptexturize) leaves it as written, as in the heading: --json stays two hyphens.
+	 *
+	 * @param string $html Markup of the heading.
+	 */
+	private static function label( string $html ): string {
+		/**
+		 * Tag and text of each inline code, which the callback adds by reference.
+		 *
+		 * @var list<array{0: string, 1: string}> $codes
+		 */
+		$codes  = array();
+		$marked = preg_replace_callback(
+			'#<(code|kbd)\b[^>]*>(.*?)</\1>#is',
+			static function ( array $found ) use ( &$codes ): string {
+				$codes[] = array( strtolower( $found[1] ), Outline::plain( $found[2], false ) );
+				return "\u{E000}" . ( count( $codes ) - 1 ) . "\u{E001}";
+			},
+			$html
+		);
+		$label  = esc_html( Outline::plain( (string) $marked ) );
+		return ! $codes ? $label : (string) preg_replace_callback(
+			"/\u{E000}(\\d+)\u{E001}/u",
+			static fn( array $found ): string => isset( $codes[ (int) $found[1] ] ) ? sprintf( '<%1$s>%2$s</%1$s>', $codes[ (int) $found[1] ][0], esc_html( $codes[ (int) $found[1] ][1] ) ) : '',
+			$label
+		);
 	}
 
 	/**
@@ -437,10 +489,10 @@ final class Table_Of_Contents {
 	/**
 	 * Collects core/heading blocks, walking inner blocks, theme patterns (core/pattern) and synced patterns (core/block).
 	 *
-	 * @param array<int|string, array<string, mixed>>                            $blocks   Parsed blocks.
-	 * @param array<int, array{level: int, text: string, id: string, part: int}> $headings Collected headings.
-	 * @param array<string, bool>                                                $seen     Patterns on the current path, against loops.
-	 * @param int                                                                $part     Part of the post the blocks are in.
+	 * @param array<int|string, array<string, mixed>>                                          $blocks   Parsed blocks.
+	 * @param array<int, array{level: int, text: string, html: string, id: string, part: int}> $headings Collected headings.
+	 * @param array<string, bool>                                                              $seen     Patterns on the current path, against loops.
+	 * @param int                                                                              $part     Part of the post the blocks are in.
 	 */
 	private static function collect( array $blocks, array &$headings, array $seen, int $part ): void {
 		foreach ( $blocks as $block ) {
@@ -453,6 +505,7 @@ final class Table_Of_Contents {
 				$headings[] = array(
 					'level' => (int) ( $attrs['level'] ?? 2 ),
 					'text'  => Outline::plain( $html ),
+					'html'  => $html,
 					'id'    => $id,
 					'part'  => $part,
 				);

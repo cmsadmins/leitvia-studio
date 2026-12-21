@@ -1,7 +1,7 @@
 {
 	"usage": {
-		"useWhen": "A main navigation item with many sub pages or teasers that need a large panel. Create the panel with leitvia/update-template-part (part mega-menu-<name>, a pattern of megaMenu.patterns of leitvia/get-contract), then the item with leitvia/update-navigation (type mega, panel, url of the overview page).",
+		"useWhen": "A main navigation item with many sub pages or teasers that need a large panel. Create the panel with leitvia/update-template-part (part mega-menu-<name>, a pattern of megaMenu.patterns of leitvia/get-contract), then the item with leitvia/update-navigation (type mega, panel, url of the overview page). An item can show an image of the media library in place of its icon (attribute imageId, such as a product word mark); panels with entries of image, title and one line take the pattern leitvia-studio/mega-menu-image-entries.",
 		"avoidWhen": "Menus with a few sub pages; use a normal submenu of the navigation block.",
-		"a11y": "The item is a link to the overview page with a button beside it (aria-expanded, aria-controls) that opens the panel; Escape closes it and returns focus, hover opens only after a pause. Without JavaScript the panel links stay in the page and open with the focus. In the mobile overlay the panel and its column heads are an accordion. The icon is decorative."
+		"a11y": "The item is a link to the overview page with a button beside it (aria-expanded, aria-controls) that opens the panel; Escape closes it and returns focus, hover opens only after a pause. Without JavaScript the panel links stay in the page and open with the focus. In the mobile overlay the panel and its column heads are an accordion. The icon is decorative, so is an image beside the text; an image without a text is the whole label and its alt text names the link. A panel that renders nothing to see opens no panel, and a column head without entries gets no button in the overlay."
 	}
 }

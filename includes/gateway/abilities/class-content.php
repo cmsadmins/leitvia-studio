@@ -18,6 +18,7 @@ use LeitviaStudio\Gateway\Recipes;
 use LeitviaStudio\Gateway\Rejection;
 use LeitviaStudio\Gateway\Scope;
 use LeitviaStudio\Model\Entries;
+use LeitviaStudio\Model\Languages;
 use LeitviaStudio\Model\Model;
 use LeitviaStudio\Model\Registrar;
 
@@ -113,6 +114,10 @@ final class Content {
 						'type'        => 'string',
 						'description' => __( 'post, page or a post type of the content model.', 'leitvia-studio' ),
 					),
+					'type'           => array(
+						'type'        => 'string',
+						'description' => __( 'The same as post_type.', 'leitvia-studio' ),
+					),
 					'title'          => array(
 						'type'        => 'string',
 						'minLength'   => 1,
@@ -176,17 +181,27 @@ final class Content {
 						'description' => __( 'URLs of the sources of the text, stored with it.', 'leitvia-studio' ),
 					),
 					'seo'            => Seo::page_schema(),
+					'language'       => array(
+						'type'        => 'string',
+						'pattern'     => '^[a-z0-9_-]+$',
+						'description' => __( 'With Polylang: language slug, such as de.', 'leitvia-studio' ),
+					),
+					'translation_of' => array(
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'description' => __( 'With language: ID of the post it translates.', 'leitvia-studio' ),
+					),
 				),
-				'required'             => array( 'post_type', 'title' ),
+				'required'             => array( 'title' ),
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_create' ),
-			details: __( 'Creates a post, a page or an entry of the content model from block markup or patterns; base_hash is empty. Post types come from leitvia/get-content-model, sections work as in leitvia/compose-page. The content runs through the same checks as leitvia/update-content. Terms take IDs, names or slugs; a name no term has yet creates the term with the content, in categories at the top level and only for a user who may manage them, and in a change package it stays a name until the package is applied. Fields follow the content model; required fields must be set before publishing. rows fill the repeaters of an entry. The featured image needs alt text (leitvia/set-alt-text) or the decorative mark, or names the file of an image that waits in the same package from leitvia/add-media. The status is capped by the autonomy level. ai_generated adds a visible note to the text.', 'leitvia-studio' )
+			details: __( 'Creates a post, a page or an entry of the content model from block markup or patterns; base_hash is empty. Post types come from leitvia/get-content-model, sections work as in leitvia/compose-page. The content runs through the same checks as leitvia/update-content. Terms take IDs, names or slugs; a name no term has yet creates the term with the content, in categories at the top level and only for a user who may manage them, and in a change package it stays a name until the package is applied. Fields follow the content model; required fields must be set before publishing. rows fill the repeaters of an entry. The featured image needs alt text (leitvia/set-alt-text) or the decorative mark, or names the file of an image that waits in the same package from leitvia/add-media. The status is capped by the autonomy level. ai_generated adds a visible note to the text. With Polylang language and translation_of make it a translation.', 'leitvia-studio' )
 		);
 		Abilities::read(
 			'leitvia/list-content',
 			__( 'List content', 'leitvia-studio' ),
-			__( 'Lists posts, pages and entries of the content model, newest first, with ID, type, status, title, slug, dates, author, excerpt, terms, fields, rows, link, hash and the open package that waits for each. Filter by type, status, search text and dates. terms_of adds the terms of one taxonomy with their IDs, 500 per page. Only content agents may read.', 'leitvia-studio' ),
+			__( 'Lists posts, pages and entries of the content model, newest first, with ID, type, status, title, slug, dates, author, excerpt, terms, fields, rows, link, hash, the open package that waits for each and, if hierarchical, parent and path. With Polylang also language and translations. Filter by type, status, parent, language, search text and dates. terms_of adds the terms of one taxonomy with their IDs, 500 per page. Only content agents may read.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -194,11 +209,25 @@ final class Content {
 						'type'        => 'string',
 						'description' => __( 'One post type; empty for all content types.', 'leitvia-studio' ),
 					),
+					'type'         => array(
+						'type'        => 'string',
+						'description' => __( 'The same as post_type.', 'leitvia-studio' ),
+					),
 					'status'       => array(
 						'type' => 'string',
 						'enum' => array_merge( self::LIST_STATUSES, array( 'any' ) ),
 					),
 					'search'       => $search,
+					'parent'       => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'description' => __( 'Only the children of this page or entry, 0 for the top level.', 'leitvia-studio' ),
+					),
+					'language'     => array(
+						'type'        => 'string',
+						'pattern'     => '^[a-z0-9_-]+$',
+						'description' => __( 'With Polylang: only this language (slug).', 'leitvia-studio' ),
+					),
 					'since'        => array( 'description' => __( 'Only content modified after this date.', 'leitvia-studio' ) ) + $date,
 					'after'        => array( 'description' => __( 'Only content dated after this date.', 'leitvia-studio' ) ) + $date,
 					'limit'        => $limit,
@@ -271,7 +300,7 @@ final class Content {
 				)
 			),
 			static fn( $input ) => self::list( is_array( $input ) ? $input : array() ),
-			details: __( 'Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. Per item: ID, type, status, title, slug, date, modified, author (ID) and author_name as visitors see it, excerpt, terms, fields, rows of repeaters, link, hash and package. Filter by type, status, search text, modified since and published after a date. terms_of adds the terms of one taxonomy with their IDs (term_list), such as the categories for taxQuery of a query loop, 500 per page (terms_page, term_list_next), found by part of their name or slug (terms_search) or by their slugs (terms_slugs). Only content agents may read; no comments, users or form entries.', 'leitvia-studio' )
+			details: __( 'Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. Per item: ID, type, status, title, slug, date, modified, author (ID) and author_name as visitors see it, excerpt, terms, fields, rows of repeaters, link, hash and package. Filter by type, status, search text, modified since and published after a date. terms_of adds the terms of one taxonomy with their IDs (term_list), such as the categories for taxQuery of a query loop, 500 per page (terms_page, term_list_next), found by part of their name or slug (terms_search) or by their slugs (terms_slugs). Only content agents may read; no comments, users or form entries. With Polylang items carry language and translations (IDs by language).', 'leitvia-studio' )
 		);
 		Abilities::read(
 			'leitvia/list-media',
@@ -513,14 +542,37 @@ final class Content {
 	}
 
 	/**
-	 * Post types create-content writes and list-content lists: posts, pages and entry types of the content model, as far
-	 * as they are in scope.
+	 * Post types list-content lists and update-content changes: posts, pages, entry types of the content model and the
+	 * post types of other plugins it adopts, as far as they are in scope.
 	 *
 	 * @return list<string>
 	 */
 	public static function types(): array {
 		$model = array_filter( Registrar::post_types(), static fn( string $type ): bool => ! Registrar::is_repeater( $type ) );
-		return array_values( array_intersect( array_merge( array( 'post', 'page' ), $model ), Scope::post_types() ) );
+		return array_values( array_intersect( array_merge( array( 'post', 'page' ), $model, Scope::adopted() ), Scope::post_types() ) );
+	}
+
+	/**
+	 * The rejection of a post type create-content and import-post do not create, else null.
+	 *
+	 * @param string               $type   Post type.
+	 * @param array<string, mixed> $target Target of the rejection.
+	 */
+	public static function invalid_type( string $type, array $target ): ?\WP_Error {
+		if ( in_array( $type, Scope::adopted(), true ) ) {
+			return Block_Edit::invalid( 'post_type', __( 'This post type belongs to another plugin, which creates its entries: agents list and change them (leitvia/list-content, leitvia/update-content) but do not create them. A person creates the entry in that plugin.', 'leitvia-studio' ), $target, 'leitvia/list-content' );
+		}
+		return in_array( $type, self::creatable(), true ) ? null : Block_Edit::invalid( 'post_type', __( 'Use post, page or a post type of the content model that agents may change.', 'leitvia-studio' ), $target, 'leitvia/get-content-model' );
+	}
+
+	/**
+	 * Post types create-content and import-post create: types() without the adopted types of other plugins, whose
+	 * entries come from the plugin that registers them.
+	 *
+	 * @return list<string>
+	 */
+	public static function creatable(): array {
+		return array_values( array_diff( self::types(), Scope::adopted() ) );
 	}
 
 	/**
@@ -760,6 +812,10 @@ final class Content {
 			'post_date'   => (string) get_post_field( 'post_date', $id, 'raw' ),
 			'post_author' => (int) get_post_field( 'post_author', $id, 'raw' ),
 		);
+		// The ID of the post in each language where Polylang translates its type (Model\Languages); Hashes leaves it out.
+		if ( Languages::managed( $type ) ) {
+			$state['translations'] = Languages::translations( $id );
+		}
 		foreach ( self::taxonomies( $type ) as $taxonomy ) {
 			$ids = wp_get_object_terms( $id, $taxonomy, array( 'fields' => 'ids' ) );
 			$ids = is_array( $ids ) ? array_map( 'intval', $ids ) : array();
@@ -785,8 +841,16 @@ final class Content {
 			$state['meta_input']['_leitvia_page_kind'] = (string) get_post_meta( $id, '_leitvia_page_kind', true );
 			// A page without breadcrumbs (set-page-structure breadcrumbs false); not counted while empty, as kind.
 			$state['meta_input'][ \LeitviaStudio\Seo\Cluster::NO_BREADCRUMBS_META ] = (string) get_post_meta( $id, \LeitviaStudio\Seo\Cluster::NO_BREADCRUMBS_META, true );
+			// Short title and group of a page in the breadcrumbs (set-page-structure); not counted while empty, as kind.
+			$state['meta_input'][ \LeitviaStudio\Seo\Cluster::CRUMB_TITLE_META ] = (string) get_post_meta( $id, \LeitviaStudio\Seo\Cluster::CRUMB_TITLE_META, true );
+			$state['meta_input'][ \LeitviaStudio\Seo\Cluster::CRUMB_GROUP_META ] = (string) get_post_meta( $id, \LeitviaStudio\Seo\Cluster::CRUMB_GROUP_META, true );
+			// The language of the text of a page (set-page-structure language); not counted while empty, as kind.
+			$state['meta_input'][ \LeitviaStudio\Seo\Content_Language::META ] = (string) get_post_meta( $id, \LeitviaStudio\Seo\Content_Language::META, true );
+			// The reason a page follows an approved design (design of compose-page, set-page-structure); not counted while empty.
+			$state['meta_input'][ \LeitviaStudio\Gateway\Composition::DESIGN_META ] = (string) get_post_meta( $id, \LeitviaStudio\Gateway\Composition::DESIGN_META, true );
 		} elseif ( is_post_type_viewable( $type ) ) {
-			$state['meta_input'][ \LeitviaStudio\Seo\Cluster::HUB_META ] = (string) get_post_meta( $id, \LeitviaStudio\Seo\Cluster::HUB_META, true );
+			$state['meta_input'][ \LeitviaStudio\Seo\Cluster::HUB_META ]            = (string) get_post_meta( $id, \LeitviaStudio\Seo\Cluster::HUB_META, true );
+			$state['meta_input'][ \LeitviaStudio\Seo\Cluster::NO_BREADCRUMBS_META ] = (string) get_post_meta( $id, \LeitviaStudio\Seo\Cluster::NO_BREADCRUMBS_META, true );
 		}
 		foreach ( array_merge( array_keys( self::fields( $type ) ), Seo::keys(), 'page' === $type ? self::PAGE_META : array() ) as $key ) {
 			$state['meta_input'][ $key ] = get_post_meta( $id, $key, true );
@@ -825,7 +889,7 @@ final class Content {
 	 * @return array<string, mixed>
 	 */
 	public static function prepare( int $id, array $state ): array {
-		unset( $state['terms'], $state['rows'] );
+		unset( $state['terms'], $state['rows'], $state['translations'] );
 		$type    = (string) ( $state['post_type'] ?? get_post_type( $id ) );
 		$numbers = array_keys( array_filter( self::fields( $type ), static fn( array $field ): bool => in_array( $field['type'] ?? '', array( 'number', 'integer' ), true ) ) );
 		foreach ( (array) ( $state['meta_input'] ?? array() ) as $key => $value ) {
@@ -1026,10 +1090,11 @@ final class Content {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	public static function describe_create( array $input ) {
-		$type   = (string) ( $input['post_type'] ?? '' );
-		$target = array( 'post' => 0 );
-		if ( ! in_array( $type, self::types(), true ) ) {
-			return Block_Edit::invalid( 'post_type', __( 'Use post, page or a post type of the content model that agents may change.', 'leitvia-studio' ), $target, 'leitvia/get-content-model' );
+		$type    = (string) ( $input['post_type'] ?? $input['type'] ?? '' );
+		$target  = array( 'post' => 0 );
+		$invalid = self::invalid_type( $type, $target );
+		if ( $invalid ) {
+			return $invalid;
 		}
 		if ( isset( $input['content'] ) && isset( $input['sections'] ) ) {
 			return Block_Edit::invalid( 'change', __( 'Send either content or sections, not both.', 'leitvia-studio' ), $target );
@@ -1072,6 +1137,14 @@ final class Content {
 		if ( is_wp_error( $media ) ) {
 			return $media;
 		}
+		$language = (string) ( $input['language'] ?? '' );
+		$original = (int) ( $input['translation_of'] ?? 0 );
+		if ( $original && '' === $language ) {
+			return Block_Edit::invalid( 'language', __( 'Name the language of the translation with language.', 'leitvia-studio' ), $target );
+		}
+		if ( $original && ( get_post_type( $original ) !== $type || ! Scope::readable( $original ) || ! Languages::translations( $original ) ) ) {
+			return Block_Edit::invalid( 'translation_of', __( 'translation_of is a post of the same type with a language of Polylang that agents can read. Take its ID from leitvia/list-content.', 'leitvia-studio' ), $target + array( 'translation_of' => $original ), 'leitvia/list-content' );
+		}
 		$notes = array();
 		$seo   = Seo::page_seo( (array) ( $input['seo'] ?? array() ), $target, $notes );
 		if ( is_wp_error( $seo ) ) {
@@ -1092,7 +1165,7 @@ final class Content {
 			'target' => $target,
 			'kinds'  => in_array( $kind, \LeitviaStudio\Gateway\Autonomy::LEGAL_PAGES, true ) ? array( 'legal' ) : array(),
 			'notice' => $notice,
-			'change' => static function ( array $state ) use ( $input, $sections, $status, $date, $parent, $meta, $type, $seo ) {
+			'change' => static function ( array $state ) use ( $input, $sections, $status, $date, $parent, $meta, $type, $seo, $language, $original ) {
 				$content = $sections ? Build::compose( $sections ) : (string) ( $input['content'] ?? '' );
 				if ( is_wp_error( $content ) ) {
 					return $content;
@@ -1122,6 +1195,16 @@ final class Content {
 				$state = Seo::write_page( $state, $seo, array( 'post' => 0 ) );
 				if ( is_wp_error( $state ) ) {
 					return $state;
+				}
+				if ( '' !== $language ) {
+					$group = $original ? Languages::translations( $original ) : array();
+					if ( isset( $group[ $language ] ) ) {
+						return Block_Edit::invalid( 'language', __( 'The post has a translation in this language already; change that one or unlink it with leitvia/set-page-structure first.', 'leitvia-studio' ), array( 'post' => 0, 'translation' => $group[ $language ] ), 'leitvia/set-page-structure' ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Target of the rejection.
+					}
+					$state = Languages::change( array( 'translations' => $group ) + $state, array( $language => 0 ), 0, array( 'post' => 0 ) );
+					if ( is_wp_error( $state ) ) {
+						return $state;
+					}
 				}
 				$state['meta_input'] = array_filter( (array) $state['meta_input'], static fn( $value ): bool => ! in_array( $value, array( '', 0, null, array() ), true ) ) + $meta;
 				$state['terms']      = array_filter( (array) $state['terms'] );
@@ -1340,10 +1423,10 @@ final class Content {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	public static function list( array $input ) {
-		$type  = (string) ( $input['post_type'] ?? '' );
+		$type  = (string) ( $input['post_type'] ?? $input['type'] ?? '' );
 		$types = '' === $type ? self::types() : array_intersect( array( $type ), self::types() );
 		if ( ! $types ) {
-			return Block_Edit::invalid( 'post_type', __( 'Use post, page or a post type of the content model that agents may read.', 'leitvia-studio' ), array(), 'leitvia/get-content-model' );
+			return Block_Edit::invalid( 'post_type', __( 'Use post, page, a post type of the content model or a post type of another plugin it adopts (adoptedPostTypes, see leitvia/define-content-type) that agents may read.', 'leitvia-studio' ), array(), 'leitvia/get-content-model' );
 		}
 		$terms_of = (string) ( $input['terms_of'] ?? '' );
 		$allowed  = array_unique( array_merge( ...array_map( array( self::class, 'taxonomies' ), $types ) ) );
@@ -1351,8 +1434,12 @@ final class Content {
 			/* translators: %s: taxonomies, separated by commas. */
 			return Block_Edit::invalid( 'terms_of', sprintf( __( 'terms_of is a taxonomy of the listed content types: %s.', 'leitvia-studio' ), implode( ', ', $allowed ) ), array(), 'leitvia/get-content-model' );
 		}
-		$status = (string) ( $input['status'] ?? 'any' );
-		$args   = array(
+		$status   = (string) ( $input['status'] ?? 'any' );
+		$language = (string) ( $input['language'] ?? '' );
+		if ( '' !== $language && ! in_array( $language, Languages::list(), true ) ) {
+			return Block_Edit::invalid( 'language', __( 'language filters by a language of Polylang, by its slug as items carry it; the site has no such language or no Polylang.', 'leitvia-studio' ), array( 'language' => $language ) );
+		}
+		$args = array(
 			'post_type'   => array_values( $types ),
 			'post_status' => 'any' === $status ? self::LIST_STATUSES : array( $status ),
 			'date_query'  => array_values(
@@ -1366,10 +1453,12 @@ final class Content {
 					)
 				)
 			),
-		);
-		$query  = self::query( $args, $input );
-		$waits  = self::waiting();
-		$items  = array();
+		) + ( isset( $input['parent'] ) ? array( 'post_parent' => (int) $input['parent'] ) : array() )
+			// Polylang limits a query to the current language unless lang names one, or is empty for all of them.
+			+ ( Languages::list() ? array( 'lang' => $language ) : array() );
+		$query = self::query( $args, $input );
+		$waits = self::waiting();
+		$items = array();
 		foreach ( $query['posts'] as $post ) {
 			$terms = array();
 			foreach ( self::taxonomies( $post->post_type ) as $taxonomy ) {
@@ -1382,24 +1471,32 @@ final class Content {
 			$state   = self::state( $post->ID, $post->post_type );
 			$fields  = array_intersect_key( (array) ( $state['meta_input'] ?? array() ), self::fields( $post->post_type ) );
 			$rows    = array_filter( (array) ( $state['rows'] ?? array() ) );
-			$excerpt = '' !== $post->post_excerpt ? $post->post_excerpt : wp_strip_all_tags( excerpt_remove_blocks( strip_shortcodes( $post->post_content ) ) );
+			$written = '' !== $post->post_excerpt;
+			$text    = $written ? $post->post_excerpt : wp_strip_all_tags( excerpt_remove_blocks( strip_shortcodes( $post->post_content ) ) );
+			// A written excerpt in full as stored, so it can be written back; one cut from the text says so.
+			$excerpt = $written ? $text : wp_trim_words( $text, 40, '…' );
 			$items[] = array(
-				'id'          => $post->ID,
-				'type'        => $post->post_type,
-				'status'      => $post->post_status,
+				'id'                => $post->ID,
+				'type'              => $post->post_type,
+				'status'            => $post->post_status,
 				// The title as typed: kses stores & as &amp; for users without unfiltered_html.
-				'title'       => html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
-				'slug'        => $post->post_name,
-				'date'        => $post->post_date,
-				'modified'    => $post->post_modified,
-				'author'      => (int) $post->post_author,
-				'author_name' => \LeitviaStudio\Model\Author_Name::of( (int) $post->post_author ),
-				'excerpt'     => wp_trim_words( $excerpt, 40, '…' ),
-				'terms'       => (object) $terms,
-				'link'        => (string) get_permalink( $post ),
-				'hash'        => Hashes::document( $post->ID ),
-				'package'     => $waits[ $post->ID ] ?? null,
-			) + ( $fields ? array( 'fields' => $fields ) : array() ) + ( $rows ? array( 'rows' => $rows ) : array() );
+				'title'             => html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'slug'              => $post->post_name,
+				'date'              => $post->post_date,
+				'modified'          => $post->post_modified,
+				'author'            => (int) $post->post_author,
+				'author_name'       => \LeitviaStudio\Model\Author_Name::of( (int) $post->post_author ),
+				'excerpt'           => $excerpt,
+				'excerpt_truncated' => ! $written && wp_trim_words( $text, 40, '' ) !== $excerpt,
+				'terms'             => (object) $terms,
+				'link'              => (string) get_permalink( $post ),
+				'hash'              => Hashes::document( $post->ID ),
+				'package'           => $waits[ $post->ID ] ?? null,
+			) + ( is_post_type_hierarchical( $post->post_type ) ? array(
+				'parent' => $post->post_parent,
+				// The path of the address, also for a draft whose link is only ?p=.
+				'path'   => (string) get_page_uri( $post ),
+			) : array() ) + ( $fields ? array( 'fields' => $fields ) : array() ) + ( $rows ? array( 'rows' => $rows ) : array() ) + Languages::read( $post->ID );
 		}
 		return array(
 			'items' => $items,
@@ -1539,13 +1636,37 @@ final class Content {
 			);
 			$args['post__not_in'] = array_values( array_filter( wp_parse_id_list( (array) $probe->posts ), static fn( int $id ): bool => ! Scope::readable( $id ) ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 		}
-		$query = new \WP_Query( $args );
+		// Pages of the list must not overlap: a plugin that sorts by menu order alone (such as a post order plugin) would
+		// leave posts of the same order and date in any order, so the ID decides last.
+		$args['leitvia_stable_order'] = true;
+		add_filter( 'posts_orderby', array( self::class, 'stable_order' ), PHP_INT_MAX, 2 );
+		try {
+			$query = new \WP_Query( $args );
+		} finally {
+			remove_filter( 'posts_orderby', array( self::class, 'stable_order' ), PHP_INT_MAX );
+		}
 		$posts = array_values( array_filter( (array) $query->posts, static fn( $post ): bool => $post instanceof \WP_Post && Scope::readable( $post ) ) );
 		return array(
 			'posts' => $posts,
 			'total' => (int) $query->found_posts,
 			'pages' => (int) $query->max_num_pages,
 		);
+	}
+
+	/**
+	 * ORDER BY of a query of query() with the post ID as the last key, unless it sorts by ID already. Runs on
+	 * posts_orderby while query() runs.
+	 *
+	 * @param string    $orderby ORDER BY clause.
+	 * @param \WP_Query $query   Query.
+	 */
+	public static function stable_order( $orderby, $query ): string {
+		global $wpdb;
+		$orderby = (string) $orderby;
+		if ( ! $query->get( 'leitvia_stable_order' ) || preg_match( '/\bID\b/', $orderby ) ) {
+			return $orderby;
+		}
+		return ( '' !== trim( $orderby ) ? $orderby . ', ' : '' ) . "{$wpdb->posts}.ID DESC";
 	}
 
 	/**

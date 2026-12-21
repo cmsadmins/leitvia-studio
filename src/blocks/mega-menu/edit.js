@@ -1,10 +1,13 @@
 import { __ } from '@wordpress/i18n';
 import {
 	InspectorControls,
+	MediaUpload,
+	MediaUploadCheck,
 	RichText,
 	useBlockProps,
 } from '@wordpress/block-editor';
 import {
+	Button,
 	ExternalLink,
 	PanelBody,
 	SelectControl,
@@ -18,7 +21,7 @@ import { IconPanel } from './menu-icon';
 import { Svg } from '../icon/picker';
 
 export default function Edit( {
-	attributes: { label, url, slug, description, icon },
+	attributes: { label, url, slug, description, icon, imageId },
 	setAttributes,
 } ) {
 	const parts = useSelect(
@@ -33,6 +36,11 @@ export default function Edit( {
 		[]
 	);
 	const part = parts.find( ( item ) => item.slug === slug );
+	const image = useSelect(
+		( select ) =>
+			imageId ? select( coreStore ).getMedia( imageId ) : undefined,
+		[ imageId ]
+	);
 	return (
 		<>
 			<InspectorControls>
@@ -95,13 +103,68 @@ export default function Edit( {
 					value={ icon }
 					onChange={ ( next ) => setAttributes( { icon: next } ) }
 				/>
+				<PanelBody
+					title={ __( 'Image', 'leitvia-studio' ) }
+					initialOpen={ !! imageId }
+				>
+					<p>
+						{ __(
+							'A small image in place of the icon, such as a product word mark. Beside the text it is decorative; without a text its alt text names the link.',
+							'leitvia-studio'
+						) }
+					</p>
+					<MediaUploadCheck>
+						<MediaUpload
+							allowedTypes={ [ 'image' ] }
+							value={ imageId }
+							onSelect={ ( media ) =>
+								setAttributes( { imageId: media.id } )
+							}
+							render={ ( { open } ) => (
+								<Button
+									__next40pxDefaultSize
+									variant="secondary"
+									onClick={ open }
+								>
+									{ imageId
+										? __(
+												'Replace image',
+												'leitvia-studio'
+											)
+										: __(
+												'Choose image',
+												'leitvia-studio'
+											) }
+								</Button>
+							) }
+						/>
+					</MediaUploadCheck>
+					{ imageId > 0 && (
+						<Button
+							__next40pxDefaultSize
+							variant="link"
+							isDestructive
+							onClick={ () => setAttributes( { imageId: 0 } ) }
+						>
+							{ __( 'Remove image', 'leitvia-studio' ) }
+						</Button>
+					) }
+				</PanelBody>
 			</InspectorControls>
 			<li
 				{ ...useBlockProps( {
 					className: 'wp-block-navigation-item',
 				} ) }
 			>
-				{ icon && <Svg name={ icon } /> }
+				{ image?.source_url ? (
+					<img
+						className="leitvia-menu-image"
+						src={ image.source_url }
+						alt=""
+					/>
+				) : (
+					icon && <Svg name={ icon } />
+				) }
 				<RichText
 					tagName="span"
 					className="wp-block-navigation-item__content wp-block-navigation-item__label"

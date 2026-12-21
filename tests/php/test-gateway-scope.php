@@ -68,6 +68,53 @@ class Test_Gateway_Scope extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The content model adopts a public post type of another plugin with REST support (adoptedPostTypes): list-content lists it, create-content
+	 * refuses it, a missing plugin leaves it out without making the model invalid, and core or model types are refused.
+	 */
+	public function test_adopted_post_types(): void {
+		register_post_type(
+			'lv_news',
+			array(
+				'public'       => true,
+				'show_in_rest' => true,
+				'has_archive'  => true,
+			)
+		);
+		register_post_type(
+			'lv_hidden',
+			array(
+				'public'       => true,
+				'show_in_rest' => false,
+			)
+		);
+		$this->assertNotContains( 'lv_news', Scope::post_types(), 'not without adoption' );
+		$model                     = (array) get_option( Model::OPTION );
+		$model['adoptedPostTypes'] = array( 'lv_news', 'lv_hidden', 'lv_gone' );
+		$this->assertTrue( Model::save( $model ) );
+		$this->assertSame( array( 'lv_news' ), Scope::adopted(), 'without REST support or registration nothing is adopted' );
+		$this->assertContains( 'lv_news', Scope::post_types() );
+		$this->assertContains( 'lv_news', \LeitviaStudio\Gateway\Abilities\Content::types() );
+		$this->assertNotContains( 'lv_news', \LeitviaStudio\Gateway\Abilities\Content::creatable() );
+		$this->assertSame( 'lv_news', \LeitviaStudio\Gateway\Abilities\Setup::type_template( 'single-lv_news' ) );
+		$this->assertSame( 'lv_news', \LeitviaStudio\Gateway\Abilities\Setup::type_template( 'archive-lv_news' ) );
+		$this->assertSame( '', \LeitviaStudio\Gateway\Abilities\Setup::type_template( 'single-lv_hidden' ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$entry = self::factory()->post->create( array( 'post_type' => 'lv_news' ) );
+		$this->assertSame( array( $entry ), array_column( \LeitviaStudio\Gateway\Abilities\Content::list( array( 'post_type' => 'lv_news' ) )['items'], 'id' ) );
+		$this->assertTrue( Scope::readable( $entry ) );
+		$create = \LeitviaStudio\Gateway\Abilities\Content::describe_create( array( 'post_type' => 'lv_news' ) );
+		$this->assertWPError( $create );
+		$this->assertStringContainsString( 'another plugin', $create->get_error_message() );
+
+		foreach ( array( 'page', 'event' ) as $type ) {
+			$this->assertWPError( Model::save( array( 'adoptedPostTypes' => array( $type ) ) + $model ), $type );
+		}
+		unregister_post_type( 'lv_news' );
+		unregister_post_type( 'lv_hidden' );
+	}
+
+	/**
 	 * Published and draft posts are readable; private, password protected, blocked types and posts the user may not
 	 * read are not.
 	 */

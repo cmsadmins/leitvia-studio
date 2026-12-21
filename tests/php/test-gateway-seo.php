@@ -436,6 +436,54 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The length of a title counts its variables with what they print: %title%, %sep% and %sitename% of Rank Math,
+	 * %%title%% of Yoast SEO, the separator from the settings of the plugin; a variable Studio does not know counts as
+	 * written. The rejection names the printed length.
+	 */
+	public function test_title_length_as_printed(): void {
+		self::adapter( 'rank-math' );
+		$page = $this->page();
+		$this->assertSame( mb_strlen( 'Repairs - Bike Shop' ), \LeitviaStudio\Gateway\Abilities\Seo::printed_length( '%title% %sep% %sitename%', array( 'post' => $page ) ) );
+		update_option( 'rank-math-options-titles', array( 'title_separator' => '&raquo;' ) );
+		$this->assertSame( mb_strlen( 'Repairs » Bike Shop' ), \LeitviaStudio\Gateway\Abilities\Seo::printed_length( '%title% %sep% %sitename%%page%', array( 'post' => $page ) ) );
+		$this->assertSame( mb_strlen( 'Repairs %year%' ), \LeitviaStudio\Gateway\Abilities\Seo::printed_length( 'Repairs %year%', array( 'post' => $page ) ) );
+		// 64 characters as written, 59 as printed: 47 and " » Bike Shop".
+		$title = 'Bike repairs and e-bike service in the old town %sep% %sitename%';
+		$this->assertGreaterThan( 60, mb_strlen( $title ) );
+		$this->assertIsArray( self::update( $page, array( 'title' => $title ) ) );
+		$long = self::update( $page, array( 'title' => 'Bike repairs and service for city bikes, e-bikes and cargo %sep% %sitename%' ) );
+		$this->assert_rejected( 'leitvia_invalid_input', 'length', $long );
+		$this->assertStringContainsString( 'has 70 characters as the page prints it', $long->get_error_message() );
+
+		remove_all_filters( 'leitvia_studio_seo_adapter' );
+		self::adapter( 'yoast' );
+		$this->assertSame( mb_strlen( 'Repairs - Bike Shop' ), \LeitviaStudio\Gateway\Abilities\Seo::printed_length( '%%title%% %%sep%% %%sitename%%', array( 'post' => $page ) ) );
+	}
+
+	/**
+	 * A number the page writes as a word counts as said, in English, German, French and Spanish, and so does the text a
+	 * shortcode of the page puts out.
+	 */
+	public function test_facts_in_words_and_shortcodes(): void {
+		self::adapter( 'seopress' );
+		add_shortcode( 'lv_test_licence', static fn(): string => '<p>Data under CC BY 4.0</p>' );
+		$page = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_title'   => 'Schutz',
+				'post_content' => '<!-- wp:paragraph --><p>Sechzehn Sensoren, douze règles und dix-sept Filter.</p><!-- /wp:paragraph --><!-- wp:shortcode -->[lv_test_licence]<!-- /wp:shortcode -->',
+			)
+		);
+		$this->assertSame( 'package', self::update( $page, array( 'title' => '16 Sensoren und 12 Regeln' ) )['mode'] );
+		$this->assertSame( 'package', self::update( $page, array( 'title' => 'Daten unter CC BY 4.0' ) )['mode'] );
+		$this->assertSame( 'package', self::update( $page, array( 'title' => '17 Filter' ) )['mode'] );
+		// dix of dix-sept is no ten.
+		$this->assert_rejected( 'leitvia_invalid_input', 'unsupported_fact', self::update( $page, array( 'title' => '10 Filter' ) ) );
+		remove_shortcode( 'lv_test_licence' );
+	}
+
+	/**
 	 * Get-seo names the article type per post, whether the site is indexable and the news sitemap.
 	 */
 	public function test_schema_type_indexable_and_news_sitemap(): void {

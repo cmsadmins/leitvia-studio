@@ -87,6 +87,11 @@ final class Read_Composition {
 						'maxLength'   => 40,
 						'description' => __( 'Type of a page frame of the contract, for example hub or service, whose required and recommended sections count; for a post the frame it was composed for.', 'leitvia-studio' ),
 					),
+					'design'    => array(
+						'type'        => 'string',
+						'maxLength'   => 300,
+						'description' => __( 'Reason of an approved design (design of compose-page or set-page-structure); with one, min_score holds nothing back.', 'leitvia-studio' ),
+					),
 				),
 				'additionalProperties' => false,
 			),
@@ -104,6 +109,7 @@ final class Read_Composition {
 					'score'        => array( 'type' => 'integer' ),
 					'frame'        => array( 'type' => 'string' ),
 					'min_score'    => array( 'type' => 'integer' ),
+					'design'       => array( 'type' => 'string' ),
 					'suggestions'  => array(
 						'type'  => 'array',
 						'items' => array( 'type' => 'object' ),
@@ -161,7 +167,7 @@ final class Read_Composition {
 		}
 		$data = leitvia_studio_contract()->data();
 		if ( '' !== $frame && ! Gateway\Composition::frame( $frame, $data ) ) {
-			return Gateway\Rejection::make( 'leitvia_invalid_input', __( 'The contract has no page frame of this type.', 'leitvia-studio' ), 400, 'frame', $post ? array( 'post' => $post ) : array(), 'leitvia/get-contract', 'once' );
+			return Gateway\Rejection::make( 'leitvia_invalid_input', __( 'The contract has no page frame of this type.', 'leitvia-studio' ) . Gateway\Composition::frame_list( $data ), 400, 'frame', $post ? array( 'post' => $post ) : array(), 'leitvia/get-contract', 'once' );
 		}
 		$report = Gateway\Composition::report( $slugs, Gateway\Composition::lab( $slugs, $data ), $template, $tones, $mirrored, $frame, $joined );
 		foreach ( array( 'issues', 'suggestions' ) as $key ) {
@@ -194,6 +200,8 @@ final class Read_Composition {
 		if ( $screen ) {
 			$report['issues'][] = $screen + ( '' !== ( $ids[0] ?? '' ) ? array( 'block' => $ids[0] ) : array() );
 		}
-		return ( $unknown ? array( 'unregistered' => $unknown ) : array() ) + array( 'sections' => $slugs ) + ( '' !== $frame ? array( 'frame' => $frame ) : array() ) + $report + array( 'min_score' => (int) Gateway\Gateway::settings()['min_composition_score'] );
+		// A design exception: the score stays as it is, but no write is held back below min_score.
+		$design = sanitize_text_field( (string) ( $input['design'] ?? ( $post ? get_post_meta( $post, Gateway\Composition::DESIGN_META, true ) : '' ) ) );
+		return ( $unknown ? array( 'unregistered' => $unknown ) : array() ) + array( 'sections' => $slugs ) + ( '' !== $frame ? array( 'frame' => $frame ) : array() ) + $report + array( 'min_score' => (int) Gateway\Gateway::settings()['min_composition_score'] ) + ( '' !== $design ? array( 'design' => $design ) : array() );
 	}
 }

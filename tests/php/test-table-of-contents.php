@@ -158,6 +158,33 @@ class Test_Table_Of_Contents extends WP_UnitTestCase {
 	}
 
 	/**
+	 * (2) A long list in the place of a template: the title above, the list closed in details for phones and the same
+	 * list open after it for the column beside the text; CSS displays one of the two. Elsewhere it stays one details.
+	 */
+	public function test_long_list_in_the_place_is_open_beside_the_text(): void {
+		$this->render_post( implode( '', array_map( static fn( int $i ): string => self::heading( 2, 'Clause ' . $i ), range( 1, Table_Of_Contents::COLLAPSE_FROM ) ) ) );
+		Table_Of_Contents::forget();
+		$html = do_blocks( '<!-- wp:column {"className":"leitvia-toc"} --><div class="wp-block-column leitvia-toc"></div><!-- /wp:column --><!-- wp:post-content /-->' );
+		$this->assertStringContainsString( '<h2 id="leitvia-toc-title" class="wp-block-leitvia-table-of-contents__title">On this page</h2><details class="wp-block-leitvia-table-of-contents__details is-narrow"><summary><span class="wp-block-leitvia-table-of-contents__total">12 sections</span></summary><ol><li><a href="#clause-1">Clause 1</a>', $html );
+		$this->assertStringContainsString( '</ol></details><ol><li><a href="#clause-1">Clause 1</a>', $html );
+		$this->assertSame( 1, substr_count( $html, 'id="leitvia-toc-title"' ), 'one title' );
+
+		$css = (string) file_get_contents( dirname( LEITVIA_STUDIO_FILE ) . '/build/blocks/table-of-contents/style-index.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local build file.
+		$this->assertMatchesRegularExpression( '#\.wp-block-leitvia-table-of-contents__details\.is-narrow\+ol\{display:none\}#', $css );
+	}
+
+	/**
+	 * (2) Signs without a Latin form drop out of a generated id instead of turning it into section: a legal heading
+	 * keeps a readable slug, a heading of nothing else falls back to section, numbered when it repeats.
+	 */
+	public function test_signs_drop_out_of_the_id(): void {
+		$html = $this->render_post( "<!-- wp:leitvia/table-of-contents /-->\n" . self::heading( 2, 'Angaben gemäß § 5 DDG (vormals § 5 TMG)' ) . self::heading( 2, '§' ) . self::heading( 2, '§§' ) );
+		$this->assertStringContainsString( '<h2 id="angaben-gemas-5-ddg-vormals-5-tmg" class="wp-block-heading">', $html );
+		$this->assertStringContainsString( '<a href="#section">§</a>', $html );
+		$this->assertStringContainsString( '<a href="#section-2">§§</a>', $html );
+	}
+
+	/**
 	 * (3) Fewer than two entries render nothing.
 	 */
 	public function test_fewer_than_two_entries_render_nothing(): void {
@@ -220,6 +247,18 @@ class Test_Table_Of_Contents extends WP_UnitTestCase {
 		$html = $this->render_post( "<!-- wp:leitvia/table-of-contents /-->\n" . self::heading( 2, 'A &lt;b&gt; &amp; <em>c</em>' ) . self::heading( 2, 'Quote', 'x&quot;onmouseover=&quot;y' ) );
 		$this->assertStringContainsString( '>A &lt;b&gt; &amp; c</a>', $html );
 		$this->assertStringNotContainsString( '"onmouseover', $html );
+	}
+
+	/**
+	 * Inline code of a heading stays code in its entry, so the typography of WordPress leaves --json and straight
+	 * quotes as written; the id comes from the text as before, a heading without code stays plain text.
+	 */
+	public function test_entry_keeps_inline_code(): void {
+		$html = $this->render_post( "<!-- wp:leitvia/table-of-contents /-->\n" . self::heading( 2, '<code>status --json</code>' ) . self::heading( 2, 'Press <kbd>Ctrl</kbd> and run <code class="x">a "b" &amp; &lt;c&gt;</code> now' ) . self::heading( 2, 'Plain -- text' ) );
+		$this->assertStringContainsString( '<a href="#status-json"><code>status --json</code></a>', $html );
+		$this->assertStringContainsString( '>Press <kbd>Ctrl</kbd> and run <code>a &quot;b&quot; &amp; &lt;c&gt;</code> now</a>', $html );
+		$this->assertStringContainsString( '<code>status --json</code></a>', wptexturize( $html ) );
+		$this->assertStringContainsString( '>Plain &#8212; text</a>', $html, 'text outside code is set as before' );
 	}
 
 	/**

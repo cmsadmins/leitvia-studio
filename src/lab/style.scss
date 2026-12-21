@@ -7,3 +7,21 @@
 	border-radius: 0;
 	background: none;
 }
+
+// Reference after the title of a pattern whose title another pattern has too.
+.leitvia-studio-gallery__ref {
+	color: #646970;
+	font-size: 12px;
+}
+
+// The page links of "Used on" and the checkbox of the approval sit close to each other on a card; each takes 24px
+// (WCAG 2.5.8, axe target-size). Core draws CheckboxControl at 16px.
+.leitvia-studio-gallery__used-on a {
+	display: inline-block;
+	min-height: 24px;
+	line-height: 24px;
+}
+
+.leitvia-studio-gallery__approval .components-checkbox-control {
+	--checkbox-input-size: 24px;
+}

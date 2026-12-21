@@ -56,7 +56,7 @@ Without `{"ordered":true}` and with `<ul class="wp-block-list">` for a bulleted 
 <!-- /wp:image -->
 ```
 
-Leave `width` and `height` of the source out: the image then keeps its own proportions in every column. A fixed height without `aspectRatio` stretches the image (warning `leitvia_image_fixed_height`). For a crop set both, `"aspectRatio":"4/3","scale":"cover"`, and the image style `aspect-ratio:4/3;object-fit:cover`. Images already written with a fixed height: `leitvia/update-block` with `attributes` `{"height":null}` (and `"width":null`) per image block.
+Leave `width` and `height` of the source out: the image then keeps its own proportions in every column. Width and height together without `aspectRatio` would stretch the image (warning `leitvia_image_fixed_height`); the theme shows them with the height of the image instead. A height alone (a logo at 1.5rem) keeps that height and takes the width of its aspect ratio. For a crop set both, `"aspectRatio":"4/3","scale":"cover"`, and the image style `aspect-ratio:4/3;object-fit:cover`. Images already written with a fixed height: `leitvia/update-block` with `attributes` `{"height":null}` (and `"width":null`) per image block.
 
 ## Columns
 

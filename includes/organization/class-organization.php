@@ -54,6 +54,17 @@ final class Organization {
 	public const FIELDS = array( 'type', 'description', 'logo', 'street', 'postal_code', 'city', 'country', 'phone', 'email', 'contact_type', 'founding_date', 'founder', 'geo', 'copyright_since', 'copyright_holder', 'area_served', 'opening_hours', 'same_as', 'people' );
 
 	/**
+	 * Setting with the values of a language (set-organization language): the fields of LANGUAGE_FIELDS by language
+	 * slug of Polylang. Pages in that language show them in place of the values for all languages.
+	 */
+	public const LANGUAGES = 'organization_languages';
+
+	/**
+	 * Fields of set-organization that take a value per language.
+	 */
+	public const LANGUAGE_FIELDS = array( 'description', 'contact_type', 'founder', 'copyright_holder', 'area_served', 'people' );
+
+	/**
 	 * Most characters of the description of the organization (field description of set-organization).
 	 */
 	public const DESCRIPTION_MAX = 500;
@@ -98,8 +109,8 @@ final class Organization {
 	 */
 	public static function details(): array {
 		$type    = leitvia_studio_setting( 'organization_type' );
-		$text    = static fn( string $field ): string => (string) leitvia_studio_setting( 'organization_' . $field );
-		$list    = static fn( string $field ): array => array_values( array_filter( (array) leitvia_studio_setting( 'organization_' . $field ), 'is_string' ) );
+		$text    = static fn( string $field ): string => (string) self::setting( $field );
+		$list    = static fn( string $field ): array => array_values( array_filter( (array) self::setting( $field ), 'is_string' ) );
 		$details = array(
 			'type'             => is_string( $type ) && in_array( $type, self::TYPES, true ) ? $type : 'Organization',
 			'name'             => \LeitviaStudio\News\Schema::text( get_bloginfo( 'name' ) ),
@@ -354,7 +365,46 @@ final class Organization {
 	 * @return list<array{name: string, job_title: string, description: string, image: int, same_as: list<string>, knows_about: list<string>, page: int}>
 	 */
 	public static function people(): array {
-		return self::clean_people( leitvia_studio_setting( 'organization_people' ) );
+		$people   = self::clean_people( self::setting( 'people' ) );
+		$language = self::language();
+		if ( '' === $language || isset( self::languages()[ $language ]['people'] ) || ! function_exists( 'pll_get_post' ) ) {
+			return $people;
+		}
+		// The page of a person in the language of the page shown: its translation, where it has one.
+		foreach ( $people as &$person ) {
+			$translation    = $person['page'] ? (int) pll_get_post( $person['page'], $language ) : 0;
+			$person['page'] = $translation ? $translation : $person['page'];
+		}
+		unset( $person );
+		return $people;
+	}
+
+	/**
+	 * Value of the setting organization_<field>: the value of the language shown (LANGUAGES) where it has one, else
+	 * the value for all languages.
+	 *
+	 * @param string $field Field of set-organization, such as description.
+	 */
+	public static function setting( string $field ): mixed {
+		$own = self::languages()[ self::language() ] ?? array();
+		return in_array( $field, self::LANGUAGE_FIELDS, true ) && array_key_exists( $field, $own ) ? $own[ $field ] : leitvia_studio_setting( 'organization_' . $field );
+	}
+
+	/**
+	 * The values per language as set-organization stores them (LANGUAGES), by language slug.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	public static function languages(): array {
+		$stored = leitvia_studio_setting( self::LANGUAGES );
+		return is_array( $stored ) ? array_filter( $stored, 'is_array' ) : array();
+	}
+
+	/**
+	 * Slug of the language Polylang shows, '' without Polylang or outside a language.
+	 */
+	private static function language(): string {
+		return function_exists( 'pll_current_language' ) ? (string) pll_current_language( 'slug' ) : '';
 	}
 
 	/**

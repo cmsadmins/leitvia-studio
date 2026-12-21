@@ -1,6 +1,6 @@
 <?php
 /**
- * Contact form: name, email and message, sent with wp_mail().
+ * Contact form: name, email, an optional phone number and message, sent with wp_mail().
  *
  * @package LeitviaStudio
  */
@@ -57,6 +57,7 @@ final class Contact_Form {
 	private const MAX = array(
 		'name'    => 200,
 		'email'   => 254,
+		'phone'   => 50,
 		'message' => 10000,
 		'topic'   => 200,
 	);
@@ -121,6 +122,8 @@ final class Contact_Form {
 			'values' => array(
 				'name'    => mb_substr( sanitize_text_field( self::posted( 'name' ) ), 0, self::MAX['name'] ),
 				'email'   => mb_substr( sanitize_text_field( self::posted( 'email' ) ), 0, self::MAX['email'] ),
+				// Only a block with the phone field takes a number; the field of a forged request is dropped.
+				'phone'   => empty( $attributes['phone'] ) ? '' : mb_substr( sanitize_text_field( self::posted( 'phone' ) ), 0, self::MAX['phone'] ),
 				'message' => mb_substr( sanitize_textarea_field( self::posted( 'message' ) ), 0, self::MAX['message'] ),
 				'topic'   => mb_substr( sanitize_text_field( self::posted( 'topic' ) ), 0, self::MAX['topic'] ),
 			),
@@ -175,6 +178,7 @@ final class Contact_Form {
 		$submission = array(
 			'name'    => $values['name'],
 			'email'   => $email,
+			'phone'   => $values['phone'],
 			'message' => $values['message'],
 			'topic'   => $values['topic'],
 			'subject' => sanitize_text_field( (string) ( $attributes['subject'] ?? '' ) ),
@@ -187,7 +191,8 @@ final class Contact_Form {
 		 * send its mail. Recipient and subject come from the block, never from the request.
 		 *
 		 * @param true|\WP_Error|null  $result     null by default.
-		 * @param array<string, mixed> $submission name, email (checked), message, subject (of the block, may be empty),
+		 * @param array<string, mixed> $submission name, email (checked), phone (optional field of the block, empty when
+		 *                                         left empty or off), message, subject (of the block, may be empty),
 		 *                                         topic (chosen entry of the block's subjects, empty for none),
 		 *                                         form (key of the form) and post (ID of the page, 0 for none).
 		 */
@@ -219,12 +224,14 @@ final class Contact_Form {
 		/* translators: %s: site title. */
 		$subject = '' !== $subject ? $subject : sprintf( __( 'New message from %s', 'leitvia-studio' ), wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ) );
 		$topic   = (string) ( $values['topic'] ?? '' );
+		$phone   = (string) ( $values['phone'] ?? '' );
 		$body    = sprintf(
-			"%s: %s\n%s: %s\n%s\n%s\n",
+			"%s: %s\n%s: %s\n%s%s\n%s\n",
 			__( 'Name', 'leitvia-studio' ),
 			$values['name'],
 			__( 'Email address', 'leitvia-studio' ),
 			$email,
+			'' !== $phone ? sprintf( "%s: %s\n", __( 'Phone', 'leitvia-studio' ), $phone ) : '',
 			'' !== $topic ? sprintf( "%s: %s\n", __( 'Topic', 'leitvia-studio' ), $topic ) : '',
 			$values['message']
 		);
@@ -261,16 +268,21 @@ final class Contact_Form {
 			'email'   => array( self::text( $attributes, 'emailLabel', __( 'Email address', 'leitvia-studio' ) ), __( 'Enter a valid email address.', 'leitvia-studio' ) ),
 			'message' => array( self::text( $attributes, 'messageLabel', __( 'Message', 'leitvia-studio' ) ), __( 'Enter your message.', 'leitvia-studio' ) ),
 		);
+		$phone  = ! empty( $attributes['phone'] );
+		if ( $phone ) {
+			// Optional, so no message and not required: the label says so, and an empty field is fine.
+			$fields = array_slice( $fields, 0, 2, true ) + array( 'phone' => array( self::text( $attributes, 'phoneLabel', __( 'Phone (optional)', 'leitvia-studio' ) ), '' ) ) + array_slice( $fields, 2, null, true );
+		}
 		$topics = self::subjects( $attributes );
 		if ( $topics ) {
-			$fields = array_slice( $fields, 0, 2, true ) + array( 'topic' => array( self::text( $attributes, 'subjectsLabel', __( 'Topic', 'leitvia-studio' ) ), __( 'Choose a topic.', 'leitvia-studio' ) ) ) + array_slice( $fields, 2, null, true );
+			$fields = array_slice( $fields, 0, $phone ? 3 : 2, true ) + array( 'topic' => array( self::text( $attributes, 'subjectsLabel', __( 'Topic', 'leitvia-studio' ) ), __( 'Choose a topic.', 'leitvia-studio' ) ) ) + array_slice( $fields, 2, null, true );
 		}
 		$html = '';
 		foreach ( $fields as $name => list( $label, $hint ) ) {
 			$field   = $id . '-' . $name;
 			$invalid = isset( $errors[ $name ] );
-			$attrs   = sprintf( ' id="%s" name="%s" maxlength="%d" required', esc_attr( $field ), esc_attr( self::PREFIX . $name ), self::MAX[ $name ] );
-			$attrs  .= $invalid ? sprintf( ' aria-invalid="true" aria-describedby="%s-error"', esc_attr( $field ) ) : sprintf( ' data-error="%s"', esc_attr( $hint ) );
+			$attrs   = sprintf( ' id="%s" name="%s" maxlength="%d"%s', esc_attr( $field ), esc_attr( self::PREFIX . $name ), self::MAX[ $name ], '' !== $hint ? ' required' : '' );
+			$attrs  .= $invalid ? sprintf( ' aria-invalid="true" aria-describedby="%s-error"', esc_attr( $field ) ) : ( '' !== $hint ? sprintf( ' data-error="%s"', esc_attr( $hint ) ) : '' );
 			$value   = $values[ $name ] ?? '';
 			if ( 'topic' === $name ) {
 				$options = sprintf( '<option value="">%s</option>', esc_html__( 'Please choose', 'leitvia-studio' ) );
@@ -284,9 +296,11 @@ final class Contact_Form {
 				$preset  = preg_match( '/^[a-z][a-z0-9_-]{0,39}$/', $param ) ? sprintf( ' data-preset="%s"', esc_attr( $param ) ) : '';
 				$control = sprintf( '<select%s%s>%s</select>', str_replace( ' maxlength="' . self::MAX['topic'] . '"', '', $attrs ), $preset, $options );
 			} else {
+				// Type and autocomplete: email and tel for their fields, the name field is text with autocomplete name.
+				$auto    = 'phone' === $name ? 'tel' : $name;
 				$control = 'message' === $name
 					? sprintf( '<textarea rows="6"%s>%s</textarea>', $attrs, self::no_shortcode( esc_textarea( $value ) ) )
-					: sprintf( '<input type="%s" autocomplete="%s" value="%s"%s>', 'email' === $name ? 'email' : 'text', $name, self::no_shortcode( esc_attr( $value ) ), $attrs );
+					: sprintf( '<input type="%s" autocomplete="%s" value="%s"%s>', 'name' === $name ? 'text' : $auto, $auto, self::no_shortcode( esc_attr( $value ) ), $attrs );
 			}
 			$html .= sprintf(
 				'<div class="wp-block-leitvia-contact-form__field"><label for="%1$s">%2$s</label>%3$s%4$s</div>',
@@ -304,7 +318,7 @@ final class Contact_Form {
 			'%1$s<form method="post">%2$s<p class="wp-block-leitvia-contact-form__hint">%3$s</p>%4$s<div class="wp-block-leitvia-contact-form__trap" aria-hidden="true"><label for="%5$s-homepage">%6$s</label><input type="text" id="%5$s-homepage" name="%7$shomepage" tabindex="-1" autocomplete="off"></div><input type="hidden" name="%7$sform" value="%8$s"><input type="hidden" name="%7$stoken" value="%9$s">%10$s<p><button type="submit" class="wp-element-button">%11$s</button></p></form>',
 			Form_Errors::SUMMARY,
 			$alert,
-			esc_html( self::text( $attributes, 'requiredNote', __( 'All fields are required.', 'leitvia-studio' ) ) ),
+			esc_html( self::text( $attributes, 'requiredNote', $phone ? __( 'All fields are required except those marked optional.', 'leitvia-studio' ) : __( 'All fields are required.', 'leitvia-studio' ) ) ),
 			$html,
 			esc_attr( $id ),
 			esc_html__( 'Leave this field empty', 'leitvia-studio' ),

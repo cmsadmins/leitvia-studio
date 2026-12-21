@@ -127,7 +127,7 @@ final class Registrar {
 			$supports = (array) ( $post_type['supports'] ?? array( 'title', 'editor' ) );
 			$fields   = ! in_array( 'editor', $supports, true );
 			$args     = array(
-				'labels'            => self::post_type_labels( $post_type['label'], $post_type['singularLabel'] ),
+				'labels'            => self::post_type_labels( Languages::label( $post_type ), Languages::label( $post_type, 'singularLabel' ) ),
 				'description'       => esc_html( $post_type['description'] ?? '' ),
 				'public'            => $public,
 				'show_ui'           => true,
@@ -180,7 +180,7 @@ final class Registrar {
 		foreach ( $model['taxonomies'] ?? array() as $key => $taxonomy ) {
 			$public = $taxonomy['public'] ?? false;
 			$args   = array(
-				'labels'            => self::taxonomy_labels( $taxonomy['label'], $taxonomy['singularLabel'] ),
+				'labels'            => self::taxonomy_labels( Languages::label( $taxonomy ), Languages::label( $taxonomy, 'singularLabel' ) ),
 				'description'       => esc_html( $taxonomy['description'] ?? '' ),
 				'public'            => $public,
 				'show_ui'           => true,
@@ -651,6 +651,140 @@ final class Registrar {
 			$query['post_status'] = 'inherit';
 		}
 		return $query;
+	}
+
+	/**
+	 * Leaves an address of a post type with keepPages to the published page that has it while no published entry of the
+	 * type does, so a type can take the base of a migrated section (define-content-type with migration) one entry at a
+	 * time: the rules of the type come before those of pages, so a subpage no entry replaced yet would lead to a 404.
+	 * The archive follows once no published page has the base; a draft base page keeps the addresses of its subpages.
+	 * A page one level below an address of an entry (base/<entry>/<page>/, a subpage of the old page) matches the
+	 * attachment rule of the type: no entry has that path, so the page with the whole path keeps it. A search limited
+	 * to the type (?post_type=<type>&s=…, the search field of its templates) stays a search. With Polylang the same
+	 * holds in every language: the prefix of the language (lang) leaves the path, and an entry counts in that language
+	 * only. Runs on request.
+	 *
+	 * @param array<string, mixed>|mixed $vars Query variables of the request.
+	 * @return array<string, mixed>|mixed
+	 */
+	public static function hand_over( $vars ) {
+		if ( ! is_array( $vars ) || isset( $vars['feed'] ) || isset( $vars['s'] ) ) {
+			return $vars;
+		}
+		global $wp, $wp_rewrite;
+		$path = $wp instanceof \WP ? trim( (string) $wp->request, '/' ) : '';
+		$lang = (string) ( $vars['lang'] ?? '' );
+		if ( '' !== $lang && str_starts_with( $path, $lang . '/' ) ) {
+			$path = substr( $path, strlen( $lang ) + 1 );
+		}
+		$types = isset( $vars['post_type'] ) ? array( (string) $vars['post_type'] ) : ( isset( $vars['attachment'] ) && '' !== $path ? array_keys( (array) ( Model::current()['postTypes'] ?? array() ) ) : array() );
+		foreach ( $types as $type ) {
+			$type   = (string) $type;
+			$keeps  = ! empty( Model::current()['postTypes'][ $type ]['keepPages'] ) && self::owns_post_type( $type );
+			$object = $keeps ? get_post_type_object( $type ) : null;
+			if ( ! $object || ! is_array( $object->rewrite ) ) {
+				continue;
+			}
+			$front = ! empty( $object->rewrite['with_front'] ) && $wp_rewrite instanceof \WP_Rewrite ? trim( (string) $wp_rewrite->front, '/' ) : '';
+			$base  = trim( ( '' !== $front ? $front . '/' : '' ) . trim( (string) $object->rewrite['slug'], '/' ), '/' );
+			if ( '' === $base ) {
+				continue;
+			}
+			if ( ! isset( $vars['post_type'] ) ) {
+				// The attachment rule of the type: only a page with the whole path below the base takes it.
+				$page = str_starts_with( $path, $base . '/' ) ? get_page_by_path( $path ) : null;
+			} else {
+				$name  = trim( (string) ( $vars['name'] ?? '' ), '/' );
+				$entry = '' !== $name ? get_page_by_path( $name, OBJECT, $type ) : null;
+				// Where Polylang shares slugs the entry found may be the one of another language.
+				if ( $entry instanceof \WP_Post && '' !== $lang && Languages::managed( $type ) && Languages::of( $entry->ID ) !== $lang ) {
+					$sister = Languages::translations( $entry->ID )[ $lang ] ?? 0;
+					$entry  = $sister ? get_post( $sister ) : null;
+				}
+				if ( $entry instanceof \WP_Post && 'publish' === $entry->post_status ) {
+					return $vars;
+				}
+				$page = get_page_by_path( '' !== $name ? $base . '/' . $name : $base );
+			}
+			if ( $page instanceof \WP_Post && 'publish' === $page->post_status ) {
+				return array( 'pagename' => get_page_uri( $page ) ) + array_diff_key( $vars, array_flip( array( 'post_type', 'name', 'paged', 'attachment', (string) $object->query_var ) ) );
+			}
+		}
+		return $vars;
+	}
+
+	/**
+	 * Leaves the pages a migration keeps out of the site search: for each type with keepPages and hideKeptPages, the
+	 * published page at its base and the published pages below it, so the search finds the new entries and not the old
+	 * pages beside them. With Polylang the base page of each language counts, its translations. Their addresses stay
+	 * (hand_over()). Runs on pre_get_posts.
+	 *
+	 * @param \WP_Query $query Query.
+	 */
+	public static function hide_kept_pages( $query ): void {
+		if ( is_admin() || ! $query->is_main_query() || ! $query->is_search() ) {
+			return;
+		}
+		$hidden = array();
+		foreach ( (array) ( Model::current()['postTypes'] ?? array() ) as $type => $declaration ) {
+			$object = empty( $declaration['keepPages'] ) || empty( $declaration['hideKeptPages'] ) || ! self::owns_post_type( (string) $type ) ? null : get_post_type_object( (string) $type );
+			$base   = $object && is_array( $object->rewrite ) ? trim( (string) $object->rewrite['slug'], '/' ) : '';
+			$root   = '' !== $base ? get_page_by_path( $base ) : null;
+			$roots  = $root instanceof \WP_Post ? array_unique( array_merge( array( $root->ID ), array_values( Languages::translations( $root->ID ) ) ) ) : array();
+			foreach ( $roots as $id ) {
+				$pages  = get_pages(
+					array(
+						'child_of'    => $id,
+						'post_status' => 'publish',
+					)
+				);
+				$hidden = array_merge( $hidden, array( $id ), wp_list_pluck( is_array( $pages ) ? $pages : array(), 'ID' ) );
+			}
+		}
+		if ( $hidden ) {
+			$query->set( 'post__not_in', array_merge( wp_parse_id_list( (array) $query->get( 'post__not_in' ) ), $hidden ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+		}
+	}
+
+	/**
+	 * Keeps the entries of the content model in the site search of a multilingual site. Polylang limits a search over
+	 * all types to the posts of the current language; entries of a type it does not translate have no language and
+	 * would drop out, while their own archive shows them in every language. Each language clause also admits posts
+	 * without a language. Runs on parse_tax_query, after Polylang added its clause.
+	 *
+	 * @param \WP_Query $query Query.
+	 */
+	public static function search_entries( $query ): void {
+		if ( is_admin() || ! $query->is_main_query() || ! $query->is_search() || ! $query->tax_query instanceof \WP_Tax_Query || ! function_exists( 'pll_is_translated_post_type' ) ) {
+			return;
+		}
+		$untranslated = array_filter(
+			array_keys( (array) ( Model::current()['postTypes'] ?? array() ) ),
+			static fn( $type ): bool => self::owns_post_type( (string) $type ) && ! get_post_type_object( (string) $type )?->exclude_from_search && ! pll_is_translated_post_type( (string) $type )
+		);
+		if ( ! $untranslated ) {
+			return;
+		}
+		$queries = $query->tax_query->queries;
+		$changed = false;
+		foreach ( $queries as $i => $clause ) {
+			if ( is_array( $clause ) && 'language' === ( $clause['taxonomy'] ?? '' ) && 'IN' === strtoupper( (string) ( $clause['operator'] ?? 'IN' ) ) ) {
+				$changed = true;
+
+				// shortcut: posts of translated types without a language pass too; Polylang gives each one a language.
+				$queries[ $i ] = array(
+					'relation' => 'OR',
+					$clause,
+					array(
+						'taxonomy' => 'language',
+						'operator' => 'NOT EXISTS',
+					),
+				);
+			}
+		}
+		if ( $changed ) {
+			$query->tax_query = new \WP_Tax_Query( $queries );
+		}
 	}
 
 	/**

@@ -53,6 +53,23 @@
 	padding: 0.25rem;
 }
 
+// In the column of a template (Table_Of_Contents::fill()) a long list renders twice: closed below 782 px, where the
+// columns stack above the text, open beside the text from there. display: none keeps the other one out of the
+// accessibility tree and the tab order.
+.wp-block-leitvia-table-of-contents__details.is-narrow + ol {
+	display: none;
+}
+
+@media (min-width: 782px) {
+	.wp-block-leitvia-table-of-contents__details.is-narrow {
+		display: none;
+	}
+
+	.wp-block-leitvia-table-of-contents__details.is-narrow + ol {
+		display: block;
+	}
+}
+
 .wp-block-leitvia-table-of-contents__total {
 	font-size: var(--wp--preset--font-size--meta, 0.875rem);
 	color: var(--wp--preset--color--ink-muted, inherit);
