@@ -125,8 +125,8 @@ final class Build {
 					'seo'      => Seo::page_schema(),
 					'status'   => array(
 						'type'        => 'string',
-						'enum'        => array( 'draft' ),
-						'description' => __( 'draft keeps a new page unpublished, whatever the autonomy allows; the result then holds preview_url, an address the person can open without a login. Publish it later with leitvia/update-content and status publish.', 'leitvia-studio' ),
+						'enum'        => array( 'draft', 'publish' ),
+						'description' => __( 'draft keeps a new page unpublished, whatever the autonomy allows; the result then holds preview_url, an address the person can open without a login. Publish it later with leitvia/update-content and status publish.', 'leitvia-studio' ) . ' ' . __( 'publish works like no status: the autonomy decides.', 'leitvia-studio' ),
 					),
 				),
 				'required'             => array( 'title', 'frame', 'sections' ),
@@ -989,7 +989,7 @@ final class Build {
 				if ( ! $post || isset( $input['slug'] ) ) {
 					$fields['post_name'] = (string) ( $input['slug'] ?? '' );
 				}
-				if ( isset( $input['status'] ) ) {
+				if ( 'draft' === ( $input['status'] ?? '' ) ) {
 					$fields['post_status'] = 'draft';
 				}
 				if ( ! $post || $parent ) {

@@ -233,15 +233,7 @@ final class Abilities {
 		if ( isset( $parts['batch'] ) ) {
 			return self::execute_batch( $name, array_values( (array) $parts['batch'] ), (string) ( $input['package'] ?? '' ) );
 		}
-		$op     = new Operation(
-			$name,
-			(string) ( $parts['area'] ?? '' ),
-			(array) ( $parts['target'] ?? array() ),
-			(string) ( $parts['base_hash'] ?? $input['base_hash'] ?? '' ),
-			$parts['change'],
-			array_values( (array) ( $parts['kinds'] ?? array() ) ),
-			(string) ( $input['package'] ?? '' )
-		);
+		$op     = self::operation( $name, $parts, $input );
 		$result = Pipeline::run( $op );
 		if ( is_wp_error( $result ) ) {
 			return $result;
@@ -318,6 +310,38 @@ final class Abilities {
 			'snapshot' => (int) ( $last['snapshot'] ?? 0 ),
 			'decided'  => true,
 		) + $result;
+	}
+
+	/**
+	 * The operation of the parts of a write description.
+	 *
+	 * @param string               $name  Ability name.
+	 * @param array<string, mixed> $parts Description, see write().
+	 * @param array<string, mixed> $input Input.
+	 */
+	private static function operation( string $name, array $parts, array $input ): Operation {
+		return new Operation(
+			$name,
+			(string) ( $parts['area'] ?? '' ),
+			(array) ( $parts['target'] ?? array() ),
+			(string) ( $parts['base_hash'] ?? $input['base_hash'] ?? '' ),
+			$parts['change'],
+			array_values( (array) ( $parts['kinds'] ?? array() ) ),
+			(string) ( $input['package'] ?? '' )
+		);
+	}
+
+	/**
+	 * The write of a description run through every step of the pipeline without writing (Pipeline::probe()): the
+	 * rejection the write would get, else its mode, level, kinds and findings.
+	 *
+	 * @param string               $name  Ability name.
+	 * @param array<string, mixed> $parts Description, see write().
+	 * @param array<string, mixed> $input Input.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function probe( string $name, array $parts, array $input ) {
+		return Pipeline::probe( self::operation( $name, $parts, $input ) );
 	}
 
 	/**

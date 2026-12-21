@@ -223,6 +223,7 @@ final class Plugin {
 		add_action( 'wp_head', array( Blocks\Schema_Nodes::class, 'print' ), 11 );
 		// Beside an SEO plugin: the nodes of Studio into its graph, late, after the plugin added its own.
 		add_filter( 'rank_math/json_ld', array( Seo\Plugin_Graph::class, 'rank_math' ), 99 );
+		add_filter( 'rank_math/schema/add_global_entities', array( Seo\Plugin_Graph::class, 'global_entities' ) );
 		add_action( 'init', array( Seo\Plugin_Graph::class, 'heal' ) );
 		add_filter( 'wpseo_schema_graph', array( Seo\Plugin_Graph::class, 'yoast' ) );
 		add_action( 'wp_head', array( Seo\Plugin_Graph::class, 'print_fallback' ), 99 );

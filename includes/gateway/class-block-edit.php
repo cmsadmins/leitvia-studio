@@ -1824,7 +1824,8 @@ final class Block_Edit {
 
 	/**
 	 * Block with words of its text replaced (find, with): only text between tags changes, so every link with its target
-	 * and inline formatting such as strong and em stay, inside a link too. find must stand once in the text and in one
+	 * and inline formatting such as strong and em stay, inside a link too. An empty with deletes the words and closes
+	 * the gap, see closed_gap(). find must stand once in the text and in one
 	 * run of text. Words across a tag, such as "from <strong>129 €</strong> per", are refused: which formatting the new
 	 * words would take is open, and the part inside the tag can change on its own. A block outside TEXT_BLOCKS, such as
 	 * a classic block (core/freeform, tadv/classic-paragraph) or a table, takes the text of its whole own markup: tags,
@@ -1897,15 +1898,20 @@ final class Block_Edit {
 			// Saved text keeps quotes as they are, text this class wrote has them as entities (as in add_link()); the
 			// rest of the run stays byte for byte. Words written with other entities rebuild their run of text.
 			$parts[ $index ] = self::esc_text( $new );
+			// Words deleted without new ones leave a gap: what stands before and after it in the part.
+			$cut = '' === $with && ( isset( self::TEXT_BLOCKS[ $name ] ) || 'core/list' === $name ) ? strpos( $decode( $part ), $find ) : false;
+			$gap = false === $cut ? null : array( self::esc_text( substr( $decode( $part ), 0, $cut ) ), self::esc_text( substr( $decode( $part ), $cut + strlen( $find ) ) ) );
 			foreach ( array_unique( array( htmlspecialchars( $find, ENT_NOQUOTES, 'UTF-8' ), esc_html( $find ) ) ) as $form ) {
 				$at = strpos( $part, $form );
 				$in = false === $at ? '' : substr_replace( $part, self::esc_text( $with ), $at, strlen( $form ) );
 				if ( '' !== $in && $decode( $in ) === $new ) {
 					$parts[ $index ] = $in;
+					$gap             = $gap ? array( substr( $part, 0, $at ), substr( $part, $at + strlen( $form ) ) ) : null;
 					break;
 				}
 			}
-			$block['innerContent'][ $key ] = substr_replace( (string) $block['innerContent'][ $key ], implode( '', $parts ), $start, $length );
+			$inner                         = $gap ? self::closed_gap( implode( '', array_slice( $parts, 0, $index ) ) . $gap[0], $gap[1] . implode( '', array_slice( $parts, $index + 1 ) ) ) : implode( '', $parts );
+			$block['innerContent'][ $key ] = substr_replace( (string) $block['innerContent'][ $key ], $inner, $start, $length );
 			// The parser keeps innerHTML beside innerContent; a block without inner blocks has it whole in one piece.
 			$block['innerHTML'] = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
 			return $block;
@@ -1917,6 +1923,46 @@ final class Block_Edit {
 		return preg_match( $pattern, $plain )
 			? self::invalid( 'replace_text', __( 'find runs across a link or inline formatting such as strong or em. Replace the words before, inside and after it in edits of their own, each within one run of text; links and formatting stay.', 'leitvia-studio' ), $target, 'leitvia/get-block' )
 			: self::invalid( 'replace_text', __( 'The text does not contain find. Send the words exactly as leitvia/get-block shows them, without markup.', 'leitvia-studio' ), $target, 'leitvia/get-block' );
+	}
+
+	/**
+	 * Text of a block around words that were deleted from it (replace_text with an empty with), joined again: an inline
+	 * element the deletion emptied goes, as does a line break it left at the start or the end of the text or beside
+	 * another break, and the space it left double or at an edge. In a list that keeps its items in its own markup the
+	 * text ends at the li, and an item that was these words only goes with them. Everything else stays byte for byte.
+	 *
+	 * @param string $head Markup of the text before the gap.
+	 * @param string $tail Markup of the text after the gap.
+	 */
+	private static function closed_gap( string $head, string $tail ): string {
+		// In a list without item blocks the text around the gap ends at its li.
+		$before = '';
+		$after  = '';
+		$end    = stripos( $tail, '</li>' );
+		if ( false !== $end && preg_match( '#^(.*<li\b[^>]*>)(.*)$#is', $head, $item ) && false === stripos( $item[2], '</li>' ) ) {
+			[ , $before, $head ] = $item;
+			$after               = substr( $tail, $end );
+			$tail                = substr( $tail, 0, $end );
+		}
+		while ( preg_match( '#<(a|strong|em|b|i|s|u|mark|span|code|kbd|sub|sup|small)\b[^>]*>$#i', $head, $open ) && preg_match( '#^</' . $open[1] . '>#i', $tail, $close ) ) {
+			$head = substr( $head, 0, -strlen( $open[0] ) );
+			$tail = substr( $tail, strlen( $close[0] ) );
+		}
+		$edge = '(?:\s|<br\s*/?>)+';
+		if ( '' === trim( wp_strip_all_tags( $tail ) ) ) {
+			$head = (string) preg_replace( '#' . $edge . '$#i', '', $head );
+		} elseif ( '' === trim( wp_strip_all_tags( $head ) ) ) {
+			$tail = (string) preg_replace( '#^' . $edge . '#i', '', $tail );
+		} elseif ( preg_match( '#(\s|<br\s*/?>)$#i', $head, $last ) ) {
+			// One space or one break between the two halves is enough.
+			$tail = (string) preg_replace( '<' === $last[1][0] ? '#^\s*(?:<br\s*/?>)?#i' : '#^\s+#', '', $tail );
+		}
+		// An item that was these words only goes with them, as long as the list keeps another one.
+		if ( '' !== $before && '' === $head . $tail && substr_count( strtolower( $before . $after ), '<li' ) > 1 ) {
+			$before = substr( $before, 0, (int) strripos( $before, '<li' ) );
+			$after  = substr( $after, strlen( '</li>' ) );
+		}
+		return $before . $head . $tail . $after;
 	}
 
 	/**

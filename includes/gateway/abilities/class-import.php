@@ -325,7 +325,7 @@ final class Import {
 					'permission_callback' => array( Abilities::class, 'can_use' ),
 					'execute_callback'    => static fn( $input = null ) => self::execute( is_array( $input ) ? $input : array() ),
 					'meta'                => array(
-						'details'      => __( 'Imports one post, page or entry of the content model from another site for a migration: source is its old address, content its HTML. The HTML becomes core blocks; shortcodes of WPBakery and Impreza (vc_row, vc_column, vc_column_text, vc_single_image, vc_btn, us_text, us_btn and others with text) become blocks, every other shortcode leaves only its text. Only shortcodes count: those registered here, of core or of a known page builder or form plugin; any other text in square brackets stays, and inside pre and code nothing changes. Images of the source host (and of media_hosts) are loaded into the media library once, the featured image from featured_image.url too; links to the source host become paths of this site, links to an anchor (#part) stay, heading levels below the title close their gaps. A heading keeps its anchor as the attribute anchor: its id, or the id or name of an empty a right before it or in it; anchors no heading takes and links without an address are listed in report.unmapped. author takes a user ID, login or email of a user of this site; parent an ID or parent_source, the old address of an imported parent. A second call with the same source updates that post instead of creating a new one. The write follows leitvia/create-content or leitvia/update-content with their checks and autonomy. Script, style, noscript, template and form elements go with their content (report.removed counts them per tag); report lists the loaded images and everything that did not carry over. dry_run shows the block markup and the report without loading or writing anything; it refuses what the import refuses, such as a post type agents may not create.', 'leitvia-studio' ),
+						'details'      => __( 'Imports one post, page or entry of the content model from another site for a migration: source is its old address, content its HTML. The HTML becomes core blocks; shortcodes of WPBakery and Impreza (vc_row, vc_column, vc_column_text, vc_single_image, vc_btn, us_text, us_btn and others with text) become blocks, every other shortcode leaves only its text. Only shortcodes count: those registered here, of core or of a known page builder or form plugin; any other text in square brackets stays, and inside pre and code nothing changes. Images of the source host (and of media_hosts) are loaded into the media library once, the featured image from featured_image.url too; links to the source host become paths of this site, links to an anchor (#part) stay, heading levels below the title close their gaps. A heading keeps its anchor as the attribute anchor: its id, or the id or name of an empty a right before it or in it; anchors no heading takes and links without an address are listed in report.unmapped. author takes a user ID, login or email of a user of this site; parent an ID or parent_source, the old address of an imported parent. A second call with the same source updates that post instead of creating a new one. The write follows leitvia/create-content or leitvia/update-content with their checks and autonomy. Script, style, noscript, template and form elements go with their content (report.removed counts them per tag); report lists the loaded images and everything that did not carry over. dry_run shows the block markup and the report without loading or writing anything; it refuses what the import refuses, such as a post type agents may not create.', 'leitvia-studio' ) . ' ' . __( 'The dry run runs every check of the import and gets the rejection the import would get, with report in its data.', 'leitvia-studio' ),
 						'annotations'  => array(
 							'readonly'      => false,
 							'destructive'   => false,
@@ -389,20 +389,6 @@ final class Import {
 		};
 		if ( $invalid ) {
 			return Abilities::run( self::NAME, static fn() => $invalid, $input );
-		}
-		if ( $dry ) {
-			return Abilities::run(
-				self::NAME,
-				static fn(): array => array(
-					'mode'   => 'unchanged',
-					'report' => array(
-						'action'  => $found ? 'update' : 'create',
-						'post'    => $found,
-						'content' => $content,
-					) + $self->report,
-				),
-				$input
-			);
 		}
 		$write = array_intersect_key( $input, array_flip( array( 'title', 'excerpt', 'date', 'terms', 'package' ) ) );
 		if ( '' !== trim( $content ) ) {
@@ -516,6 +502,32 @@ final class Import {
 		if ( is_array( $parts ) ) {
 			$parts['report'] = $report;
 		}
+		if ( $dry ) {
+			// The dry run goes through every step of the write but the write itself: the checks of the content (alt text,
+			// link text, headings), content safety and autonomy, so it fails where the import would fail.
+			$shown = array(
+				'action'  => $found ? 'update' : 'create',
+				'post'    => $found,
+				'content' => $content,
+			);
+			return Abilities::run(
+				self::NAME,
+				static function () use ( $parts, $input, $self, $shown ) {
+					$probe  = is_array( $parts ) ? Abilities::probe( self::NAME, $parts, $input ) : $parts;
+					$report = $shown + $self->report;
+					if ( is_wp_error( $probe ) ) {
+						$probe->add_data( array( 'report' => $report ) + (array) $probe->get_error_data() );
+						return $probe;
+					}
+					return array(
+						'mode'     => 'unchanged',
+						'findings' => (array) ( $probe['findings'] ?? array() ),
+						'report'   => $report,
+					);
+				},
+				$input
+			);
+		}
 		return Abilities::execute_write( self::NAME, static fn() => $parts, $input );
 	}
 
@@ -567,6 +579,28 @@ final class Import {
 			}
 			return $state;
 		};
+	}
+
+	/**
+	 * Whether posts or files of this site were imported from a host (with or without www.), the old site of a
+	 * migration. The host of the site itself never counts.
+	 *
+	 * @param string $host Host name.
+	 */
+	public static function source_host( string $host ): bool {
+		global $wpdb;
+		$host = (string) preg_replace( '/^www\./', '', strtolower( $host ) );
+		if ( '' === $host || preg_replace( '/^www\./', '', strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) ) === $host ) {
+			return false;
+		}
+		return (bool) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One lookup per link that points to another host.
+			$wpdb->prepare(
+				"SELECT 1 FROM {$wpdb->postmeta} WHERE meta_key = %s AND ( meta_value LIKE %s OR meta_value LIKE %s ) LIMIT 1",
+				self::SOURCE_META,
+				'%://' . $wpdb->esc_like( $host ) . '/%',
+				'%://www.' . $wpdb->esc_like( $host ) . '/%'
+			)
+		);
 	}
 
 	/**

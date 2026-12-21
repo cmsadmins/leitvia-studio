@@ -59,7 +59,13 @@ final class Read_Structure {
 			__( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text, its links, the image of image and cover blocks, size, hash and children, plus unhandled shortcodes. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and leitvia/get-block for full attributes.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
-				'properties'           => array( 'post' => $post ),
+				'properties'           => array(
+					'post'   => $post,
+					'markup' => array(
+						'type'        => 'boolean',
+						'description' => __( 'true adds content, the whole block markup of the post.', 'leitvia-studio' ),
+					),
+				),
 				'required'             => array( 'post' ),
 				'additionalProperties' => false,
 			),
@@ -86,6 +92,7 @@ final class Read_Structure {
 						'description' => __( 'Only with language: the ID of the post in each language, itself included, by language slug; leitvia/set-page-structure links and unlinks them.', 'leitvia-studio' ),
 					),
 					'blocks'               => $nodes,
+					'content'              => $string,
 					'shortcodes'           => array(
 						'type'        => 'array',
 						'description' => __( 'Only when present: name and block of each.', 'leitvia-studio' ),
@@ -99,8 +106,8 @@ final class Read_Structure {
 					),
 				),
 			),
-			static fn( $input ) => Gateway\Outline::page( (int) ( $input['post'] ?? 0 ) ),
-			details: __( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text (when it is longer with text_truncated true, text_length and text_hash of the whole text, which leitvia/get-block returns), the link targets of the block itself (links, only when it has any), for image and cover blocks the image with attachment ID, alt text and decorative mark, size, hash and children. shortcodes: unhandled shortcodes per block. With Polylang language and translations name the language of the post and its translations. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and get-block for full attributes.', 'leitvia-studio' )
+			static fn( $input ) => Gateway\Outline::page( (int) ( $input['post'] ?? 0 ), ! empty( $input['markup'] ) ),
+			details: __( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text (when it is longer with text_truncated true, text_length and text_hash of the whole text, which leitvia/get-block returns), the link targets of the block itself (links, only when it has any), for image and cover blocks the image with attachment ID, alt text and decorative mark, size, hash and children. shortcodes: unhandled shortcodes per block. With Polylang language and translations name the language of the post and its translations. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and get-block for full attributes.', 'leitvia-studio' ) . ' ' . __( 'markup true: content holds the whole post as block markup, one call instead of get-block per block.', 'leitvia-studio' )
 		);
 		Gateway\Abilities::read(
 			'leitvia/get-block',

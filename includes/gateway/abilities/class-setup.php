@@ -53,7 +53,7 @@ final class Setup {
 	/**
 	 * Keys of the Studio settings set-organization writes (organization_ is a prefix), see settings_hash_of().
 	 */
-	public const ORGANIZATION_KEYS = array( 'organization_', 'editorial_page', 'formal_address' );
+	public const ORGANIZATION_KEYS = array( 'organization_', 'editorial_page', 'formal_address', 'news_schema', 'news_categories' );
 
 	/**
 	 * Keys of the Studio settings set-llms writes, see settings_hash_of().
@@ -332,6 +332,18 @@ final class Setup {
 						'type'        => 'integer',
 						'minimum'     => 0,
 						'description' => __( 'ID of the page with the editorial guidelines from leitvia/list-content, 0 to clear the setting.', 'leitvia-studio' ),
+					),
+					'news_schema'      => array(
+						'type'        => 'boolean',
+						'description' => __( 'false: no structured data of Leitvia Studio for front page, posts and author pages.', 'leitvia-studio' ),
+					),
+					'news_categories'  => array(
+						'type'        => 'array',
+						'items'       => array(
+							'type'    => 'integer',
+							'minimum' => 1,
+						),
+						'description' => __( 'IDs of the categories whose posts are news (NewsArticle, news sitemap), the others a BlogPosting; empty: every post. Set it in place of schema_type per post.', 'leitvia-studio' ),
 					),
 					'street'           => array( 'type' => 'string' ),
 					'postal_code'      => array( 'type' => 'string' ),
@@ -1280,6 +1292,16 @@ final class Setup {
 			}
 			$fields['editorial_page'] = $page;
 		}
+		if ( isset( $input['news_schema'] ) ) {
+			$fields['news_schema'] = (bool) $input['news_schema'];
+		}
+		if ( isset( $input['news_categories'] ) ) {
+			$categories = array_values( array_unique( array_map( 'intval', (array) $input['news_categories'] ) ) );
+			if ( array_filter( $categories, static fn( int $term ): bool => ! term_exists( $term, 'category' ) ) ) {
+				return Block_Edit::invalid( 'news_categories', __( 'news_categories takes IDs of categories of this site; terms_of of leitvia/list-content lists them.', 'leitvia-studio' ), $target, 'leitvia/list-content' );
+			}
+			$fields['news_categories'] = $categories;
+		}
 		$logo = (int) ( $input['logo'] ?? 0 );
 		$size = $logo && wp_attachment_is_image( $logo ) ? wp_get_attachment_image_src( $logo, 'full' ) : false;
 		if ( $logo && ( ! $size || min( $size[1], $size[2] ) < \LeitviaStudio\News\Schema::LOGO_MIN ) ) {
@@ -1298,7 +1320,7 @@ final class Setup {
 		}
 		if ( ! $fields ) {
 			/* translators: %s: list of field names. */
-			return Block_Edit::invalid( 'change', sprintf( __( 'Name what to change: %s.', 'leitvia-studio' ), implode( ', ', array_merge( Organization::FIELDS, array( 'editorial_page', 'aggregate_rating', 'address' ) ) ) ), $target );
+			return Block_Edit::invalid( 'change', sprintf( __( 'Name what to change: %s.', 'leitvia-studio' ), implode( ', ', array_merge( Organization::FIELDS, array( 'editorial_page', 'aggregate_rating', 'address', 'news_schema', 'news_categories' ) ) ) ), $target );
 		}
 		$base = self::settings_base( $input, self::ORGANIZATION_KEYS, 'leitvia/get-seo' );
 		if ( is_wp_error( $base ) ) {

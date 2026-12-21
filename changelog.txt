@@ -1,6 +1,17 @@
-== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.73 ==
+== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.74 ==
 
 Newer versions are listed in readme.txt.
+
+= 1.3.74 =
+* New: A host that keeps a restore point before every write may let agents decide on their own packages (filter leitvia_studio_agent_decides); agents then also use their own Lab drafts on pages.
+* New: A focal point per image of the media library for cropped images, set with leitvia/set-alt-text or in the media library.
+* New: leitvia/compose-page takes seo and status draft, unpublished posts return a preview address, and leitvia/set-post-details shows or hides author, reading time and author box per post.
+* New: Agents insert grid groups, image pairs, galleries with columns, the search block and paragraphs with several links, and set anchors and columns in leitvia/update-content.
+* New: The check leitvia/placeholders reports placeholders in square brackets such as [IBAN].
+* New: The map block without markers shows the place of the organization; types NGO and CafeOrCoffeeShop; phone numbers in structured data in the international format.
+* Fix: Lists go to MCP clients as text, never as structuredContent, which Claude Code refuses.
+* Fix: Claude connects again over OAuth: a further grant type in the client's document no longer ends the sign-in.
+* Fix: A template part takes no navigation links without an address from its pattern.
 
 = 1.3.73 =
 * Fix: The page check sees sections whose building block still waits in a package, so every kit applies with the default autonomy instead of failing on a missing h1.

@@ -126,16 +126,18 @@ class Test_Gateway_Outline extends WP_UnitTestCase {
 
 	/**
 	 * The text of a block is the one the page shows: a shortcode such as a bound price resolved, non-breaking spaces
-	 * kept. A shortcode block keeps its shortcode, so an agent sees which one it is.
+	 * kept. A shortcode block keeps its shortcode, so an agent sees which one it is. A line break reads as a space.
 	 */
 	public function test_outline_text_as_shown(): void {
 		add_shortcode( 'leitvia_test_price', static fn(): string => "<strong>149\u{00A0}€</strong>" );
 		$content = '<!-- wp:paragraph --><p>Setup once for ab&nbsp;[leitvia_test_price]  only.</p><!-- /wp:paragraph -->'
-			. '<!-- wp:shortcode -->[leitvia_test_price]<!-- /wp:shortcode -->';
+			. '<!-- wp:shortcode -->[leitvia_test_price]<!-- /wp:shortcode -->'
+			. '<!-- wp:paragraph --><p>Tip: one line.<br>Always two.</p><!-- /wp:paragraph -->';
 		$outline = self::ability( 'leitvia/get-page-outline', array( 'post' => $this->page( $content, false ) ) );
 		remove_shortcode( 'leitvia_test_price' );
 		$this->assertSame( "Setup once for ab\u{00A0}149\u{00A0}€ only.", $outline['blocks'][0]['text'] );
 		$this->assertSame( '[leitvia_test_price]', $outline['blocks'][1]['text'] );
+		$this->assertSame( 'Tip: one line. Always two.', $outline['blocks'][2]['text'] );
 	}
 
 	/**

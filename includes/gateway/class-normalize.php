@@ -29,6 +29,8 @@ defined( 'ABSPATH' ) || exit;
  *   they stand for in coreAliases of the theme contract, in the slug attributes, in style and in the class and style
  *   attributes of the HTML. The theme keeps the aliases as CSS (assets/css/core-presets.css) for content that never
  *   passed Studio; stored content names the role.
+ * - A link to a published post by its ID (/?p=12, /?page_id=7) gets the path of its permalink, see permalink_of(), so
+ *   links the address visitors and search engines see instead of a redirect.
  */
 final class Normalize {
 
@@ -146,8 +148,14 @@ final class Normalize {
 		$stored  = isset( $known[ Pipeline::own_part( $block ) ] );
 		$changed = ! $stored && $aliases && self::presets( $block, $aliases );
 		$changed = ( ! $stored && $renamed && self::setting_keys( $block, $renamed ) ) || $changed;
+		$url     = $block['attrs']['url'] ?? null;
+		if ( ! $stored && is_string( $url ) && '' !== self::permalink_of( $url ) ) {
+			$block['attrs']['url'] = self::permalink_of( $url );
+			$changed               = true;
+		}
 		foreach ( $block['innerContent'] as $i => $chunk ) {
 			$fixed = is_string( $chunk ) && ! $stored && null !== $anchors ? $anchors( $chunk ) : $chunk;
+			$fixed = is_string( $fixed ) && ! $stored ? self::query_links( $fixed ) : $fixed;
 			if ( is_string( $fixed ) && $fixed !== $chunk ) {
 				$block['innerContent'][ $i ] = $fixed;
 				$changed                     = true;
@@ -267,6 +275,50 @@ final class Normalize {
 					$tags->set_attribute( 'style', $fixed );
 					$changed = true;
 				}
+			}
+		}
+		return $changed ? $tags->get_updated_html() : $html;
+	}
+
+	/**
+	 * The lasting address of an internal link that names a post by its ID (/?p=12, /?page_id=7, with or without the
+	 * host of the site and an #anchor): the path of its permalink plus the anchor; '' for any other link, for a post
+	 * that is not published and while the site has plain permalinks, where ?p= is the address.
+	 *
+	 * @param string $href Link.
+	 */
+	public static function permalink_of( string $href ): string {
+		if ( ! str_contains( $href, '?' ) || ! preg_match( '/[?&](?:p|page_id)=\d/', $href ) || '' === (string) get_option( 'permalink_structure' ) || ! Abilities\Maintain::internal( $href ) ) {
+			return '';
+		}
+		$parts = (array) wp_parse_url( $href );
+		$home  = '/' . trim( (string) wp_parse_url( home_url(), PHP_URL_PATH ), '/' );
+		parse_str( (string) ( $parts['query'] ?? '' ), $query );
+		$id = (int) ( $query['p'] ?? $query['page_id'] ?? 0 );
+		if ( ! $id || 1 !== count( $query ) || rtrim( (string) ( $parts['path'] ?? '/' ), '/' ) !== rtrim( $home, '/' ) || 'publish' !== get_post_status( $id ) ) {
+			return '';
+		}
+		$link = (string) get_permalink( $id );
+		return '' === $link || str_contains( $link, '?' ) ? '' : wp_make_link_relative( $link ) . ( isset( $parts['fragment'] ) ? '#' . $parts['fragment'] : '' );
+	}
+
+	/**
+	 * HTML with every link that names a post by its ID on the permalink of that post, see permalink_of().
+	 *
+	 * @param string $html Piece of block HTML.
+	 */
+	public static function query_links( string $html ): string {
+		if ( ! str_contains( $html, 'p=' ) && ! str_contains( $html, 'page_id=' ) ) {
+			return $html;
+		}
+		$tags    = new \WP_HTML_Tag_Processor( $html );
+		$changed = false;
+		while ( $tags->next_tag( array( 'tag_name' => 'a' ) ) ) {
+			$href = $tags->get_attribute( 'href' );
+			$url  = is_string( $href ) ? self::permalink_of( trim( $href ) ) : '';
+			if ( '' !== $url ) {
+				$tags->set_attribute( 'href', $url );
+				$changed = true;
 			}
 		}
 		return $changed ? $tags->get_updated_html() : $html;

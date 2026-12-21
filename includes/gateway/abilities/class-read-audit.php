@@ -29,6 +29,11 @@ final class Read_Audit {
 	public const MAX_LIMIT = 20;
 
 	/**
+	 * Fewest characters of Custom HTML that make a page or template a layout of its own, see own_build().
+	 */
+	public const CUSTOM_MIN = 200;
+
+	/**
 	 * Seconds one page of the audit may take before it ends early with the cursor.
 	 */
 	public const TIME_BUDGET = 10;
@@ -159,7 +164,7 @@ final class Read_Audit {
 			false,
 			null,
 			true,
-			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' )
+			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ) . ' ' . __( 'Also links by post ID (leitvia/query-link), Custom HTML pages and templates (leitvia/custom-render) with forms (leitvia/own-form), links of an imported post waiting for the import (a notice), and on the site leitvia/theme-missing and leitvia/sample-content.', 'leitvia-studio' )
 		);
 	}
 
@@ -332,13 +337,24 @@ final class Read_Audit {
 			'postId'   => $post->ID,
 			'postType' => $post->post_type,
 		);
+		// An imported post links posts of the old site that may not be imported yet; their links wait for them.
+		$imported = '' !== (string) get_post_meta( $post->ID, Import::SOURCE_META, true );
 		foreach ( self::broken_links( self::bound_links( parse_blocks( $post->post_content ), $context ) ) as $href => $to ) {
-			$findings[] = '' === $to
-				/* translators: %s: link. */
-				? self::finding( 'leitvia/broken-link', sprintf( __( 'The link %s leads to no page of this site.', 'leitvia-studio' ), $href ), __( 'Repair it with leitvia/repair-links and the page the link text names, or ask the person where it should go.', 'leitvia-studio' ) )
+			$findings[] = match ( true ) {
 				/* translators: 1: link, 2: current address. */
-				: self::finding( 'leitvia/broken-link', sprintf( __( 'The link %1$s leads to the old address of %2$s.', 'leitvia-studio' ), $href, $to ), __( 'Repair it with leitvia/repair-links and auto.', 'leitvia-studio' ) );
+				'' !== $to => self::finding( 'leitvia/broken-link', sprintf( __( 'The link %1$s leads to the old address of %2$s.', 'leitvia-studio' ), $href, $to ), __( 'Repair it with leitvia/repair-links and auto.', 'leitvia-studio' ) ),
+				/* translators: %s: link. */
+				$imported => self::finding( 'leitvia/broken-link', sprintf( __( 'The link %s waits for its post: it leads to no page of this site yet.', 'leitvia-studio' ), $href ), self::waiting_fix(), 'notice' ) + array( 'waiting' => 'import' ),
+				/* translators: %s: link. */
+				default => self::finding( 'leitvia/broken-link', sprintf( __( 'The link %s leads to no page of this site.', 'leitvia-studio' ), $href ), __( 'Repair it with leitvia/repair-links and the page the link text names, or ask the person where it should go.', 'leitvia-studio' ) ),
+			};
 		}
+		$by_id = self::query_links( $post->post_content );
+		if ( $by_id ) {
+			/* translators: %s: links, separated by commas. */
+			$findings[] = self::finding( 'leitvia/query-link', sprintf( __( 'Links name a post by its ID instead of its address: %s.', 'leitvia-studio' ), implode( ', ', $by_id ) ), self::query_fix() );
+		}
+		array_push( $findings, ...self::own_build( $post->post_content ) );
 		// Links of the blocks of the content are leitvia/anchors and leitvia/link-text; here what renders around them.
 		$links  = array_filter( self::empty_links( $post ), static fn( array $link ): bool => 'content' !== $link['in'] );
 		$hidden = $links ? self::hidden( $post ) : '';
@@ -461,6 +477,21 @@ final class Read_Audit {
 		 */
 		if ( ! get_option( 'blog_public' ) && ! apply_filters( 'leitvia_studio_preview_site', 'production' !== wp_get_environment_type() ) ) {
 			$findings[] = self::finding( 'leitvia/search-blocked', __( 'The site asks search engines not to index it, so no page appears in search results or Google News.', 'leitvia-studio' ), __( 'A person turns off "Discourage search engines from indexing this site" under Settings, Reading.', 'leitvia-studio' ), 'error' );
+		}
+		$theme = get_template();
+		if ( 'leitvia' !== $theme ) {
+			/* translators: %s: slug of the active theme. */
+			$findings[] = self::finding( 'leitvia/theme-missing', sprintf( __( 'The active theme is %s, not Leitvia or its child theme: patterns, tokens, templates and the checks of Leitvia Studio do not reach the pages.', 'leitvia-studio' ), $theme ), __( 'Have Leitvia or Leitvia Child activated again before any other change: a person under Appearance, Themes, or the repair tool of the host. Never build pages, templates or forms around another theme.', 'leitvia-studio' ), 'error' );
+		}
+		$samples = self::sample_content();
+		if ( $samples ) {
+			/* translators: %s: titles and IDs of posts and pages, separated by commas. */
+			$findings[] = self::finding( 'leitvia/sample-content', sprintf( __( 'The sample content of WordPress is published: %s. Visitors and search engines see it.', 'leitvia-studio' ), implode( ', ', $samples ) ), __( 'Ask the person, then move it to the trash with leitvia/trash-content.', 'leitvia-studio' ), 'error' );
+		}
+		foreach ( array( 'wp_template', 'wp_template_part' ) as $type ) {
+			foreach ( get_block_templates( array(), $type ) as $template ) {
+				array_push( $findings, ...self::own_build( (string) $template->content, (string) $template->slug ) );
+			}
 		}
 		$captchas = \LeitviaStudio\Consent\Gravity_Forms::captchas();
 		if ( $captchas ) {
@@ -1384,12 +1415,126 @@ final class Read_Audit {
 	}
 
 	/**
+	 * Fix of a link that waits for the import of its post (leitvia/broken-link with waiting import).
+	 */
+	public static function waiting_fix(): string {
+		return __( 'This post is not imported yet. Leave the link; import the post first. Never point it at the old domain.', 'leitvia-studio' ) . ' ' . __( 'Once every post is imported and the link still leads nowhere, repair it with leitvia/repair-links.', 'leitvia-studio' );
+	}
+
+	/**
+	 * Fix of links that name a post by its ID, see query_links().
+	 */
+	public static function query_fix(): string {
+		return __( 'Repair them with leitvia/repair-links and auto; without post it repairs such links on every post of the site in one call.', 'leitvia-studio' );
+	}
+
+	/**
+	 * Links of markup that name a published post by its ID instead of its address (Gateway\Normalize::permalink_of()).
+	 *
+	 * @param string $content Block markup.
+	 * @return list<string>
+	 */
+	public static function query_links( string $content ): array {
+		$found = array();
+		$tags  = str_contains( $content, 'p=' ) ? new \WP_HTML_Tag_Processor( $content ) : null;
+		while ( $tags && $tags->next_tag( array( 'tag_name' => 'a' ) ) ) {
+			$href = $tags->get_attribute( 'href' );
+			if ( is_string( $href ) && '' !== Gateway\Normalize::permalink_of( trim( $href ) ) ) {
+				$found[] = trim( $href );
+			}
+		}
+		return array_values( array_unique( $found ) );
+	}
+
+	/**
+	 * Findings of markup built past the patterns: mostly Custom HTML, a layout of its own (leitvia/custom-render), and a
+	 * form of its own in a Custom HTML block (leitvia/own-form) instead of a form block with spam protection, privacy
+	 * note and error messages.
+	 *
+	 * @param string $content Block markup.
+	 * @param string $where   Slug of the template or template part the markup belongs to, '' for the content of a post.
+	 * @return list<array<string, mixed>>
+	 */
+	public static function own_build( string $content, string $where = '' ): array {
+		$html     = str_contains( $content, '<!-- wp:html' ) ? self::custom_html( parse_blocks( $content ) ) : '';
+		$findings = array();
+		if ( strlen( $html ) >= self::CUSTOM_MIN && strlen( $html ) * 2 > strlen( trim( $content ) ) ) {
+			$findings[] = self::finding(
+				'leitvia/custom-render',
+				'' === $where
+					/* translators: 1: characters of Custom HTML, 2: characters of the whole content. */
+					? sprintf( __( 'Most of the page is Custom HTML (%1$d of %2$d characters): a layout of its own outside the patterns, tokens and checks of the site.', 'leitvia-studio' ), strlen( $html ), strlen( trim( $content ) ) )
+					/* translators: 1: slug of the template, 2: characters of Custom HTML, 3: characters of the whole template. */
+					: sprintf( __( 'Most of the template %1$s is Custom HTML (%2$d of %3$d characters): a layout of its own outside the patterns, tokens and checks of the site.', 'leitvia-studio' ), $where, strlen( $html ), strlen( trim( $content ) ) ),
+				__( 'Rebuild it from patterns: a page with leitvia/compose-page and its texts, a template or part with leitvia/update-template or leitvia/update-template-part; a look the patterns lack goes into the site styles of the child theme. Ask the person before the layout of its own goes.', 'leitvia-studio' )
+			);
+		}
+		if ( false !== stripos( $html, '<form' ) ) {
+			$findings[] = self::finding(
+				'leitvia/own-form',
+				'' === $where
+					? __( 'The page has a form of its own in a Custom HTML block, without the spam protection, privacy note and error messages of the form blocks.', 'leitvia-studio' )
+					/* translators: %s: slug of the template. */
+					: sprintf( __( 'The template %s has a form of its own in a Custom HTML block, without the spam protection, privacy note and error messages of the form blocks.', 'leitvia-studio' ), $where ),
+				__( 'Replace it with the block leitvia/contact-form or another form block of the site, and ask the person where its messages go.', 'leitvia-studio' )
+			);
+		}
+		return $findings;
+	}
+
+	/**
+	 * The markup of every Custom HTML block of a block tree.
+	 *
+	 * @param array<int|string, array<string, mixed>> $blocks Parsed blocks.
+	 */
+	private static function custom_html( array $blocks ): string {
+		$html = '';
+		foreach ( $blocks as $block ) {
+			$html .= 'core/html' === ( $block['blockName'] ?? '' ) ? (string) $block['innerHTML'] : self::custom_html( (array) ( $block['innerBlocks'] ?? array() ) );
+		}
+		return $html;
+	}
+
+	/**
+	 * Published posts and pages that are the sample content of WordPress ("Hello world!", "Sample Page"), in English
+	 * or in the language WordPress was installed in: slug and title of the sample.
+	 *
+	 * @return list<string> Title and ID of each.
+	 */
+	private static function sample_content(): array {
+		// phpcs:disable WordPress.WP.I18n -- The strings of WordPress itself, as wp_install_defaults() wrote them.
+		$samples = array(
+			'post' => array( array( 'hello-world', 'Hello world!' ), array( translate_with_gettext_context( 'hello-world', 'Default post slug', 'default' ), translate( 'Hello world!', 'default' ) ) ),
+			'page' => array( array( 'sample-page', 'Sample Page' ), array( translate( 'sample-page', 'default' ), translate( 'Sample Page', 'default' ) ) ),
+		);
+		// phpcs:enable WordPress.WP.I18n
+		$found = array();
+		foreach ( $samples as $type => $pairs ) {
+			$posts = get_posts(
+				array(
+					'post_type'      => $type,
+					'post_status'    => 'publish',
+					'post_name__in'  => array_unique( array_map( 'sanitize_title', array_column( $pairs, 0 ) ) ),
+					'posts_per_page' => 10,
+					'lang'           => '',
+				)
+			);
+			foreach ( $posts as $post ) {
+				if ( in_array( $post->post_title, array_column( $pairs, 1 ), true ) ) {
+					$found[] = sprintf( '"%s" (%d)', $post->post_title, $post->ID );
+				}
+			}
+		}
+		return $found;
+	}
+
+	/**
 	 * One audit-only finding on the whole page or site, a warning unless said otherwise.
 	 *
 	 * @param string $check    Check name.
 	 * @param string $message  What is wrong.
 	 * @param string $fix      How to fix it.
-	 * @param string $severity error or warning.
+	 * @param string $severity error, warning or notice.
 	 * @return array<string, string>
 	 */
 	private static function finding( string $check, string $message, string $fix, string $severity = 'warning' ): array {

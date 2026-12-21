@@ -163,7 +163,9 @@ final class Read_Composition {
 		$mirrored = array_merge( $mirrored, array_map( 'intval', (array) ( $input['mirrored'] ?? array() ) ) );
 		$joined   = array_merge( $joined, array_map( 'intval', (array) ( $input['continued'] ?? array() ) ) );
 		if ( ! $slugs ) {
-			return Gateway\Rejection::make( 'leitvia_invalid_input', __( 'Pass pattern slugs, or a post whose sections come from patterns.', 'leitvia-studio' ), 400, 'input', $post ? array( 'post' => $post ) : array(), 'leitvia/list-patterns', 'once', $unknown ? array( 'unregistered' => $unknown ) : array() );
+			// A page of Custom HTML has no sections to score; the finding of the audit says what it is instead.
+			$own = $post ? Read_Audit::own_build( (string) get_post_field( 'post_content', $post, 'raw' ) ) : array();
+			return Gateway\Rejection::make( 'leitvia_invalid_input', __( 'Pass pattern slugs, or a post whose sections come from patterns.', 'leitvia-studio' ) . ( $own ? ' ' . $own[0]['message'] . ' ' . $own[0]['fix'] : '' ), 400, 'input', $post ? array( 'post' => $post ) : array(), 'leitvia/list-patterns', 'once', ( $unknown ? array( 'unregistered' => $unknown ) : array() ) + ( $own ? array( 'findings' => $own ) : array() ) );
 		}
 		$data = leitvia_studio_contract()->data();
 		if ( '' !== $frame && ! Gateway\Composition::frame( $frame, $data ) ) {

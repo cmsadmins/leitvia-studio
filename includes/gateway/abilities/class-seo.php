@@ -37,6 +37,11 @@ final class Seo {
 	public const MAX_POSTS = 50;
 
 	/**
+	 * Most posts or terms per call of update-seo with items.
+	 */
+	public const MAX_ITEMS = 25;
+
+	/**
 	 * Most characters of a title and range of a description; search engines cut longer ones.
 	 */
 	public const TITLE_MAX = 60;
@@ -434,6 +439,10 @@ final class Seo {
 					),
 					'llms'                   => array( 'type' => 'object' ),
 					'robots'                 => array( 'type' => 'object' ),
+					'news'                   => array(
+						'type'        => 'object',
+						'description' => __( 'The settings news_schema (schema) and news_categories (categories) of leitvia/set-organization.', 'leitvia-studio' ),
+					),
 					'organization_hash'      => $string + array( 'description' => __( 'Hash of the organization settings, the base_hash of leitvia/set-organization; writes of other settings leave it as it is.', 'leitvia-studio' ) ),
 					'organization_languages' => array(
 						'type'        => 'object',
@@ -502,77 +511,101 @@ final class Seo {
 			array( self::class, 'get' ),
 			details: __( 'Returns the SEO data of posts, pages and entries from the active SEO plugin. Supported are Yoast SEO, Rank Math, SEOPress and The SEO Framework. Per item: title, meta description, canonical, noindex, nofollow, Open Graph title, description and image, focus keyword and schema type. schema_type is the type set with leitvia/update-seo (a page type such as AboutPage, an article type such as NewsArticle, or none for no article), else what the SEO plugin keeps for the post, else the article type Leitvia Studio prints for a post without an SEO plugin (NewsArticle or BlogPosting); null where the plugin uses its default; structure holds the page frame, hub, service and offerings of a page (leitvia/set-page-structure). indexable says whether the site is open to search engines, news_sitemap is the address of the news sitemap of Leitvia Studio or null and news_sitemap_held_back why it is not served (site closed to search engines, setting off, another news sitemap plugin), an empty string while it is served; organization_hash is the base_hash of leitvia/set-organization, organization holds its details: type, name, url, description, logo (media ID, 0 for the logo of the header), address, phone, email, founding date, founder, people (profiles of persons), start year and holder of the copyright line, area served, opening hours, profiles and aggregate_rating. redirects lists the rows of leitvia/set-redirects, llms whether llms.txt was asked for (requested) and is served (enabled), held_back why a requested file is not served (site closed to search engines, SEO plugin), its address, which software answers it (served_by: studio, rank_math, yoast, file for a file in the root folder, none), whether Leitvia Studio serves it while an SEO plugin is active (take_over), summary, extra pages, the number of latest posts (news), the Disallow paths of robots.txt (disallow), whether AI crawlers may crawl and hash, the base_hash of leitvia/set-llms. robots says who answers robots.txt (served_by: WordPress or file), its address and, per AI crawler, whether the rules allow it (ai_crawlers, read from the robots.txt as WordPress builds it with every plugin, or from the file). With probe true both addresses are fetched from the site itself and status gives the HTTP status (0 when the request failed), so a server that answers 404 before WordPress shows; without it status is null. An empty value means the plugin falls back to its template. effective is what the page prints: title, description and source per field (stored, excerpt, term_description, content, template, none); null with SEOPress and The SEO Framework. defaults holds what WordPress itself would print and a description suggested from the excerpt; without an SEO plugin plugin names Leitvia Studio, with an unsupported one seo is null, and notice says why. hash is the base_hash of leitvia/update-seo. terms reads categories, tags and other terms by ID (terms_of of leitvia/list-content): name, taxonomy, address, hash, seo with the title and description the plugin keeps for the term (null where Leitvia Studio cannot read them) and effective. IDs that are no readable content or term come back under skipped.', 'leitvia-studio' )
 		);
+		$seo_fields = array(
+			'post'           => array(
+				'type'        => 'integer',
+				'minimum'     => 1,
+				'description' => __( 'Post ID from leitvia/list-content.', 'leitvia-studio' ),
+			),
+			'term'           => array(
+				'type'        => 'integer',
+				'minimum'     => 1,
+				'description' => __( 'In place of post: the ID of a category, tag or other term from terms_of of leitvia/list-content; takes title and description only.', 'leitvia-studio' ),
+			),
+			'archive'        => array(
+				'type'        => 'string',
+				'maxLength'   => 20,
+				'description' => __( 'In place of post: the key of a content type whose archive (the overview at its address, such as /docs/) takes the title and description, without an SEO plugin only. base_hash is empty then; like every setting it waits in a change package for a person.', 'leitvia-studio' ),
+			),
+			'title'          => array(
+				'type'      => 'string',
+				'maxLength' => 200,
+			),
+			'keep_length'    => array(
+				'type'        => 'boolean',
+				'description' => __( 'true takes a longer title as it is, for a title that ranks on the old site and moves along unchanged; the length is no reason to refuse then. Never for a new title.', 'leitvia-studio' ),
+			),
+			'description'    => array(
+				'type'      => 'string',
+				'maxLength' => 500,
+			),
+			'noindex'        => array(
+				'type'        => 'boolean',
+				'description' => __( 'Keep the page out of search results. false hands it back to the default of the plugin.', 'leitvia-studio' ),
+			),
+			'nofollow'       => array(
+				'type'        => 'boolean',
+				'description' => __( 'Ask search engines not to follow the links of the page.', 'leitvia-studio' ),
+			),
+			'og_title'       => array(
+				'type'      => 'string',
+				'maxLength' => 200,
+			),
+			'og_description' => array(
+				'type'      => 'string',
+				'maxLength' => 500,
+			),
+			'og_image'       => array(
+				'type'        => 'integer',
+				'minimum'     => 0,
+				'description' => __( 'ID of an image from leitvia/list-media for the preview when the page is shared, at least 1200 pixels wide; 0 hands it back to the featured image.', 'leitvia-studio' ),
+			),
+			'schema_type'    => array(
+				'type'        => 'string',
+				'enum'        => self::SCHEMA_TYPES,
+				'description' => __( 'Type of the page in structured data. A page type (WebPage, AboutPage, ContactPage, ProfilePage, FAQPage, CollectionPage, ItemPage) makes the page that type with no article; an article type (Article, BlogPosting, NewsArticle, TechArticle) prints an article of that type; none prints no article; an empty string hands it back to the default. Yoast SEO keeps it as page and article type; beside Rank Math Leitvia Studio sets the type in its graph and leaves the schema of the post as it is, so Organization, WebSite and breadcrumbs stay; without an SEO plugin Leitvia Studio prints it; SEOPress and The SEO Framework refuse it.', 'leitvia-studio' ),
+			),
+		);
 		Abilities::write(
 			'leitvia/update-seo',
 			__( 'Update SEO data', 'leitvia-studio' ),
 			/* translators: 1: most characters of a title, 2: fewest characters of a description, 3: most characters of a description, 4: most characters of the title of the front page, 5: most characters of an Open Graph title, 6: most characters of an Open Graph description */
-			sprintf( __( 'Writes SEO title, meta description, robots, Open Graph and schema type of one post, or title and description of a term, through the active SEO plugin, or through Leitvia Studio without one. Read with leitvia/get-seo first and send its hash as base_hash. A title has at most %1$d characters, a description %2$d to %3$d; every number must appear in the post, a star rating needs the confirmed rating of the organization.', 'leitvia-studio' ), self::TITLE_MAX, self::DESCRIPTION_MIN, self::DESCRIPTION_MAX, self::FRONT_TITLE_MAX, self::OG_TITLE_MAX, self::OG_DESCRIPTION_MAX ),
+			sprintf( __( 'Writes SEO title, meta description, robots, Open Graph and schema type of one post, or title and description of a term, through the active SEO plugin, or through Leitvia Studio without one. Read with leitvia/get-seo first and send its hash as base_hash. A title has at most %1$d characters, a description %2$d to %3$d; every number must appear in the post, a star rating needs the confirmed rating of the organization.', 'leitvia-studio' ), self::TITLE_MAX, self::DESCRIPTION_MIN, self::DESCRIPTION_MAX, self::FRONT_TITLE_MAX, self::OG_TITLE_MAX, self::OG_DESCRIPTION_MAX ) . ' ' . __( 'Many posts go in items, one call.', 'leitvia-studio' ),
 			'maintain',
 			array(
 				'destructive' => true,
 				'idempotent'  => false,
 			),
 			array(
-				'properties'           => array(
-					'post'           => array(
-						'type'        => 'integer',
-						'minimum'     => 1,
-						'description' => __( 'Post ID from leitvia/list-content.', 'leitvia-studio' ),
-					),
-					'term'           => array(
-						'type'        => 'integer',
-						'minimum'     => 1,
-						'description' => __( 'In place of post: the ID of a category, tag or other term from terms_of of leitvia/list-content; takes title and description only.', 'leitvia-studio' ),
-					),
-					'archive'        => array(
-						'type'        => 'string',
-						'maxLength'   => 20,
-						'description' => __( 'In place of post: the key of a content type whose archive (the overview at its address, such as /docs/) takes the title and description, without an SEO plugin only. base_hash is empty then; like every setting it waits in a change package for a person.', 'leitvia-studio' ),
-					),
-					'title'          => array(
-						'type'      => 'string',
-						'maxLength' => 200,
-					),
-					'keep_length'    => array(
-						'type'        => 'boolean',
-						'description' => __( 'true takes a longer title as it is, for a title that ranks on the old site and moves along unchanged; the length is no reason to refuse then. Never for a new title.', 'leitvia-studio' ),
-					),
-					'description'    => array(
-						'type'      => 'string',
-						'maxLength' => 500,
-					),
-					'noindex'        => array(
-						'type'        => 'boolean',
-						'description' => __( 'Keep the page out of search results. false hands it back to the default of the plugin.', 'leitvia-studio' ),
-					),
-					'nofollow'       => array(
-						'type'        => 'boolean',
-						'description' => __( 'Ask search engines not to follow the links of the page.', 'leitvia-studio' ),
-					),
-					'og_title'       => array(
-						'type'      => 'string',
-						'maxLength' => 200,
-					),
-					'og_description' => array(
-						'type'      => 'string',
-						'maxLength' => 500,
-					),
-					'og_image'       => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'description' => __( 'ID of an image from leitvia/list-media for the preview when the page is shared, at least 1200 pixels wide; 0 hands it back to the featured image.', 'leitvia-studio' ),
-					),
-					'schema_type'    => array(
-						'type'        => 'string',
-						'enum'        => self::SCHEMA_TYPES,
-						'description' => __( 'Type of the page in structured data. A page type (WebPage, AboutPage, ContactPage, ProfilePage, FAQPage, CollectionPage, ItemPage) makes the page that type with no article; an article type (Article, BlogPosting, NewsArticle, TechArticle) prints an article of that type; none prints no article; an empty string hands it back to the default. Yoast SEO keeps it as page and article type; beside Rank Math Leitvia Studio sets the type in its graph and leaves the schema of the post as it is, so Organization, WebSite and breadcrumbs stay; without an SEO plugin Leitvia Studio prints it; SEOPress and The SEO Framework refuse it.', 'leitvia-studio' ),
+				'properties'           => $seo_fields + array(
+					'items' => array(
+						'type'        => 'array',
+						'minItems'    => 1,
+						'maxItems'    => self::MAX_ITEMS,
+						'description' => __( 'In place of one post: posts or terms with their fields and base_hash, one call.', 'leitvia-studio' ),
+						'items'       => array(
+							'type'                 => 'object',
+							'properties'           => array_map( static fn( array $field ): array => array_diff_key( $field, array( 'description' => true ) ), array_diff_key( $seo_fields, array( 'archive' => true ) ) ) + array(
+								'base_hash' => array(
+									'type'        => 'string',
+									'description' => __( 'Hash of the post as last read.', 'leitvia-studio' ),
+								),
+							),
+							'required'             => array( 'base_hash' ),
+							'additionalProperties' => false,
+						),
 					),
 				),
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_update' ),
+			false,
 			/* translators: 1: most characters of a title, 2: fewest characters of a description, 3: most characters of a description, 4: most characters of the title of the front page, 5: most characters of an Open Graph title, 6: most characters of an Open Graph description */
-			details: sprintf( __( 'Writes SEO title, meta description, robots and Open Graph of one post through the active SEO plugin. The heading of the page stays. og_title (at most %5$d characters) and og_description (at most %6$d) are the title and text of the preview when the page is shared, og_image its image as the ID of an image from leitvia/list-media (0 hands it back); without them the preview takes the SEO title and description and the featured image, else the logo or site icon. Without an SEO plugin Leitvia Studio prints them as Open Graph and Twitter Card tags. It covers posts, pages and entries in Yoast SEO, Rank Math, SEOPress or The SEO Framework; without an SEO plugin Leitvia Studio stores them and prints them in the head, the title as written, followed by " | " and the site name where it fits (leitvia/set-seo-titles); with another SEO plugin it is rejected with leitvia_no_seo_plugin. Read the post with leitvia/get-seo first and send its hash as base_hash. A title has at most %1$d characters as the page prints it (the front page %4$d, for the name of the site and its claim), a description %2$d to %3$d (else written with a notice); an empty string hands the field back to the template of the plugin, without a plugin to what WordPress prints. Say only what the page says: every number in title or description must appear in the title, excerpt or content of the post. A star rating (a number beside a star sign or written as 4.8/5) needs the confirmed aggregate_rating of leitvia/set-organization and must equal its value; its count of reviews counts as said, and so does a number a waiting change of the same package key brings to the page. schema_type sets the type of the page in structured data (AboutPage for an about page, none for no article), in Yoast SEO, Rank Math or Leitvia Studio. Autonomy and change packages work as for leitvia/update-content; a live write gets a change package for leitvia/rollback. term in place of post sets title and description of a category, tag or other term (the meta of its archive) in Rank Math, SEOPress or Yoast SEO, without an SEO plugin in Leitvia Studio; send the hash of the term from get-seo as base_hash. The facts count against the name and description of the term. Yoast SEO keeps them in a setting of its own, so there the change waits in a change package for a person; The SEO Framework is not supported for terms.', 'leitvia-studio' ), self::TITLE_MAX, self::DESCRIPTION_MIN, self::DESCRIPTION_MAX, self::FRONT_TITLE_MAX, self::OG_TITLE_MAX, self::OG_DESCRIPTION_MAX )
+			details: sprintf( __( 'Writes SEO title, meta description, robots and Open Graph of one post through the active SEO plugin. The heading of the page stays. og_title (at most %5$d characters) and og_description (at most %6$d) are the title and text of the preview when the page is shared, og_image its image as the ID of an image from leitvia/list-media (0 hands it back); without them the preview takes the SEO title and description and the featured image, else the logo or site icon. Without an SEO plugin Leitvia Studio prints them as Open Graph and Twitter Card tags. It covers posts, pages and entries in Yoast SEO, Rank Math, SEOPress or The SEO Framework; without an SEO plugin Leitvia Studio stores them and prints them in the head, the title as written, followed by " | " and the site name where it fits (leitvia/set-seo-titles); with another SEO plugin it is rejected with leitvia_no_seo_plugin. Read the post with leitvia/get-seo first and send its hash as base_hash. A title has at most %1$d characters as the page prints it (the front page %4$d, for the name of the site and its claim), a description %2$d to %3$d (else written with a notice); an empty string hands the field back to the template of the plugin, without a plugin to what WordPress prints. Say only what the page says: every number in title or description must appear in the title, excerpt or content of the post. A star rating (a number beside a star sign or written as 4.8/5) needs the confirmed aggregate_rating of leitvia/set-organization and must equal its value; its count of reviews counts as said, and so does a number a waiting change of the same package key brings to the page. schema_type sets the type of the page in structured data (AboutPage for an about page, none for no article), in Yoast SEO, Rank Math or Leitvia Studio. Autonomy and change packages work as for leitvia/update-content; a live write gets a change package for leitvia/rollback. term in place of post sets title and description of a category, tag or other term (the meta of its archive) in Rank Math, SEOPress or Yoast SEO, without an SEO plugin in Leitvia Studio; send the hash of the term from get-seo as base_hash. The facts count against the name and description of the term. Yoast SEO keeps them in a setting of its own, so there the change waits in a change package for a person; The SEO Framework is not supported for terms.', 'leitvia-studio' ), self::TITLE_MAX, self::DESCRIPTION_MIN, self::DESCRIPTION_MAX, self::FRONT_TITLE_MAX, self::OG_TITLE_MAX, self::OG_DESCRIPTION_MAX ) . ' ' . sprintf(
+				/* translators: %d: most posts or terms per call. */
+				__( 'items takes up to %d posts or terms with their own fields and base_hash: one call against the rate limit, one package, each item fails alone. News of a blog in own categories: news_categories of leitvia/set-organization, not schema_type per post.', 'leitvia-studio' ),
+				self::MAX_ITEMS
+			)
 		);
 		Abilities::write(
 			'leitvia/set-page-structure',
@@ -1296,6 +1329,10 @@ final class Seo {
 			'indexable'              => (bool) get_option( 'blog_public' ),
 			'news_sitemap'           => \LeitviaStudio\News\Sitemap::enabled() ? \LeitviaStudio\News\Sitemap::url() : null,
 			'news_sitemap_held_back' => \LeitviaStudio\News\Sitemap::held_back(),
+			'news'                   => array(
+				'schema'     => (bool) leitvia_studio_setting( 'news_schema' ),
+				'categories' => array_map( 'intval', (array) leitvia_studio_setting( 'news_categories' ) ),
+			),
 			'organization'           => Organization::details(),
 			'organization_hash'      => Setup::settings_hash_of( Setup::ORGANIZATION_KEYS ),
 			'organization_languages' => (object) Organization::languages(),
@@ -1611,6 +1648,22 @@ final class Seo {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	public static function describe_update( array $input ) {
+		if ( isset( $input['items'] ) ) {
+			if ( isset( $input['post'] ) || isset( $input['term'] ) || isset( $input['archive'] ) ) {
+				return Block_Edit::invalid( 'items', __( 'Send either items or one post, term or archive, not both.', 'leitvia-studio' ) );
+			}
+			// One operation per item as a batch (Abilities::execute_batch()), each with the hash of its own read.
+			return array(
+				'batch' => array_map(
+					static function ( $item ) {
+						$item  = (array) $item;
+						$parts = self::describe_update( array_diff_key( $item, array( 'items' => true ) ) );
+						return is_wp_error( $parts ) ? $parts : $parts + array( 'base_hash' => (string) ( $item['base_hash'] ?? '' ) );
+					},
+					array_slice( array_values( (array) $input['items'] ), 0, self::MAX_ITEMS )
+				),
+			);
+		}
 		if ( isset( $input['archive'] ) ) {
 			return self::describe_archive( $input );
 		}

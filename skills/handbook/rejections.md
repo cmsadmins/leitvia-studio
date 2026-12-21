@@ -51,6 +51,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_invalid_input` | 422 | `never` | none | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/list-content` | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | none | Coordinates are off on this site. Ask a person to choose a service under Leitvia › Settings › Coordinates; until then leave latitude and longitude empty. |
+| `leitvia_invalid_input` | 422 | `once` | set at run time | Edit %1$d: find occurs %2$d times in the file, it must occur exactly once. Nothing was written. Take a longer find with the text around it; get-custom-code with search shows the lines. |
 | `leitvia_invalid_input` | 422 | `never` | none | Every form key needs lower case letters, digits or hyphens and a group name of 1 to 160 characters. |
 | `leitvia_invalid_input` | 422 | `never` | none | Every kind needs a key of lower case letters, digits or hyphens, a name, at least one duration of 15, 30, 45, 60, 90 or 120 minutes, at least one time window as HH:MM from and to, and a place: phone, onsite, entry, or link with an https link_url. |
 | `leitvia_invalid_input` | 422 | `never` | none | Every product needs a unique article number, a name, a net price of 0 or more and one to six terms between 1 and 120 months. |
@@ -80,6 +81,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_invalid_input` | 422 | `once` | none | The public page of the post could not be read from this site. |
 | `leitvia_invalid_input` | 422 | `never` | none | The publisher ID of AdSense is ca-pub- followed by 10 to 20 digits. |
 | `leitvia_invalid_input` | 422 | `never` | none | The value is not valid for this option. |
+| `leitvia_invalid_input` | 422 | `once` | set at run time | These names exist already, a second declaration is a fatal error: %s. Prefix yours with the short name of the site, or change the file that declares them (get-custom-code lists the files). |
 | `leitvia_invalid_input` | 400 | `never` | none | This decision is not known. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/add-building-block` | This site has no documentation yet. Add the building block Documentation from leitvia/list-building-blocks with leitvia/add-building-block first. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/add-building-block` | This site has no products yet. Add the building block Products from leitvia/list-building-blocks with leitvia/add-building-block first; with WooCommerce use its products. |
@@ -127,6 +129,9 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_page_missing` | 409 | `never` | none | The page this setting points to is not applied yet. Apply the page first. |
 | `leitvia_parent_missing` | 409 | `never` | none | The parent of this post is not applied yet. Apply the parent first. |
 | `leitvia_pattern_not_approved` | 422 | `once` | `leitvia/list-patterns` | This pattern is not approved yet. Use an approved pattern, or ask a person to approve this one in the Lab. |
+| `leitvia_pro_hand_built` | 422 | `never` | none | This file builds its own layout: a template or part, PHP that prints a page or its styles, a script with a whole document, or a pattern made mostly of one HTML block. Pages, templates, header and footer come from patterns and abilities (compose-page, update-template, update-template-part), their look from site.css with an anchor on the section. Do not rename classes to anchors to pass this check. Ask the person first. Only when they know that own layout is not covered by updates and checks of Leitvia and said yes, send the call again with by_hand true. |
+| `leitvia_pro_no_theme` | 409 | `never` | none | The active theme is %s, not Leitvia or Leitvia Child. Nothing was written: restore the theme first (on Flinkpress with site_repair). Never build around another theme. |
+| `leitvia_pro_theme_bypass` | 422 | `never` | none | This PHP replaces the pages of the theme with its own output (template_include, or template_redirect that prints). Pages come from Leitvia: build them from patterns with compose-page, their look goes into site.css. A redirect without output is fine. Never build around the theme. |
 | `leitvia_pro_unmapped` | 422 | `once` | set at run time | Some content does not carry over, see unmapped. Show it to the person; send accept_unmapped only when they agree to lose it. |
 | `leitvia_rate_limited` | 429 | `after:<seconds>` | none | Too many calls. Try again in %d seconds. |
 | `leitvia_recipe_unavailable` | 422 | `never` | `leitvia/list-recipes` | Built at run time; read the message. |

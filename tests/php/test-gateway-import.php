@@ -458,6 +458,35 @@ class Test_Gateway_Import extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The dry run runs the checks of the import: a link text the import refuses fails the dry run the same way, with the
+	 * markup in the data of the rejection; a clean source passes with an empty list of findings and imports.
+	 */
+	public function test_dry_run_runs_the_checks_of_the_import(): void {
+		$input = array(
+			'source'    => self::SOURCE,
+			'post_type' => 'post',
+			'title'     => 'Opening',
+			'content'   => '<p>The menu is <a href="https://example.org/menu/">here</a>.</p>',
+		);
+		$dry   = wp_get_ability( Import::NAME )->execute( $input + array( 'dry_run' => true ) );
+		$this->assertWPError( $dry );
+		$real = wp_get_ability( Import::NAME )->execute( $input );
+		$this->assertWPError( $real );
+		$this->assertSame( array( 'leitvia_check_failed', 'leitvia_check_failed' ), array( $dry->get_error_code(), $real->get_error_code() ) );
+		$this->assertSame( array_column( $real->get_error_data()['findings'], 'check' ), array_column( $dry->get_error_data()['findings'], 'check' ) );
+		$this->assertStringContainsString( '<!-- wp:paragraph -->', $dry->get_error_data()['report']['content'] );
+		$this->assertSame( 0, Import::find( self::SOURCE ), 'nothing written' );
+
+		$input['content'] = '<p>The menu is <a href="https://example.org/menu/">on the menu page</a>.</p>';
+		$dry              = wp_get_ability( Import::NAME )->execute( $input + array( 'dry_run' => true ) );
+		$this->assertIsArray( $dry, is_wp_error( $dry ) ? $dry->get_error_message() : '' );
+		$this->assertSame( array( 'unchanged', array() ), array( $dry['mode'], $dry['findings'] ) );
+		$this->assertSame( 0, Import::find( self::SOURCE ) );
+		$this->assertIsArray( wp_get_ability( Import::NAME )->execute( $input ) );
+		$this->assertGreaterThan( 0, Import::find( self::SOURCE ), 'the import goes through' );
+	}
+
+	/**
 	 * The dry run refuses a post type the import refuses, instead of answering create.
 	 */
 	public function test_dry_run_refuses_unknown_post_type(): void {

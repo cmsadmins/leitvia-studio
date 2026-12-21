@@ -110,6 +110,19 @@ class Test_Seo_Plugin_Graph extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Rank Math adds WebSite, WebPage and the organization only for a post type with a schema in its settings: the page of
+	 * any other type keeps them beside Studio, a post with a schema the person chose and a search do not.
+	 */
+	public function test_global_entities_beside_rank_math(): void {
+		$id = $this->open( array() );
+		$this->assertTrue( apply_filters( 'rank_math/schema/add_global_entities', false, null ) ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- Hook of Rank Math.
+		update_post_meta( $id, 'rank_math_rich_snippet', 'off' );
+		$this->assertFalse( apply_filters( 'rank_math/schema/add_global_entities', false, null ) ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- Hook of Rank Math.
+		$this->go_to( home_url( '/?s=leitvia' ) );
+		$this->assertFalse( apply_filters( 'rank_math/schema/add_global_entities', false, null ) ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- Hook of Rank Math.
+	}
+
+	/**
 	 * A page of the kind about: Rank Math gives it an AboutPage about the organization, with the editorial principles on
 	 * the organization, and without the article it adds to every page; a rich snippet the person chose keeps it.
 	 */

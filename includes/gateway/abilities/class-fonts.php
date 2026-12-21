@@ -208,7 +208,10 @@ final class Fonts {
 			'area'      => 'design',
 			'target'    => array( 'option' => self::REQUESTS ),
 			'base_hash' => Hashes::of( (string) wp_json_encode( get_option( self::REQUESTS ) ) ),
-			'notice'    => __( 'The font is installed when a person applies the change package in the inbox. Put leitvia/set-variation with heading or body after that, or into the same package.', 'leitvia-studio' ),
+			// Where the host lets the agent decide, the package applies at once; the font still waits for set-variation.
+			'notice'    => Gateway::agent_decides()
+				? __( 'The font is in the font library, but no text uses it yet. Set it now with heading or body of leitvia/set-variation.', 'leitvia-studio' )
+				: __( 'The font is installed when a person applies the change package in the inbox. Put leitvia/set-variation with heading or body after that, or into the same package.', 'leitvia-studio' ),
 			'change'    => static fn( array $state ): array => array( 'value' => array_values( array_unique( array_merge( is_array( $state['value'] ?? null ) ? $state['value'] : array(), array( $slug ) ) ) ) ),
 		);
 	}

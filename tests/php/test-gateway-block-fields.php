@@ -879,6 +879,55 @@ trailer
 	}
 
 	/**
+	 * The field replace_text with an empty with deletes words and leaves no trace of them: the inline element they filled, the
+	 * line break that now stands at an edge or beside another one, and the doubled space go as well. Words replaced by
+	 * others keep everything around them byte for byte.
+	 */
+	public function test_replace_text_with_nothing_closes_the_gap(): void {
+		$cases = array(
+			array( '<p><strong>Lead sentence.</strong> The rule sits first.</p>', 'Lead sentence.', '<p>The rule sits first.</p>' ),
+			array( '<p>One rule per service.<br>It listens on a port.</p>', 'It listens on a port.', '<p>One rule per service.</p>' ),
+			array( '<p>First line.<br>Each report includes:</p>', 'First line.', '<p>Each report includes:</p>' ),
+			array( '<p>One.<br>Two.<br>Three.</p>', 'Two.', '<p>One.<br>Three.</p>' ),
+			array( '<p>Keep this. <em>Drop this.</em> And <a href="/a/">this</a> stays.</p>', 'Drop this.', '<p>Keep this. And <a href="/a/">this</a> stays.</p>' ),
+			array( '<p>Keep this. Drop this. Keep that.</p>', 'Drop this.', '<p>Keep this. Keep that.</p>' ),
+			array( '<p><strong>Term:</strong> the words after it.</p>', ' the words after it.', '<p><strong>Term:</strong></p>' ),
+			// A list that keeps its items in its own markup: the text ends at the li, an emptied item goes, the last one stays.
+			array( '<ul class="wp-block-list"><li>Keep one.</li><li>Drop this item.</li><li><strong>Lead.</strong> Rest stays.</li></ul>', 'Drop this item.', '<li>Keep one.</li><li><strong>Lead.</strong> Rest stays.</li></ul>' ),
+			array( '<ul class="wp-block-list"><li>Keep one.</li><li><strong>Lead.</strong> Rest stays.</li></ul>', 'Lead.', '<li>Keep one.</li><li>Rest stays.</li></ul>' ),
+			array( '<ul class="wp-block-list"><li>Keep one. Drop this.</li><li>Next item.</li></ul>', 'Drop this.', '<li>Keep one.</li><li>Next item.</li></ul>' ),
+			array( '<ul class="wp-block-list"><li>Only item.</li></ul>', 'Only item.', '<ul class="wp-block-list"><li></li></ul>' ),
+		);
+		foreach ( $cases as [ $markup, $find, $expected ] ) {
+			$name    = str_starts_with( $markup, '<ul' ) ? 'list' : 'paragraph';
+			$page    = self::page( "<!-- wp:{$name} -->\n" . $markup . "\n<!-- /wp:{$name} -->" );
+			$content = self::edit(
+				$page,
+				array(
+					'replace_text' => array(
+						'find' => $find,
+						'with' => '',
+					),
+				)
+			);
+			$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+			$this->assertStringContainsString( $expected, $content, $find );
+		}
+
+		$page    = self::page( "<!-- wp:paragraph -->\n<p>One.<br> Two.</p>\n<!-- /wp:paragraph -->" );
+		$content = self::edit(
+			$page,
+			array(
+				'replace_text' => array(
+					'find' => 'Two.',
+					'with' => '2.',
+				),
+			)
+		);
+		$this->assertStringContainsString( '<p>One.<br> 2.</p>', (string) $content );
+	}
+
+	/**
 	 * The field replace_text in classic blocks of older posts: classic content without blocks, a classic block of a plugin and
 	 * core/freeform. Only the text changes; tags, an old inline style KSES would change and a script stay byte for
 	 * byte, and only the new words are checked, as text without markup. Words a block keeps in its comment as well are

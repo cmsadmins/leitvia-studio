@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.78
+Stable tag: 1.3.79
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,13 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.79 =
+* New: The dry run of leitvia/import-post runs every check of the real import, so an empty report means the import goes through.
+* New: leitvia/audit-site reports a theme other than Leitvia, sample content of WordPress, pages rendered past the theme and own form handlers; links to posts not imported yet wait for the import, and links as /?p= become permalinks.
+* New: Calls for many posts at once: leitvia/update-seo with items, leitvia/repair-links for the whole site, and leitvia/get-page-outline with the whole markup of a post.
+* New: leitvia/set-organization sets the news schema and the news categories, so a blog needs no schema type per post.
+* Fix: Next to Rank Math the types without their own schema keep WebSite, WebPage and Organization, and replace_text without a replacement closes the gap in lists.
+
 = 1.3.78 =
 * New: The Pattern Lab approves patterns on their card and all chosen drafts at once; leitvia/audit-site and leitvia/check-composition report patterns that still wait for approval.
 * New: Translations with Polylang through the abilities: pages in a second language carry their language in the markup and in the structured data and stay out of the search of other languages.
@@ -311,15 +318,4 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * Fix: Font weights, icon lines and the colors of dark bands stay when an agent writes the global styles.
 * Fix: Moving a page to the trash reports links to it in header, footer and menus, and values such as the email can be emptied.
 * Fix: The shop recipe uses placeholders for delivery times and other promises.
-
-= 1.3.74 =
-* New: A host that keeps a restore point before every write may let agents decide on their own packages (filter leitvia_studio_agent_decides); agents then also use their own Lab drafts on pages.
-* New: A focal point per image of the media library for cropped images, set with leitvia/set-alt-text or in the media library.
-* New: leitvia/compose-page takes seo and status draft, unpublished posts return a preview address, and leitvia/set-post-details shows or hides author, reading time and author box per post.
-* New: Agents insert grid groups, image pairs, galleries with columns, the search block and paragraphs with several links, and set anchors and columns in leitvia/update-content.
-* New: The check leitvia/placeholders reports placeholders in square brackets such as [IBAN].
-* New: The map block without markers shows the place of the organization; types NGO and CafeOrCoffeeShop; phone numbers in structured data in the international format.
-* Fix: Lists go to MCP clients as text, never as structuredContent, which Claude Code refuses.
-* Fix: Claude connects again over OAuth: a further grant type in the client's document no longer ends the sign-in.
-* Fix: A template part takes no navigation links without an address from its pattern.
 

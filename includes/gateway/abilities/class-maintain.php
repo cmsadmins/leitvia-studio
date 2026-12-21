@@ -11,6 +11,8 @@ use LeitviaStudio\Gateway\Abilities;
 use LeitviaStudio\Gateway\Block_Edit;
 use LeitviaStudio\Gateway\Block_Ids;
 use LeitviaStudio\Gateway\Content_Checks;
+use LeitviaStudio\Gateway\Hashes;
+use LeitviaStudio\Gateway\Normalize;
 use LeitviaStudio\Gateway\Outline;
 use LeitviaStudio\Gateway\Rejection;
 use LeitviaStudio\Gateway\Scope;
@@ -236,7 +238,7 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/repair-links',
 			__( 'Repair links', 'leitvia-studio' ),
-			__( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects; a pair may also point a link to an https, mailto or tel address. External links are never requested, only listed in the report, as are links that lead nowhere. The base hash is the hash of the post from leitvia/get-page-outline.', 'leitvia-studio' ),
+			__( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects; a pair may also point a link to an https, mailto or tel address. External links are never requested, only listed in the report, as are links that lead nowhere. The base hash is the hash of the post from leitvia/get-page-outline.', 'leitvia-studio' ) . ' ' . __( 'Without post it repairs every post of the site in one call, base_hash empty.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -257,14 +259,14 @@ final class Maintain {
 					),
 					'auto'  => array(
 						'type'        => 'boolean',
-						'description' => __( 'Find links to posts whose slug changed and point them to the current address.', 'leitvia-studio' ),
+						'description' => __( 'Find links to posts whose slug changed and point them to the current address.', 'leitvia-studio' ) . ' ' . __( 'Links that name a post by its ID (/?p=12) get its address too.', 'leitvia-studio' ),
 					),
 				),
-				'required'             => array( 'post' ),
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_repair_links' ),
-			details: __( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects. The base hash is the hash of the post from leitvia/get-page-outline. A pair may also point a link to an https, mailto or tel address of another site, such as a page that moved to a shop of its own, or name an external link by its whole address as from. External links are never requested, only listed in the report, as are internal links that lead nowhere and cannot be resolved. Links with an empty href or a # without target are listed under empty, with in (content or page) and their class.', 'leitvia-studio' )
+			false,
+			details: __( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects. The base hash is the hash of the post from leitvia/get-page-outline. A pair may also point a link to an https, mailto or tel address of another site, such as a page that moved to a shop of its own, or name an external link by its whole address as from. External links are never requested, only listed in the report, as are internal links that lead nowhere and cannot be resolved. Links with an empty href or a # without target are listed under empty, with in (content or page) and their class.', 'leitvia-studio' ) . ' ' . __( 'Without post: every post with such a link, up to 50 per call in one package (notice says when to call again). A link to the site the posts are imported from is refused with old_site; links of an imported post that lead nowhere wait for their post (report.waiting): repair them after the whole import.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/localize-media',
@@ -805,6 +807,7 @@ final class Maintain {
 
 	/**
 	 * Operation of repair-links. Links are read and rewritten in the markup with the HTML API; block comments stay.
+	 * Without post the operations of every post with such links, see repair_site().
 	 *
 	 * @param array<string, mixed> $input Input.
 	 * @return array<string, mixed>|\WP_Error
@@ -813,26 +816,26 @@ final class Maintain {
 		$post   = (int) ( $input['post'] ?? 0 );
 		$target = array( 'post' => $post );
 		$pairs  = array();
-		// A pair names an internal link by its path, an external one by its whole address; neither is requested.
-		$key = static fn( string $url ): string => self::internal( $url ) ? 'i:' . self::normal( $url ) : 'e:' . untrailingslashit( $url );
 		foreach ( (array) ( $input['links'] ?? array() ) as $link ) {
 			$from = trim( (string) ( $link['from'] ?? '' ) );
 			$to   = trim( (string) ( $link['to'] ?? '' ) );
 			if ( ! self::internal( $to ) && ! preg_match( '#^(?:https?://[^/\s]+|mailto:|tel:)#i', $to ) ) {
 				return Block_Edit::invalid( 'external_link', __( 'A link points to a path or an address of this site, or to an https, mailto or tel address of another site. External links are never requested.', 'leitvia-studio' ), $target );
 			}
-			$pairs[ $key( $from ) ] = $to;
+			// The old site of a migration is no target: its posts come over with the import, and the old domain goes.
+			if ( ! self::internal( $to ) && Import::source_host( (string) wp_parse_url( $to, PHP_URL_HOST ) ) ) {
+				return Block_Edit::invalid( 'old_site', __( 'The link points to the site the posts are imported from.', 'leitvia-studio' ) . ' ' . Read_Audit::waiting_fix(), $target );
+			}
+			$pairs[ self::link_key( $from ) ] = '' !== Normalize::permalink_of( $to ) ? Normalize::permalink_of( $to ) : $to;
 		}
 		$auto = ! empty( $input['auto'] );
 		if ( ! $pairs && ! $auto ) {
 			return Block_Edit::invalid( 'change', __( 'Send pairs of old and new links, or set auto.', 'leitvia-studio' ), $target );
 		}
-		$report = array(
-			'repaired'   => array(),
-			'external'   => array(),
-			'unresolved' => array(),
-			'empty'      => array(),
-		);
+		if ( ! $post ) {
+			return self::repair_site( $pairs, $auto );
+		}
+		$report = array();
 		return array(
 			'area'   => 'corrections',
 			'target' => $target,
@@ -840,46 +843,143 @@ final class Maintain {
 			'report' => static function () use ( &$report ): array {
 				return $report;
 			},
-			'change' => static function ( array $state ) use ( $pairs, $auto, $target, $key, &$report ) {
-				$tags = new \WP_HTML_Tag_Processor( (string) $state['post_content'] );
-				while ( $tags->next_tag( array( 'tag_name' => 'a' ) ) ) {
-					$href = $tags->get_attribute( 'href' );
-					$href = is_string( $href ) ? trim( $href ) : '';
-					if ( '' === $href ) {
-						continue;
-					}
-					if ( ! self::internal( $href ) && ! isset( $pairs[ $key( $href ) ] ) ) {
-						if ( '' !== (string) wp_parse_url( $href, PHP_URL_HOST ) ) {
-							$report['external'][] = $href;
-						}
-						continue;
-					}
-					$new = $pairs[ $key( $href ) ] ?? ( $auto ? self::resolve( $href ) : '' );
-					if ( null === $new ) {
-						$report['unresolved'][] = $href;
-						continue;
-					}
-					if ( '' === $new || $new === $href ) {
-						continue;
-					}
-					$fragment = self::internal( $href ) ? (string) wp_parse_url( $href, PHP_URL_FRAGMENT ) : '';
-					$new     .= '' !== $fragment && ! str_contains( $new, '#' ) ? '#' . $fragment : '';
-					$tags->set_attribute( 'href', esc_url_raw( $new ) );
-					$report['repaired'][] = array(
-						'from' => $href,
-						'to'   => $new,
-					);
+			'change' => static function ( array $state ) use ( $pairs, $auto, $target, &$report ) {
+				$html            = self::repaired_links( (string) $state['post_content'], $pairs, $auto, $report );
+				$saved           = get_post( (int) $target['post'] );
+				$report['empty'] = $saved ? Read_Audit::empty_links( $saved ) : array();
+				// Links of an imported post that resolve to nothing point to posts of the old site not imported yet.
+				if ( $report['unresolved'] && $saved && '' !== (string) get_post_meta( $saved->ID, Import::SOURCE_META, true ) ) {
+					$report['waiting'] = Read_Audit::waiting_fix();
 				}
-				$report['external']   = array_values( array_unique( $report['external'] ) );
-				$report['unresolved'] = array_values( array_unique( $report['unresolved'] ) );
-				$saved                = get_post( (int) $target['post'] );
-				$report['empty']      = $saved ? Read_Audit::empty_links( $saved ) : array();
 				if ( ! $report['repaired'] ) {
 					return Rejection::make( 'leitvia_invalid_input', __( 'No link needs or allows a repair. The report lists external links, internal links that could not be resolved and links that lead nowhere.', 'leitvia-studio' ), 422, 'nothing_to_repair', $target, '', 'never', array( 'report' => $report ) );
 				}
-				return array( 'post_content' => $tags->get_updated_html() ) + $state;
+				return array( 'post_content' => $html ) + $state;
 			},
 		);
+	}
+
+	/**
+	 * Key of a link in the pairs of repair-links: an internal link by its path, an external one by its whole address;
+	 * neither is requested.
+	 *
+	 * @param string $url Link.
+	 */
+	private static function link_key( string $url ): string {
+		return self::internal( $url ) ? 'i:' . self::normal( $url ) : 'e:' . untrailingslashit( $url );
+	}
+
+	/**
+	 * Markup with its links repaired: the pairs, and with auto old slugs (resolve()) and links that name a post by its
+	 * ID (Normalize::permalink_of()). The report gets repaired, external and unresolved.
+	 *
+	 * @param string                $content Block markup.
+	 * @param array<string, string> $pairs   Link key => new link.
+	 * @param bool                  $auto    Whether old slugs and IDs resolve.
+	 * @param array<string, mixed>  $report  Report, filled.
+	 */
+	private static function repaired_links( string $content, array $pairs, bool $auto, array &$report ): string {
+		$report = array(
+			'repaired'   => array(),
+			'external'   => array(),
+			'unresolved' => array(),
+		);
+		$tags   = new \WP_HTML_Tag_Processor( $content );
+		while ( $tags->next_tag( array( 'tag_name' => 'a' ) ) ) {
+			$href = $tags->get_attribute( 'href' );
+			$href = is_string( $href ) ? trim( $href ) : '';
+			if ( '' === $href ) {
+				continue;
+			}
+			if ( ! self::internal( $href ) && ! isset( $pairs[ self::link_key( $href ) ] ) ) {
+				if ( '' !== (string) wp_parse_url( $href, PHP_URL_HOST ) ) {
+					$report['external'][] = $href;
+				}
+				continue;
+			}
+			$by_id = $auto ? Normalize::permalink_of( $href ) : '';
+			$new   = $pairs[ self::link_key( $href ) ] ?? ( '' !== $by_id ? $by_id : ( $auto ? self::resolve( $href ) : '' ) );
+			if ( null === $new ) {
+				$report['unresolved'][] = $href;
+				continue;
+			}
+			if ( '' === $new || $new === $href ) {
+				continue;
+			}
+			$fragment = self::internal( $href ) ? (string) wp_parse_url( $href, PHP_URL_FRAGMENT ) : '';
+			$new     .= '' !== $fragment && ! str_contains( $new, '#' ) ? '#' . $fragment : '';
+			$tags->set_attribute( 'href', esc_url_raw( $new ) );
+			$report['repaired'][] = array(
+				'from' => $href,
+				'to'   => $new,
+			);
+		}
+		$report['external']   = array_values( array_unique( $report['external'] ) );
+		$report['unresolved'] = array_values( array_unique( $report['unresolved'] ) );
+		return $tags->get_updated_html();
+	}
+
+	/**
+	 * Operations of repair-links without post: one per post whose links the pairs or auto repair, at most
+	 * MAX_BUTTON_POSTS per call, as a batch with the hash of each post now (the change reads the post as it is when it
+	 * runs). Candidates are posts whose content holds a from path, and with auto a link by ID or an old slug.
+	 *
+	 * @param array<string, string> $pairs Link key => new link.
+	 * @param bool                  $auto  Whether old slugs and IDs resolve.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function repair_site( array $pairs, bool $auto ) {
+		global $wpdb;
+		$needles = array_map( static fn( string $key ): string => substr( $key, 2 ), array_keys( $pairs ) );
+		if ( $auto ) {
+			// ponytail: the old slugs WordPress keeps, at most 200; a site with more gets the rest from a call per post.
+			$slugs   = $wpdb->get_col( "SELECT DISTINCT meta_value FROM {$wpdb->postmeta} WHERE meta_key = '_wp_old_slug' LIMIT 200" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One read of the old slugs for the candidates.
+			$needles = array_merge( $needles, array( '?p=', 'page_id=' ), array_map( static fn( string $slug ): string => '/' . $slug, (array) $slugs ) );
+		}
+		$types = Scope::post_types();
+		$like  = implode( ' OR ', array_fill( 0, count( $needles ), 'post_content LIKE %s' ) );
+		$ids   = $needles && $types ? $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Candidates by a search in the content, each read through get_post().
+			$wpdb->prepare(
+				"SELECT ID FROM {$wpdb->posts} WHERE post_status IN ('publish','draft','pending','future','private') AND post_type IN (" . implode( ',', array_fill( 0, count( $types ), '%s' ) ) . ") AND ({$like}) ORDER BY ID ASC", // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders built per type and needle.
+				array_merge( $types, array_map( static fn( string $needle ): string => '%' . $wpdb->esc_like( $needle ) . '%', $needles ) )
+			)
+		) : array();
+		$batch = array();
+		$start = microtime( true );
+		$more  = false;
+		foreach ( array_map( 'intval', $ids ) as $id ) {
+			if ( count( $batch ) >= self::MAX_BUTTON_POSTS || microtime( true ) - $start > Read_Audit::TIME_BUDGET ) {
+				$more = true;
+				break;
+			}
+			if ( ! Scope::readable( $id ) ) {
+				continue;
+			}
+			$report = array();
+			self::repaired_links( (string) get_post_field( 'post_content', $id, 'raw' ), $pairs, $auto, $report );
+			if ( ! $report['repaired'] ) {
+				continue;
+			}
+			$target  = array( 'post' => $id );
+			$batch[] = array(
+				'base_hash' => Hashes::document( $id ),
+				'area'      => 'corrections',
+				'target'    => $target,
+				'record'    => true,
+				'change'    => static function ( array $state ) use ( $pairs, $auto, $target ) {
+					$report = array();
+					$html   = self::repaired_links( (string) $state['post_content'], $pairs, $auto, $report );
+					return $report['repaired'] ? array( 'post_content' => $html ) + $state : Rejection::make( 'leitvia_invalid_input', __( 'No link needs or allows a repair. The report lists external links, internal links that could not be resolved and links that lead nowhere.', 'leitvia-studio' ), 422, 'nothing_to_repair', $target, '', 'never', array( 'report' => $report ) );
+				},
+			);
+		}
+		if ( ! $batch ) {
+			return Rejection::make( 'leitvia_invalid_input', __( 'No link needs or allows a repair. The report lists external links, internal links that could not be resolved and links that lead nowhere.', 'leitvia-studio' ), 422, 'nothing_to_repair', array( 'post' => 0 ), '', 'never' );
+		}
+		if ( $more ) {
+			$batch[ count( $batch ) - 1 ]['notice'] = __( 'More posts hold such links: send the same call again.', 'leitvia-studio' );
+		}
+		return array( 'batch' => $batch );
 	}
 
 	/**

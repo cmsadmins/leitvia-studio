@@ -22,12 +22,13 @@ final class Outline {
 
 	/**
 	 * Outline of a post: id, hash, title, status, template, kind and the block tree; shortcodes no plugin handles, with
-	 * their block, when there are any (see Content_Checks::unknown_shortcodes()).
+	 * their block, when there are any (see Content_Checks::unknown_shortcodes()); with markup the content as stored.
 	 *
-	 * @param int $post_id Post ID.
+	 * @param int  $post_id Post ID.
+	 * @param bool $markup  Whether content holds the whole block markup.
 	 * @return array<string, mixed>|\WP_Error
 	 */
-	public static function page( int $post_id ) {
+	public static function page( int $post_id, bool $markup = false ) {
 		$post = self::post( $post_id );
 		if ( is_wp_error( $post ) ) {
 			return $post;
@@ -43,7 +44,7 @@ final class Outline {
 			'kind'     => (string) get_post_meta( $post->ID, '_leitvia_page_kind', true ),
 		) + ( post_type_supports( $post->post_type, 'thumbnail' ) ? array( 'featured_image_place' => (string) get_post_meta( $post->ID, Abilities\Setup::FEATURED_IMAGE_META, true ) ) : array() ) + \LeitviaStudio\Model\Languages::read( $post->ID ) + array(
 			'blocks' => self::tree( Block_Ids::blocks( parse_blocks( $post->post_content ) ), 'p:' ),
-		) + ( $shortcodes ? array( 'shortcodes' => $shortcodes ) : array() );
+		) + ( $shortcodes ? array( 'shortcodes' => $shortcodes ) : array() ) + ( $markup ? array( 'content' => $post->post_content ) : array() );
 	}
 
 	/**
@@ -233,14 +234,15 @@ final class Outline {
 
 	/**
 	 * Plain text of block markup as a reader sees it: shortcodes resolved, no tags, entities decoded, white space on one
-	 * line. The outline, the table of contents and the places of findings share it.
+	 * line, a line break as a space (else the words on both sides of a br run together). The outline, the table of
+	 * contents and the places of findings share it.
 	 *
 	 * @param string $html       Markup.
 	 * @param bool   $shortcodes Whether to resolve shortcodes.
 	 */
 	public static function plain( string $html, bool $shortcodes = true ): string {
 		$html = $shortcodes && str_contains( $html, '[' ) ? do_shortcode( $html ) : $html;
-		return self::one_line( self::decoded( $html ) );
+		return self::one_line( self::decoded( (string) preg_replace( '#<br\s*/?>#i', ' ', $html ) ) );
 	}
 
 	/**

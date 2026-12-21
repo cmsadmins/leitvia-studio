@@ -2940,4 +2940,109 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		);
 		$this->assertSame( 'leitvia/remove-section', $removed['next_ability'] ?? null );
 	}
+
+	/**
+	 * Links that name a post by its ID: written as its permalink, reported by the audit, repaired for the whole site by
+	 * repair-links without post. In an imported post a link that leads nowhere waits for its post, and a link to the old
+	 * site is refused.
+	 */
+	public function test_query_links_and_waiting_import(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$target = self::factory()->post->create(
+			array(
+				'post_status' => 'publish',
+				'post_name'   => 'target-post',
+			)
+		);
+		$path   = wp_make_link_relative( get_permalink( $target ) );
+		$this->assertSame( $path . '#part', \LeitviaStudio\Gateway\Normalize::permalink_of( '/?p=' . $target . '#part' ) );
+		$this->assertSame( $path, \LeitviaStudio\Gateway\Normalize::permalink_of( home_url( '/?page_id=' . $target ) ) );
+		$this->assertSame( '', \LeitviaStudio\Gateway\Normalize::permalink_of( '/?p=' . $target . '&preview=true' ) );
+		$this->assertSame( '', \LeitviaStudio\Gateway\Normalize::permalink_of( 'https://example.org/?p=' . $target ) );
+		$this->assertStringContainsString( 'href="' . $path . '"', \LeitviaStudio\Gateway\Normalize::markup( self::paragraph( '<a href="/?p=' . $target . '">Target post</a>' ) ), 'a write stores the permalink' );
+
+		$first  = $this->page( self::paragraph( '<a href="/?p=' . $target . '">Target post</a>' ) );
+		$second = $this->page( self::paragraph( 'See <a href="' . home_url( '/?p=' . $target ) . '">the target post</a>.' ) );
+		$items  = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+		$this->assertNotEmpty( wp_list_filter( $items[ $first ]['findings'], array( 'check' => 'leitvia/query-link' ) ) );
+		$result = $this->assert_ok(
+			wp_get_ability( 'leitvia/repair-links' )->execute(
+				array(
+					'auto'      => true,
+					'base_hash' => '',
+				)
+			)
+		);
+		$this->assertCount( 2, $result['items'] );
+		foreach ( array( $first, $second ) as $page ) {
+			$this->assertStringContainsString( 'href="' . $path . '"', get_post_field( 'post_content', $page ) );
+		}
+		$again = $this->assert_rejected( 'leitvia_invalid_input', wp_get_ability( 'leitvia/repair-links' )->execute( array( 'auto' => true ) ) );
+		$this->assertSame( 'nothing_to_repair', $again['reason'] );
+
+		$imported = $this->page( self::paragraph( '<a href="/not-yet-imported/">Next post</a>' ) );
+		update_post_meta( $imported, \LeitviaStudio\Gateway\Abilities\Import::SOURCE_META, 'https://www.old.example/first-post/' );
+		$items = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+		$found = array_values( wp_list_filter( $items[ $imported ]['findings'], array( 'check' => 'leitvia/broken-link' ) ) );
+		$this->assertSame( array( 'notice', 'import' ), array( $found[0]['severity'], $found[0]['waiting'] ) );
+		$this->assertStringContainsString( 'Never point it at the old domain.', $found[0]['fix'] );
+		$data = $this->assert_rejected(
+			'leitvia_invalid_input',
+			self::call(
+				'leitvia/repair-links',
+				$imported,
+				array(
+					'post'  => $imported,
+					'links' => array(
+						array(
+							'from' => '/not-yet-imported/',
+							'to'   => 'https://old.example/not-yet-imported/',
+						),
+					),
+				)
+			)
+		);
+		$this->assertSame( 'old_site', $data['reason'] );
+	}
+
+	/**
+	 * The audit names a site built past Leitvia: another active theme, the published sample content of WordPress,
+	 * a page of Custom HTML with a form of its own; check-composition says so instead of only asking for patterns. The
+	 * outline returns the whole markup with markup true.
+	 */
+	public function test_audit_reports_a_site_built_past_the_theme(): void {
+		$sample = self::factory()->post->create(
+			array(
+				'post_status' => 'publish',
+				'post_name'   => 'hello-world',
+				'post_title'  => 'Hello world!',
+			)
+		);
+		$own    = '<!-- wp:html --><div class="own-front"><h1>Welcome</h1><p>' . str_repeat( 'Our own layout. ', 20 ) . '</p><form action="/wp-admin/admin-post.php" method="post"><input name="email"></form></div><!-- /wp:html -->';
+		$page   = $this->page( $own );
+		$audit  = \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 );
+		$items  = array_column( $audit['items'], null, 'post' );
+		$checks = array_column( $items[ $page ]['findings'], 'check' );
+		$this->assertContains( 'leitvia/custom-render', $checks );
+		$this->assertContains( 'leitvia/own-form', $checks );
+		$sample_finding = array_values( wp_list_filter( $audit['site'], array( 'check' => 'leitvia/sample-content' ) ) );
+		$this->assertStringContainsString( '(' . $sample . ')', $sample_finding[0]['message'] );
+		$this->assertSame( array(), wp_list_filter( $audit['site'], array( 'check' => 'leitvia/theme-missing' ) ) );
+		update_option( 'template', 'ipsum' );
+		$missing = wp_list_filter( \LeitviaStudio\Gateway\Abilities\Read_Audit::site(), array( 'check' => 'leitvia/theme-missing' ) );
+		$this->assertSame( array( 'error' ), array_values( array_column( $missing, 'severity' ) ) );
+		update_option( 'template', 'leitvia' );
+
+		$data = $this->assert_rejected( 'leitvia_invalid_input', wp_get_ability( 'leitvia/check-composition' )->execute( array( 'post' => $page ) ) );
+		$this->assertSame( array( 'leitvia/custom-render', 'leitvia/own-form' ), array_column( $data['findings'], 'check' ) );
+
+		$outline = wp_get_ability( 'leitvia/get-page-outline' )->execute(
+			array(
+				'post'   => $page,
+				'markup' => true,
+			)
+		);
+		$this->assertSame( get_post_field( 'post_content', $page ), $outline['content'] );
+		$this->assertArrayNotHasKey( 'content', wp_get_ability( 'leitvia/get-page-outline' )->execute( array( 'post' => $page ) ) );
+	}
 }

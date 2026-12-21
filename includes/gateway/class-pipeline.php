@@ -118,6 +118,30 @@ final class Pipeline {
 	private const NO_DRAFT = array( 'wp_template', 'wp_template_part', 'wp_navigation' );
 
 	/**
+	 * Whether a probe runs, see probe(): the steps up to the mode, without writing.
+	 *
+	 * @var bool
+	 */
+	private static bool $probe = false;
+
+	/**
+	 * Steps 1 to 7 of an operation without the write: the rejection the operation would get, else its result as the
+	 * write would start it (mode, level, kinds, findings). No rate limit of writes (the caller counts as a read), no
+	 * audit entry, no package, nothing written. A dry run that runs every check of the real write, see Import.
+	 *
+	 * @param Operation $op Operation.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function probe( Operation $op ) {
+		self::$probe = true;
+		try {
+			return self::process( $op, 0, false );
+		} finally {
+			self::$probe = false;
+		}
+	}
+
+	/**
 	 * Runs an operation and writes its audit entry. Fires leitvia_studio_gateway_executed after a write or a package.
 	 *
 	 * A replay (package > 0) writes a stored operation of that package live: no rate limit (the call that applies the
@@ -229,7 +253,7 @@ final class Pipeline {
 		if ( ! Abilities::can_use() ) {
 			return Rejection::make( 'leitvia_forbidden', __( 'Sign in as a user who may edit content.', 'leitvia-studio' ), 403, 'identity', $target, '', 'never' );
 		}
-		$limited = $package ? null : Abilities::rate_limit( get_current_user_id() );
+		$limited = $package || self::$probe ? null : Abilities::rate_limit( get_current_user_id() );
 		if ( $limited ) {
 			return $limited;
 		}
@@ -269,8 +293,8 @@ final class Pipeline {
 			return $stale();
 		}
 		$result = self::decide( $op, $before, $after, $package, $rollback, (int) ( $follows['id'] ?? 0 ) );
-		// A file the change put in the private area belongs to nobody after a rejection; a stored one stays for a retry.
-		if ( is_wp_error( $result ) && ! $package ) {
+		// A file the change put in the private area belongs to nobody after a rejection or a probe; a stored one stays for a retry.
+		if ( ( is_wp_error( $result ) || self::$probe ) && ! $package ) {
 			Packages::discard_file( $after );
 		}
 		return $result;
@@ -420,6 +444,9 @@ final class Pipeline {
 			'snapshot' => 0,
 			'findings' => $findings,
 		) + self::slug_change( $op, $after );
+		if ( self::$probe ) {
+			return $result;
+		}
 		if ( 'package' === $mode ) {
 			// Nothing is written, so the target keeps its hash: the base_hash of the next change on it, also of one in
 			// the same package (that one builds on the state this change leaves, see Packages::follows()).

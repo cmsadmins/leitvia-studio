@@ -781,4 +781,76 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$this->assert_rejected( 'leitvia_no_seo_plugin', 'seo_plugin', self::update( $post, array( 'schema_type' => 'AboutPage' ) ) );
 		$this->assertWPError( self::update( $post, array( 'schema_type' => 'Recipe' ) ) );
 	}
+
+	/**
+	 * Update-seo with items writes many posts in one call, one operation per post with its own hash; a stale item fails alone. The news
+	 * settings of a blog go through set-organization and show in get-seo, so no post needs schema_type of its own.
+	 */
+	public function test_items_and_news_settings(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$first  = $this->page();
+		$second = $this->page();
+		$third  = $this->page();
+		$read   = wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $first, $second ) ) );
+		$result = wp_get_ability( 'leitvia/update-seo' )->execute(
+			array(
+				'items' => array(
+					array(
+						'post'        => $first,
+						'base_hash'   => $read['items'][0]['hash'],
+						'schema_type' => 'AboutPage',
+					),
+					array(
+						'post'        => $second,
+						'base_hash'   => $read['items'][1]['hash'],
+						'schema_type' => 'ContactPage',
+					),
+					array(
+						'post'        => $third,
+						'base_hash'   => '0000000000000000',
+						'schema_type' => 'AboutPage',
+					),
+				),
+			)
+		);
+		$this->assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		$this->assertCount( 3, $result['items'] );
+		$this->assertSame( 'leitvia_stale_hash', $result['items'][2]['code'], 'the stale item fails alone' );
+		$this->assertSame( array( 'AboutPage', 'ContactPage', '' ), array( get_post_meta( $first, '_leitvia_schema_type', true ), get_post_meta( $second, '_leitvia_schema_type', true ), get_post_meta( $third, '_leitvia_schema_type', true ) ) );
+		$this->assert_rejected(
+			'leitvia_invalid_input',
+			'items',
+			wp_get_ability( 'leitvia/update-seo' )->execute(
+				array(
+					'post'  => $first,
+					'items' => array( array( 'base_hash' => '' ) ),
+				)
+			)
+		);
+
+		$news = self::factory()->category->create( array( 'name' => 'Press' ) );
+		$set  = wp_get_ability( 'leitvia/set-organization' )->execute(
+			array(
+				'news_categories' => array( $news ),
+				'base_hash'       => '',
+			)
+		);
+		$this->assertIsArray( $set, $set instanceof WP_Error ? $set->get_error_message() : '' );
+		$this->assertSame( 'package', $set['mode'], 'a setting waits for a person' );
+		$this->assert_rejected(
+			'leitvia_invalid_input',
+			'news_categories',
+			wp_get_ability( 'leitvia/set-organization' )->execute(
+				array(
+					'news_categories' => array( 999999 ),
+					'base_hash'       => '',
+				)
+			)
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 'applied', \LeitviaStudio\Gateway\Packages::apply( $set['package'] )['state'] );
+		$this->assertSame( array( $news ), wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $first ) ) )['news']['categories'] );
+		$blog = self::factory()->post->create( array( 'post_title' => 'A recipe' ) );
+		$this->assertFalse( \LeitviaStudio\News\Schema::is_news( get_post( $blog ) ), 'a post outside the news categories is a BlogPosting' );
+	}
 }

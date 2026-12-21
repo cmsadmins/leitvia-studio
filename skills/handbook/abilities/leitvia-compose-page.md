@@ -19,7 +19,7 @@ MCP tool `leitvia-compose-page`, REST POST. Annotations: readonly false, destruc
 | `template` | string |  | Page template of the contract instead of the one of the frame, for example page-docs. |
 | `type` | one of `post`, `page` |  | For the frame article only: page makes a guide or long read under a page address (template page-article: title, byline with author and dates, author box, and an Article in the structured data), post (the default) a post. |
 | `seo` | object { title, description, noindex, schema_type } |  | SEO title, meta description, noindex and schema type, checked and written as by leitvia/update-seo, so no second call is needed. With an unsupported SEO plugin they are left out and notice says so. |
-| `status` | one of `draft` |  | draft keeps a new page unpublished, whatever the autonomy allows; the result then holds preview_url, an address the person can open without a login. Publish it later with leitvia/update-content and status publish. |
+| `status` | one of `draft`, `publish` |  | draft keeps a new page unpublished, whatever the autonomy allows; the result then holds preview_url, an address the person can open without a login. Publish it later with leitvia/update-content and status publish. publish works like no status: the autonomy decides. |
 | `base_hash` | string | yes | Hash of the target as last read; empty for a new object. |
 | `package` | string, max length `64` |  | Key of the task: every write with the same key waits in one change package, even where it could go live. |
 

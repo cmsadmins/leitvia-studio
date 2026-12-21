@@ -80,6 +80,19 @@ final class Plugin_Graph {
 	}
 
 	/**
+	 * Rank Math leaves WebSite, WebPage and the organization out of the page of a post type it has no schema for (a type
+	 * registered after its setup, such as docs or offering, or one set to none): a node of Studio there named an
+	 * organization the page never defined. The graph of the site stays; a schema a person chose for the post
+	 * (rank_math_rich_snippet) decides as before. Runs on rank_math/schema/add_global_entities.
+	 *
+	 * @param mixed $add Whether Rank Math adds them.
+	 * @return mixed
+	 */
+	public static function global_entities( $add ) {
+		return $add || ( is_singular() && ! metadata_exists( 'post', get_queried_object_id(), 'rank_math_rich_snippet' ) );
+	}
+
+	/**
 	 * Yoast SEO: the nodes in its graph, a list. Runs on wpseo_schema_graph.
 	 *
 	 * @param mixed $graph Nodes.

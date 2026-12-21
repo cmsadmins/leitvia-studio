@@ -13,6 +13,8 @@ MCP tool `leitvia-set-organization`, REST POST. Annotations: readonly false, des
 | `description` | string, max length `500` |  | What the organization does, in one or two sentences as the site says it. |
 | `logo` | integer, min `0` |  | ID of a raster image from leitvia/list-media as logo in structured data, 0 for the logo of the header. |
 | `editorial_page` | integer, min `0` |  | ID of the page with the editorial guidelines from leitvia/list-content, 0 to clear the setting. |
+| `news_schema` | boolean |  | false: no structured data of Leitvia Studio for front page, posts and author pages. |
+| `news_categories` | array of integer, min `1` |  | IDs of the categories whose posts are news (NewsArticle, news sitemap), the others a BlogPosting; empty: every post. Set it in place of schema_type per post. |
 | `street` | string |  |  |
 | `postal_code` | string |  |  |
 | `city` | string |  |  |
