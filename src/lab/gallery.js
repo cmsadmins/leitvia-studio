@@ -44,6 +44,134 @@ const isApprovable = ( item ) =>
 
 const titleOf = ( item ) => item.title || item.ref;
 
+// Own patterns, which a person may choose for an approval or for one of LIFECYCLE.
+const isOwn = ( item ) => 'user' === item.source;
+
+// What POST /patterns/status does with chosen patterns (Lifecycle::ACTIONS in includes/lab/class-lifecycle.php), and
+// which of them the trash offers.
+const LIFECYCLE = {
+	draft: {
+		trash: false,
+		button: __( 'Back to draft', 'leitvia-studio' ),
+		title: ( n ) =>
+			sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'Set %d pattern back to draft?',
+					'Set %d patterns back to draft?',
+					n,
+					'leitvia-studio'
+				),
+				n
+			),
+		text: __(
+			'Pages keep their copies and look as before. The patterns leave the inserter, and new pages cannot use them until you approve them again.',
+			'leitvia-studio'
+		),
+		done: ( n ) =>
+			sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'%d pattern is a draft again.',
+					'%d patterns are drafts again.',
+					n,
+					'leitvia-studio'
+				),
+				n
+			),
+	},
+	trash: {
+		trash: false,
+		button: __( 'Move to trash', 'leitvia-studio' ),
+		title: ( n ) =>
+			sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'Move %d pattern to the trash?',
+					'Move %d patterns to the trash?',
+					n,
+					'leitvia-studio'
+				),
+				n
+			),
+		text: __(
+			'Patterns that pages use stay where they are: deprecate them with a replacement instead. You can restore patterns from the trash.',
+			'leitvia-studio'
+		),
+		done: ( n ) =>
+			sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'%d pattern moved to the trash.',
+					'%d patterns moved to the trash.',
+					n,
+					'leitvia-studio'
+				),
+				n
+			),
+	},
+	restore: {
+		trash: true,
+		button: __( 'Restore', 'leitvia-studio' ),
+		title: ( n ) =>
+			sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'Restore %d pattern?',
+					'Restore %d patterns?',
+					n,
+					'leitvia-studio'
+				),
+				n
+			),
+		text: __(
+			'The patterns come back with the status they had.',
+			'leitvia-studio'
+		),
+		done: ( n ) =>
+			sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'%d pattern restored.',
+					'%d patterns restored.',
+					n,
+					'leitvia-studio'
+				),
+				n
+			),
+	},
+	delete: {
+		trash: true,
+		button: __( 'Delete for good', 'leitvia-studio' ),
+		title: ( n ) =>
+			sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'Delete %d pattern for good?',
+					'Delete %d patterns for good?',
+					n,
+					'leitvia-studio'
+				),
+				n
+			),
+		text: __(
+			'This cannot be undone. Their variants go with them.',
+			'leitvia-studio'
+		),
+		done: ( n ) =>
+			sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'%d pattern deleted.',
+					'%d patterns deleted.',
+					n,
+					'leitvia-studio'
+				),
+				n
+			),
+	},
+};
+
 // Patterns added within this many days carry the label "New".
 const NEW_DAYS = 30;
 
@@ -240,6 +368,18 @@ const FIELDS = [
 		filterBy: false,
 		enableSorting: false,
 		render: renderStatus( 'effective_status' ),
+	},
+	{
+		// Filter only: the server tells used from unused patterns with the usage index.
+		id: 'used',
+		label: __( 'Usage', 'leitvia-studio' ),
+		getValue: ( { item } ) => ( item.used_on?.length ? 'used' : 'unused' ),
+		elements: [
+			{ value: 'used', label: __( 'Used', 'leitvia-studio' ) },
+			{ value: 'unused', label: __( 'Unused', 'leitvia-studio' ) },
+		],
+		filterBy: { operators: [ 'is' ] },
+		enableSorting: false,
 	},
 	{
 		id: 'version',
@@ -617,15 +757,12 @@ function UsageIndexNotice() {
 }
 
 /**
- * Confirmation of an approval of several patterns: how many, the pages that use them and what an approval does not do.
+ * The pages that use the chosen patterns, the first PAGES_NAMED by title.
  *
  * @param {Object}        props
- * @param {Array<Object>} props.items     Chosen Lab items.
- * @param {boolean}       props.isBusy    The approval runs.
- * @param {() => void}    props.onConfirm Approves.
- * @param {() => void}    props.onCancel  Closes the dialog.
+ * @param {Array<Object>} props.items Chosen Lab items.
  */
-function ApproveDialog( { items, isBusy, onConfirm, onCancel } ) {
+function PagesOf( { items } ) {
 	const pages = [
 		...new Map(
 			items
@@ -635,31 +772,7 @@ function ApproveDialog( { items, isBusy, onConfirm, onCancel } ) {
 	];
 	const rest = pages.length - PAGES_NAMED;
 	return (
-		<ConfirmDialog
-			title={ sprintf(
-				/* translators: %d: number of patterns. */
-				_n(
-					'Approve %d pattern?',
-					'Approve %d patterns?',
-					items.length,
-					'leitvia-studio'
-				),
-				items.length
-			) }
-			confirmLabel={ sprintf(
-				/* translators: %d: number of patterns. */
-				_n(
-					'Approve %d pattern',
-					'Approve %d patterns',
-					items.length,
-					'leitvia-studio'
-				),
-				items.length
-			) }
-			onConfirm={ onConfirm }
-			onCancel={ onCancel }
-			isBusy={ isBusy }
-		>
+		<>
 			<p>
 				{ pages.length
 					? sprintf(
@@ -701,6 +814,81 @@ function ApproveDialog( { items, isBusy, onConfirm, onCancel } ) {
 					) }
 				</ul>
 			) }
+		</>
+	);
+}
+
+/**
+ * Confirmation of one of LIFECYCLE for the chosen patterns: how many, the pages that use them and what happens.
+ *
+ * @param {Object}        props
+ * @param {string}        props.action    Key of LIFECYCLE.
+ * @param {Array<Object>} props.items     Chosen Lab items.
+ * @param {boolean}       props.isBusy    The request runs.
+ * @param {() => void}    props.onConfirm Applies the action.
+ * @param {() => void}    props.onCancel  Closes the dialog.
+ */
+function LifecycleDialog( { action, items, isBusy, onConfirm, onCancel } ) {
+	const step = LIFECYCLE[ action ];
+	return (
+		<ConfirmDialog
+			title={ step.title( items.length ) }
+			confirmLabel={ step.button }
+			isDestructive={ 'delete' === action || 'trash' === action }
+			onConfirm={ onConfirm }
+			onCancel={ onCancel }
+			isBusy={ isBusy }
+		>
+			<PagesOf items={ items } />
+			<p>{ step.text }</p>
+			<More summary={ __( 'Chosen patterns', 'leitvia-studio' ) }>
+				<ul className="leitvia-studio-usage">
+					{ items.map( ( item ) => (
+						<li key={ item.ref }>{ titleOf( item ) }</li>
+					) ) }
+				</ul>
+			</More>
+		</ConfirmDialog>
+	);
+}
+
+/**
+ * Confirmation of an approval of several patterns: how many, the pages that use them and what an approval does not do.
+ *
+ * @param {Object}        props
+ * @param {Array<Object>} props.items     Chosen Lab items.
+ * @param {boolean}       props.isBusy    The approval runs.
+ * @param {() => void}    props.onConfirm Approves.
+ * @param {() => void}    props.onCancel  Closes the dialog.
+ */
+function ApproveDialog( { items, isBusy, onConfirm, onCancel } ) {
+	return (
+		<ConfirmDialog
+			title={ sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'Approve %d pattern?',
+					'Approve %d patterns?',
+					items.length,
+					'leitvia-studio'
+				),
+				items.length
+			) }
+			confirmLabel={ sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'Approve %d pattern',
+					'Approve %d patterns',
+					items.length,
+					'leitvia-studio'
+				),
+				items.length
+			) }
+			onConfirm={ onConfirm }
+			onCancel={ onCancel }
+			isBusy={ isBusy }
+		>
+			<PagesOf items={ items } />
 			<p>
 				{ __(
 					'Approved patterns are ready for pages and agents may use them. The approval publishes no page and does not make the site public; the pages stay as they are.',
@@ -731,6 +919,9 @@ export default function Gallery() {
 	// Chosen patterns by reference, across pages and filters, with the stamp each had when it was chosen.
 	const [ selected, setSelected ] = useState( {} );
 	const [ isConfirming, setIsConfirming ] = useState( false );
+	// The trash of own patterns instead of the list, and the action of LIFECYCLE waiting for its confirmation.
+	const [ trash, setTrash ] = useState( false );
+	const [ asking, setAsking ] = useState( '' );
 	const [ isApproving, setIsApproving ] = useState( false );
 	const [ isCollecting, setIsCollecting ] = useState( false );
 	// Patterns that changed since they were chosen, and those that failed, from the last approval.
@@ -747,12 +938,14 @@ export default function Gallery() {
 			search: view.search || undefined,
 			status: filter( 'status' ),
 			source: filter( 'source' ),
+			used: filter( 'used' ),
+			trash: trash || undefined,
 			orderby: 'title' === view.sort?.field ? 'title' : 'modified',
 			order: 'asc' === view.sort?.direction ? 'asc' : 'desc',
 			page: view.page,
 			per_page: view.perPage,
 		};
-	}, [ view ] );
+	}, [ view, trash ] );
 
 	useEffect( () => {
 		let current = true;
@@ -990,6 +1183,82 @@ export default function Gallery() {
 		}
 	};
 
+	/**
+	 * Applies one of LIFECYCLE to the chosen patterns. Patterns that leave the list (trash, restore, delete) go from it,
+	 * the others take their current state.
+	 *
+	 * @param {string}        action Key of LIFECYCLE.
+	 * @param {Array<Object>} items  Chosen Lab items.
+	 * @return {Promise<void>}
+	 */
+	const lifecycle = async ( action, items ) => {
+		setIsApproving( true );
+		try {
+			const answer = await apiFetch( {
+				path: '/leitvia-studio/v1/patterns/status',
+				method: 'POST',
+				data: { action, refs: items.map( ( { ref } ) => ref ) },
+			} );
+			const fresh = new Map(
+				answer.items.map( ( item ) => [ item.ref, item ] )
+			);
+			const gone = new Set( 'draft' === action ? [] : answer.done );
+			setData( ( current ) => ( {
+				...current,
+				totalItems: current.totalItems - gone.size,
+				items: current.items
+					.filter( ( item ) => ! gone.has( item.ref ) )
+					.map( ( item ) =>
+						fresh.has( item.ref )
+							? { ...item, ...fresh.get( item.ref ) }
+							: item
+					),
+			} ) );
+			const byRef = new Map(
+				items.map( ( item ) => [ item.ref, item ] )
+			);
+			choose(
+				answer.done.map( ( ref ) => byRef.get( ref ) ?? { ref } ),
+				false
+			);
+			setChanged( [] );
+			setFailed(
+				answer.failed.map( ( entry ) => ( {
+					...entry,
+					title: titleOf( byRef.get( entry.ref ) ?? entry ),
+				} ) )
+			);
+			const parts = [ LIFECYCLE[ action ].done( answer.done.length ) ];
+			if ( answer.failed.length ) {
+				parts.push(
+					sprintf(
+						/* translators: %d: number of patterns. */
+						_n(
+							'%d pattern stays as it is.',
+							'%d patterns stay as they are.',
+							answer.failed.length,
+							'leitvia-studio'
+						),
+						answer.failed.length
+					)
+				);
+			}
+			notify(
+				answer.failed.length ? 'warning' : 'success',
+				parts.join( ' ' )
+			);
+			setAsking( '' );
+		} catch ( error ) {
+			notify(
+				'error',
+				error.message ??
+					__( 'The patterns could not be changed.', 'leitvia-studio' )
+			);
+		} finally {
+			setIsApproving( false );
+		}
+	};
+
 	// The button of a card disappears with its approval; the focus moves to the title of the card, without scrolling.
 	const approveOne = async ( item ) => {
 		await approve( [ item ] );
@@ -1017,7 +1286,7 @@ export default function Gallery() {
 			enableSorting: false,
 			filterBy: false,
 			render: ( { item } ) =>
-				isApprovable( item ) ? (
+				isOwn( item ) ? (
 					<Flex
 						className="leitvia-studio-gallery__approval"
 						justify="flex-start"
@@ -1039,24 +1308,35 @@ export default function Gallery() {
 								choose( [ item ], chosen )
 							}
 						/>
-						<Button
-							size="compact"
-							variant="secondary"
-							onClick={ () => approveOne( item ) }
-							disabled={ isApproving }
-							accessibleWhenDisabled
-						>
-							{ __( 'Approve', 'leitvia-studio' ) }
-							<VisuallyHidden>
-								{ ' ' }
-								{ titleOf( item ) }
-							</VisuallyHidden>
-						</Button>
+						{ isApprovable( item ) && ! trash && (
+							<Button
+								size="compact"
+								variant="secondary"
+								onClick={ () => approveOne( item ) }
+								disabled={ isApproving }
+								accessibleWhenDisabled
+							>
+								{ __( 'Approve', 'leitvia-studio' ) }
+								<VisuallyHidden>
+									{ ' ' }
+									{ titleOf( item ) }
+								</VisuallyHidden>
+							</Button>
+						) }
 					</Flex>
 				) : null,
 		},
 	];
-	const onPage = data.items.filter( isApprovable );
+	const onPage = data.items.filter( isOwn );
+	const chosen = Object.values( selected );
+	const approvable = chosen.filter( isApprovable );
+	// The choice belongs to one list: switching between patterns and trash clears it.
+	const showTrash = ( next ) => {
+		setTrash( next );
+		setSelected( {} );
+		setFailed( [] );
+		onChangeView( { ...view, page: 1 } );
+	};
 
 	return (
 		<div className="leitvia-studio-gallery">
@@ -1097,7 +1377,7 @@ export default function Gallery() {
 				wrap
 				className="leitvia-studio-gallery__header"
 				role="group"
-				aria-label={ __( 'Approve patterns', 'leitvia-studio' ) }
+				aria-label={ __( 'Manage chosen patterns', 'leitvia-studio' ) }
 			>
 				<p>
 					{ sprintf(
@@ -1128,16 +1408,18 @@ export default function Gallery() {
 				>
 					{ __( 'Choose all on this page', 'leitvia-studio' ) }
 				</Button>
-				<Button
-					__next40pxDefaultSize
-					variant="secondary"
-					onClick={ chooseFiltered }
-					isBusy={ isCollecting }
-					disabled={ isCollecting }
-					accessibleWhenDisabled
-				>
-					{ __( 'Choose all filtered drafts', 'leitvia-studio' ) }
-				</Button>
+				{ ! trash && (
+					<Button
+						__next40pxDefaultSize
+						variant="secondary"
+						onClick={ chooseFiltered }
+						isBusy={ isCollecting }
+						disabled={ isCollecting }
+						accessibleWhenDisabled
+					>
+						{ __( 'Choose all filtered drafts', 'leitvia-studio' ) }
+					</Button>
+				) }
 				<Button
 					__next40pxDefaultSize
 					variant="tertiary"
@@ -1150,21 +1432,57 @@ export default function Gallery() {
 				>
 					{ __( 'Clear the choice', 'leitvia-studio' ) }
 				</Button>
+				{ ! trash && (
+					<Button
+						__next40pxDefaultSize
+						variant="primary"
+						onClick={ () => setIsConfirming( true ) }
+						disabled={ ! approvable.length || isApproving }
+						accessibleWhenDisabled
+					>
+						{ __( 'Approve chosen patterns', 'leitvia-studio' ) }
+					</Button>
+				) }
+				{ Object.entries( LIFECYCLE )
+					.filter( ( [ , step ] ) => step.trash === trash )
+					.map( ( [ action, step ] ) => (
+						<Button
+							key={ action }
+							__next40pxDefaultSize
+							variant="secondary"
+							isDestructive={ 'delete' === action }
+							onClick={ () => setAsking( action ) }
+							disabled={ ! count || isApproving }
+							accessibleWhenDisabled
+						>
+							{ step.button }
+						</Button>
+					) ) }
 				<Button
 					__next40pxDefaultSize
-					variant="primary"
-					onClick={ () => setIsConfirming( true ) }
-					disabled={ ! count || isApproving }
-					accessibleWhenDisabled
+					variant="tertiary"
+					onClick={ () => showTrash( ! trash ) }
+					isPressed={ trash }
 				>
-					{ __( 'Approve chosen patterns', 'leitvia-studio' ) }
+					{ trash
+						? __( 'Back to the patterns', 'leitvia-studio' )
+						: __( 'Show trash', 'leitvia-studio' ) }
 				</Button>
 			</Flex>
+			{ !! asking && (
+				<LifecycleDialog
+					action={ asking }
+					items={ chosen }
+					isBusy={ isApproving }
+					onConfirm={ () => lifecycle( asking, chosen ) }
+					onCancel={ () => setAsking( '' ) }
+				/>
+			) }
 			{ isConfirming && (
 				<ApproveDialog
-					items={ Object.values( selected ) }
+					items={ approvable }
 					isBusy={ isApproving }
-					onConfirm={ () => approve( Object.values( selected ) ) }
+					onConfirm={ () => approve( approvable ) }
 					onCancel={ () => setIsConfirming( false ) }
 				/>
 			) }

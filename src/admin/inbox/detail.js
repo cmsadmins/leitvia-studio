@@ -32,6 +32,40 @@ import { store as inboxStore } from './store';
 const path = ( id, action = '' ) =>
 	`/leitvia-studio/v1/packages/${ id }${ action ? '/' + action : '' }`;
 
+// What a request does with the package while it runs (busy of the detail), by the action of this page.
+const ACTIVITY = {
+	apply: 'applying',
+	rollback: 'rolling_back',
+	reject: 'rejecting',
+};
+
+/**
+ * Sentence for the live region while the package is applied, rolled back or rejected.
+ *
+ * @param {string} activity applying, rolling_back, rejecting, busy or ''.
+ * @return {string} Text, '' while nothing runs.
+ */
+function busyText( activity ) {
+	if ( 'rolling_back' === activity ) {
+		return __(
+			'This change is being rolled back. The page updates when it is done.',
+			'leitvia-studio'
+		);
+	}
+	if ( 'rejecting' === activity ) {
+		return __(
+			'This change is being rejected. The page updates when it is done.',
+			'leitvia-studio'
+		);
+	}
+	return activity
+		? __(
+				'This change is being applied. With many steps this takes a while; the page updates when it is done.',
+				'leitvia-studio'
+			)
+		: '';
+}
+
 const selectable = ( item ) =>
 	'open' === item.status || 'conflict' === item.status;
 
@@ -320,6 +354,15 @@ export default function InboxDetail( { id } ) {
 		load();
 	}, [ load ] );
 
+	// Another request applies, rolls back or rejects the package: read it again until it is done.
+	useEffect( () => {
+		if ( ! pkg?.busy ) {
+			return;
+		}
+		const timer = setTimeout( load, 5000 );
+		return () => clearTimeout( timer );
+	}, [ pkg, load ] );
+
 	if ( null === pkg ) {
 		return <Loading />;
 	}
@@ -403,6 +446,8 @@ export default function InboxDetail( { id } ) {
 					__( 'The step could not be completed.', 'leitvia-studio' )
 				)
 			);
+			// A request that timed out may still run on the server: the package says so (busy) and is read again.
+			load();
 		} finally {
 			setBusy( '' );
 			running.current = false;
@@ -463,6 +508,8 @@ export default function InboxDetail( { id } ) {
 	];
 
 	const open = pkg.items.filter( selectable );
+	const activity = ACTIVITY[ busy ] ?? pkg.busy ?? '';
+	const blocked = '' !== activity;
 	const canDecide = [ 'open', 'partial' ].includes( pkg.state );
 	const canRollBack = [ 'applied', 'partial' ].includes( pkg.state );
 	// After a reload Undo is gone; a rolled back package that can come back offers it here.
@@ -567,7 +614,7 @@ export default function InboxDetail( { id } ) {
 							type="submit"
 							variant="primary"
 							isBusy={ 'apply' === busy }
-							disabled={ '' !== busy }
+							disabled={ blocked }
 							accessibleWhenDisabled
 						>
 							{ __( 'Apply selected', 'leitvia-studio' ) }
@@ -578,7 +625,7 @@ export default function InboxDetail( { id } ) {
 							__next40pxDefaultSize
 							variant="secondary"
 							isBusy={ 'reject' === busy }
-							disabled={ '' !== busy }
+							disabled={ blocked }
 							accessibleWhenDisabled
 							onClick={ () => setRejecting( true ) }
 						>
@@ -590,7 +637,7 @@ export default function InboxDetail( { id } ) {
 							__next40pxDefaultSize
 							variant="secondary"
 							isBusy={ 'apply' === busy }
-							disabled={ '' !== busy }
+							disabled={ blocked }
 							accessibleWhenDisabled
 							onClick={ () => setReapplying( true ) }
 						>
@@ -602,7 +649,7 @@ export default function InboxDetail( { id } ) {
 							__next40pxDefaultSize
 							variant="secondary"
 							isBusy={ 'rollback' === busy }
-							disabled={ '' !== busy }
+							disabled={ blocked }
 							accessibleWhenDisabled
 							onClick={ () => setRollingBack( true ) }
 						>
@@ -610,6 +657,9 @@ export default function InboxDetail( { id } ) {
 						</Button>
 					) }
 				</Flex>
+				<p className="leitvia-studio-inbox__busy" role="status">
+					{ busyText( activity ) }
+				</p>
 			</form>
 			{ outcome && (
 				<Notice

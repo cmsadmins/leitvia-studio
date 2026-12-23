@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * Targets: array( 'post' => <ID> ) for an existing post, array( 'post' => 0, 'post_type' => <type> ) for a new one,
  * array( 'option' => <name> ) for an option of Pipeline::OPTIONS, Pipeline::MODEL_OPTION or Pipeline::addon_options(), array( 'term' => <ID> ) for a
- * term of a taxonomy in Scope::taxonomies(), array( 'attribute' => <ID> ) for a global product attribute of WooCommerce, array( 'review' => <ID> )
+ * term of a taxonomy in Scope::taxonomies(), array( 'term' => 0, 'taxonomy' => <name> ) for a new one, array( 'attribute' => <ID> ) for a global product attribute of WooCommerce, array( 'review' => <ID> )
  * for a product review (a comment of the type review). 'block' names the affected
  * block for rejections; 'replace' marks content that replaces the whole post content, which may then hold no classic
  * block even where the old content was classic; 'token_set' on the user global styles makes the pipeline write them with Compiler::activate().
@@ -103,5 +103,12 @@ final class Operation {
 	 */
 	public function creates(): bool {
 		return 0 === $this->post_id() && ! $this->no_post();
+	}
+
+	/**
+	 * Whether the operation creates a term: target array( 'term' => 0, 'taxonomy' => <name> ).
+	 */
+	public function creates_term(): bool {
+		return isset( $this->target['term'] ) && 0 === $this->term();
 	}
 }

@@ -19,7 +19,8 @@
 		},
 		"layout": {
 			"default": {
-				"type": "constrained"
+				"type": "constrained",
+				"justifyContent": "left"
 			}
 		}
 	},

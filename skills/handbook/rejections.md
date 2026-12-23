@@ -1,6 +1,6 @@
 # Rejections
 
-Generated from Leitvia Studio 1.3.78. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
+Generated from Leitvia Studio 1.3.80. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
 
 Every rejection of Leitvia Studio with its retry rule and next ability. Messages with `%s` or `%d` get a value at run time; codes with several rows come from several places.
 
@@ -31,6 +31,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_execution_failed` | 500 | `never` | none | The image could not be cropped; nothing was changed. Try again later. |
 | `leitvia_forbidden` | 403 | `never` | none | Agents change the site through the %s abilities only. |
 | `leitvia_forbidden` | 403 | `never` | none | Previews of token sets need the right to edit theme options. |
+| `leitvia_forbidden` | 403 | `never` | none | Rolling out a pattern needs a newer Leitvia Studio. Update Studio first. |
 | `leitvia_forbidden` | 403 | `never` | none | Sign in as a user who may edit content. |
 | `leitvia_forbidden` | 403 | `never` | `leitvia/list-packages` | This change package belongs to someone else. |
 | `leitvia_forbidden` | 403 | `never` | none | Your user may not add product lines. |
@@ -50,6 +51,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_invalid_input` | 422 | `never` | none | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | none | Built at run time; read the message. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/list-content` | Built at run time; read the message. |
+| `leitvia_invalid_input` | 422 | `never` | none | A pattern with the status %2$s cannot go to %1$s. |
 | `leitvia_invalid_input` | 422 | `never` | none | Coordinates are off on this site. Ask a person to choose a service under Leitvia › Settings › Coordinates; until then leave latitude and longitude empty. |
 | `leitvia_invalid_input` | 422 | `once` | set at run time | Edit %1$d: find occurs %2$d times in the file, it must occur exactly once. Nothing was written. Take a longer find with the text around it; get-custom-code with search shows the lines. |
 | `leitvia_invalid_input` | 422 | `never` | none | Every form key needs lower case letters, digits or hyphens and a group name of 1 to 160 characters. |
@@ -62,11 +64,15 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_invalid_input` | 422 | `never` | none | No cover of this post has a fixed overlay color. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/get-page-outline` | No image of the post has this address. Read the post for the src as it stands in the content. |
 | `leitvia_invalid_input` | 422 | `never` | none | No link needs or allows a repair. The report lists external links, internal links that could not be resolved and links that lead nowhere. |
+| `leitvia_invalid_input` | 422 | `never` | none | No post can take the pattern without losing something; skipped names each one with the reason. |
 | `leitvia_invalid_input` | 422 | `never` | set at run time | No post imported here has the address in parent_source, nor does an operation of the open package with this package key. Import the parent first, in the same package or applied, then the child; without that the child would land at the top level. |
+| `leitvia_invalid_input` | 422 | `never` | `leitvia/list-patterns` | No post uses this pattern as a top-level section. |
 | `leitvia_invalid_input` | 422 | `never` | none | No query loop of cards in this post lacks a read more link; lists of titles stay without one unless block names the loop. |
 | `leitvia_invalid_input` | 422 | `never` | none | Only pages have a kind. |
 | `leitvia_invalid_input` | 400 | `once` | `leitvia/list-patterns` | Pass pattern slugs, or a post whose sections come from patterns. |
+| `leitvia_invalid_input` | 422 | `never` | none | Posts or templates use this pattern, so it stays. Deprecate it with a replacement in the Pattern Lab instead. |
 | `leitvia_invalid_input` | 422 | `once` | none | Send a package key: a migration always goes into a change package. |
+| `leitvia_invalid_input` | 422 | `once` | none | Send a package key: a rollout always goes into a change package. |
 | `leitvia_invalid_input` | 422 | `never` | none | Send at least one item. |
 | `leitvia_invalid_input` | 422 | `never` | none | Send at least one of vat, prenotice, retention, legal and legal_note. |
 | `leitvia_invalid_input` | 422 | `never` | none | Send at least one product. A product left out goes back to draft. |
@@ -76,6 +82,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_invalid_input` | 400 | `once` | `leitvia/get-contract` | The contract has no page frame of this type. |
 | `leitvia_invalid_input` | 400 | `once` | `leitvia/get-contract` | The contract has no page frame of this type. |
 | `leitvia_invalid_input` | 422 | `once` | none | The old page could not be read. Send its address as source, or its HTML as source_html when the old site is gone. |
+| `leitvia_invalid_input` | 422 | `never` | none | The pattern has this status already. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/get-page-outline` | The post does not use this address. Read the post for the address as it stands in the content. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/update-content` | The post holds no WPBakery or Impreza shortcodes, ACF blocks or ACF fields. Classic content moves with leitvia/update-content. |
 | `leitvia_invalid_input` | 422 | `once` | none | The public page of the post could not be read from this site. |
@@ -117,17 +124,21 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_not_found` | 404 | `once` | `leitvia/get-contract` | There is no saved panel with this name. leitvia/get-contract lists the panels under megaMenu.panels. |
 | `leitvia_not_found` | 404 | `never` | none | There is no stored order or quote request with this number. Handed-over orders are deleted after the retention period; the number stands in the confirmation and the ticket, such as 2026-00042. |
 | `leitvia_not_found` | 404 | `once` | `leitvia/get-page-outline` | There is no top-level section with this ID. Read the outline for the current IDs. |
-| `leitvia_out_of_scope` | 403 | `never` | none | Agents may not change this object. Only published or draft content of the allowed post types is open to them. |
+| `leitvia_not_found` | 404 | `once` | `leitvia/list-patterns` | This is no Lab pattern. Take block:\<ID> of a pattern with source lab from leitvia/list-patterns. |
+| `leitvia_out_of_scope` | 403 | `never` | none | Agents may not change this object. Only published or draft content of the allowed post types is open to them, content behind a password only to users who may edit it. |
 | `leitvia_out_of_scope` | 403 | `never` | `leitvia/list-content` | Agents may not change this term. Categories, tags and taxonomies of the content model are open to them. |
+| `leitvia_out_of_scope` | 403 | `never` | none | Agents may not read this object. Only published or draft content of the allowed post types is open to them, content behind a password only to users who may edit it. |
 | `leitvia_out_of_scope` | 403 | `never` | none | Agents may not read this object. Only published or draft content of the allowed post types is open to them. |
 | `leitvia_out_of_scope` | 403 | `never` | none | Agents may not see or change this object. Only products, product categories and tags are open to them, never orders, refunds, coupons or customers. |
 | `leitvia_out_of_scope` | 403 | `once` | none | Agents may not set this status. Use draft, pending or publish. |
+| `leitvia_out_of_scope` | 403 | `never` | none | Only a person approves a pattern, in the Pattern Lab. |
 | `leitvia_override_pattern` | 422 | `never` | `leitvia/list-patterns` | The pattern %1$s cannot replace %2$s: it must be registered and have the same first category. List the patterns and pick one of that category. |
 | `leitvia_package_busy` | 409 | `once` | `leitvia/get-package` | The change package is being applied, rolled back or rejected right now. Wait a moment and try again. |
 | `leitvia_package_changed` | 409 | `once` | `leitvia/get-package` | The change package got new steps since the view showed it. Load it again and check them first. |
 | `leitvia_package_closed` | 409 | `never` | `leitvia/get-package` | The change package is %s; this step is not possible in that state. |
 | `leitvia_page_missing` | 409 | `never` | none | The page this setting points to is not applied yet. Apply the page first. |
 | `leitvia_parent_missing` | 409 | `never` | none | The parent of this post is not applied yet. Apply the parent first. |
+| `leitvia_parent_missing` | 409 | `never` | none | The parent of this term is not applied yet. Apply the parent first. |
 | `leitvia_pattern_not_approved` | 422 | `once` | `leitvia/list-patterns` | This pattern is not approved yet. Use an approved pattern, or ask a person to approve this one in the Lab. |
 | `leitvia_pro_hand_built` | 422 | `never` | none | This file builds its own layout: a template or part, PHP that prints a page or its styles, a script with a whole document, or a pattern made mostly of one HTML block. Pages, templates, header and footer come from patterns and abilities (compose-page, update-template, update-template-part), their look from site.css with an anchor on the section. Do not rename classes to anchors to pass this check. Ask the person first. Only when they know that own layout is not covered by updates and checks of Leitvia and said yes, send the call again with by_hand true. |
 | `leitvia_pro_no_theme` | 409 | `never` | none | The active theme is %s, not Leitvia or Leitvia Child. Nothing was written: restore the theme first (on Flinkpress with site_repair). Never build around another theme. |

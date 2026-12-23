@@ -267,6 +267,463 @@ class Test_Gateway_Post_Template extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A new category below a parent named by slug gets the slug sent and that parent; rollback deletes it again.
+	 */
+	public function test_update_term_creates_child_with_slug(): void {
+		$parent = self::factory()->category->create(
+			array(
+				'name' => 'Travel',
+				'slug' => 'travel',
+			)
+		);
+		$result = self::call(
+			'leitvia/update-term',
+			array(
+				'create'      => true,
+				'taxonomy'    => 'category',
+				'name'        => 'Norway by Ferry',
+				'slug'        => 'norway-ferry',
+				'parent'      => 'travel',
+				'description' => '<p>Routes along the coast.</p>',
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame( 'live', $result['mode'] );
+		$term = get_term_by( 'slug', 'norway-ferry', 'category' );
+		$this->assertInstanceOf( WP_Term::class, $term );
+		$this->assertSame( $parent, (int) $term->parent );
+		$this->assertSame( 'Norway by Ferry', $term->name );
+		$this->assertSame( '<p>Routes along the coast.</p>', $term->description );
+		$this->assertSame( $term->term_id, (int) $result['target']['term'] );
+		$this->assertSame( Hashes::term( $term->term_id ), $result['hash'] );
+
+		wp_set_current_user( $this->admin );
+		$this->assertSame( 'rolled_back', Packages::rollback( (int) $result['package'] )['state'] );
+		$this->assertFalse( get_term_by( 'slug', 'norway-ferry', 'category' ), 'the rollback deletes the new term' );
+		$this->assertInstanceOf( WP_Term::class, get_term( $parent ), 'the parent stays' );
+	}
+
+	/**
+	 * The same create again finds the term by slug under the same parent and writes nothing; a new term waits in a
+	 * package where content is not autonomous, and applying it creates the term.
+	 */
+	public function test_update_term_create_is_idempotent(): void {
+		$input = array(
+			'create'   => true,
+			'taxonomy' => 'category',
+			'name'     => 'Recipes',
+		);
+		$first = self::call( 'leitvia/update-term', $input );
+		$this->assertIsArray( $first, is_wp_error( $first ) ? $first->get_error_message() : '' );
+		$this->assertSame( 'live', $first['mode'] );
+		$again = self::call( 'leitvia/update-term', $input );
+		$this->assertIsArray( $again, is_wp_error( $again ) ? $again->get_error_message() : '' );
+		$this->assertSame( 'unchanged', $again['mode'] );
+		$this->assertSame( (int) $first['target']['term'], (int) $again['target']['term'] );
+		$this->assertSame( 0, (int) get_term( (int) $first['target']['term'] )->parent );
+
+		// A package key holds the new term back until a person applies it.
+		$queued = self::call(
+			'leitvia/update-term',
+			array(
+				'name'    => 'Drinks',
+				'package' => 'import-terms',
+			) + $input
+		);
+		$this->assertIsArray( $queued, is_wp_error( $queued ) ? $queued->get_error_message() : '' );
+		$this->assertSame( 'package', $queued['mode'] );
+		$this->assertFalse( get_term_by( 'slug', 'drinks', 'category' ) );
+		// The same create again before the package is applied takes the place of the waiting one.
+		$repeat = self::call(
+			'leitvia/update-term',
+			array(
+				'name'        => 'Drinks',
+				'description' => '<p>Cold and hot.</p>',
+				'package'     => 'import-terms',
+			) + $input
+		);
+		$this->assertIsArray( $repeat, is_wp_error( $repeat ) ? $repeat->get_error_message() : '' );
+		$this->assertSame( $queued['package'], $repeat['package'] );
+		$this->assertCount( 1, Packages::operations( (int) $queued['package'] ) );
+		wp_set_current_user( $this->admin );
+		$this->assertSame( 'applied', Packages::apply( (int) $queued['package'] )['state'] );
+		$drinks = get_term_by( 'slug', 'drinks', 'category' );
+		$this->assertInstanceOf( WP_Term::class, $drinks );
+		$this->assertSame( '<p>Cold and hot.</p>', $drinks->description );
+
+		// A name with an ampersand, which core stores as &amp;, repeats as unchanged too.
+		wp_set_current_user( $this->agent );
+		$amp = array(
+			'name' => 'Tests & Vergleiche',
+			'slug' => 'tests-vergleiche',
+		) + $input;
+		$this->assertSame( 'live', self::call( 'leitvia/update-term', $amp )['mode'] );
+		$this->assertSame( 'unchanged', self::call( 'leitvia/update-term', $amp )['mode'] );
+
+		// A slug taken while the create waited under another parent: applying refuses it instead of making snacks-2.
+		$late = self::call(
+			'leitvia/update-term',
+			array(
+				'name'    => 'Snacks',
+				'package' => 'late-terms',
+			) + $input
+		);
+		$this->assertSame( 'package', $late['mode'] );
+		self::factory()->category->create(
+			array(
+				'name'   => 'Snacks by hand',
+				'slug'   => 'snacks',
+				'parent' => (int) $first['target']['term'],
+			)
+		);
+		wp_set_current_user( $this->admin );
+		$report = Packages::apply( (int) $late['package'] );
+		$this->assertNotSame( 'applied', $report['state'] );
+		$this->assertCount(
+			1,
+			get_terms(
+				array(
+					'taxonomy'   => 'category',
+					'name__like' => 'Snacks',
+					'hide_empty' => false,
+				)
+			)
+		);
+	}
+
+	/**
+	 * A slug taken while the create waited, under the same parent: applying changes that term instead of refusing it,
+	 * keeps what the create left empty, and the rollback gives the term back as it was.
+	 */
+	public function test_update_term_create_takes_term_made_meanwhile(): void {
+		$late = self::call(
+			'leitvia/update-term',
+			array(
+				'create'   => true,
+				'taxonomy' => 'category',
+				'name'     => 'Lenses',
+				'package'  => 'late-lenses',
+			)
+		);
+		$this->assertIsArray( $late, is_wp_error( $late ) ? $late->get_error_message() : '' );
+		$this->assertSame( 'package', $late['mode'] );
+		$hand = self::factory()->category->create(
+			array(
+				'name'        => 'Lenses by hand',
+				'slug'        => 'lenses',
+				'description' => 'Written by hand.',
+			)
+		);
+		wp_set_current_user( $this->admin );
+		$report = Packages::apply( (int) $late['package'] );
+		$this->assertSame( 'applied', $report['state'], (string) wp_json_encode( $report ) );
+		$this->assertSame( 'Lenses', get_term( $hand )->name );
+		$this->assertSame( 'Written by hand.', get_term( $hand )->description );
+		$this->assertFalse( get_term_by( 'slug', 'lenses-2', 'category' ) );
+		$this->assertSame( 'rolled_back', Packages::rollback( (int) $late['package'] )['state'] );
+		$this->assertSame( 'Lenses by hand', get_term( $hand )->name, 'the rollback keeps the term it did not create' );
+	}
+
+	/**
+	 * A post of the package that names a new term by the slug of a create in the same package gets that term, no
+	 * second one with the slug travel-tests-2.
+	 */
+	public function test_post_names_term_of_same_package_by_slug(): void {
+		$create = self::call(
+			'leitvia/update-term',
+			array(
+				'create'   => true,
+				'taxonomy' => 'category',
+				'name'     => 'Travel Tests',
+				'package'  => 'travel-import',
+			)
+		);
+		$this->assertIsArray( $create, is_wp_error( $create ) ? $create->get_error_message() : '' );
+		$this->assertSame( 'package', $create['mode'] );
+		$post = self::call(
+			'leitvia/import-post',
+			array(
+				'source'    => 'https://old.example/travel-tests/first-trip/',
+				'post_type' => 'post',
+				'title'     => 'First trip',
+				'content'   => '<p>Our first trip with two cameras.</p>',
+				'status'    => 'publish',
+				'terms'     => array( 'category' => array( 'travel-tests' ) ),
+				'package'   => 'travel-import',
+			)
+		);
+		$this->assertIsArray( $post, is_wp_error( $post ) ? $post->get_error_message() : '' );
+		$this->assertSame( $create['package'], $post['package'] );
+		wp_set_current_user( $this->admin );
+		$report = Packages::apply( (int) $create['package'] );
+		$this->assertSame( 'applied', $report['state'], (string) wp_json_encode( $report ) );
+		$term = get_term_by( 'slug', 'travel-tests', 'category' );
+		$this->assertInstanceOf( WP_Term::class, $term );
+		$this->assertFalse( get_term_by( 'slug', 'travel-tests-2', 'category' ) );
+		$this->assertSame( array( $term->term_id ), wp_get_post_categories( LeitviaStudio\Gateway\Abilities\Import::find( 'https://old.example/travel-tests/first-trip/' ) ) );
+	}
+
+	/**
+	 * A rename that waits in a package with a state stored before the slug joined it (no slug, a hash without the
+	 * slug) still applies.
+	 */
+	public function test_update_term_stored_state_without_slug_applies(): void {
+		$cat    = self::factory()->category->create( array( 'name' => 'Cameras' ) );
+		$queued = self::call(
+			'leitvia/update-term',
+			array(
+				'term'      => $cat,
+				'name'      => 'Cameras and lenses',
+				'base_hash' => Hashes::term( $cat ),
+				'package'   => 'old-state',
+			)
+		);
+		$this->assertIsArray( $queued, is_wp_error( $queued ) ? $queued->get_error_message() : '' );
+		$this->assertSame( 'package', $queued['mode'] );
+		$package    = (int) $queued['package'];
+		$operations = Packages::operations( $package );
+		unset( $operations[0]['state']['term']['slug'] );
+		$operations[0]['base_hash'] = Hashes::term( $cat, false );
+		( new ReflectionMethod( Packages::class, 'save' ) )->invoke( null, $package, $operations );
+		wp_set_current_user( $this->admin );
+		$report = Packages::apply( $package );
+		$this->assertSame( 'applied', $report['state'], (string) wp_json_encode( $report ) );
+		$this->assertSame( 'Cameras and lenses', get_term( $cat )->name );
+		$this->assertSame( 'cameras', get_term( $cat )->slug );
+	}
+
+	/**
+	 * A subcategory whose parent waits in the same package gets that parent when the package is applied.
+	 */
+	public function test_update_term_child_of_term_in_same_package(): void {
+		$base   = array(
+			'create'   => true,
+			'taxonomy' => 'category',
+			'package'  => 'shop-terms',
+		);
+		$parent = self::call( 'leitvia/update-term', array( 'name' => 'Travel' ) + $base );
+		$this->assertIsArray( $parent, is_wp_error( $parent ) ? $parent->get_error_message() : '' );
+		$child = self::call(
+			'leitvia/update-term',
+			array(
+				'name'   => 'Tests',
+				'parent' => 'travel',
+			) + $base
+		);
+		$this->assertIsArray( $child, is_wp_error( $child ) ? $child->get_error_message() : '' );
+		$this->assertSame( 'package', $child['mode'] );
+		$this->assertSame( $parent['package'], $child['package'] );
+		// Without the package key the slug names no term.
+		$this->assertWPError(
+			self::call(
+				'leitvia/update-term',
+				array(
+					'name'   => 'Tests',
+					'parent' => 'travel',
+				) + array_diff_key( $base, array( 'package' => true ) )
+			)
+		);
+
+		wp_set_current_user( $this->admin );
+		$this->assertSame( 'applied', Packages::apply( (int) $parent['package'] )['state'] );
+		$travel = get_term_by( 'slug', 'travel', 'category' );
+		$tests  = get_term_by( 'slug', 'tests', 'category' );
+		$this->assertInstanceOf( WP_Term::class, $travel );
+		$this->assertInstanceOf( WP_Term::class, $tests );
+		$this->assertSame( $travel->term_id, (int) $tests->parent );
+
+		// Rolling the package back takes both terms, the subterm of the package does not hold its parent.
+		$this->assertSame( 'rolled_back', Packages::rollback( (int) $parent['package'] )['state'] );
+		$this->assertFalse( get_term_by( 'slug', 'travel', 'category' ) );
+		$this->assertFalse( get_term_by( 'slug', 'tests', 'category' ) );
+	}
+
+	/**
+	 * A new term that a post outside the package uses since is no rollback: the package reports a conflict and the term
+	 * stays.
+	 */
+	public function test_update_term_rollback_keeps_used_term(): void {
+		$result = self::call(
+			'leitvia/update-term',
+			array(
+				'create'   => true,
+				'taxonomy' => 'category',
+				'name'     => 'Harbours',
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$term = (int) $result['target']['term'];
+		self::factory()->post->create( array( 'post_category' => array( $term ) ) );
+		wp_set_current_user( $this->admin );
+		$rolled = Packages::rollback( (int) $result['package'] );
+		$this->assertWPError( $rolled );
+		$this->assertSame( 'leitvia_rollback_conflict', $rolled->get_error_code() );
+		$this->assertInstanceOf( WP_Term::class, get_term( $term ) );
+	}
+
+	/**
+	 * A term hash from before the slug joined it still changes name and description, but not the slug.
+	 */
+	public function test_update_term_legacy_hash_without_slug(): void {
+		$cat    = self::factory()->category->create( array( 'name' => 'Ports' ) );
+		$legacy = Hashes::term( $cat, false );
+		$this->assertNotSame( $legacy, Hashes::term( $cat ) );
+		$named = self::call(
+			'leitvia/update-term',
+			array(
+				'term'      => $cat,
+				'name'      => 'Ports of the north',
+				'base_hash' => $legacy,
+			)
+		);
+		$this->assertIsArray( $named, is_wp_error( $named ) ? $named->get_error_message() : '' );
+		$moved = self::call(
+			'leitvia/update-term',
+			array(
+				'term'      => $cat,
+				'slug'      => 'northern-ports',
+				'base_hash' => Hashes::term( $cat, false ),
+			)
+		);
+		$this->assertWPError( $moved );
+		$this->assertSame( 'leitvia_stale_hash', $moved->get_error_code() );
+		$this->assertSame( 'ports', get_term( $cat )->slug );
+	}
+
+	/**
+	 * An existing category moves below another one and gets a new slug; the name stays.
+	 */
+	public function test_update_term_moves_and_renames_slug(): void {
+		$parent = self::factory()->category->create( array( 'name' => 'Europe' ) );
+		$cat    = self::factory()->category->create(
+			array(
+				'name' => 'Bergen',
+				'slug' => 'bergen-old',
+			)
+		);
+		$result = self::call(
+			'leitvia/update-term',
+			array(
+				'term'      => $cat,
+				'slug'      => 'Bergen City',
+				'parent'    => $parent,
+				'base_hash' => Hashes::term( $cat ),
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame( 'live', $result['mode'] );
+		$term = get_term( $cat );
+		$this->assertSame( 'bergen-city', $term->slug );
+		$this->assertSame( $parent, (int) $term->parent );
+		$this->assertSame( 'Bergen', $term->name );
+
+		// A slug another term holds is refused.
+		$this->assertWPError(
+			self::call(
+				'leitvia/update-term',
+				array(
+					'term'      => $cat,
+					'slug'      => get_term( $parent )->slug,
+					'base_hash' => Hashes::term( $cat ),
+				)
+			)
+		);
+		// Back to the top level.
+		$top = self::call(
+			'leitvia/update-term',
+			array(
+				'term'      => $cat,
+				'parent'    => 0,
+				'base_hash' => Hashes::term( $cat ),
+			)
+		);
+		$this->assertIsArray( $top, is_wp_error( $top ) ? $top->get_error_message() : '' );
+		$this->assertSame( 0, (int) get_term( $cat )->parent );
+	}
+
+	/**
+	 * A parent from another taxonomy, a parent of a tag, a create without name and a create in a taxonomy out of scope
+	 * are refused; nothing is created.
+	 */
+	public function test_update_term_rejects_parent_of_other_taxonomy(): void {
+		$tag    = self::factory()->tag->create( array( 'name' => 'ferries' ) );
+		$create = array(
+			'create'   => true,
+			'taxonomy' => 'category',
+			'name'     => 'Islands',
+		);
+		$this->assertWPError( self::call( 'leitvia/update-term', array( 'parent' => $tag ) + $create ) );
+		$this->assertWPError( self::call( 'leitvia/update-term', array( 'parent' => 'ferries' ) + $create ) );
+		$this->assertFalse( get_term_by( 'slug', 'islands', 'category' ) );
+		$this->assertWPError(
+			self::call(
+				'leitvia/update-term',
+				array(
+					'create'   => true,
+					'taxonomy' => 'post_tag',
+					'name'     => 'Harbours',
+					'parent'   => $tag,
+				)
+			),
+			'tags have no parent'
+		);
+		$this->assertWPError( self::call( 'leitvia/update-term', array( 'taxonomy' => 'category' ) + array_diff_key( $create, array( 'name' => true ) ) ) );
+		$this->assertWPError(
+			self::call(
+				'leitvia/update-term',
+				array(
+					'create'   => true,
+					'taxonomy' => 'nav_menu',
+					'name'     => 'Main',
+				)
+			)
+		);
+		$this->assertWPError( self::call( 'leitvia/update-term', array( 'name' => 'No target' ) ), 'neither term nor create' );
+
+		// The slug of a term under another parent is refused for a create.
+		$europe = self::factory()->category->create( array( 'name' => 'Europe' ) );
+		self::factory()->category->create(
+			array(
+				'name'   => 'Islands',
+				'parent' => $europe,
+			)
+		);
+		$this->assertWPError( self::call( 'leitvia/update-term', $create ) );
+	}
+
+	/**
+	 * A category never goes below itself or one of its subcategories.
+	 */
+	public function test_update_term_parent_cycle_rejected(): void {
+		$top   = self::factory()->category->create( array( 'name' => 'World' ) );
+		$child = self::factory()->category->create(
+			array(
+				'name'   => 'Asia',
+				'parent' => $top,
+			)
+		);
+		$grand = self::factory()->category->create(
+			array(
+				'name'   => 'Japan',
+				'parent' => $child,
+			)
+		);
+		foreach ( array( $top, $grand ) as $below ) {
+			$this->assertWPError(
+				self::call(
+					'leitvia/update-term',
+					array(
+						'term'      => $top,
+						'parent'    => $below,
+						'base_hash' => Hashes::term( $top ),
+					)
+				)
+			);
+		}
+		$this->assertSame( 0, (int) get_term( $top )->parent );
+	}
+
+	/**
 	 * A group of a header part takes ink, as a dark header or bar; the same edit outside a header is refused.
 	 */
 	public function test_header_group_takes_ink(): void {

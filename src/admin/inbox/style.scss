@@ -234,6 +234,11 @@
 	}
 }
 
+// Live region next to the buttons: stays in the page while empty, so the first message is announced.
+.leitvia-studio-inbox__busy:empty {
+	margin: 0;
+}
+
 // Added or Removed below the name of a field; Changed is the rule and stays unsaid.
 .leitvia-studio-inbox__change {
 	display: block;

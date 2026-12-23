@@ -5,6 +5,7 @@
  * @package LeitviaStudio
  */
 
+use LeitviaStudio\Gateway\Abilities\Build;
 use LeitviaStudio\Gateway\Block_Edit;
 use LeitviaStudio\Gateway\Gateway;
 use LeitviaStudio\Gateway\Hashes;
@@ -273,6 +274,98 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 			)
 		);
 		$this->assertContains( 'leitvia/link-text', array_column( $data['findings'], 'check' ) );
+	}
+
+	/**
+	 * A page whose template prints no title (page-landing of the frame home) needs the h1 in its content: a hero whose
+	 * heading went down to h2 stops the page with leitvia/page-structure.
+	 */
+	public function test_compose_page_landing_without_h1(): void {
+		$data = $this->assert_rejected(
+			'leitvia_check_failed',
+			self::call(
+				'leitvia/compose-page',
+				array(
+					'title'    => 'Docs',
+					'frame'    => 'home',
+					'sections' => array(
+						array(
+							'pattern' => 'leitvia/hero-split-panel',
+							'edits'   => array(
+								array(
+									'block'      => 'p:0.0.0.1',
+									'text'       => 'Read the docs',
+									'attributes' => array( 'level' => 2 ),
+								),
+								array(
+									'block' => 'p:0.0.0.3.0',
+									'text'  => 'Start',
+									'url'   => '/start/',
+								),
+								array(
+									'block' => 'p:0.0.0.3.1',
+									'text'  => 'API reference',
+									'url'   => '/api/',
+								),
+							),
+						),
+					),
+				)
+			)
+		);
+		$this->assertContains( 'leitvia/page-structure', array_column( $data['findings'], 'check' ) );
+
+		// With its h1 the page goes through; the block style Card of the theme turns the dark panel into a light one.
+		$registered = WP_Block_Styles_Registry::get_instance()->is_registered( 'core/group', 'card' );
+		if ( ! $registered ) {
+			register_block_style(
+				'core/group',
+				array(
+					'name'  => 'card',
+					'label' => 'Card',
+				)
+			);
+		}
+		$result = self::call(
+			'leitvia/compose-page',
+			array(
+				'title'    => 'Docs',
+				'frame'    => 'home',
+				'sections' => array(
+					array(
+						'pattern' => 'leitvia/hero-split-panel',
+						'edits'   => array(
+							array(
+								'block' => 'p:0.0.0.1',
+								'text'  => 'Read the docs',
+							),
+							array(
+								'block' => 'p:0.0.0.3.0',
+								'text'  => 'Start',
+								'url'   => '/start/',
+							),
+							array(
+								'block' => 'p:0.0.0.3.1',
+								'text'  => 'API reference',
+								'url'   => '/api/',
+							),
+							array(
+								'block'      => 'p:0.0.1.0',
+								'attributes' => array( 'className' => 'is-style-card' ),
+							),
+						),
+					),
+				),
+			)
+		);
+		if ( ! $registered ) {
+			unregister_block_style( 'core/group', 'card' );
+		}
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$content = get_post_field( 'post_content', $result['target']['post'] );
+		$this->assertStringContainsString( '>Read the docs</h1>', $content );
+		$this->assertStringContainsString( 'wp-block-group is-style-card', $content );
+		$this->assertStringNotContainsString( 'is-style-inverse', $content );
 	}
 
 	/**
@@ -723,6 +816,12 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 		$this->assertIsString( $bare, is_wp_error( $bare ) ? $bare->get_error_message() : '' );
 		$this->assertStringContainsString( '<table class="has-fixed-layout"><tbody><tr><td>Topic</td><td>In short</td></tr><tr><td>Price</td><td>89 €</td></tr></tbody></table>', $bare );
 		$this->assertWPError( Block_Edit::apply( $table, 'p:0', array( 'table' => array( 'rows' => array( array( 'a', 'b' ), array( 'c' ) ) ) ) ), 'rows as long as the first' );
+		// A cell takes up to 2000 characters, all cells together up to TABLE_MAX_TEXT.
+		$long = str_repeat( 'Long finding text. ', 100 );
+		$this->assertTrue( rest_validate_value_from_schema( array( 'rows' => array( array( 'a', $long ) ) ), Build::table_schema() ) );
+		$this->assertWPError( rest_validate_value_from_schema( array( 'rows' => array( array( 'a', $long . $long ) ) ), Build::table_schema() ) );
+		$this->assertSame( 100, substr_count( (string) Block_Edit::apply( $table, 'p:0', array( 'table' => array( 'rows' => array( array( 'a', $long ) ) ) ) ), 'Long finding text.' ) );
+		$this->assertWPError( Block_Edit::apply( $table, 'p:0', array( 'table' => array( 'rows' => array_fill( 0, 30, array_fill( 0, 2, $long ) ) ) ) ), 'too much text in all cells' );
 		// Cells keep code, strong, em and links with href; every other tag stays as text, a script address stays out.
 		$inline = Block_Edit::apply(
 			$table,
@@ -1053,8 +1152,12 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 							array(
 								'block'      => 'core/search',
 								'attributes' => array(
-									'label'      => 'Search the features',
-									'buttonText' => 'Search',
+									'label'           => 'Search the features',
+									'buttonText'      => 'Search',
+									'buttonUseIcon'   => true,
+									'buttonPosition'  => 'button-inside',
+									'query'           => array( 'post_type' => 'page' ),
+									'leitviaShortcut' => true,
 								),
 							),
 						),
@@ -1083,6 +1186,8 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="features-form"', $form['innerContent'][0] );
 		$this->assertSame( 'core/search', $form['innerBlocks'][0]['blockName'] );
 		$this->assertSame( 'Search the features', $form['innerBlocks'][0]['attrs']['label'] );
+		// A search in one content type with its button inside the field and the shortcut, as in the documentation.
+		$this->assertSame( array( 'button-inside', array( 'post_type' => 'page' ), true ), array( $form['innerBlocks'][0]['attrs']['buttonPosition'], $form['innerBlocks'][0]['attrs']['query'], $form['innerBlocks'][0]['attrs']['leitviaShortcut'] ) );
 
 		$data = $this->assert_rejected( 'leitvia_invalid_input', $page( array( $section( 'features' ), $section( 'features' ) ) ) );
 		$this->assertSame( 'anchor', $data['reason'] );
@@ -1356,7 +1461,50 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Patterns: a Lab draft with version, the token lint as a check, variants of Lab and theme patterns.
+	 * The same image with a new alt text keeps its file as it stands: a path without host and the original file stay,
+	 * even with the class of another size. In a cover the url stays as well.
+	 */
+	public function test_update_block_image_alt_keeps_the_file(): void {
+		$image = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		$path  = (string) wp_parse_url( (string) wp_get_attachment_url( $image ), PHP_URL_PATH );
+		$cases = array(
+			'<!-- wp:image {"id":' . $image . ',"sizeSlug":"large","linkDestination":"none"} --><figure class="wp-block-image size-large"><img src="' . $path . '" alt="Old" class="wp-image-' . $image . '"/></figure><!-- /wp:image -->',
+			'<!-- wp:cover {"url":"' . $path . '","id":' . $image . ',"dimRatio":50} --><div class="wp-block-cover"><img class="wp-block-cover__image-background wp-image-' . $image . '" alt="Old" src="' . $path . '" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->',
+		);
+		foreach ( $cases as $markup ) {
+			$page   = self::factory()->post->create(
+				array(
+					'post_type'    => 'page',
+					'post_status'  => 'draft',
+					'post_content' => wp_slash( $markup ),
+				)
+			);
+			$result = self::call(
+				'leitvia/update-block',
+				array(
+					'post'      => $page,
+					'block'     => 'p:0',
+					'image'     => array(
+						'id'  => $image,
+						'alt' => 'New alt text',
+					),
+					'base_hash' => Hashes::document( $page ),
+				)
+			);
+			$this->assertIsArray( $result, is_wp_error( $result ) ? wp_json_encode( $result->get_error_data() ) : '' );
+			$block = parse_blocks( get_post( $page )->post_content )[0];
+			$img   = new WP_HTML_Tag_Processor( $block['innerHTML'] );
+			$img->next_tag( 'img' );
+			$this->assertSame( array( $path, 'New alt text' ), array( $img->get_attribute( 'src' ), $img->get_attribute( 'alt' ) ), $block['blockName'] );
+			if ( 'core/cover' === $block['blockName'] ) {
+				$this->assertSame( $path, $block['attrs']['url'] );
+			}
+		}
+	}
+
+	/**
+	 * Patterns: a Lab draft with version, no second pattern with the same title, the token lint as a check, variants of
+	 * Lab and theme patterns.
 	 */
 	public function test_patterns(): void {
 		$result = self::call(
@@ -1372,6 +1520,17 @@ class Test_Gateway_Build extends WP_UnitTestCase {
 		$this->assertSame( 'draft', get_post_meta( $id, '_leitvia_lab_status', true ) );
 		$this->assertSame( '0.1.0', get_post_meta( $id, '_leitvia_lab_version', true ) );
 		$this->assertSame( 'unsynced', get_post_meta( $id, 'wp_pattern_sync_status', true ) );
+		$data = $this->assert_rejected(
+			'leitvia_invalid_input',
+			self::call(
+				'leitvia/create-pattern',
+				array(
+					'title'   => 'Note',
+					'content' => '<!-- wp:paragraph --><p>Another</p><!-- /wp:paragraph -->',
+				)
+			)
+		);
+		$this->assertSame( array( 'title', $id ), array( $data['reason'], $data['target']['post'] ), 'a second pattern with the same title' );
 
 		$data = $this->assert_rejected(
 			'leitvia_check_failed',

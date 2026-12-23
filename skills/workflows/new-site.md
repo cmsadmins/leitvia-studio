@@ -30,7 +30,7 @@ Ask the person once, before the first write, and keep the answer for the whole w
 
 In both modes Leitvia Studio itself writes nothing outside the abilities, and every rejection is corrected at most once (follow `message`, `next_ability` and `retry`); a second rejection of the same call, or `retry: never`, is a checkpoint: stop and show the person the rejection.
 
-When no person answers, the workflow runs in several unattended runs with the same key. Each checkpoint takes the answer of the section Unattended of its skill, and every write carries the key, even when the briefing says nobody visits the site: mode `direct` needs a person present. A run ends at the next checkpoint "Package applied" with its report. The next run starts with `leitvia/list-packages`: while the package of the key is still `open`, it reports that it waits and writes nothing; once it is applied (by a person, or by a host that applies packages itself), the run goes on with the step after that checkpoint. A checkpoint of the kind approval ([kinds](../handbook/README.md#rules-for-every-task)) waits for the word of the person, also when its package is applied. The agent never applies a package itself.
+When no person answers, the workflow runs in several unattended runs with the same key. Each checkpoint takes the answer of the section Unattended of its skill, and every write carries the key, even when the briefing says nobody visits the site: mode `direct` needs a person present. A run ends at the next checkpoint "Package applied" with its report while that package is open; where the host applies packages itself it is applied already and the run goes on. The next run starts with `leitvia/list-packages`: while the package of the key is still `open`, it reports that it waits and writes nothing; once it is applied (by a person, or by a host that applies packages itself), the run goes on with the step after that checkpoint. A checkpoint of the kind approval ([kinds](../handbook/README.md#rules-for-every-task)) waits for the word of the person, also when its package is applied. The agent never applies a package itself.
 
 ## Steps of the person
 
@@ -43,7 +43,7 @@ Some steps belong to a person by design: the area `admin` is locked for agents, 
 | Brand fonts that are not bundled (warning `font_not_bundled`) | Appearance, Editor, Styles, Typography, Fonts, tab Upload (WOFF2 files, license checked; not the tab with the font catalog), before the token set is activated. Operator: [commands](new-site-operator.md#brand-fonts) | The brand font; without it the site shows the system font |
 | Admin settings | Site title, tagline, logo (a PNG, [no SVG](../skills/leitvia-design/references/tokens.md#limits)) and site icon: the agent proposes them with `leitvia/set-site-identity`, the person applies. Avatars off (Gravatar is a third party) is an admin setting. | A finished site: header, footer and the browser tab show the site title |
 | Search visibility | Settings, Reading: untick "Discourage search engines" once the site is live | Being found; without it the report lists it as open, high |
-| Leitvia Child as active theme (design of its own) | Operator, [child theme from the start](new-site-operator.md#child-theme-from-the-start); site style findings go into `assets/css/site.css` of the child theme | Every site style; `theme.slug` of `leitvia/get-site-health` is `leitvia-child` |
+| Leitvia Child as active theme (default with Leitvia Pro; without it for a design of its own) | Operator, [child theme from the start](new-site-operator.md#child-theme-from-the-start); site style findings go into `assets/css/site.css` of the child theme | Every site style; `theme.slug` of `leitvia/get-site-health` is `leitvia-child` |
 | Publish drafts (mode `direct`) | Pages, Publish | Pages of a run in mode `direct` |
 | Open a content type to other AI tools (`showInAbilities`) | Leitvia › Content › Content Model (`/wp-admin/admin.php?page=leitvia-studio-content&tab=model`) | Only abilities outside Leitvia; Leitvia's own abilities do not need it |
 
@@ -89,7 +89,7 @@ A briefing that says the site is invented (a demo, a test, a fictional brand) is
 
 ### 5. Legal texts and activation
 
-- **Skills:** leitvia-setup step 6 (legal texts), leitvia-design step 6 (activate the token set).
+- **Skills:** leitvia-setup step 6 (legal texts), leitvia-design step 7 (activate the token set).
 - **Input:** page IDs from the check run of step 4, the ID of the new token set from `leitvia/get-tokens`, texts the person supplied verbatim.
 - **Writes:** `leitvia/update-content` on the legal pages and `leitvia/activate-token-set`, both with the key; they form the second package.
 - **Checkpoints:** "Legal texts supplied by the human": "Please send the texts of imprint and privacy policy (and for a shop terms and withdrawal), and the facts of the accessibility statement. Until then the placeholders stay and the site is not finished." Then "Package applied" for the second package, with the same question as in step 4.

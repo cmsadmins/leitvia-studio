@@ -928,6 +928,55 @@ trailer
 	}
 
 	/**
+	 * The field replace_text with an empty with deletes words across links and formatting: those that lie whole within find
+	 * go with them, entities around them stay. One that find starts or ends inside is refused, and so are words across
+	 * tags with new words.
+	 */
+	public function test_replace_text_with_nothing_across_tags(): void {
+		$cases = array(
+			array( '<p>Keep. Drop <a href="/a/">this link</a> and <strong>this</strong> too. Stays&nbsp;here.</p>', 'Drop this link and this too.', '<p>Keep. Stays&nbsp;here.</p>' ),
+			array( '<p>Tom &amp; Jerry see <em>it</em>. Rest.</p>', 'Jerry see it.', '<p>Tom &amp; Rest.</p>' ),
+			array( '<p>Lead <strong>bold words</strong> rest.</p>', 'Lead bold words', '<p>rest.</p>' ),
+			array( '<p><strong>Term:</strong> text</p>', 'Term: text', '<p></p>' ),
+		);
+		foreach ( $cases as [ $markup, $find, $expected ] ) {
+			$page    = self::page( "<!-- wp:paragraph -->\n" . $markup . "\n<!-- /wp:paragraph -->" );
+			$content = self::edit(
+				$page,
+				array(
+					'replace_text' => array(
+						'find' => $find,
+						'with' => '',
+					),
+				)
+			);
+			$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+			$this->assertStringContainsString( $expected, $content, $find );
+		}
+
+		$page    = self::page( "<!-- wp:paragraph -->\n<p>Plans at <strong>129 € per</strong> month.</p>\n<!-- /wp:paragraph -->" );
+		$refused = array(
+			array( 'at 129 €', '', 'starts or ends inside' ),
+			array( '€ per month', '', 'starts or ends inside' ),
+			array( 'at 129 € per', 'x', 'across' ),
+		);
+		foreach ( $refused as [ $find, $with, $reason ] ) {
+			$result = self::edit(
+				$page,
+				array(
+					'replace_text' => array(
+						'find' => $find,
+						'with' => $with,
+					),
+				)
+			);
+			$this->assert_rejected( 'leitvia_invalid_input', $result );
+			$this->assertStringContainsString( $reason, $result->get_error_message(), $find );
+		}
+		$this->assertStringContainsString( '<p>Plans at <strong>129 € per</strong> month.</p>', get_post( $page )->post_content );
+	}
+
+	/**
 	 * The field replace_text in classic blocks of older posts: classic content without blocks, a classic block of a plugin and
 	 * core/freeform. Only the text changes; tags, an old inline style KSES would change and a script stay byte for
 	 * byte, and only the new words are checked, as text without markup. Words a block keeps in its comment as well are
@@ -1802,5 +1851,60 @@ trailer
 		$this->assert_rejected( 'leitvia_invalid_input', Block_Edit::apply( $head, 'p:0', array( 'text' => 'Exhibitions' ) ) );
 		$two = '<!-- wp:paragraph -->' . "\n" . '<p><a href="/a/">A</a> and <a href="/b/">B</a></p>' . "\n" . '<!-- /wp:paragraph -->';
 		$this->assertWPError( Block_Edit::apply( $two, 'p:0', array( 'url' => '' ) ) );
+	}
+
+	/**
+	 * Size of a post title and the space around it, both only in the comment of the block.
+	 */
+	public function test_update_block_post_title_size_and_margin(): void {
+		$page    = self::page( '<!-- wp:post-title {"level":3,"style":{"typography":{"fontWeight":"600"}}} /-->' );
+		$content = self::edit(
+			$page,
+			array(
+				'attributes' => array(
+					'fontSize' => 'heading-s',
+					'style'    => array(
+						'spacing' => array(
+							'margin' => array(
+								'top'    => 'var:preset|spacing|s',
+								'bottom' => '0',
+							),
+						),
+					),
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$attrs = parse_blocks( $content )[0]['attrs'];
+		$this->assertSame( 'heading-s', $attrs['fontSize'] );
+		$this->assertSame(
+			array(
+				'top'    => 'var:preset|spacing|s',
+				'bottom' => '0',
+			),
+			$attrs['style']['spacing']['margin']
+		);
+		$this->assertSame( '600', $attrs['style']['typography']['fontWeight'] );
+		$page  = self::page( $content );
+		$attrs = parse_blocks(
+			self::edit(
+				$page,
+				array(
+					'attributes' => array(
+						'style' => array(
+							'spacing' => array(
+								'margin' => array(
+									'top'    => null,
+									'bottom' => null,
+								),
+							),
+						),
+					),
+				)
+			)
+		)[0]['attrs'];
+		$this->assertArrayNotHasKey( 'spacing', $attrs['style'] );
+		$this->assert_rejected( 'leitvia_invalid_input', self::edit( $page, array( 'attributes' => array( 'style' => array( 'spacing' => array( 'margin' => array( 'top' => '37px' ) ) ) ) ) ) );
+		$this->assert_rejected( 'leitvia_invalid_input', self::edit( $page, array( 'attributes' => array( 'style' => array( 'color' => array( 'text' => '#f00' ) ) ) ) ) );
 	}
 }

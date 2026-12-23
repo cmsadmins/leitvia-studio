@@ -256,29 +256,45 @@ final class Block_Edit {
 				'pattern'   => '^[^<>]*$',
 			),
 		),
-		// A search field: the name screen readers announce (label, shown with showLabel), the hint in the empty field and
-		// the word on its button (buttonText, shown as an icon with buttonUseIcon). Dynamic, no markup of its own: the
-		// comment takes them.
+		// A search field: the name screen readers announce (label, shown with showLabel), the hint in the empty field, the
+		// word on its button (buttonText, shown as an icon with buttonUseIcon), where the button sits (buttonPosition), the
+		// one content type it searches (query.post_type, such as docs for a search in the documentation) and the keyboard
+		// shortcut / and Ctrl+K of Studio (leitviaShortcut). Dynamic, no markup of its own: the comment takes them.
 		'core/search'              => array(
-			'label'         => array(
+			'label'           => array(
 				'type'      => 'string',
 				'minLength' => 1,
 				'maxLength' => 100,
 				'pattern'   => '^[^<>]*$',
 			),
-			'showLabel'     => array( 'type' => 'boolean' ),
-			'placeholder'   => array(
+			'showLabel'       => array( 'type' => 'boolean' ),
+			'placeholder'     => array(
 				'type'      => 'string',
 				'maxLength' => 100,
 				'pattern'   => '^[^<>]*$',
 			),
-			'buttonText'    => array(
+			'buttonText'      => array(
 				'type'      => 'string',
 				'minLength' => 1,
 				'maxLength' => 60,
 				'pattern'   => '^[^<>]*$',
 			),
-			'buttonUseIcon' => array( 'type' => 'boolean' ),
+			'buttonUseIcon'   => array( 'type' => 'boolean' ),
+			'buttonPosition'  => array(
+				'type' => 'string',
+				'enum' => array( 'button-outside', 'button-inside', 'no-button', 'button-only' ),
+			),
+			'query'           => array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'post_type' => array(
+						'type'    => 'string',
+						'pattern' => '^[a-z0-9_-]{1,20}$',
+					),
+				),
+				'additionalProperties' => false,
+			),
+			'leitviaShortcut' => array( 'type' => 'boolean' ),
 		),
 		// The featured image of a post, as in the cards of a query loop: its aspect ratio (cropped to fill) and the size
 		// of the file it loads. Dynamic, no markup of its own: the comment takes them, null for the default of core.
@@ -505,6 +521,11 @@ final class Block_Edit {
 	public const TABLE_MAX_ROWS    = 50;
 
 	/**
+	 * Most characters of all cells of a table edit together; a cell takes up to 2000.
+	 */
+	public const TABLE_MAX_TEXT = 50000;
+
+	/**
 	 * Attributes of leitvia/comparison-table whose markup table() rebuilds as its save function does.
 	 */
 	private const COMPARISON_ATTRIBUTES = array( 'caption', 'columns', 'rows', 'highlightRow', 'source', 'sourceDate' );
@@ -524,7 +545,7 @@ final class Block_Edit {
 	 *
 	 * @param string               $content Block markup.
 	 * @param string               $id      leitviaId or path ID such as p:0.2.1.
-	 * @param array<string, mixed> $change  attributes, text, url, add_link (text, url), emphasis, replace_text (find, with),
+	 * @param array<string, mixed> $change  attributes, text, url, add_link (text, url), emphasis, strong, code, replace_text (find, with),
 	 *                                      caption and image (id, alt, decorative); each optional.
 	 * @param array<string, mixed> $target  Target for rejections, for example array( 'post' => 12 ).
 	 * @param bool                 $unique  Whether a new anchor must be unique in the content, false when the caller
@@ -702,6 +723,8 @@ final class Block_Edit {
 				'emphasis'  => true,
 				'strike'    => true,
 				'nowrap'    => true,
+				'strong'    => true,
+				'code'      => true,
 				'mark'      => true,
 				'table'     => true,
 				'caption'   => true,
@@ -1412,8 +1435,9 @@ final class Block_Edit {
 			}
 		}
 		foreach ( array_keys( self::INLINE ) as $kind ) {
-			if ( isset( $change[ $kind ] ) ) {
-				$block = self::inline( $block, $kind, $change[ $kind ], $target, $rebuild );
+			// emphasis, strong and code take a list of passages too, set one after the other.
+			foreach ( isset( $change[ $kind ] ) ? ( wp_is_numeric_array( $change[ $kind ] ) ? $change[ $kind ] : array( $change[ $kind ] ) ) : array() as $spec ) {
+				$block = self::inline( $block, $kind, $spec, $target, $rebuild );
 				if ( is_wp_error( $block ) ) {
 					return $block;
 				}
@@ -1676,13 +1700,16 @@ final class Block_Edit {
 	 * role, text color or size (mark, as the text color format of the editor saves it, such as a number 01 in mono and
 	 * accent before the words of a heading, or quotation marks in accent), nowrap kept on one line (a span with
 	 * white-space nowrap, such as "KI-Beratung" or "Due Diligence" in a heading, which then never breaks at its hyphen
-	 * or space).
+	 * or space), strong in bold (strong, such as a price or a warning) and code as inline code (code, such as a command
+	 * or an option like --no-vulns, which WordPress then never turns into a dash).
 	 */
 	private const INLINE = array(
 		'emphasis' => 'em',
 		'strike'   => 's',
 		'mark'     => 'mark',
 		'nowrap'   => 'span',
+		'strong'   => 'strong',
+		'code'     => 'code',
 	);
 
 	/**
@@ -1692,9 +1719,10 @@ final class Block_Edit {
 	 * passage must lie in one run of text. text replaces the whole text with plain text, so in one edit text comes first
 	 * and the formats follow. emphasis takes the words or text with font, the font role of the italic words (such as the
 	 * italic of the ui font in a serif heading); mark takes text with font, color (TEXT_COLORS, STATUS_COLORS) and size, at least one.
+	 * code never goes inside a link, where it would read as neither: words that stand only in a link are refused.
 	 *
 	 * @param array<string, mixed> $block   Parsed block.
-	 * @param string               $kind    emphasis, strike or mark.
+	 * @param string               $kind    A key of INLINE.
 	 * @param mixed                $spec    The exact words, or text with font, color and size.
 	 * @param array<string, mixed> $target  Target.
 	 * @param \WP_Error            $rebuild Rejection for static markup.
@@ -1728,7 +1756,7 @@ final class Block_Edit {
 			if ( ! isset( $spec[ $key ] ) ) {
 				continue;
 			}
-			if ( ( 'emphasis' === $kind && 'font' !== $key ) || in_array( $kind, array( 'strike', 'nowrap' ), true ) || ! in_array( (string) $spec[ $key ], $allowed[ $preset ], true ) ) {
+			if ( ( 'emphasis' === $kind && 'font' !== $key ) || in_array( $kind, array( 'strike', 'nowrap', 'strong', 'code' ), true ) || ! in_array( (string) $spec[ $key ], $allowed[ $preset ], true ) ) {
 				/* translators: 1: name of the edit, 2: key such as font, 3: allowed values. */
 				return self::invalid( $kind, sprintf( __( '%1$s takes no such %2$s. Allowed: %3$s.', 'leitvia-studio' ), $kind, $key, 'emphasis' === $kind && 'font' !== $key ? 'font' : implode( ', ', $allowed[ $preset ] ) ), $target, 'leitvia/get-tokens' );
 			}
@@ -1747,7 +1775,7 @@ final class Block_Edit {
 		};
 		// Words outside a link first; then inside one, such as a title that is linked as a whole (em in the a).
 		return self::wrap( $block, $found, $words, $open, '</' . $tag . '>', 'a|' . $tag )
-			?? self::wrap( $block, $found, $words, $open, '</' . $tag . '>', $tag )
+			?? ( 'code' === $kind ? null : self::wrap( $block, $found, $words, $open, '</' . $tag . '>', $tag ) )
 			/* translators: %s: name of the edit, such as emphasis. */
 			?? self::invalid( $kind, sprintf( __( 'The text has no such words outside this format (%s). Send the exact words of one run of text, without markup.', 'leitvia-studio' ), $kind ), $target, 'leitvia/get-block' );
 	}
@@ -1827,7 +1855,9 @@ final class Block_Edit {
 	 * and inline formatting such as strong and em stay, inside a link too. An empty with deletes the words and closes
 	 * the gap, see closed_gap(). find must stand once in the text and in one
 	 * run of text. Words across a tag, such as "from <strong>129 €</strong> per", are refused: which formatting the new
-	 * words would take is open, and the part inside the tag can change on its own. A block outside TEXT_BLOCKS, such as
+	 * words would take is open, and the part inside the tag can change on its own. An empty with may delete words across
+	 * tags: links and formatting that lie whole within find go with them, one that find starts or ends inside is
+	 * refused. A block outside TEXT_BLOCKS, such as
 	 * a classic block (core/freeform, tadv/classic-paragraph) or a table, takes the text of its whole own markup: tags,
 	 * attributes and the content of script, style and textarea stay byte for byte, see Pipeline::frame(). Words that
 	 * stand in the attributes of its comment as well are refused, since markup and comment would part.
@@ -1916,13 +1946,112 @@ final class Block_Edit {
 			$block['innerHTML'] = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
 			return $block;
 		}
+		// Deleting words (empty with) may cross tags: links and formatting that lie whole within find go with the words.
+		if ( ! $hits && '' === $with ) {
+			$spans = array();
+			foreach ( $split as $run => $parts ) {
+				$text = '';
+				$at   = array();
+				$raw  = '';
+				foreach ( $parts as $index => $part ) {
+					if ( 1 === $index % 2 ) {
+						$raw = preg_match( '#^<(/?)(script|style|textarea)\b#i', (string) $part, $tag ) ? ( '' === $tag[1] ? strtolower( $tag[2] ) : '' ) : $raw;
+						continue;
+					}
+					// The content of script, style and textarea is no text: a byte no find contains stands for it.
+					$piece = '' === $raw ? $decode( (string) $part ) : "\0";
+					if ( '' === $raw ) {
+						$at[ $index ] = array( strlen( $text ), strlen( $text ) + strlen( $piece ) );
+					}
+					$text .= $piece;
+				}
+				preg_match_all( $pattern, $text, $matches, PREG_OFFSET_CAPTURE );
+				foreach ( $matches[0] as [ $words, $from ] ) {
+					$spans[] = array( $run, $from, $from + strlen( $words ), $at );
+				}
+			}
+			if ( 1 === count( $spans ) && ! isset( self::TEXT_BLOCKS[ $name ] ) && preg_match( $pattern, $decode( (string) wp_json_encode( $block['attrs'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) ) ) {
+				return self::invalid( 'replace_text', __( 'find stands in the attributes of the block as well. Change it there with attributes, so that markup and attributes stay alike.', 'leitvia-studio' ), $target, 'leitvia/get-block' );
+			}
+			if ( 1 === count( $spans ) ) {
+				[ $run, $from, $to, $at ] = $spans[0];
+				$parts                    = $split[ $run ];
+				// Parts of text the words start and end in; an empty part beside a tag counts at both its edges.
+				$firsts = array_keys( array_filter( $at, static fn( array $edge ): bool => $edge[0] <= $from && $from <= $edge[1] ) );
+				$lasts  = array_reverse( array_keys( array_filter( $at, static fn( array $edge ): bool => $edge[0] <= $to && $to <= $edge[1] ) ) );
+				// The widest choice in which every tag between first and last part has its partner there too.
+				$first = null;
+				$last  = null;
+				foreach ( $firsts as $from_part ) {
+					foreach ( $lasts as $to_part ) {
+						if ( null === $first && $from_part <= $to_part && self::balanced( array_slice( $parts, $from_part + 1, max( 0, $to_part - $from_part - 1 ) ) ) ) {
+							[ $first, $last ] = array( $from_part, $to_part );
+						}
+					}
+				}
+				if ( null === $first || null === $last ) {
+					return self::invalid( 'replace_text', __( 'find starts or ends inside a link or inline formatting such as strong or em. To delete words across them, send find so that each link and formatting it touches lies whole within it, or delete the words inside and outside in edits of their own.', 'leitvia-studio' ), $target, 'leitvia/get-block' );
+				}
+				[ $key, $start, $length ]      = $runs[ $run ];
+				$head                          = implode( '', array_slice( $parts, 0, $first ) ) . substr( (string) $parts[ $first ], 0, self::raw_offset( (string) $parts[ $first ], $from - $at[ $first ][0] ) );
+				$tail                          = substr( (string) $parts[ $last ], self::raw_offset( (string) $parts[ $last ], $to - $at[ $last ][0] ) ) . implode( '', array_slice( $parts, $last + 1 ) );
+				$inner                         = isset( self::TEXT_BLOCKS[ $name ] ) || 'core/list' === $name ? self::closed_gap( $head, $tail ) : $head . $tail;
+				$block['innerContent'][ $key ] = substr_replace( (string) $block['innerContent'][ $key ], $inner, $start, $length );
+				$block['innerHTML']            = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
+				return $block;
+			}
+			$hits = $spans;
+		}
 		if ( $hits ) {
 			/* translators: %d: how often the words stand in the text. */
 			return self::invalid( 'replace_text', sprintf( __( 'find stands %d times in the text. Send more of the words around it, so that it stands there once.', 'leitvia-studio' ), count( $hits ) ), $target, 'leitvia/get-block' );
 		}
 		return preg_match( $pattern, $plain )
-			? self::invalid( 'replace_text', __( 'find runs across a link or inline formatting such as strong or em. Replace the words before, inside and after it in edits of their own, each within one run of text; links and formatting stay.', 'leitvia-studio' ), $target, 'leitvia/get-block' )
+			? self::invalid( 'replace_text', __( 'find runs across a link or inline formatting such as strong or em. Replace the words before, inside and after it in edits of their own, each within one run of text; links and formatting stay. To delete words across them, send an empty with.', 'leitvia-studio' ), $target, 'leitvia/get-block' )
 			: self::invalid( 'replace_text', __( 'The text does not contain find. Send the words exactly as leitvia/get-block shows them, without markup.', 'leitvia-studio' ), $target, 'leitvia/get-block' );
+	}
+
+	/**
+	 * Whether every tag among parts of markup has its partner among them; void and self-closing tags, comments and
+	 * text need none.
+	 *
+	 * @param array<mixed> $parts Tags and text, as preg_split() gives them.
+	 */
+	private static function balanced( array $parts ): bool {
+		$open = array();
+		foreach ( $parts as $part ) {
+			if ( ! preg_match( '#^<(/?)([a-z][a-z0-9-]*)\b[^>]*?(/?)>$#i', (string) $part, $tag ) || '/' === $tag[3] || in_array( strtolower( $tag[2] ), array( 'br', 'img', 'wbr', 'hr' ), true ) ) {
+				continue;
+			}
+			if ( '' === $tag[1] ) {
+				$open[] = strtolower( $tag[2] );
+			} elseif ( strtolower( $tag[2] ) !== array_pop( $open ) ) {
+				return false;
+			}
+		}
+		return ! $open;
+	}
+
+	/**
+	 * Byte offset in text as saved (with entities) of an offset in its decoded text; an entity counts whole.
+	 *
+	 * @param string $raw     Text as saved.
+	 * @param int    $decoded Offset in the decoded text.
+	 */
+	private static function raw_offset( string $raw, int $decoded ): int {
+		$entity = '&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);';
+		$at     = 0;
+		foreach ( (array) preg_split( '/(' . $entity . ')/i', $raw, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY ) as $token ) {
+			if ( $decoded <= 0 ) {
+				break;
+			}
+			$token  = (string) $token;
+			$length = strlen( html_entity_decode( $token, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+			// Plain text is cut where the offset falls, an entity only before or after it.
+			$at      += preg_match( '/^' . $entity . '$/i', $token ) ? strlen( $token ) : min( strlen( $token ), $decoded );
+			$decoded -= min( $length, $decoded );
+		}
+		return $at;
 	}
 
 	/**
@@ -1984,6 +2113,10 @@ final class Block_Edit {
 			if ( ! is_array( $row ) || count( $row ) !== $width || array_filter( $row, static fn( $cell ): bool => ! is_scalar( $cell ) ) ) {
 				return self::invalid( 'table', __( 'Every row has as many cells as head, each as text (in a core/table with code, strong, em, br, mark with a text color role or a link with href as inline markup); an empty cell is "".', 'leitvia-studio' ), $target );
 			}
+		}
+		if ( mb_strlen( implode( '', array_merge( array_map( 'strval', array_filter( $head, 'is_scalar' ) ), ...array_map( static fn( array $row ): array => array_map( 'strval', $row ), $rows ) ) ) ) > self::TABLE_MAX_TEXT ) {
+			/* translators: %d: most characters of all cells. */
+			return self::invalid( 'table', sprintf( __( 'All cells of a table hold at most %d characters together. Split the table in two.', 'leitvia-studio' ), self::TABLE_MAX_TEXT ), $target );
 		}
 		return null;
 	}
@@ -2551,6 +2684,14 @@ final class Block_Edit {
 				return $block;
 			}
 		}
+		// The space above and below a block that renders on the server, see margin().
+		if ( is_array( $style ) && self::takes_margin( $block ) ) {
+			$block = self::margin( $block, $style, $target );
+			$attrs = array_diff_key( $attrs, array( 'style' => true ) );
+			if ( is_wp_error( $block ) || ! $attrs ) {
+				return $block;
+			}
+		}
 		// Presets of a support with a class on the element of the block, see preset().
 		foreach ( array_intersect_key( self::presets( $block, self::in_header( $target ) ), $attrs ) as $key => $allowed ) {
 			$block = self::preset( $block, $key, $attrs[ $key ], $allowed, $target, $rebuild );
@@ -2575,7 +2716,7 @@ final class Block_Edit {
 		// group and is refused with the attributes it takes.
 		if ( ! $entry || ( 'core/group' === $name && array_key_exists( 'backgroundColor', $attrs ) ) ) {
 			// Outside the catalog a block takes only what the steps above handle: its presets and align.
-			$own = array_merge( array_keys( self::presets( $block, self::in_header( $target ) ) ), self::aligns( $name ) ? array( 'align' ) : array() );
+			$own = array_merge( array_keys( self::presets( $block, self::in_header( $target ) ) ), self::aligns( $name ) ? array( 'align' ) : array(), self::takes_margin( $block ) ? array( 'style' ) : array() );
 			return self::invalid( 'attributes', self::no_attribute( $name, (string) array_key_first( $attrs ), $own ), $target, 'leitvia/list-blocks' );
 		}
 		$texts    = array();
@@ -3641,6 +3782,10 @@ final class Block_Edit {
 		if ( in_array( $name, array( 'core/quote', 'core/button' ), true ) ) {
 			return array( 'fontSize' => $sizes() );
 		}
+		// The title of a post, as in the cards of a query loop, renders on the server: the comment takes its size.
+		if ( 'core/post-title' === $name ) {
+			return array( 'fontSize' => $sizes() );
+		}
 		$type = \WP_Block_Type_Registry::get_instance()->get_registered( $name );
 		if ( $type && ! str_starts_with( $name, 'core/' ) ) {
 			$roles = array_merge( array_map( 'strval', array_column( (array) ( leitvia_studio_contract()->data()['roles']['color'] ?? array() ), 'slug' ) ), array( self::SOFT_COLORS['textColor'] ) );
@@ -3662,6 +3807,47 @@ final class Block_Edit {
 			return array( 'backgroundColor' => $light ) + $logos;
 		}
 		return $logos;
+	}
+
+	/**
+	 * Whether update-block sets the space above and below a block: one that renders on the server, saves no markup and
+	 * supports margins, such as core/post-title or an event block of an add-on.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 */
+	private static function takes_margin( array $block ): bool {
+		$type = \WP_Block_Type_Registry::get_instance()->get_registered( (string) $block['blockName'] );
+		return $type && $type->is_dynamic() && ! empty( $type->supports['spacing']['margin'] ) && '' === trim( implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) ) );
+	}
+
+	/**
+	 * Block with a new margin above or below, as a spacing step of the theme, "0" or null for the space of the theme:
+	 * {"spacing": {"margin": {"top": "var:preset|spacing|s"}}}. The other fixed styles stay.
+	 *
+	 * @param array<string, mixed> $block  Parsed block.
+	 * @param array<string, mixed> $style  Style sent.
+	 * @param array<string, mixed> $target Target.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function margin( array $block, array $style, array $target ) {
+		$sent  = $style['spacing']['margin'] ?? null;
+		$valid = array( 'spacing' ) === array_keys( $style ) && is_array( $sent ) && $sent && array( 'margin' ) === array_keys( $style['spacing'] ) && ! array_diff_key( $sent, array_flip( array( 'top', 'bottom' ) ) );
+		foreach ( $valid ? $sent : array() as $value ) {
+			$valid = $valid && ( null === $value || ( is_string( $value ) && preg_match( '/^(0|var:preset\|spacing\|(xxs|xs|s|m|l|xl|xxl|xxxl))$/', $value ) ) );
+		}
+		if ( ! $valid ) {
+			return self::invalid( 'attributes', __( 'style takes only the space above and below this block: {"spacing": {"margin": {"top": "var:preset|spacing|s"}}} with top and bottom, a spacing step of the theme (xxs to xxxl), "0" or null for the space of the theme.', 'leitvia-studio' ), $target, 'leitvia/get-tokens' );
+		}
+		$saved  = (array) ( $block['attrs']['style'] ?? array() );
+		$margin = $saved['spacing']['margin'] ?? array();
+		$margin = array_filter( $sent + ( is_array( $margin ) ? $margin : array() ), static fn( $value ): bool => null !== $value );
+		unset( $saved['spacing']['margin'] );
+		if ( $margin ) {
+			$saved['spacing']['margin'] = $margin;
+		}
+		$saved          = array_filter( $saved, static fn( $value ): bool => array() !== $value );
+		$block['attrs'] = self::place( (string) $block['blockName'], (array) $block['attrs'], 'style', $saved ? $saved : null );
+		return $block;
 	}
 
 	/**
@@ -4603,6 +4789,9 @@ final class Block_Edit {
 		if ( ! $url || ! $tags->next_tag( 'img' ) ) {
 			return $rebuild;
 		}
+		// The same image keeps its file as it stands (path, size), so that a new alt text does not swap it.
+		$old = $cover ? ( $block['attrs']['url'] ?? '' ) : $tags->get_attribute( 'src' );
+		$url = (int) ( $block['attrs']['id'] ?? 0 ) === $id && is_string( $old ) && '' !== $old ? $old : $url;
 		foreach ( $tags->class_list() as $class ) {
 			if ( preg_match( '/^wp-image-\d+$/', $class ) ) {
 				$tags->remove_class( $class );

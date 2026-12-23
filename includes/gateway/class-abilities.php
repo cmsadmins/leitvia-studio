@@ -146,7 +146,8 @@ final class Abilities {
 	 * can undo it; 'report' => callable adds what it returns after the write as report to the result; 'base_hash' stands
 	 * in for the input where the target is a single value no read ability returns a hash of. Instead of one operation it
 	 * may return array( 'batch' => list ) with one such description (or a WP_Error) per item, each with its base_hash,
-	 * see execute_batch().
+	 * see execute_batch(). Or it returns array( 'answer' => result ) when there is nothing to write: the result goes back
+	 * as it is, audited like a read.
 	 *
 	 * @param string               $name         Ability name, leitvia/<name>.
 	 * @param string               $label        Translated label.
@@ -232,6 +233,10 @@ final class Abilities {
 		}
 		if ( isset( $parts['batch'] ) ) {
 			return self::execute_batch( $name, array_values( (array) $parts['batch'] ), (string) ( $input['package'] ?? '' ) );
+		}
+		if ( isset( $parts['answer'] ) ) {
+			$answer = $parts['answer'];
+			return self::run( $name, static fn() => $answer, $input );
 		}
 		$op     = self::operation( $name, $parts, $input );
 		$result = Pipeline::run( $op );
@@ -352,7 +357,9 @@ final class Abilities {
 	 * as a whole, what may not waits in one open package. An operation on a target an earlier one of the batch wrote
 	 * builds on the hash that one left, so items on the same post send the hash read before the call. Items fail one by
 	 * one; when every item fails, the first rejection is the answer, with the result of every item in its data (items),
-	 * so a caller sees which posts failed for which reason. The notices of the items join to one notice.
+	 * so a caller sees which posts failed for which reason. The notices of the items join to one notice, and when some
+	 * fail it names the open ones. An item refused as stale whose target holds its change already, as on a repeat of
+	 * the call, counts as done with mode unchanged, so a repeat skips what is done.
 	 *
 	 * @param string                               $name  Ability name.
 	 * @param list<array<string, mixed>|\WP_Error> $batch Descriptions per item, see write().
@@ -378,6 +385,12 @@ final class Abilities {
 				$seen   = (int) ( $parts['target']['post'] ?? 0 ) . ':' . $base;
 				$op     = new Operation( $name, (string) ( $parts['area'] ?? '' ), (array) ( $parts['target'] ?? array() ), $hashes[ $seen ] ?? $base, $parts['change'], array_values( (array) ( $parts['kinds'] ?? array() ) ), $key );
 				$result = Pipeline::run( $op );
+				// A repeat of the call: an item whose target holds its change already counts as done (mode unchanged).
+				$now = is_wp_error( $result ) && 'leitvia_stale_hash' === $result->get_error_code() ? (string) ( $result->get_error_data()['current_hash'] ?? '' ) : '';
+				if ( '' !== $now ) {
+					$again  = Pipeline::probe( new Operation( $name, $op->area, $op->target, $now, $parts['change'], $op->kinds, $key ) );
+					$result = ! is_wp_error( $again ) && 'unchanged' === $again['mode'] ? $again : $result;
+				}
 				// A notice may be a callable, read right after its operation ran (update-content, Block_Edit::notices()).
 				$notices[] = is_callable( $parts['notice'] ?? null ) ? (string) ( $parts['notice'] )() : (string) ( $parts['notice'] ?? '' );
 				if ( is_wp_error( $result ) ) {
@@ -430,6 +443,16 @@ final class Abilities {
 				$queue   = 0;
 				$modes[] = 'live';
 			}
+		}
+		$open = array_values( array_filter( $items, static fn( array $item ): bool => isset( $item['code'] ) ) );
+		if ( $open ) {
+			$notices[] = sprintf(
+				/* translators: 1: items done, 2: all items, 3: open items with target and code, such as post 12 (leitvia_stale_hash). */
+				__( '%1$d of %2$d items are done. Open: %3$s. Send the open ones again; a repeat of the whole call skips what is done.', 'leitvia-studio' ),
+				count( $done ),
+				count( $items ),
+				implode( ', ', array_map( static fn( array $item ): string => trim( implode( ' ', array_map( static fn( $key, $value ): string => is_scalar( $value ) ? $key . ' ' . $value : '', array_keys( $item['target'] ), $item['target'] ) ) ) . ' (' . $item['code'] . ')', $open ) )
+			);
 		}
 		$notices = array_filter( $notices );
 		$details = array_merge( ...array_map( static fn( $parts ): array => is_array( $parts ) ? array_values( (array) ( $parts['notices'] ?? array() ) ) : array(), $batch ) );

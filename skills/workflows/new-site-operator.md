@@ -53,6 +53,8 @@ A variable font is one file with `"fontWeight":"100 900"`. Check the license bef
 
 ## Child theme from the start
 
+With Leitvia Pro, Leitvia Child is the active theme by default: activating Pro on a site with the theme Leitvia creates it and switches once, and Studio carries styles and templates over. Who goes back to Leitvia stays there. Not in a multisite network and not where file changes are off (`DISALLOW_FILE_MODS`); there, and without Pro, the steps below apply.
+
 A site with a design of its own (design file, Figma, brand rules beyond colors and fonts), or one that will differ from the patterns, runs on Leitvia Child from the first day, so site styles have their place and no switch comes later. In the bootstrap of [new-site](new-site.md), in place of `wp theme install leitvia --activate`:
 
 ```sh
@@ -64,7 +66,7 @@ wp theme install leitvia-child.zip --activate
 
 A site that already runs on Leitvia switches once Leitvia Studio is active (Appearance, Themes, or `wp theme activate leitvia-child`). Studio copies global styles with the active token set, edited templates and edited template parts to the child theme when it has none of its own; nothing in the target is overwritten, and the originals stay with Leitvia.
 
-Updates never activate the parent: `wp theme update leitvia`, or for a fixed version `wp theme install leitvia.zip --force` without `--activate`. `--activate` on Leitvia replaces the child theme as the active theme, and templates and parts edited from then on land in the other theme, so the site has them split over two. Leitvia Child is updated the same way, with `--force` and without `--activate` while it is active. After every update `theme.slug` of `leitvia/get-site-health` is still `leitvia-child`.
+Updates never activate the parent: `wp theme update leitvia`, or for a fixed version `wp theme install leitvia.zip --force` without `--activate`. `--activate` on Leitvia replaces the child theme as the active theme, and templates and parts edited from then on land in the other theme, so the site has them split over two. Leitvia Child is updated the same way, with `--force` and without `--activate` while it is active; a child theme Leitvia Pro created gets no updates, it belongs to the site. After every update `theme.slug` of `leitvia/get-site-health` is still `leitvia-child`.
 
 ## Site styles in the child theme
 

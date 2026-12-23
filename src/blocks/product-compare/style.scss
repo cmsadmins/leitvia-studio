@@ -6,3 +6,8 @@
 	background: var(--wp--preset--color--surface-alt, transparent);
 	font-weight: 600;
 }
+
+// In the cards of a phone the button follows its label; as inline text it would break and cover the row above.
+.wp-block-leitvia-product-compare__buy {
+	display: inline-block;
+}

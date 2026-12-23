@@ -9,4 +9,4 @@ Details for `leitvia-page`, `leitvia-maintain` and `leitvia-a11y`. Read only the
 - [Images, video and audio](block-edits-media.md): library images, captions, video captions (WCAG 1.2.2), audio files with a player.
 - [Attributes](block-edits-attributes.md): what `attributes` of an edit takes per block type, and `null` for the default.
 
-A whole post: `leitvia/get-page-outline` with `markup: true`, never `leitvia/get-block` block by block.
+A whole post: `leitvia/get-page-outline` with `markup: true`, up to 20 posts in one call with `posts`; never `leitvia/get-block` block by block.

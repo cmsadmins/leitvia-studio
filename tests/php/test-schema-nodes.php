@@ -40,6 +40,20 @@ class Test_Schema_Nodes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The same node added twice (a block that renders twice) prints once; another node stays.
+	 */
+	public function test_same_node_once(): void {
+		$list = array(
+			'@type'         => 'ItemList',
+			'numberOfItems' => 1,
+		);
+		Schema_Nodes::add( $list );
+		Schema_Nodes::add( $list );
+		Schema_Nodes::add( array( '@type' => 'Product' ) );
+		$this->assertSame( array( $list, array( '@type' => 'Product' ) ), Schema_Nodes::nodes() );
+	}
+
+	/**
 	 * Nodes with the same @id become one: the first keeps its place and takes what only a later one says, later ones
 	 * are references, a top-level double goes. References and nodes without @id stay as they are.
 	 */

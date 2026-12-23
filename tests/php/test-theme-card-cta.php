@@ -45,6 +45,19 @@ class Test_Theme_Card_Cta extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Logo cards without a heading of their own name the alt text of their logo, not the heading of their section; a
+	 * card without heading and image keeps the heading of the section.
+	 */
+	public function test_logo_cards_take_the_alt_text_of_their_logo(): void {
+		$card = static fn( string $logo ): string => '<!-- wp:group --><div class="wp-block-group">' . $logo . '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph --><!-- wp:paragraph {"className":"leitvia-card-cta"} --><p class="leitvia-card-cta"><a href="/a/">Read the docs</a></p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$html = do_blocks( '<!-- wp:group --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">Start with your product</h2><!-- /wp:heading -->' . $card( '<!-- wp:image --><figure class="wp-block-image"><img src="/a.svg" alt="Hive &amp; Pro"/></figure><!-- /wp:image -->' ) . $card( '<!-- wp:image --><figure class="wp-block-image"><img src="/b.svg" alt="Shield"/></figure><!-- /wp:image -->' ) . $card( '' ) . '</div><!-- /wp:group -->' );
+		$this->assertStringContainsString( 'Read the docs<span class="screen-reader-text">: Hive &amp; Pro</span>', $html );
+		$this->assertStringContainsString( 'Read the docs<span class="screen-reader-text">: Shield</span>', $html );
+		$this->assertStringContainsString( 'Read the docs<span class="screen-reader-text">: Start with your product</span>', $html );
+		$this->assertSame( 3, substr_count( $html, 'screen-reader-text' ) );
+	}
+
+	/**
 	 * A call of four words and more, one that names the heading, or one with hidden text of its own stays as it is.
 	 */
 	public function test_named_calls_stay(): void {

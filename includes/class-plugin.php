@@ -213,6 +213,16 @@ final class Plugin {
 		add_action( 'template_redirect', array( Seo\Llms::class, 'maybe_render' ), 0 );
 		add_filter( 'robots_txt', array( Seo\Llms::class, 'robots' ), 30, 2 );
 		add_action( 'template_redirect', array( Seo\Redirects::class, 'maybe_redirect' ), 0 );
+		// Category addresses without a base (setting category_no_base), see Seo\Category_Base.
+		add_filter( 'term_link', array( Seo\Category_Base::class, 'link' ), 10, 3 );
+		add_filter( 'category_rewrite_rules', array( Seo\Category_Base::class, 'rules' ) );
+		add_filter( 'request', array( Seo\Category_Base::class, 'prefer_page' ) );
+		add_action( 'template_redirect', array( Seo\Category_Base::class, 'maybe_redirect' ), 0 );
+		foreach ( array( 'created_category', 'edited_category', 'delete_category' ) as $hook ) {
+			add_action( $hook, array( Seo\Category_Base::class, 'forget_rules' ) );
+		}
+		add_action( 'update_option_' . Admin\Settings::OPTION, array( Seo\Category_Base::class, 'setting_changed' ), 10, 2 );
+		add_action( 'add_option_' . Admin\Settings::OPTION, static fn( $option, $value ) => Seo\Category_Base::setting_changed( array(), $value ), 10, 2 );
 		add_action( 'wp', array( News\Schema::class, 'forget_breadcrumbs' ) );
 		add_action( 'wp_head', array( News\Head::class, 'print' ), 5 );
 		add_filter( 'pre_get_document_title', array( News\Head::class, 'title' ) );
@@ -279,6 +289,7 @@ final class Plugin {
 		add_filter( 'render_block_leitvia/spotlight', array( Blocks\Blocks::class, 'spotlight_group' ) );
 		add_filter( 'render_block_leitvia/faq', array( Blocks\Faq::class, 'render' ), 10, 2 );
 		add_filter( 'render_block_core/group', array( Blocks\Faq::class, 'section' ), 10, 2 );
+		add_action( 'init', array( Blocks\Faq::class, 'register_style' ) );
 		add_filter( 'get_the_author_display_name', array( News\Schema::class, 'author_name' ), 10, 2 );
 		add_filter( 'the_author', array( News\Schema::class, 'author_name' ) );
 		add_filter( 'get_the_author_description', array( News\Schema::class, 'author_description' ), 10, 2 );

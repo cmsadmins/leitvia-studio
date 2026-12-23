@@ -92,7 +92,8 @@
 // Range: two number fields with the height of the dropdown.
 .wp-block-leitvia-query-filter input[type="number"] {
 	min-block-size: 2.75rem;
-	inline-size: 7rem;
+	// From and To stay in one row on a phone.
+	inline-size: clamp(5rem, 24vw, 7rem);
 	padding-inline: var(--wp--preset--spacing--xs, 0.5rem);
 	border: 1px solid var(--wp--preset--color--stroke, currentcolor);
 	background: var(--wp--preset--color--surface, transparent);

@@ -273,4 +273,72 @@ class Test_Gateway_Agent_Decides extends WP_UnitTestCase {
 		$this->assertStringContainsString( '#leitvia-consent', $kept );
 		$this->assertSame( '<!-- wp:paragraph --><p>x</p><!-- /wp:paragraph -->', Setup::without_sample_links( '<!-- wp:paragraph --><p>x</p><!-- /wp:paragraph -->' ) );
 	}
+
+	/**
+	 * The ability set-pattern-status waits for a person even where the structure area is live, never approves, and its rollback
+	 * brings the approval back; trash refuses a pattern in use.
+	 */
+	public function test_set_pattern_status_waits_and_never_approves(): void {
+		$settings                                    = Gateway::settings();
+		$settings['overrides']['areas']['structure'] = 'live';
+		update_option( Gateway::OPTION, $settings );
+		update_option( \LeitviaStudio\Lab\Usage_Index::BUILT, 1 );
+		$lab  = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => '<!-- wp:paragraph --><p>Lab</p><!-- /wp:paragraph -->',
+				'meta_input'   => array( '_leitvia_lab_status' => 'approved' ),
+			)
+		);
+		$item = static fn(): array => array(
+			'pattern'   => 'block:' . $lab,
+			'base_hash' => Hashes::document( $lab ),
+		);
+		$this->assertSame(
+			'ability_invalid_input',
+			self::call(
+				'leitvia/set-pattern-status',
+				array(
+					'status' => 'approved',
+					'items'  => array( $item() ),
+				)
+			)->get_error_code(),
+			'approved is no status of the ability.'
+		);
+
+		$waits = self::call(
+			'leitvia/set-pattern-status',
+			array(
+				'status' => 'draft',
+				'items'  => array( $item() ),
+			)
+		);
+		$this->assertIsArray( $waits, is_wp_error( $waits ) ? $waits->get_error_message() : '' );
+		$this->assertSame( 'package', $waits['mode'], wp_json_encode( $waits ) );
+		$this->assertSame( 'approved', get_post_meta( $lab, '_leitvia_lab_status', true ) );
+
+		add_filter( 'leitvia_studio_agent_decides', '__return_true' );
+		$this->assertSame( 'applied', self::call( 'leitvia/apply-package', array( 'id' => $waits['package'] ) )['state'] ?? '' );
+		$this->assertSame( 'draft', get_post_meta( $lab, '_leitvia_lab_status', true ) );
+		$this->assertSame( 'rolled_back', self::call( 'leitvia/rollback', array( 'id' => $waits['package'] ) )['state'] );
+		$this->assertSame( 'approved', get_post_meta( $lab, '_leitvia_lab_status', true ), 'The rollback brings the approval of the person back.' );
+
+		self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_content' => '<!-- wp:group {"metadata":{"patternName":"core/block/' . $lab . '"}} --><div class="wp-block-group"><p>Copy</p></div><!-- /wp:group -->',
+			)
+		);
+		$trash = self::call(
+			'leitvia/set-pattern-status',
+			array(
+				'status' => 'trash',
+				'items'  => array( $item() ),
+			)
+		);
+		$this->assertSame( 'publish', get_post_status( $lab ) );
+		$this->assertStringContainsString( 'pattern_in_use', (string) wp_json_encode( is_wp_error( $trash ) ? $trash->get_error_data() : $trash ) );
+	}
 }

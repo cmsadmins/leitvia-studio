@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.79
+Stable tag: 1.3.80
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ AI agents such as Claude Code or claude.ai build and maintain block theme sites 
 
 == Description ==
 
-Leitvia Studio lets AI agents such as Claude Code, Codex or Cursor build and maintain WordPress sites with block themes through 84 abilities, and every change passes checks for design, accessibility and content before it goes live. It is free and made for developers, agencies and site owners whose AI agent should work without administrator rights.
+Leitvia Studio lets AI agents such as Claude Code, Codex or Cursor build and maintain WordPress sites with block themes through 85 abilities, and every change passes checks for design, accessibility and content before it goes live. It is free and made for developers, agencies and site owners whose AI agent should work without administrator rights.
 
 The abilities belong to the WordPress [Abilities API](https://developer.wordpress.org/apis/abilities-api/) and run over MCP or the REST API. Everything Studio creates is stored in WordPress core structures (patterns, global styles, post types, block bindings), so the site keeps working when you deactivate the plugin. It works with any block theme and fits best with the free theme [Leitvia](https://github.com/cmsadmins/leitvia).
 
@@ -122,7 +122,7 @@ The `src/` folder contains the source code of the files in `build/`, and `webpac
 
 = What is Leitvia Studio? =
 
-Leitvia Studio is a free WordPress plugin that lets AI agents build and maintain sites with block themes through 84 abilities of the WordPress Abilities API, with checks, an autonomy level per area, a review inbox and rollback. It also adds a Pattern Lab, design tokens in the DTCG format, a content model with block bindings, site recipes and blocks for privacy, accessibility and offers. It needs WordPress 7.1 and PHP 8.2 or later.
+Leitvia Studio is a free WordPress plugin that lets AI agents build and maintain sites with block themes through 85 abilities of the WordPress Abilities API, with checks, an autonomy level per area, a review inbox and rollback. It also adds a Pattern Lab, design tokens in the DTCG format, a content model with block bindings, site recipes and blocks for privacy, accessibility and offers. It needs WordPress 7.1 and PHP 8.2 or later.
 
 = Does Leitvia Studio work with Claude, ChatGPT or Cursor? =
 
@@ -288,6 +288,22 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.80 =
+* New: The Pattern Lab withdraws approvals, moves unused patterns to the trash, restores or deletes them, for many at once, and filters by use. Agents propose the same with leitvia/set-pattern-status.
+* New: Categories get addresses without a base (leitvia/set-permalinks), and leitvia/update-term creates terms with slug and parent.
+* New: leitvia/import-post keeps the old post ID when it is free, takes videos, rel attributes and buttons, updates alt texts and warns about IDs close to the next one.
+* New: leitvia/update-content takes every block edit of leitvia/update-block. New text keeps bold words and inline code (strong, code), emphasis takes a list, and replace_text finds up to 2000 characters and deletes words across links.
+* New: The block style FAQ of a group turns its headings into questions and prints FAQPage; leitvia/audit-site compares FAQ data with the page.
+* New: The inbox says that a change is being applied and disables its buttons meanwhile; leitvia/get-package says so in busy. Large packages open faster, and code shows as text with before and after.
+* New: leitvia/repair-links without post reports the whole site, and leitvia/localize-media turns absolute addresses of this site into paths without host.
+* New: A search field built by an agent takes buttonPosition, query with post_type and leitviaShortcut.
+* Change: A vague link text in a legal page is a warning, so a legal text is imported word for word.
+* Change: The panel of the mega menu opens below the whole header.
+* Fix: Agents of a user who may edit it read and write a page behind a password; lists mark it with protected, and the password never shows.
+* Fix: An image edit with the same image keeps its file, and an author without an account no longer links to the archive of the user who wrote the post.
+* Fix: On phones the button of the product comparison no longer covers the row above, and From and To of a number filter stay in one row.
+* Fix: The summary of form errors starts at the left edge of the form.
+
 = 1.3.79 =
 * New: The dry run of leitvia/import-post runs every check of the real import, so an empty report means the import goes through.
 * New: leitvia/audit-site reports a theme other than Leitvia, sample content of WordPress, pages rendered past the theme and own form handlers; links to posts not imported yet wait for the import, and links as /?p= become permalinks.
@@ -308,14 +324,4 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 = 1.3.76 =
 * Change: The bundled workflow New site asks for the look of a site without a brand and offers three directions instead of keeping the look of the recipe.
-
-= 1.3.75 =
-* New: leitvia/update-product sets the period of a sale and the stock status of a product.
-* New: The checks warn about images from other hosts and about sections visitors do not see, as the content their pattern shows is missing.
-* New: A YouTube address in a consent embed plays behind the consent without cookies.
-* Change: A section whose lists were set to content the site has shows on the front end.
-* Change: leitvia/add-media rejects HEIC and damaged images; a script in a title and an unreadable accent color are rejected.
-* Fix: Font weights, icon lines and the colors of dark bands stay when an agent writes the global styles.
-* Fix: Moving a page to the trash reports links to it in header, footer and menus, and values such as the email can be emptied.
-* Fix: The shop recipe uses placeholders for delivery times and other promises.
 

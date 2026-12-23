@@ -318,16 +318,15 @@ class Test_Gateway_Outline extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Private, password protected, missing and out-of-scope posts are rejected alike.
+	 * Private, missing and out-of-scope posts are rejected alike; a password alone keeps out no one who may edit the post.
 	 */
 	public function test_out_of_scope(): void {
 		$content = '<!-- wp:paragraph --><p>Secret</p><!-- /wp:paragraph -->';
 		register_post_type( 'lv_other' );
 		$posts = array(
-			'private'  => $this->page( $content, true, array( 'post_status' => 'private' ) ),
-			'password' => $this->page( $content, true, array( 'post_password' => 'pw' ) ),
-			'type'     => $this->page( $content, true, array( 'post_type' => 'lv_other' ) ),
-			'missing'  => 999999,
+			'private' => $this->page( $content, true, array( 'post_status' => 'private' ) ),
+			'type'    => $this->page( $content, true, array( 'post_type' => 'lv_other' ) ),
+			'missing' => 999999,
 		);
 		foreach ( $posts as $case => $post ) {
 			$inputs = array(

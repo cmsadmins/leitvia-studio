@@ -150,6 +150,33 @@ class Test_Faq extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A group with the block style faq: the headings of the level of the first question are the questions, a title
+	 * above them stays out, deeper headings and the blocks up to the next question are the answer, open on the page.
+	 * The style is registered for core/group.
+	 */
+	public function test_group_with_style_faq(): void {
+		$this->assertArrayHasKey( 'faq', WP_Block_Styles_Registry::get_instance()->get_registered_styles_for_block( 'core/group' ) );
+		$heading = static fn( int $level, string $text ): string => '<!-- wp:heading {"level":' . $level . '} -->' . "\n<h{$level} class=\"wp-block-heading\">{$text}</h{$level}>\n<!-- /wp:heading -->";
+		$inner   = $heading( 2, 'Questions about the plugin' )
+			. $heading( 3, 'Does it slow the site down?' ) . self::paragraph( 'No, it runs <strong>after</strong> the page.' )
+			. $heading( 4, 'Details' ) . self::paragraph( 'Measured on 40 sites.' )
+			. $heading( 3, 'Which PHP version?' ) . '<!-- wp:group --><div class="wp-block-group">' . self::paragraph( 'PHP 8.1 or later.' ) . '</div><!-- /wp:group -->'
+			. $heading( 2, 'Contact' ) . self::paragraph( 'Write to us.' );
+		$html    = $this->render( '<!-- wp:group {"className":"is-style-faq"} -->' . "\n<div class=\"wp-block-group is-style-faq\">" . $inner . "</div>\n<!-- /wp:group -->" );
+		$nodes   = self::nodes();
+		$this->assertCount( 1, $nodes );
+		$this->assertSame( array( 'Does it slow the site down?', 'Which PHP version?' ), array_column( $nodes[0]['mainEntity'], 'name' ) );
+		$this->assertSame( '<p>No, it runs <strong>after</strong> the page.</p><h4>Details</h4><p>Measured on 40 sites.</p>', $nodes[0]['mainEntity'][0]['acceptedAnswer']['text'] );
+		$second = $nodes[0]['mainEntity'][1]['acceptedAnswer']['text'];
+		$this->assertStringContainsString( '<p>PHP 8.1 or later.</p>', $second );
+		$this->assertSame( substr_count( $second, '<div>' ), substr_count( $second, '</div>' ), 'the wrappers of a nested group stay balanced' );
+		$this->assertStringContainsString( 'Does it slow the site down?</h3>', $html, 'the markup stays' );
+
+		$this->render( '<!-- wp:group --><div class="wp-block-group">' . $inner . '</div><!-- /wp:group -->' );
+		$this->assertSame( array(), self::nodes(), 'a group without the style gives no FAQ' );
+	}
+
+	/**
 	 * Schema off, a block without answers and an archive page add no node.
 	 */
 	public function test_no_node(): void {

@@ -49,13 +49,13 @@ Recipe pages, header and footer are built from patterns and carry the sample tex
 
 ## What a recipe does not cover
 
-Tell the person about these points; there is no ability for them:
+Use the ability a point names; tell the person about the points without one:
 
 - Product reviews are on in WooCommerce; whether visitors may review is the person's choice (Settings, Products).
-- Avatars come from Gravatar, a third party; recommend switching them off in Settings, Discussion.
+- Avatars come from the media library. Gravatar, a third party, stays off unless a person allows it in the settings of Leitvia Studio.
 - Plugin scripts from other hosts need consent: the operator [lists them](../../../workflows/new-site-operator.md#scripts-of-plugins-from-other-providers).
-- A page in another language than the site needs its own document language; core has no per-page setting. With Polylang the operator adds the languages and the agent links translations ([second language](../../../workflows/new-site-operator.md#a-second-language-polylang)); header and footer of a language are the parts `header-<language>` and `footer-<language>`, which `leitvia/update-template-part` writes like `header`.
-- Plugins, users and the permalink structure are admin settings for the person. Date and time format follow the site language by themselves.
+- A page in another language than the site takes `language` of `leitvia/set-page-structure`. With Polylang the operator adds the languages and the agent links translations ([second language](../../../workflows/new-site-operator.md#a-second-language-polylang)); header and footer of a language are the parts `header-<language>` and `footer-<language>`, which `leitvia/update-template-part` writes like `header`.
+- Plugins and users are for the person. The permalink structure is `leitvia/set-permalinks`, which waits for a person. Date and time format follow the site language by themselves.
 - Site title, tagline, logo and site icon: `leitvia/set-site-identity`, logo and icon as image IDs (upload with `leitvia/add-media`). An SVG logo is refused (it can carry scripts): add it as PNG or WebP at twice its shown width. The alt text of a logo may be the site name or the copyright holder, even when the file carries that name. The icon is square and at least 512 px: from a logo mark that is not, make a copy with `leitvia/crop-media`, the whole image (`x` 0, `y` 0, `width` 100, `height` 100), `square: true` and `min_size: 512` (transparent margin, PNG, never scaled up), then set that copy; in a package it gets its ID once applied. `logo_dark`: a light version of the logo, shown while the active token set is dark.
 - Copyright line of the footer: `copyright_since` (YYYY) and `copyright_holder` of `leitvia/set-organization`; the owner goes in `founder`.
 - People: `people` of `leitvia/set-organization`, a profile of founder and authors (`name` as in `founder`), from what the site says.

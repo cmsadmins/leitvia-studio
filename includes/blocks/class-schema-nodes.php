@@ -18,9 +18,9 @@ defined( 'ABSPATH' ) || exit;
 final class Schema_Nodes {
 
 	/**
-	 * Nodes of the current request.
+	 * Nodes of the current request by a hash of their JSON, so a block that renders twice adds its node once.
 	 *
-	 * @var list<array<string, mixed>>
+	 * @var array<string, array<string, mixed>>
 	 */
 	private static array $nodes = array();
 
@@ -30,7 +30,7 @@ final class Schema_Nodes {
 	 * @param array<string, mixed> $node Node with @type.
 	 */
 	public static function add( array $node ): void {
-		self::$nodes[] = $node;
+		self::$nodes[ md5( (string) wp_json_encode( $node ) ) ] = $node;
 	}
 
 	/**
@@ -62,7 +62,7 @@ final class Schema_Nodes {
 		 *
 		 * @param list<array<string, mixed>> $nodes Nodes.
 		 */
-		return array_values( array_filter( (array) apply_filters( 'leitvia_studio_schema_nodes', self::$nodes ), 'is_array' ) );
+		return array_values( array_filter( (array) apply_filters( 'leitvia_studio_schema_nodes', array_values( self::$nodes ) ), 'is_array' ) );
 	}
 
 	/**

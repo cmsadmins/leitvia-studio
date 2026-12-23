@@ -110,67 +110,68 @@ final class Content {
 			),
 			array(
 				'properties'           => array(
-					'post_type'      => array(
+					'post_type'        => array(
 						'type'        => 'string',
 						'description' => __( 'post, page or a post type of the content model.', 'leitvia-studio' ),
 					),
-					'type'           => array(
+					'type'             => array(
 						'type'        => 'string',
 						'description' => __( 'The same as post_type.', 'leitvia-studio' ),
 					),
-					'title'          => array(
+					'title'            => array(
 						'type'        => 'string',
 						'minLength'   => 1,
 						'maxLength'   => 200,
 						'description' => __( 'Title of the new post.', 'leitvia-studio' ),
 					),
-					'content'        => array(
+					'content'          => array(
 						'type'        => 'string',
 						'minLength'   => 1,
 						'description' => __( 'Block markup; not together with sections.', 'leitvia-studio' ),
 					),
-					'sections'       => Build::sections_schema(),
-					'excerpt'        => array(
+					'sections'         => Build::sections_schema(),
+					'excerpt'          => array(
 						'type'      => 'string',
 						'maxLength' => 1000,
 					),
-					'slug'           => array(
+					'slug'             => array(
 						'type'    => 'string',
 						'pattern' => '^[a-z0-9-]+$',
 					),
-					'parent'         => array(
+					'parent'           => array(
 						'type'        => 'integer',
 						'minimum'     => 1,
 						'description' => __( 'ID of the parent entry of the same hierarchical post type.', 'leitvia-studio' ),
 					),
-					'date'           => $date,
-					'menu_order'     => self::menu_order_schema(),
-					'template'       => array(
+					'date'             => $date,
+					'menu_order'       => self::menu_order_schema(),
+					'template'         => array(
 						'type'        => 'string',
 						'description' => __( 'Template of the contract: page templates such as page-docs for pages, single templates for the other types.', 'leitvia-studio' ),
 					),
-					'kind'           => array(
+					'kind'             => array(
 						'type'        => 'string',
 						'enum'        => Build::PAGE_KINDS,
 						'description' => __( 'Kind of a page.', 'leitvia-studio' ),
 					),
-					'author'         => self::author_schema(),
-					'author_name'    => self::author_name_schema(),
-					'author_page'    => self::author_page_schema(),
-					'terms'          => self::terms_schema(),
-					'fields'         => self::fields_schema(),
-					'rows'           => self::rows_schema(),
-					'featured_image' => self::image_schema( true ),
-					'status'         => array(
+					'author'           => self::author_schema(),
+					'author_name'      => self::author_name_schema(),
+					'author_page'      => self::author_page_schema(),
+					'terms'            => self::terms_schema(),
+					'primary_category' => self::primary_schema(),
+					'fields'           => self::fields_schema(),
+					'rows'             => self::rows_schema(),
+					'featured_image'   => self::image_schema( true ),
+					'status'           => array(
 						'type' => 'string',
 						'enum' => self::STATUSES,
 					),
-					'comment_status' => self::comment_status_schema(),
-					'ai_generated'   => array(
+					'comment_status'   => self::comment_status_schema(),
+					'ai_generated'     => array(
 						'type'        => 'boolean',
 						'description' => __( 'Whether AI wrote the text; it then shows a note that says so.', 'leitvia-studio' ),
 					),
-					'sources'        => array(
+					'sources'          => array(
 						'type'        => 'array',
 						'maxItems'    => 20,
 						'items'       => array(
@@ -180,13 +181,13 @@ final class Content {
 						),
 						'description' => __( 'URLs of the sources of the text, stored with it.', 'leitvia-studio' ),
 					),
-					'seo'            => Seo::page_schema(),
-					'language'       => array(
+					'seo'              => Seo::page_schema(),
+					'language'         => array(
 						'type'        => 'string',
 						'pattern'     => '^[a-z0-9_-]+$',
 						'description' => __( 'With Polylang: language slug, such as de.', 'leitvia-studio' ),
 					),
-					'translation_of' => array(
+					'translation_of'   => array(
 						'type'        => 'integer',
 						'minimum'     => 1,
 						'description' => __( 'With language: ID of the post it translates.', 'leitvia-studio' ),
@@ -201,7 +202,7 @@ final class Content {
 		Abilities::read(
 			'leitvia/list-content',
 			__( 'List content', 'leitvia-studio' ),
-			__( 'Lists posts, pages and entries of the content model, newest first, with ID, type, status, title, slug, dates, author, excerpt, terms, fields, rows, link, hash, the open package that waits for each and, if hierarchical, parent and path. With Polylang also language and translations. Filter by type, status, parent, language, search text and dates. terms_of adds the terms of one taxonomy with their IDs, 500 per page. Only content agents may read.', 'leitvia-studio' ),
+			__( 'Lists posts, pages and entries of the content model, newest first, with ID, type, status, title, slug, dates, author, excerpt, terms, fields, rows, link, hash, the open package that waits for each, protected for content behind a password (open to users who may edit it, the password never shows) and, if hierarchical, parent and path. With Polylang also language and translations. Filter by type, status, parent, language, search text and dates. terms_of adds the terms of one taxonomy with their IDs, 500 per page. Only content agents may read.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -324,7 +325,7 @@ final class Content {
 						'type'    => 'string',
 						'pattern' => '^[a-z]+(/[a-z0-9.+-]+)?$',
 					),
-					'after'   => $date,
+					'after'   => array( 'description' => __( 'Only content dated after this date.', 'leitvia-studio' ) ) + $date,
 					'limit'   => $limit,
 					'page'    => $page,
 				),
@@ -437,6 +438,18 @@ final class Content {
 			'type'        => 'integer',
 			'minimum'     => 0,
 			'description' => __( 'ID of a published page about the author of author_name, such as an about or team page: the author name links to it and the structured data (Person) names it as url, which Google News asks for. 0 removes it.', 'leitvia-studio' ),
+		);
+	}
+
+	/**
+	 * Schema of the primary category.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function primary_schema(): array {
+		return array(
+			'type'        => array( 'integer', 'string' ),
+			'description' => __( 'Primary category in Rank Math or Yoast SEO: ID, name or slug of a category of the post. Empty clears it.', 'leitvia-studio' ),
 		);
 	}
 
@@ -858,6 +871,10 @@ final class Content {
 		foreach ( self::addon_meta( $type ) as $key ) {
 			$state['meta_input'][ $key ] ??= get_post_meta( $id, $key, true );
 		}
+		// The primary category of the SEO plugin; Hashes leaves it out while it is empty.
+		if ( isset( $state['terms']['category'] ) && '' !== Seo::primary_key() ) {
+			$state['meta_input'][ Seo::primary_key() ] = (string) get_post_meta( $id, Seo::primary_key(), true );
+		}
 		if ( 'page' === $type ) {
 			// The offerings of an add-on a page names (set-page-structure offerings); Hashes leaves them out while they
 			// are empty, so the hash of every other page stays as it was.
@@ -935,7 +952,7 @@ final class Content {
 
 	/**
 	 * IDs of the terms of a state: a name stays a name until the write, so it finds the term a person added while the
-	 * package waited, else it adds the term. A term with name and slug (a sample term of a building block) is found by
+	 * package waited, then by its slug (a term a create of the same package made), else it adds the term. A term with name and slug (a sample term of a building block) is found by
 	 * its slug, then by its name, and added with its slug and description. Null when a term cannot be added.
 	 *
 	 * @param array<mixed> $terms    IDs, names and terms with name, slug and description.
@@ -950,6 +967,8 @@ final class Content {
 			$term  = is_array( $term ) ? (string) ( $term['name'] ?? $slug ) : $term;
 			$found = '' !== $slug ? get_term_by( 'slug', $slug, $taxonomy ) : false;
 			$found = $found ? $found : ( is_string( $term ) ? get_term_by( 'name', $term, $taxonomy ) : false );
+			// A post may name a term by the slug of a create of its package, which waited at plan time.
+			$found = $found || ! is_string( $term ) ? $found : get_term_by( 'slug', sanitize_title( $term ), $taxonomy );
 			$made  = is_string( $term ) && ! $found ? Pipeline::write_term( static fn() => wp_insert_term( wp_slash( $term ), $taxonomy, wp_slash( $args ) ) ) : null;
 			if ( is_wp_error( $made ) ) {
 				return null;
@@ -1000,6 +1019,21 @@ final class Content {
 				return $terms;
 			}
 			$state['terms'][ $taxonomy ] = $terms;
+		}
+		if ( isset( $input['primary_category'] ) ) {
+			$sent = $input['primary_category'];
+			$key  = Seo::primary_key();
+			if ( '' === $key || ! isset( $state['terms']['category'] ) ) {
+				return Block_Edit::invalid( 'primary_category', __( 'A primary category needs a post with categories and Rank Math or Yoast SEO.', 'leitvia-studio' ), $target );
+			}
+			$found = '' === $sent || 0 === $sent ? array() : self::terms( 'category', array( $sent ), $state, $target );
+			if ( is_wp_error( $found ) ) {
+				return $found;
+			}
+			if ( $found && ! ( is_int( $found[0] ) && in_array( $found[0], $state['terms']['category'], true ) ) ) {
+				return Block_Edit::invalid( 'primary_category', __( 'The primary category must exist and be one of the categories of the post. Create a new one with leitvia/update-term first and send it in terms too.', 'leitvia-studio' ), $target, 'leitvia/update-term' );
+			}
+			$state['meta_input'][ $key ] = $found ? (string) $found[0] : '';
 		}
 		$fields = self::fields( $type );
 		foreach ( (array) ( $input['fields'] ?? array() ) as $key => $value ) {
@@ -1492,6 +1526,8 @@ final class Content {
 				'link'              => (string) get_permalink( $post ),
 				'hash'              => Hashes::document( $post->ID ),
 				'package'           => $waits[ $post->ID ] ?? null,
+				// Only that a password guards it, never the password.
+				'protected'         => '' !== $post->post_password,
 			) + ( is_post_type_hierarchical( $post->post_type ) ? array(
 				'parent' => $post->post_parent,
 				// The path of the address, also for a draft whose link is only ?p=.
@@ -1601,8 +1637,8 @@ final class Content {
 
 	/**
 	 * Posts of a query, newest first, with search, limit and page of the input; only posts agents may read, so items,
-	 * total and pages agree. Only unpublished posts can be closed to a user who may read at all, so the query leaves out
-	 * those one by one.
+	 * total and pages agree. Only unpublished posts and posts behind a password can be closed to a user who may read at
+	 * all, so the query leaves out those one by one.
 	 * ponytail: an attachment of an unreadable draft still counts in total; probe the library too if that ever matters.
 	 *
 	 * @param array<string, mixed> $args  Query arguments.
@@ -1611,7 +1647,6 @@ final class Content {
 	 */
 	private static function query( array $args, array $input ): array {
 		$args += array(
-			'has_password'           => false,
 			'posts_per_page'         => (int) ( $input['limit'] ?? 20 ),
 			'paged'                  => max( 1, (int) ( $input['page'] ?? 1 ) ),
 			'orderby'                => array(
@@ -1624,17 +1659,22 @@ final class Content {
 		if ( '' !== (string) ( $input['search'] ?? '' ) ) {
 			$args['s'] = (string) $input['search'];
 		}
-		$open = array_values( array_diff( (array) ( $args['post_status'] ?? array() ), array( 'publish', 'inherit' ) ) );
-		if ( $open ) {
-			$probe                = new \WP_Query(
-				array(
-					'post_status'    => $open,
+		$open   = array_values( array_diff( (array) ( $args['post_status'] ?? array() ), array( 'publish', 'inherit' ) ) );
+		$closed = array();
+		// Media carry no password of their own; a second query would also lose the search by file name.
+		$locked = 'attachment' === ( $args['post_type'] ?? '' ) ? array() : array( 'has_password' => true );
+		foreach ( array_filter( array( $open ? array( 'post_status' => $open ) : array(), $locked ) ) as $narrow ) {
+			$probe  = new \WP_Query(
+				$narrow + array(
 					'fields'         => 'ids',
 					'posts_per_page' => -1,
 					'no_found_rows'  => true,
 				) + $args
 			);
-			$args['post__not_in'] = array_values( array_filter( wp_parse_id_list( (array) $probe->posts ), static fn( int $id ): bool => ! Scope::readable( $id ) ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
+			$closed = array_merge( $closed, array_filter( wp_parse_id_list( (array) $probe->posts ), static fn( int $id ): bool => ! Scope::readable( $id ) ) );
+		}
+		if ( $closed ) {
+			$args['post__not_in'] = array_values( array_unique( $closed ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 		}
 		// Pages of the list must not overlap: a plugin that sorts by menu order alone (such as a post order plugin) would
 		// leave posts of the same order and date in any order, so the ID decides last.

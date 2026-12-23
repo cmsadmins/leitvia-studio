@@ -96,7 +96,8 @@ final class Autonomy {
 	 * the content model declaration and its site details), the user global styles and the activation of a token set
 	 * into them, since each one changes the whole site. So does removing content (target remove of trash-content and
 	 * delete-media), since visitors lose it, and replacing the file of an attachment (target remove file of add-media
-	 * with replace), since the old file is gone for good. Agents may propose these changes, never make them; no ability touches
+	 * with replace), since the old file is gone for good, and the status of a Lab pattern (target lab_status of
+	 * set-pattern-status), which decides what new pages may use. Agents may propose these changes, never make them; no ability touches
 	 * plugins, themes, users, roles or files outside the uploads at all.
 	 *
 	 * @param array<string, mixed> $target Target of the operation, see Operation.
@@ -104,7 +105,7 @@ final class Autonomy {
 	public static function person_decides( array $target ): bool {
 		$post = (int) ( $target['post'] ?? 0 );
 		$type = $post ? (string) get_post_type( $post ) : (string) ( $target['post_type'] ?? '' );
-		return isset( $target['option'] ) || isset( $target['token_set'] ) || isset( $target['remove'] ) || 'wp_global_styles' === $type;
+		return isset( $target['option'] ) || isset( $target['token_set'] ) || isset( $target['remove'] ) || isset( $target['lab_status'] ) || 'wp_global_styles' === $type;
 	}
 
 	/**

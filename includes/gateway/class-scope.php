@@ -13,8 +13,9 @@ use LeitviaStudio\Model\Registrar;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Post types, taxonomies and statuses open to the gateway. Private, password protected, privacy requests, fonts,
- * change packages, orders, refunds and coupons are never in scope; customers are users, which no ability reads.
+ * Post types, taxonomies and statuses open to the gateway. Private content, privacy requests, fonts, change packages,
+ * orders, refunds and coupons are never in scope; customers are users, which no ability reads. Password protected
+ * content is open only to users who may edit it, and no ability gives out or changes the password.
  */
 final class Scope {
 
@@ -143,19 +144,23 @@ final class Scope {
 	}
 
 	/**
-	 * Whether the current user may read the post through the gateway: type and status in scope, no password, and
-	 * read_post granted. Core asks manage_privacy_options to read a draft of the privacy policy page, the draft every new
+	 * Whether the current user may read the post through the gateway: type and status in scope, and read_post granted,
+	 * edit_post for a post behind a password. Core asks manage_privacy_options to read a draft of the privacy policy page, the draft every new
 	 * site has; a user who may edit the pages of others reads it all the same and proposes changes, see Pipeline::before().
 	 *
 	 * @param \WP_Post|int $post Post or ID.
 	 */
 	public static function readable( \WP_Post|int $post ): bool {
 		$post = get_post( $post );
-		if ( ! $post || '' !== $post->post_password || ! in_array( $post->post_type, self::post_types(), true ) ) {
+		if ( ! $post || ! in_array( $post->post_type, self::post_types(), true ) ) {
 			return false;
 		}
 		if ( ! in_array( $post->post_status, self::statuses( $post->post_type ), true ) ) {
 			return false;
+		}
+		// The password keeps visitors out, not the people who may edit the post anyway.
+		if ( '' !== $post->post_password ) {
+			return current_user_can( 'edit_post', $post->ID );
 		}
 		$privacy = 'page' === $post->post_type && (int) get_option( 'wp_page_for_privacy_policy' ) === $post->ID;
 		return current_user_can( 'read_post', $post->ID ) || ( $privacy && current_user_can( 'edit_others_pages' ) );

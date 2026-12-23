@@ -304,7 +304,8 @@ final class Content_Checks {
 
 	/**
 	 * Check leitvia/link-text: no empty links, no vague link texts without an accessible name, no href="#", no empty
-	 * href and no link without href (a sample link of a pattern).
+	 * href and no link without href (a sample link of a pattern). A vague link text in a page of a legal kind
+	 * (context kind imprint, privacy, terms or withdrawal) is a warning.
 	 *
 	 * @param string               $content Block markup.
 	 * @param array<string, mixed> $context Context.
@@ -315,6 +316,8 @@ final class Content_Checks {
 			return array();
 		}
 		$findings = array();
+		// A legal text keeps its wording, so a vague link text there is only a warning.
+		$legal = in_array( (string) ( $context['kind'] ?? '' ), Abilities\Build::LEGAL_TEMPLATE_KINDS, true );
 		// The theme Leitvia gives the short call of a static card (paragraph leitvia-card-cta after the heading of the
 		// card) that heading as hidden text on render, as core does for core/read-more with the post title.
 		$named = has_filter( 'render_block_core/group', 'Leitvia\card_cta_target' ) ? self::card_calls( parse_blocks( $content ), 'p:' ) : array();
@@ -345,7 +348,7 @@ final class Content_Checks {
 					$findings[] = self::finding( 'leitvia/link-text', 'error', $id, __( 'The link has no text.', 'leitvia-studio' ), __( 'Give the link a text that names its target.', 'leitvia-studio' ) );
 				} elseif ( ! isset( $named[ $id ] ) && in_array( $text, self::VAGUE_LINKS, true ) ) {
 					/* translators: %s: link text. */
-					$findings[] = self::finding( 'leitvia/link-text', 'error', $id, sprintf( __( 'The link text "%s" does not say where the link goes.', 'leitvia-studio' ), $text ), __( 'Name the target in the link text, for example "Read the pricing details".', 'leitvia-studio' ) );
+					$findings[] = self::finding( 'leitvia/link-text', $legal ? 'warning' : 'error', $id, sprintf( __( 'The link text "%s" does not say where the link goes.', 'leitvia-studio' ), $text ), __( 'Name the target in the link text, for example "Read the pricing details".', 'leitvia-studio' ) );
 				}
 			}
 		}
@@ -353,8 +356,9 @@ final class Content_Checks {
 	}
 
 	/**
-	 * IDs of the paragraphs with the class leitvia-card-cta that follow a heading (h2 to h6) in the same group, inner
-	 * blocks of earlier siblings included: the calls of static cards the theme names by that heading, see link_text().
+	 * IDs of the paragraphs with the class leitvia-card-cta that follow a heading (h2 to h6) or an image with alt text in
+	 * the same group, inner blocks of earlier siblings included: the calls of static cards the theme names by that heading
+	 * or alt text, see link_text().
 	 *
 	 * @param array<int|string, array<string, mixed>> $blocks Parsed blocks.
 	 * @param string                                  $path   Path prefix.
@@ -370,7 +374,7 @@ final class Content_Checks {
 				$named[ $id ] = true;
 			}
 			$named  += self::card_calls( (array) $block['innerBlocks'], $path . $index . '.' );
-			$heading = $heading || (bool) preg_match( '#<h[2-6]\b#', serialize_block( $block ) );
+			$heading = $heading || (bool) preg_match( '#<h[2-6]\b|<img\b[^>]*\balt="[^"]#', serialize_block( $block ) );
 		}
 		return $named;
 	}

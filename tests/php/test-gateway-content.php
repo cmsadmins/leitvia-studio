@@ -793,8 +793,8 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The ability list-content: content types only, filters, the waiting package, fields of entries; nothing private, password
-	 * protected or of another type.
+	 * The ability list-content: content types only, filters, the waiting package, fields of entries, protected for a post
+	 * behind a password; nothing private or of another type.
 	 */
 	public function test_list_content(): void {
 		$tag = self::factory()->tag->create( array( 'name' => 'trails' ) );
@@ -812,7 +812,13 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 		);
 		wp_set_object_terms( $new, array( $tag ), 'post_tag' );
 		self::factory()->post->create( array( 'post_status' => 'private' ) );
-		self::factory()->post->create( array( 'post_password' => 'secret' ) );
+		$locked = self::factory()->post->create(
+			array(
+				'post_title'    => 'Locked path',
+				'post_date'     => '2024-01-01 10:00:00',
+				'post_password' => 'pw-9c1e',
+			)
+		);
 		self::factory()->post->create( array( 'post_type' => 'wp_block' ) );
 		$draft = self::factory()->post->create( array( 'post_status' => 'draft' ) );
 		$event = self::factory()->post->create(
@@ -834,7 +840,9 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 
 		$all = self::call( 'leitvia/list-content' );
 		$ids = array_column( $all['items'], 'id' );
-		$this->assertEqualsCanonicalizing( array( $old, $new, $draft, $event ), $ids );
+		$this->assertEqualsCanonicalizing( array( $old, $new, $draft, $event, $locked ), $ids );
+		$this->assertSame( array( true, false ), array( $all['items'][ array_search( $locked, $ids, true ) ]['protected'], $all['items'][ array_search( $old, $ids, true ) ]['protected'] ) );
+		$this->assertStringNotContainsString( 'pw-9c1e', (string) wp_json_encode( $all ) );
 		$item = $all['items'][ array_search( $new, $ids, true ) ];
 		$this->assertSame( array( 'New trail', 'publish', array( 'trails' ), $queued['package'], Hashes::document( $new ) ), array( $item['title'], $item['status'], $item['terms']->post_tag, $item['package'], $item['hash'] ) );
 		$this->assertSame( 'Old mill', $all['items'][ array_search( $event, $ids, true ) ]['fields']['event_venue'] );
@@ -843,7 +851,7 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 		$this->assertSame( array( $draft ), array_column( self::call( 'leitvia/list-content', array( 'status' => 'draft' ) )['items'], 'id' ) );
 		$this->assertSame( array( $old ), array_column( self::call( 'leitvia/list-content', array( 'search' => 'Old trail' ) )['items'], 'id' ) );
 		$page = self::call( 'leitvia/list-content', array( 'limit' => 2 ) );
-		$this->assertSame( array( 2, 4, 2 ), array( count( $page['items'] ), $page['total'], $page['pages'] ) );
+		$this->assertSame( array( 2, 5, 3 ), array( count( $page['items'] ), $page['total'], $page['pages'] ) );
 		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/list-content', array( 'post_type' => 'wp_block' ) ) );
 	}
 

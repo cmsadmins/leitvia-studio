@@ -11,6 +11,7 @@ use LeitviaStudio\Gateway\Gateway;
 use LeitviaStudio\Gateway\Packages;
 use LeitviaStudio\News\Schema;
 use LeitviaStudio\Organization\Organization;
+use LeitviaStudio\Seo\Category_Base;
 use LeitviaStudio\Seo\Cluster;
 use LeitviaStudio\Seo\Llms;
 use LeitviaStudio\Seo\Redirects;
@@ -840,6 +841,227 @@ class Test_Seo_Cluster extends WP_UnitTestCase {
 				)
 			)
 		);
+	}
+
+	/**
+	 * Categories travel and travel/tests without a base, posts at /%postname%/%post_id%/, the rules rebuilt.
+	 *
+	 * @return array{0: int, 1: int} IDs of the parent and the child category.
+	 */
+	private function categories_without_base(): array {
+		$this->set_permalink_structure( '/%postname%/%post_id%/' );
+		// WordPress 7.2 leaves the category permastruct to the taxonomies, which take the structure only when created.
+		create_initial_taxonomies();
+		update_option( Settings::OPTION, array( 'category_no_base' => true ) );
+		$parent = self::factory()->category->create( array( 'slug' => 'travel' ) );
+		$child  = self::factory()->category->create(
+			array(
+				'slug'   => 'tests',
+				'parent' => $parent,
+			)
+		);
+		flush_rewrite_rules();
+		return array( $parent, $child );
+	}
+
+	/**
+	 * With category_no_base the links of categories lose /category/, parent and child; off, the base is back.
+	 */
+	public function test_category_link_without_base(): void {
+		list( $parent, $child ) = $this->categories_without_base();
+		$this->assertSame( home_url( '/travel/' ), get_category_link( $parent ) );
+		$this->assertSame( home_url( '/travel/tests/' ), get_term_link( $child ) );
+		$this->assertSame( home_url( '/travel/feed/' ), get_category_feed_link( $parent ) );
+		update_option( Settings::OPTION, array( 'category_no_base' => false ) );
+		$this->assertSame( home_url( '/category/travel/' ), get_category_link( $parent ) );
+	}
+
+	/**
+	 * A category path answers with its archive, page 2 and feed included, and posts keep /%postname%/%post_id%/.
+	 */
+	public function test_category_path_resolves_to_archive(): void {
+		list( $parent, $child ) = $this->categories_without_base();
+		update_option( 'posts_per_page', 1 );
+		$posts = self::factory()->post->create_many( 2, array( 'post_category' => array( $parent ) ) );
+		$this->go_to( home_url( '/travel/' ) );
+		$this->assertTrue( is_category() );
+		$this->assertSame( $parent, get_queried_object_id() );
+		$this->go_to( home_url( '/travel/page/2/' ) );
+		$this->assertTrue( is_category() && is_paged(), 'page 2' );
+		$this->assertSame( 2, (int) get_query_var( 'paged' ) );
+		$this->go_to( home_url( '/travel/feed/' ) );
+		$this->assertTrue( is_category() && is_feed(), 'feed' );
+		$this->go_to( home_url( '/travel/tests/' ) );
+		$this->assertSame( $child, get_queried_object_id() );
+		$this->go_to( get_permalink( $posts[0] ) );
+		$this->assertTrue( is_single(), 'a post stays a post' );
+		$this->assertSame( $posts[0], get_queried_object_id() );
+	}
+
+	/**
+	 * An old address under /category/ leads to the address without the base with 301, its page number kept.
+	 */
+	public function test_old_category_base_redirects(): void {
+		list( $parent ) = $this->categories_without_base();
+		update_option( 'posts_per_page', 1 );
+		self::factory()->post->create_many( 2, array( 'post_category' => array( $parent ) ) );
+		$to = '';
+		add_filter(
+			'wp_redirect',
+			static function ( $location, $status ) use ( &$to ) {
+				$to = $status . ' ' . $location;
+				throw new \RuntimeException( 'redirected' );
+			},
+			10,
+			2
+		);
+		$go = function ( string $path ) use ( &$to ): string {
+			$to = '';
+			$this->go_to( home_url( $path ) );
+			try {
+				Category_Base::maybe_redirect();
+			} catch ( \RuntimeException $e ) {
+				unset( $e );
+			}
+			return $to;
+		};
+		$this->assertSame( '301 ' . home_url( '/travel/' ), $go( '/category/travel/' ) );
+		$this->assertSame( '301 ' . home_url( '/travel/page/2/' ), $go( '/category/travel/page/2/' ) );
+		$this->assertSame( '', $go( '/travel/' ), 'the new address stays' );
+		// A category with the slug category is at /category/ already and leads nowhere.
+		$own = self::factory()->category->create( array( 'slug' => 'category' ) );
+		flush_rewrite_rules();
+		$this->assertSame( '', $go( '/category/' ), 'no loop' );
+		$this->assertSame( $own, get_queried_object_id() );
+	}
+
+	/**
+	 * A slug with an umlaut (stored as reise%c3%a4, as in a database imported from an old site; WordPress turns the
+	 * umlaut of a new slug into a plain letter) answers with the escapes in uppercase, as browsers send them, and as
+	 * raw UTF-8; a page with such a path wins its bare address.
+	 */
+	public function test_category_with_umlaut_resolves(): void {
+		global $wpdb;
+		list( $parent ) = $this->categories_without_base();
+		$term_slug      = static function ( int $term, string $slug ) use ( $wpdb ): int {
+			$wpdb->update( $wpdb->terms, array( 'slug' => $slug ), array( 'term_id' => $term ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- A slug as an imported database holds it.
+			clean_term_cache( $term, 'category' );
+			return $term;
+		};
+		$umlaut         = $term_slug( self::factory()->category->create(), 'reise%c3%a4' );
+		$child          = $term_slug( self::factory()->category->create( array( 'parent' => $parent ) ), 'gr%c3%bc%c3%9fe' );
+		$term_slug( self::factory()->category->create(), 'stadtf%c3%bchrung' );
+		$page = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+			)
+		);
+		$wpdb->update( $wpdb->posts, array( 'post_name' => 'stadtf%c3%bchrung' ), array( 'ID' => $page ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- A slug as an imported database holds it.
+		clean_post_cache( $page );
+		flush_rewrite_rules();
+		$this->assertSame( home_url( '/reise%c3%a4/' ), get_category_link( $umlaut ) );
+		foreach ( array( '/reise%C3%A4/', '/reiseä/', '/reise%c3%a4/' ) as $path ) {
+			$this->go_to( home_url( $path ) );
+			$this->assertTrue( is_category(), $path );
+			$this->assertSame( $umlaut, get_queried_object_id(), $path );
+		}
+		$this->go_to( home_url( '/reise%C3%A4/page/2/' ) );
+		$this->assertSame( 2, (int) get_query_var( 'paged' ) );
+		$this->go_to( home_url( '/travel/gr%C3%BC%C3%9Fe/' ) );
+		$this->assertSame( $child, get_queried_object_id() );
+		$this->go_to( home_url( '/stadtf%C3%BChrung/' ) );
+		$this->assertTrue( is_page(), 'the page wins' );
+		$this->assertSame( $page, get_queried_object_id() );
+	}
+
+	/**
+	 * A new child category drops the rules; once rebuilt, its path answers.
+	 */
+	public function test_rules_follow_new_child_category(): void {
+		list( $parent ) = $this->categories_without_base();
+		$this->assertNotEmpty( get_option( 'rewrite_rules' ) );
+		$child = self::factory()->category->create(
+			array(
+				'slug'   => 'later',
+				'parent' => $parent,
+			)
+		);
+		$this->assertEmpty( get_option( 'rewrite_rules' ), 'the rules are rebuilt on the next request' );
+		flush_rewrite_rules();
+		$this->go_to( home_url( '/travel/later/' ) );
+		$this->assertSame( $child, get_queried_object_id() );
+		wp_update_term( $child, 'category', array( 'parent' => 0 ) );
+		$this->assertEmpty( get_option( 'rewrite_rules' ), 'a moved category too' );
+		flush_rewrite_rules();
+		$this->go_to( home_url( '/later/' ) );
+		$this->assertSame( $child, get_queried_object_id() );
+	}
+
+	/**
+	 * The category_base "/" keeps the option empty, turns category_no_base on and names a category whose path a
+	 * published page holds; the page keeps its address.
+	 */
+	public function test_collision_with_page_is_reported(): void {
+		$this->set_permalink_structure( '/%postname%/%post_id%/' );
+		update_option( 'category_base', 'topic' );
+		$page = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_name'   => 'travel',
+				'post_status' => 'publish',
+			)
+		);
+		self::factory()->category->create( array( 'slug' => 'travel' ) );
+		self::factory()->category->create( array( 'slug' => 'free' ) );
+		$result = wp_get_ability( 'leitvia/set-permalinks' )->execute(
+			array(
+				'category_base' => '/',
+				'base_hash'     => '',
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$notice = (string) ( $result['notice'] ?? '' );
+		$this->assertStringContainsString( '/travel/', $notice );
+		$this->assertStringNotContainsString( '/free/', $notice );
+		$this->apply( $result );
+		$this->assertSame( '', get_option( 'category_base' ) );
+		$this->assertTrue( leitvia_studio_setting( 'category_no_base' ) );
+		$this->assert_rejected(
+			'category_base',
+			wp_get_ability( 'leitvia/set-permalinks' )->execute(
+				array(
+					'category_base' => '//',
+					'base_hash'     => '',
+				)
+			)
+		);
+		// "." fails the schema or the check, never falls back to the default.
+		$this->assertWPError(
+			wp_get_ability( 'leitvia/set-permalinks' )->execute(
+				array(
+					'category_base' => '.',
+					'base_hash'     => '',
+				)
+			)
+		);
+		$this->assertTrue( leitvia_studio_setting( 'category_no_base' ), 'still without a base' );
+		flush_rewrite_rules();
+		$this->go_to( home_url( '/travel/' ) );
+		$this->assertTrue( is_page(), 'the page wins' );
+		$this->assertSame( $page, get_queried_object_id() );
+		$this->go_to( home_url( '/free/' ) );
+		$this->assertTrue( is_category() );
+		// Another base turns the setting off again.
+		$this->apply(
+			wp_get_ability( 'leitvia/set-permalinks' )->execute(
+				array(
+					'category_base' => 'topic',
+					'base_hash'     => '',
+				)
+			)
+		);
+		$this->assertFalse( leitvia_studio_setting( 'category_no_base' ) );
 	}
 
 	/**

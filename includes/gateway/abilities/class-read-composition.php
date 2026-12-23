@@ -140,7 +140,7 @@ final class Read_Composition {
 		$ids      = array();
 		if ( $post ) {
 			if ( ! Gateway\Scope::readable( $post ) ) {
-				return Gateway\Rejection::make( 'leitvia_out_of_scope', __( 'Agents may not read this object. Only published or draft content of the allowed post types is open to them.', 'leitvia-studio' ), 403, 'scope', array( 'post' => $post ), '', 'never' );
+				return Gateway\Rejection::make( 'leitvia_out_of_scope', __( 'Agents may not read this object. Only published or draft content of the allowed post types is open to them, content behind a password only to users who may edit it.', 'leitvia-studio' ), 403, 'scope', array( 'post' => $post ), '', 'never' );
 			}
 			$content  = (string) get_post_field( 'post_content', $post, 'raw' );
 			$slugs    = Gateway\Composition::sections( $content );

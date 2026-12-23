@@ -230,4 +230,89 @@ class Test_Pattern_Approval extends WP_UnitTestCase {
 		$check = \LeitviaStudio\Gateway\Abilities\Read_Composition::check( array( 'post' => $pages[0] ) );
 		$this->assertSame( array( 'pendingPattern', 'pendingPattern' ), array_values( array_intersect( array_column( $check['issues'], 'rule' ), array( 'pendingPattern', 'unknownPattern' ) ) ) );
 	}
+
+	/**
+	 * POST /patterns/status with the nonce of the session.
+	 *
+	 * @param string   $action Action.
+	 * @param string[] $refs   References.
+	 * @phpstan-param list<string> $refs
+	 */
+	private function set_status( string $action, array $refs ): WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', '/leitvia-studio/v1/patterns/status' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_header( 'X-WP-Nonce', wp_create_nonce( 'wp_rest' ) );
+		$request->set_body(
+			(string) wp_json_encode(
+				array(
+					'action' => $action,
+					'refs'   => $refs,
+				)
+			)
+		);
+		return rest_get_server()->dispatch( $request );
+	}
+
+	/**
+	 * Approvals go back to draft and the pages keep their copies; an unused pattern goes to the trash with its variant,
+	 * comes back published and goes for good from the trash; a used one stays and names its page.
+	 */
+	public function test_lifecycle_of_lab_patterns(): void {
+		update_option( Usage_Index::BUILT, 1 );
+		$used    = $this->pattern( 'approved' );
+		$unused  = $this->pattern( 'approved' );
+		$variant = $this->pattern( 'draft', array( '_leitvia_lab_variant_of' => $unused ) );
+		$page    = $this->page( array( $used ) );
+		$before  = get_post_field( 'post_content', $page );
+
+		$data = $this->set_status( 'draft', array( 'block:' . $used, 'block:' . $unused ) )->get_data();
+		$this->assertSame( array( 'block:' . $used, 'block:' . $unused ), $data['done'] );
+		$this->assertSame( 'draft', get_post_meta( $used, '_leitvia_lab_status', true ) );
+		$this->assertSame( $before, get_post_field( 'post_content', $page ), 'The page keeps its copy.' );
+		$this->assertSame( array( 'block:' . $used, 'block:' . $unused ), array_column( $data['items'], 'ref' ) );
+
+		$data = $this->set_status( 'trash', array( 'block:' . $used, 'block:' . $unused ) )->get_data();
+		$this->assertSame( array( 'block:' . $unused ), $data['done'] );
+		$this->assertSame( array( $page ), $data['failed'][0]['pages'] );
+		$this->assertSame( 'trash', get_post_status( $unused ) );
+		$this->assertSame( 'trash', get_post_status( $variant ), 'The variant follows.' );
+		$this->assertSame( 'publish', get_post_status( $used ) );
+
+		$this->assertSame( array( 'block:' . $used ), array_column( $this->set_status( 'delete', array( 'block:' . $used ) )->get_data()['failed'], 'ref' ), 'Delete only from the trash.' );
+		$this->assertSame( array( 'block:' . $unused ), $this->set_status( 'restore', array( 'block:' . $unused ) )->get_data()['done'] );
+		$this->assertSame( 'publish', get_post_status( $unused ) );
+		$this->assertSame( 'draft', get_post_meta( $unused, '_leitvia_lab_status', true ) );
+
+		$this->set_status( 'trash', array( 'block:' . $unused ) );
+		$this->assertSame( array( 'block:' . $unused ), $this->set_status( 'delete', array( 'block:' . $unused ) )->get_data()['done'] );
+		$this->assertNull( get_post( $unused ) );
+		$this->assertNull( get_post( $variant ) );
+
+		// Only a person: without the nonce the route refuses.
+		$request = new WP_REST_Request( 'POST', '/leitvia-studio/v1/patterns/status' );
+		$request->set_param( 'action', 'draft' );
+		$request->set_param( 'refs', array( 'block:' . $used ) );
+		$this->assertContains( rest_get_server()->dispatch( $request )->get_status(), array( 401, 403 ) );
+	}
+
+	/**
+	 * The Lab lists the trash on its own and filters by use.
+	 */
+	public function test_trash_and_use_filters(): void {
+		$used   = $this->pattern();
+		$unused = $this->pattern();
+		$gone   = $this->pattern();
+		$this->page( array( $used ) );
+		wp_trash_post( $gone );
+		$list = static function ( array $params ): array {
+			$request = new WP_REST_Request( 'GET', '/leitvia-studio/v1/patterns' );
+			$request->set_query_params( $params + array( 'source' => 'user' ) );
+			return array_column( rest_get_server()->dispatch( $request )->get_data(), 'ref' );
+		};
+		$this->assertSame( array( 'block:' . $gone ), $list( array( 'trash' => true ) ) );
+		$this->assertContains( 'block:' . $used, $list( array( 'used' => 'used' ) ) );
+		$this->assertNotContains( 'block:' . $unused, $list( array( 'used' => 'used' ) ) );
+		$this->assertContains( 'block:' . $unused, $list( array( 'used' => 'unused' ) ) );
+		$this->assertNotContains( 'block:' . $gone, $list( array() ) );
+	}
 }

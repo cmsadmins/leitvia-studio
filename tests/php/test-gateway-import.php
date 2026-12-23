@@ -44,6 +44,9 @@ class Test_Gateway_Import extends WP_UnitTestCase {
 					// A PDF, or text that only calls itself one.
 					$bytes = str_contains( $url, 'fake' ) ? '<?php echo 1;' : '%PDF-1.4 1 0 obj << /Type /Catalog >> endobj trailer << /Root 1 0 R >> %%EOF';
 					file_put_contents( $args['filename'], $bytes ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Temporary file of the fake download.
+				} elseif ( ! empty( $args['filename'] ) && str_ends_with( $url, '.mp4' ) ) {
+					// The start of an MP4 file: a file type box with brand mp42, as fileinfo reads it.
+					file_put_contents( $args['filename'], "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" . str_repeat( "\x00", 64 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Temporary file of the fake download.
 				} elseif ( ! empty( $args['filename'] ) ) {
 					copy( dirname( __DIR__ ) . '/fixtures/avatar.png', $args['filename'] );
 				}
@@ -191,6 +194,122 @@ class Test_Gateway_Import extends WP_UnitTestCase {
 		$this->go_to( get_permalink( $post ) );
 		the_post();
 		$this->assertSame( 'Maria Example', get_the_author() );
+	}
+
+	/**
+	 * Import call with the minimum of input.
+	 *
+	 * @param array<string, mixed> $extra Further input.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private function import_id( array $extra ) {
+		return wp_get_ability( Import::NAME )->execute(
+			$extra + array(
+				'post_type' => 'post',
+				'content'   => '<p>Text</p>',
+			)
+		);
+	}
+
+	/**
+	 * A free ID of the old site becomes the ID of the new post.
+	 */
+	public function test_import_keeps_free_old_id(): void {
+		$result = $this->import_id(
+			array(
+				'source' => 'https://old.example/a/',
+				'title'  => 'A',
+				'id'     => 987654,
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame( 'A', get_post( 987654 )->post_title );
+		$this->assertTrue( $result['report']['id']['kept'] );
+		$this->assertSame( 987654, Import::find( 'https://old.example/a/' ) );
+	}
+
+	/**
+	 * The ID survives the plan: a create that waits in a package gets it when a person applies the package.
+	 */
+	public function test_old_id_survives_package(): void {
+		$result = $this->import_id(
+			array(
+				'source'    => 'https://old.example/p/',
+				'post_type' => 'page',
+				'title'     => 'Imprint',
+				'kind'      => 'imprint',
+				'status'    => 'publish',
+				'id'        => 987670,
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame( 'package', $result['mode'], 'a legal text waits for a person' );
+		$this->assertNull( get_post( 987670 ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$applied = \LeitviaStudio\Gateway\Packages::apply( (int) $result['package'] );
+		$this->assertSame( array(), $applied['errors'], wp_json_encode( $applied ) );
+		$this->assertSame( 'Imprint', get_post( 987670 )->post_title );
+	}
+
+	/**
+	 * A legal text comes in word for word: a vague link text in it is a warning, not a rejection.
+	 */
+	public function test_legal_text_keeps_vague_link_text(): void {
+		$result = $this->import_id(
+			array(
+				'source'    => 'https://old.example/privacy/',
+				'post_type' => 'page',
+				'title'     => 'Privacy',
+				'kind'      => 'privacy',
+				'content'   => '<p>You can object <a href="https://example.org/object/">here</a>.</p>',
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+	}
+
+	/**
+	 * A taken ID is reported and the post gets a new one; a second import of the source ignores id.
+	 */
+	public function test_import_reports_taken_id_and_creates_new_post(): void {
+		$taken  = self::factory()->attachment->create();
+		$result = $this->import_id(
+			array(
+				'source' => 'https://old.example/b/',
+				'title'  => 'B',
+				'id'     => $taken,
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertFalse( $result['report']['id']['kept'] );
+		$this->assertSame( 'taken', $result['report']['id']['reason'] );
+		$this->assertNotSame( $taken, Import::find( 'https://old.example/b/' ) );
+
+		$again = $this->import_id(
+			array(
+				'source' => 'https://old.example/b/',
+				'title'  => 'B2',
+				'id'     => 987660,
+			)
+		);
+		$this->assertSame( 'update', $again['report']['id']['reason'] );
+		$this->assertNull( get_post( 987660 ) );
+	}
+
+	/**
+	 * The dry run reports the ID and writes nothing.
+	 */
+	public function test_dry_run_reports_id_without_writing(): void {
+		$result = $this->import_id(
+			array(
+				'source'  => 'https://old.example/c/',
+				'title'   => 'C',
+				'id'      => 987655,
+				'dry_run' => true,
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertTrue( $result['report']['id']['kept'] );
+		$this->assertNull( get_post( 987655 ) );
 	}
 
 	/**
@@ -746,5 +865,489 @@ class Test_Gateway_Import extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="' . wp_parse_url( (string) wp_get_attachment_url( $pdf ), PHP_URL_PATH ) . '">manual', $content );
 		$this->assertSame( 0, Import::find( 'https://old.example/wp-content/uploads/2013/12/fake.pdf', 'attachment' ) );
 		$this->assertContains( 'file', array_column( $result['report']['unmapped'], 'kind' ), wp_json_encode( $result['report']['unmapped'] ) );
+	}
+
+	/**
+	 * Asserts an a element with these attributes in any order (and no rel when $rel is null), around $inner.
+	 *
+	 * @param string      $html  Markup.
+	 * @param string      $href  Address.
+	 * @param string|null $rel   Value of rel, null for none.
+	 * @param string      $inner Start of the content of the link.
+	 * @param string      $css   Class of the link, '' for any.
+	 */
+	private function assert_link( string $html, string $href, ?string $rel, string $inner, string $css = '' ): void {
+		$attr = static fn( string $name, string $value ): string => '(?=[^>]*\\s' . $name . '="' . preg_quote( $value, '#' ) . '")';
+		$this->assertMatchesRegularExpression(
+			'#<a' . $attr( 'href', $href ) . ( null === $rel ? '(?![^>]*\\srel=)' : $attr( 'rel', $rel ) ) . ( '' === $css ? '' : $attr( 'class', $css ) ) . '[^>]*>' . preg_quote( $inner, '#' ) . '#',
+			$html,
+			$href
+		);
+	}
+
+	/**
+	 * Links keep the rel tokens of partner and user links, lower case and each once; other tokens and target go. The
+	 * link around an image keeps them too.
+	 */
+	public function test_rel_tokens_survive_import(): void {
+		$import = new Import( self::SOURCE, array( 'old.example' ), false, array(), true );
+		$blocks = $import->convert( '<p>Our <a href="https://partner.example/offer/" rel="Sponsored nofollow external NOFOLLOW noopener" target="_blank">partner offer</a>, a <a href="https://forum.example/" rel="ugc noreferrer">forum post</a> and <a href="https://old.example/about/" rel="author">about us</a>.</p>' );
+		$this->assert_link( $blocks, 'https://partner.example/offer/', 'sponsored nofollow noopener', 'partner offer</a>' );
+		$this->assert_link( $blocks, 'https://forum.example/', 'ugc noreferrer', 'forum post</a>' );
+		$this->assert_link( $blocks, '/about/', null, 'about us</a>' );
+		$this->assertStringNotContainsString( 'target=', $blocks, 'target stays dropped' );
+
+		$image = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => self::SOURCE,
+				'post_type' => 'post',
+				'title'     => 'Opening',
+				'content'   => '<p>The test winner.</p><figure class="wp-block-image"><a href="https://partner.example/kettle/" rel="nofollow Sponsored" target="_blank"><img src="https://old.example/wp-content/uploads/kettle.png" alt="Kettle of the test"></a></figure>',
+				'status'    => 'publish',
+			)
+		);
+		$this->assertIsArray( $image, is_wp_error( $image ) ? $image->get_error_message() . wp_json_encode( $image->get_error_data() ) : '' );
+		$content = (string) get_post_field( 'post_content', Import::find( self::SOURCE ) );
+		$this->assert_link( $content, 'https://partner.example/kettle/', 'nofollow sponsored', '<img ' );
+		$this->assertStringContainsString( '"linkDestination":"custom"', $content );
+		$this->assertSame( $content, serialize_blocks( parse_blocks( $content ) ) );
+
+		// The nearest a counts, also around a picture.
+		$picture = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => 'https://old.example/tests/pans/',
+				'post_type' => 'post',
+				'title'     => 'Pans',
+				'content'   => '<p>The test winner.</p><p><a href="https://partner.example/pan/" rel="sponsored"><picture><source srcset="https://old.example/wp-content/uploads/pan.webp" type="image/webp"><img src="https://old.example/wp-content/uploads/pan.png" alt="Pan of the test"></picture></a></p>',
+				'status'    => 'publish',
+			)
+		);
+		$this->assertIsArray( $picture, is_wp_error( $picture ) ? $picture->get_error_message() . wp_json_encode( $picture->get_error_data() ) : '' );
+		$this->assert_link( (string) get_post_field( 'post_content', Import::find( 'https://old.example/tests/pans/' ) ), 'https://partner.example/pan/', 'sponsored', '<img ' );
+	}
+
+	/**
+	 * Links on the source host below a prefix of keep_absolute keep the old address; other links become paths.
+	 */
+	public function test_keep_absolute_keeps_affiliate_path(): void {
+		$result = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'        => self::SOURCE,
+				'post_type'     => 'post',
+				'title'         => 'Opening',
+				'content'       => '<p>Buy the <a href="https://old.example/go/coffee-maker/" rel="sponsored nofollow">coffee maker of the test</a>, see the <a href="https://old.example/recommends/grinder">grinder of the test</a> and <a href="https://old.example/about/">about us</a>.</p>',
+				'keep_absolute' => array( '/go/', '/recommends/' ),
+				'dry_run'       => true,
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() . wp_json_encode( $result->get_error_data() ) : '' );
+		$content = $result['report']['content'];
+		$this->assert_link( $content, 'https://old.example/go/coffee-maker/', 'sponsored nofollow', 'coffee maker of the test</a>' );
+		$this->assert_link( $content, 'https://old.example/recommends/grinder', null, 'grinder of the test</a>' );
+		$this->assert_link( $content, '/about/', null, 'about us</a>' );
+		$this->assertSame( 1, $result['report']['links'], 'only the link that became a path' );
+
+		// A product image linked to the affiliate path keeps the old address and its rel too.
+		$image = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'        => 'https://old.example/tests/kettles/',
+				'post_type'     => 'post',
+				'title'         => 'Kettles',
+				'content'       => '<p>The test winner.</p><p><a href="https://old.example/go/kettle/" rel="sponsored"><img src="https://old.example/wp-content/uploads/kettle.png" alt="Kettle of the test"></a></p>',
+				'status'        => 'publish',
+				'keep_absolute' => array( '/go/' ),
+			)
+		);
+		$this->assertIsArray( $image, is_wp_error( $image ) ? $image->get_error_message() . wp_json_encode( $image->get_error_data() ) : '' );
+		$this->assert_link( (string) get_post_field( 'post_content', Import::find( 'https://old.example/tests/kettles/' ) ), 'https://old.example/go/kettle/', 'sponsored', '<img ' );
+
+		$import = new Import( self::SOURCE, array( 'old.example' ), false, array(), true );
+		$this->assertStringContainsString( 'href="/go/coffee-maker/"', $import->convert( '<p><a href="https://old.example/go/coffee-maker/">coffee maker</a></p>' ), 'without keep_absolute as before' );
+	}
+
+	/**
+	 * Rendered core buttons become core/buttons and core/button with address, text, rel, the classes of the wrapper
+	 * (styles that exist only) and the justification as layout.
+	 */
+	public function test_rendered_button_becomes_core_button(): void {
+		$import = new Import( self::SOURCE, array( 'old.example' ), false, array(), true );
+		$blocks = $import->convert(
+			'<p>Intro.</p><div class="wp-block-buttons is-content-justification-center is-layout-flex wp-block-buttons-is-layout-flex">'
+			. "\n" . '<div class="wp-block-button is-style-outline is-style-squared deal-button"><a class="wp-block-button__link wp-element-button" href="https://partner.example/deal/" target="_blank" rel="noreferrer noopener sponsored">To the <strong>deal</strong></a></div>'
+			. "\n" . '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://old.example/contact/">Contact</a></div>' . "\n" . '</div>'
+		);
+		$this->assertSame( $blocks, serialize_blocks( parse_blocks( $blocks ) ), 'well formed block markup' );
+		$top = array_values( array_filter( parse_blocks( $blocks ), static fn( array $b ): bool => null !== $b['blockName'] ) );
+		$this->assertSame( array( 'core/paragraph', 'core/buttons' ), array_column( $top, 'blockName' ) );
+		$this->assertSame(
+			array(
+				'type'           => 'flex',
+				'justifyContent' => 'center',
+			),
+			$top[1]['attrs']['layout']
+		);
+		$this->assertSame( array( 'core/button', 'core/button' ), array_column( $top[1]['innerBlocks'], 'blockName' ) );
+		$this->assertSame( array( 'className' => 'is-style-outline deal-button' ), $top[1]['innerBlocks'][0]['attrs'], 'unknown styles go' );
+		$this->assertSame( array(), $top[1]['innerBlocks'][1]['attrs'] );
+		$first = $top[1]['innerBlocks'][0]['innerHTML'];
+		$this->assertStringStartsWith( '<div class="wp-block-button is-style-outline deal-button"><a', $first );
+		$this->assert_link( $first, 'https://partner.example/deal/', 'noreferrer noopener sponsored', 'To the <strong>deal</strong></a></div>', 'wp-block-button__link wp-element-button' );
+		$this->assertStringNotContainsString( 'target=', $first );
+		$this->assert_link( $top[1]['innerBlocks'][1]['innerHTML'], '/contact/', null, 'Contact</a></div>', 'wp-block-button__link wp-element-button' );
+		$this->assertStringNotContainsString( 'wp:paragraph --><p>Contact', $blocks, 'no paragraph with a text link' );
+
+		// A class name with -- (BEM) is escaped in the block comment as core writes it, so the comment holds.
+		$bem = $import->convert( '<div class="wp-block-buttons"><div class="wp-block-button card--wide"><a class="wp-block-button__link wp-element-button" href="https://partner.example/deal/">Deal</a></div></div>' );
+		$this->assertStringNotContainsString( '{"className":"card--wide"}', $bem );
+		$this->assertSame( 'card--wide', parse_blocks( $bem )[0]['innerBlocks'][0]['attrs']['className'] );
+	}
+
+	/**
+	 * Once the domain moves to the new site, the affiliate paths the import kept absolute are internal links: the
+	 * prefixes recorded by the import make repair-links leave them as they are and the audit report no broken link.
+	 */
+	public function test_kept_affiliate_paths_pass_repair_and_audit(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$dry = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'        => 'https://old.example/tests/mills/',
+				'post_type'     => 'post',
+				'title'         => 'Mills',
+				'content'       => '<p>Text.</p>',
+				'keep_absolute' => array( '/go/' ),
+				'dry_run'       => true,
+			)
+		);
+		$this->assertIsArray( $dry );
+		$this->assertSame( array(), Import::kept_absolute(), 'the dry run records nothing' );
+		$result = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'        => 'https://old.example/tests/mills/',
+				'post_type'     => 'post',
+				'title'         => 'Mills',
+				'content'       => '<p>The <a href="https://old.example/go/mill/" rel="sponsored">mill of the test</a>.</p>',
+				'status'        => 'publish',
+				'keep_absolute' => array( '/go/', '/recommends/' ),
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame( array( '/go/', '/recommends/' ), Import::kept_absolute() );
+		$this->assertSame( '', \LeitviaStudio\Gateway\Abilities\Maintain::resolve( '/go/mill/' ) );
+		$this->assertSame( '', \LeitviaStudio\Gateway\Abilities\Maintain::resolve( home_url( '/recommends/grinder' ) ) );
+		$this->assertNull( \LeitviaStudio\Gateway\Abilities\Maintain::resolve( '/gone/' ) );
+		$this->assertNull( \LeitviaStudio\Gateway\Abilities\Maintain::resolve( '/Go/mill/' ), 'the prefix matches case and all' );
+
+		$page  = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_content' => '<!-- wp:paragraph --><p>The <a href="/go/mill/">mill of the test</a>, the <a href="' . home_url( '/recommends/grinder/' ) . '">grinder of the test</a> and a <a href="/gone/">gone page</a>.</p><!-- /wp:paragraph -->',
+			)
+		);
+		$items = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+		$found = array_values( array_filter( $items[ $page ]['findings'] ?? array(), static fn( array $finding ): bool => 'leitvia/broken-link' === $finding['check'] ) );
+		$this->assertSame( array( 'The link /gone/ leads to no page of this site.' ), array_column( $found, 'message' ) );
+
+		$repair = wp_get_ability( 'leitvia/repair-links' )->execute(
+			array(
+				'post'      => $page,
+				'auto'      => true,
+				'base_hash' => \LeitviaStudio\Gateway\Hashes::document( $page ),
+			)
+		);
+		$this->assertWPError( $repair, 'nothing to repair' );
+		$data = (array) $repair->get_error_data();
+		$this->assertSame( 'nothing_to_repair', $data['reason'] ?? '', wp_json_encode( $data ) );
+		$this->assertSame( array( '/gone/' ), $data['report']['unresolved'] ?? null, 'the kept paths are no unresolved links' );
+		$this->assertStringContainsString( 'href="/go/mill/"', (string) get_post_field( 'post_content', $page ) );
+	}
+
+	/**
+	 * Elements with a class of strip go with their whole content before the conversion, their images count nowhere,
+	 * and report.stripped counts them per class; a class that only starts the same stays.
+	 */
+	public function test_strip_removes_marked_elements(): void {
+		$result = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => self::SOURCE,
+				'post_type' => 'post',
+				'title'     => 'Opening',
+				'content'   => '<p>We open in May.</p><div class="ad-slot top"><p>Buy now</p><div class="ad-slot"><img src="https://old.example/wp-content/uploads/banner.png" alt="Banner"></div></div>'
+					. '<p class="no-ad-slot">Kept paragraph.</p><aside class="related-box"><p>Read also</p><img src="https://old.example/wp-content/uploads/teaser.png" alt="Teaser"></aside><p>Come by.</p><span class="ad-slot">Ad</span>',
+				'strip'     => array( 'ad-slot', 'related-box', 'newsletter-box' ),
+				'dry_run'   => true,
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() . wp_json_encode( $result->get_error_data() ) : '' );
+		$content = $result['report']['content'];
+		foreach ( array( 'Buy now', 'banner.png', 'Read also', 'teaser.png', '>Ad<' ) as $gone ) {
+			$this->assertStringNotContainsString( $gone, $content, $gone );
+		}
+		foreach ( array( 'We open in May.', 'Kept paragraph.', 'Come by.' ) as $kept ) {
+			$this->assertStringContainsString( $kept, $content, $kept );
+		}
+		$this->assertSame(
+			array(
+				'ad-slot'        => 2,
+				'related-box'    => 1,
+				'newsletter-box' => 0,
+			),
+			$result['report']['stripped'],
+			'the inner ad-slot went with the outer one'
+		);
+		$this->assertSame(
+			array(
+				'found'  => 0,
+				'placed' => 0,
+			),
+			$result['report']['images']
+		);
+		$this->assertNotContains( 'image', array_column( $result['report']['unmapped'], 'kind' ) );
+
+		// Around a removed element the HTML stays byte for byte: entities are no characters afterwards.
+		$import = new Import( self::SOURCE, array( 'old.example' ), false, array(), true );
+		$kept   = "<p>Price&nbsp;list &amp; more, Grüße &#8211; <a href=\"https://shop.example/?a=1&amp;b=2\">the shop list</a></p>\n";
+		$this->assertSame( $kept . "\n" . '<p>A&nbsp;B</p>', $import->strip( $kept . '<div class="ad-slot"><p>Ad&nbsp;here</p></div>' . "\n" . '<p>A&nbsp;B</p>', array( 'ad-slot' ) ) );
+		$this->assertSame( 1, $import->report()['stripped']['ad-slot'] );
+	}
+
+	/**
+	 * The input keep_absolute takes path prefixes that start and end with /, strip takes class names, each up to 20.
+	 */
+	public function test_keep_absolute_and_strip_are_validated(): void {
+		$input = array(
+			'source'    => self::SOURCE,
+			'post_type' => 'post',
+			'title'     => 'Opening',
+			'content'   => '<p>Text.</p>',
+			'dry_run'   => true,
+		);
+		foreach ( array(
+			array( 'keep_absolute' => array( 'go/' ) ),
+			array( 'keep_absolute' => array( '/go' ) ),
+			array( 'keep_absolute' => array( '/' ) ),
+			array( 'keep_absolute' => array( 'https://old.example/go/' ) ),
+			array( 'keep_absolute' => array_map( static fn( int $n ): string => '/p' . $n . '/', range( 1, 21 ) ) ),
+			array( 'strip' => array( 'Ad Slot' ) ),
+			array( 'strip' => array( '.ad-slot' ) ),
+			array( 'strip' => array_map( static fn( int $n ): string => 'ad-' . $n, range( 1, 21 ) ) ),
+		) as $bad ) {
+			$result = wp_get_ability( Import::NAME )->execute( $bad + $input );
+			$this->assertWPError( $result, wp_json_encode( $bad ) );
+			$this->assertSame( 'ability_invalid_input', $result->get_error_code(), wp_json_encode( $bad ) );
+		}
+		$this->assertIsArray(
+			wp_get_ability( Import::NAME )->execute(
+				array(
+					'keep_absolute' => array( '/go/', '/recommends/partner/' ),
+					'strip'         => array( 'ad-slot', 'ad_box2' ),
+				) + $input
+			)
+		);
+	}
+
+	/**
+	 * A file name with a size in px (800px-sample.png) is an address, no style value: the token check lets it pass.
+	 */
+	public function test_file_name_with_px_passes_the_token_check(): void {
+		$result = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => 'https://old.example/px/',
+				'post_type' => 'post',
+				'title'     => 'Sample',
+				'content'   => '<p>Text.</p><figure class="wp-block-image"><img src="https://old.example/wp-content/uploads/800px-sample.png" alt="A sample"></figure>',
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() . wp_json_encode( $result->get_error_data() ) : '' );
+		$this->assertStringContainsString( '800px-sample', (string) get_post_field( 'post_content', Import::find( 'https://old.example/px/' ) ) );
+		$this->assertSame( array(), \LeitviaStudio\Lab\Token_Lint::lint_markup( '<img src="/800px-a.png" srcset="/800px-a.png 800w"/><a href="/1200px-b.pdf">b</a>' ) );
+		$this->assertCount( 1, \LeitviaStudio\Lab\Token_Lint::lint_markup( '<div style="background:url(/600px-c.png);padding:12px"></div>' ), 'the padding, not the address' );
+	}
+
+	/**
+	 * A video of the source host comes into the library and stays as core/video with its caption; a video of another
+	 * host and one without an address are in report.unmapped with what they had.
+	 */
+	public function test_videos_come_into_the_library(): void {
+		$clip   = 'https://old.example/wp-content/uploads/clip.mp4';
+		$result = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => 'https://old.example/clip/',
+				'post_type' => 'post',
+				'title'     => 'Clip',
+				'content'   => '<p>Watch.</p><figure class="wp-block-video"><video controls src="' . $clip . '"></video><figcaption>The clip</figcaption></figure>'
+					. '<figure class="wp-block-video"><video><source src="https://cdn.example/other.mp4" type="video/mp4"></video></figure><video></video>',
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() . wp_json_encode( $result->get_error_data() ) : '' );
+		$id = Import::find( $clip, 'attachment' );
+		$this->assertGreaterThan( 0, $id );
+		$this->assertSame( 'video/mp4', get_post_mime_type( $id ) );
+		$content = (string) get_post_field( 'post_content', Import::find( 'https://old.example/clip/' ) );
+		$this->assertStringContainsString( '<!-- wp:video {"id":' . $id . ',', $content );
+		$this->assertStringContainsString( '<figure class="wp-block-video"><video controls src="' . wp_get_attachment_url( $id ) . '"></video><figcaption class="wp-element-caption">The clip</figcaption></figure><!-- /wp:video -->', $content );
+		$this->assertSame( $content, serialize_blocks( parse_blocks( $content ) ) );
+		$this->assertStringNotContainsString( 'old.example', $content );
+		$videos = array_values( wp_list_filter( $result['report']['unmapped'], array( 'kind' => 'video' ) ) );
+		$this->assertCount( 2, $videos, wp_json_encode( $result['report']['unmapped'] ) );
+		$this->assertStringContainsString( 'https://cdn.example/other.mp4', $videos[0]['text'] );
+	}
+
+	/**
+	 * An image loaded before takes the alt text the import sends, from the HTML and from featured_image; a rejected
+	 * import names the files it loaded in the data of the rejection.
+	 */
+	public function test_reused_image_takes_the_alt_text_sent(): void {
+		$src    = 'https://old.example/wp-content/uploads/alt.png';
+		$import = static fn( string $path, string $content, array $extra = array() ) => wp_get_ability( Import::NAME )->execute(
+			$extra + array(
+				'source'    => 'https://old.example/' . $path . '/',
+				'post_type' => 'post',
+				'title'     => 'Alt ' . $path,
+				'content'   => $content,
+			)
+		);
+		$this->assertIsArray( $import( 'one', '<p>One.</p><p><img src="' . $src . '" alt="Old text"></p>' ) );
+		$id     = Import::find( $src, 'attachment' );
+		$this->assertSame( 'Old text', get_post_meta( $id, '_wp_attachment_image_alt', true ) );
+		$featured = array(
+			'featured_image' => array(
+				'url' => $src,
+				'alt' => 'Featured text',
+			),
+		);
+		$this->assertIsArray( $import( 'two', '<p>Two.</p><p><img src="' . $src . '" alt="New text"></p>' ) );
+		$this->assertSame( 'New text', get_post_meta( $id, '_wp_attachment_image_alt', true ), 'alt of the HTML' );
+		$this->assertIsArray( $import( 'three', '<p>Three.</p>', $featured ) );
+		$this->assertSame( 'Featured text', get_post_meta( $id, '_wp_attachment_image_alt', true ), 'alt of featured_image' );
+		$this->assertIsArray( $import( 'four', '<p>Four.</p><p><img src="' . $src . '"></p>' ) );
+		$this->assertSame( 'Featured text', get_post_meta( $id, '_wp_attachment_image_alt', true ), 'no alt sent, none changed' );
+
+		// Without the right to edit the attachment its alt text stays, and the report says so.
+		$deny = static fn( array $caps, string $cap, int $user, array $args ): array => 'edit_post' === $cap && (int) ( $args[0] ?? 0 ) === $id ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		$kept = $import( 'six', '<p>Six.</p><p><img src="' . $src . '" alt="Foreign text"></p>' );
+		remove_filter( 'map_meta_cap', $deny, 10 );
+		$this->assertIsArray( $kept, is_wp_error( $kept ) ? $kept->get_error_message() : '' );
+		$this->assertSame( 'Featured text', get_post_meta( $id, '_wp_attachment_image_alt', true ), 'no right, no change' );
+		$this->assertSame( array( $id ), array_column( $kept['report']['alt_kept'] ?? array(), 'id' ), wp_json_encode( $kept['report'] ) );
+
+		$fresh    = 'https://old.example/wp-content/uploads/fresh.png';
+		$rejected = $import( 'five', '<p>The menu is <a href="https://example.org/menu/">here</a>.</p><p><img src="' . $fresh . '" alt="Fresh"></p>' );
+		$this->assertWPError( $rejected );
+		$this->assertSame( array( Import::find( $fresh, 'attachment' ) ), $rejected->get_error_data()['media'] ?? null, wp_json_encode( $rejected->get_error_data() ) );
+	}
+
+	/**
+	 * An img without src and data-src is no image found; report.unmapped names it as an image without an address.
+	 */
+	public function test_img_without_address(): void {
+		$result = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => self::SOURCE,
+				'post_type' => 'post',
+				'title'     => 'Empty',
+				'content'   => '<p>Text.</p><p><img /></p><p><img src="" alt="Nothing"></p>',
+				'dry_run'   => true,
+			)
+		);
+		$this->assertIsArray( $result );
+		$this->assertSame( 0, $result['report']['images']['found'] );
+		$images = array_values( wp_list_filter( $result['report']['unmapped'], array( 'kind' => 'image' ) ) );
+		$this->assertCount( 2, $images, wp_json_encode( $result['report']['unmapped'] ) );
+		$this->assertSame( array( 'img', 'img' ), array_column( $images, 'name' ) );
+		$this->assertStringNotContainsString( 'not in the result', wp_json_encode( $images ) );
+	}
+
+	/**
+	 * The input slug takes what WordPress stores, percent encoding included; without slug the post keeps the slug of its source.
+	 */
+	public function test_slug_with_percent_encoding(): void {
+		$base = array(
+			'post_type' => 'post',
+			'title'     => 'Clean air',
+			'content'   => '<p>Text.</p>',
+			'status'    => 'publish',
+		);
+		$this->assertIsArray( wp_get_ability( Import::NAME )->execute( array( 'source' => 'https://old.example/news/clean-co%E2%82%82/' ) + $base ) );
+		$this->assertSame( 'clean-co%e2%82%82', get_post_field( 'post_name', Import::find( 'https://old.example/news/clean-co%E2%82%82/' ) ), 'slug of the source' );
+		$this->assertIsArray(
+			wp_get_ability( Import::NAME )->execute(
+				array(
+					'source' => 'https://old.example/?p=5',
+					'slug'   => 'cleaner-co%e2%82%82',
+				) + $base
+			)
+		);
+		$this->assertSame( 'cleaner-co%e2%82%82', get_post_field( 'post_name', Import::find( 'https://old.example/?p=5' ) ) );
+		foreach ( array( 'Clean Air', 'co%zz', 'a/b' ) as $bad ) {
+			$this->assertWPError(
+				wp_get_ability( Import::NAME )->execute(
+					array(
+						'source' => 'https://old.example/bad/',
+						'slug'   => $bad,
+					) + $base
+				),
+				$bad
+			);
+		}
+	}
+
+	/**
+	 * An ID just above the next free ID of the site gets a warning in report.id, also in the dry run: the images of the
+	 * import and other writes may take it first. An ID below it does not.
+	 */
+	public function test_id_close_to_the_next_id_warns(): void {
+		$last  = self::factory()->post->create();
+		$input = array(
+			'post_type' => 'post',
+			'title'     => 'Near',
+			'content'   => '<p>Text.</p><p><img src="https://old.example/wp-content/uploads/near.png" alt="The hall seen from the street"></p>',
+			'dry_run'   => true,
+		);
+		$near  = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source' => 'https://old.example/near/',
+				'id'     => $last + 10,
+			) + $input
+		);
+		$this->assertIsArray( $near );
+		$this->assertTrue( $near['report']['id']['kept'] );
+		$this->assertNotEmpty( $near['report']['id']['warning'] ?? '', wp_json_encode( $near['report']['id'] ) );
+		$low = 1;
+		while ( get_post( $low ) ) {
+			++$low;
+		}
+		$free = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source' => 'https://old.example/low/',
+				'id'     => $low,
+			) + $input
+		);
+		$this->assertTrue( $free['report']['id']['kept'] );
+		$this->assertArrayNotHasKey( 'warning', $free['report']['id'] );
+
+		// A database without information_schema (SQLite) still warns from the highest ID; without that, no warning.
+		$broken = static fn( string $part ): callable => static fn( string $query ): string => str_contains( $query, $part ) ? 'SELECT nothing FROM no_such_table' : $query;
+		$schema = $broken( 'information_schema' );
+		add_filter( 'query', $schema );
+		$sqlite = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source' => 'https://old.example/near/',
+				'id'     => $last + 10,
+			) + $input
+		);
+		remove_filter( 'query', $schema );
+		$this->assertNotEmpty( $sqlite['report']['id']['warning'] ?? '', wp_json_encode( $sqlite ) );
+		$max = $broken( 'MAX(ID)' );
+		add_filter( 'query', $max );
+		$none = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source' => 'https://old.example/low/',
+				'id'     => 7,
+			) + $input
+		);
+		remove_filter( 'query', $max );
+		$this->assertArrayNotHasKey( 'warning', $none['report']['id'] ?? array(), wp_json_encode( $none ) );
 	}
 }

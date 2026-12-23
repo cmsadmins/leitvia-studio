@@ -79,6 +79,7 @@ final class Settings {
 		'llms_news'                     => 0,
 		'llms_take_over'                => false,
 		'page_tags'                     => false,
+		'category_no_base'              => false,
 	);
 
 	/**

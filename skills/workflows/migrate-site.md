@@ -13,7 +13,7 @@ Ask the person once, before the first write, and keep the answer for the whole m
 
 Every rejection is corrected at most once (follow `message`, `next_ability` and `retry`); a second rejection of the same call, or `retry: never`, is a checkpoint: stop and show the person the rejection.
 
-When no person answers, the workflow runs in several unattended runs with the same key. Each checkpoint takes the answer of the section Unattended of its skill, and every write carries the key. A run ends at the next checkpoint "Package applied" with its report. The next run starts with `leitvia/list-packages`: while the package of the key is still `open`, it reports that it waits and writes nothing; once it is applied (by a person, or by a host that applies packages itself), the run goes on with the step after that checkpoint. A checkpoint of the kind approval ([kinds](../handbook/README.md#rules-for-every-task)) waits for the word of the person, also when its package is applied. The agent never applies a package itself.
+When no person answers, the workflow runs in several unattended runs with the same key. Each checkpoint takes the answer of the section Unattended of its skill, and every write carries the key. A run ends at the next checkpoint "Package applied" with its report while that package is open; where the host applies packages itself it is applied already and the run goes on. The next run starts with `leitvia/list-packages`: while the package of the key is still `open`, it reports that it waits and writes nothing; once it is applied (by a person, or by a host that applies packages itself), the run goes on with the step after that checkpoint. A checkpoint of the kind approval ([kinds](../handbook/README.md#rules-for-every-task)) waits for the word of the person, also when its package is applied. The agent never applies a package itself.
 
 ## Steps
 
@@ -51,7 +51,7 @@ Agents cannot switch themes or activate plugins; the area `admin` is locked. Ask
 
 - `leitvia/list-packages` with `state: open`: in mode `package` exactly one package with your key. `leitvia/get-package` with its `id` gives the diff per operation and the `preview` link.
 - **Checkpoint "Package applied":** "Package <id> holds <n> changes: <short list>. Please review it in the inbox at `/wp-admin/admin.php?page=leitvia-studio-ai&tab=inbox&package=<id>` (block diff and preview) and apply it. Shall I wait?"
-- After it is applied, activate the token set (leitvia-design, step 6) with the same key; that is the next package and the same checkpoint.
+- After it is applied, activate the token set (leitvia-design, step 7) with the same key; that is the next package and the same checkpoint.
 
 ### 6. Accessibility check
 

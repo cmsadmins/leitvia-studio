@@ -188,6 +188,7 @@ final class Packages_Controller extends \WP_REST_Controller {
 						'type'        => 'object',
 						'readonly'    => true,
 					),
+					'busy'       => array( 'description' => __( 'What another request does with the package right now: applying, rolling_back or rejecting; empty when nothing runs. In the detail view only.', 'leitvia-studio' ) ) + $string,
 					'preview'    => $string,
 					'previews'   => array(
 						'description' => __( 'Live address (before, null without one) and preview with the open operations (after). In the detail view only.', 'leitvia-studio' ),

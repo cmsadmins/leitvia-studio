@@ -178,7 +178,7 @@ final class Outline {
 	private static function post( int $post_id ) {
 		$post = get_post( $post_id );
 		if ( ! $post || ! Scope::readable( $post ) ) {
-			return Rejection::make( 'leitvia_out_of_scope', __( 'Agents may not read this object. Only published or draft content of the allowed post types is open to them.', 'leitvia-studio' ), 403, 'scope', array( 'post' => $post_id ), '', 'never' );
+			return Rejection::make( 'leitvia_out_of_scope', __( 'Agents may not read this object. Only published or draft content of the allowed post types is open to them, content behind a password only to users who may edit it.', 'leitvia-studio' ), 403, 'scope', array( 'post' => $post_id ), '', 'never' );
 		}
 		return $post;
 	}

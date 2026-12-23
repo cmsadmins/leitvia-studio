@@ -7,6 +7,7 @@
  */
 
 use LeitviaStudio\Blocks\Mega_Menu;
+use LeitviaStudio\Gateway\Abilities\Build;
 use LeitviaStudio\Gateway\Block_Edit;
 use LeitviaStudio\Gateway\Content_Checks;
 use LeitviaStudio\Lab\Token_Lint;
@@ -323,11 +324,9 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 		$html  = do_blocks( $marks );
 		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:0.41"[^>]*alt="Long"#', $html );
 		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:1"[^>]*alt="Mark"#', $html );
-		$this->assertStringNotContainsString( 'leitvia-logo-share', $html );
-		// A vertical stack: each logo gets its share of the widest, so all stand at one height.
+		$this->assertStringNotContainsString( 'leitvia-logo-widest', $html );
+		// A vertical stack names its widest logo, so the theme shows all at one height.
 		$html = do_blocks( str_replace( '{"className":"is-style-logos"}', '{"className":"is-style-logos","layout":{"type":"flex","orientation":"vertical"}}', $marks ) );
-		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:0.41;--leitvia-logo-share:1"[^>]*alt="Long"#', $html );
-		$this->assertMatchesRegularExpression( '#<img [^>]*style="--leitvia-logo-scale:1;--leitvia-logo-share:0.273"[^>]*alt="Mark"#', $html );
 		$this->assertMatchesRegularExpression( '#<div [^>]*style="--leitvia-logo-widest:11"#', $html );
 	}
 
@@ -385,6 +384,90 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 		);
 		$this->assertIsString( $inserted, is_wp_error( $inserted ) ? $inserted->get_error_message() : '' );
 		$this->assertStringContainsString( '<p style="font-weight:700">Closed on Sundays</p>', $inserted );
+	}
+
+	/**
+	 * The edits strong and code set passages of a new text in bold and as inline code, one or a list in order; the same words twice
+	 * take the next free place. code stays out of links, strong goes into one; both take no font. The same in insert and
+	 * in update-content (Build::edit()).
+	 */
+	public function test_strong_and_code(): void {
+		$text  = '<!-- wp:paragraph --><p>Old</p><!-- /wp:paragraph -->';
+		$fresh = Block_Edit::apply(
+			$text,
+			'p:0',
+			array(
+				'text'   => 'Run wp plugin list --no-vulns, then --no-vulns again. Important: back up first.',
+				'strong' => 'Important:',
+				'code'   => array( 'wp plugin list --no-vulns', '--no-vulns' ),
+			)
+		);
+		$this->assertSame( '<!-- wp:paragraph --><p>Run <code>wp plugin list --no-vulns</code>, then <code>--no-vulns</code> again. <strong>Important:</strong> back up first.</p><!-- /wp:paragraph -->', $fresh );
+
+		$linked = '<!-- wp:paragraph --><p>See <a href="/docs/">npm ci</a></p><!-- /wp:paragraph -->';
+		$this->assertWPError( Block_Edit::apply( $linked, 'p:0', array( 'code' => 'npm ci' ) ) );
+		$this->assertStringContainsString( '<a href="/docs/"><strong>npm ci</strong></a>', (string) Block_Edit::apply( $linked, 'p:0', array( 'strong' => 'npm ci' ) ) );
+		$font = array(
+			'text' => 'Old',
+			'font' => 'mono',
+		);
+		$this->assertWPError( Block_Edit::apply( $text, 'p:0', array( 'strong' => $font ) ) );
+		$this->assertWPError( Block_Edit::apply( $text, 'p:0', array( 'code' => array( 'Old', 'Old' ) ) ) );
+
+		// emphasis takes a list too, of words and of text with font, each at its next place not yet italic.
+		$italic = Block_Edit::apply(
+			$text,
+			'p:0',
+			array(
+				'text'     => 'good work, good words',
+				'emphasis' => array(
+					'good',
+					array(
+						'text' => 'good',
+						'font' => 'ui',
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( '<p><em>good</em> work, <em class="has-ui-font-family">good</em> words</p>', (string) $italic );
+		$this->assertStringContainsString( '<p><em>Old</em></p>', (string) Block_Edit::apply( $text, 'p:0', array( 'emphasis' => 'Old' ) ) );
+
+		$inserted = Block_Edit::structure(
+			'<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item --><li>Old</li><!-- /wp:list-item --></ul><!-- /wp:list -->',
+			'p:0.0',
+			array(
+				'insert' => array(
+					'block' => 'core/list-item',
+					'text'  => 'Check with wp core verify-checksums',
+					'code'  => 'wp core verify-checksums',
+				),
+			),
+			array()
+		);
+		$this->assertIsString( $inserted, is_wp_error( $inserted ) ? $inserted->get_error_message() : '' );
+		$this->assertStringContainsString( '<li>Check with <code>wp core verify-checksums</code></li>', $inserted );
+
+		$edited = Build::edit(
+			$text,
+			array(
+				array(
+					'block'    => 'p:0',
+					'text'     => 'Price 129 € per year',
+					'strong'   => array( '129 €' ),
+					'emphasis' => array( 'per', 'year' ),
+				),
+			),
+			array( 'post' => 1 )
+		);
+		$this->assertIsString( $edited, is_wp_error( $edited ) ? $edited->get_error_message() : '' );
+		$this->assertStringContainsString( '<p>Price <strong>129 €</strong> <em>per</em> <em>year</em></p>', $edited );
+
+		// The schemas take one passage and lists; an object without text stays refused.
+		$this->assertTrue( rest_validate_value_from_schema( array( 'good', $font ), Build::emphasis_schema() ) );
+		$this->assertTrue( rest_validate_value_from_schema( $font, Build::emphasis_schema() ) );
+		$this->assertTrue( rest_validate_value_from_schema( 'good', Build::emphasis_schema() ) );
+		$this->assertWPError( rest_validate_value_from_schema( array( array( 'font' => 'ui' ) ), Build::emphasis_schema() ) );
+		$this->assertTrue( rest_validate_value_from_schema( array( '--no-vulns', '--force' ), Build::code_schema() ) );
 	}
 
 	/**

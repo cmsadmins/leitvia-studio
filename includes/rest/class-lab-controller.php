@@ -10,6 +10,7 @@ namespace LeitviaStudio\Rest;
 use LeitviaStudio\Admin\Admin;
 use LeitviaStudio\Lab\Approval;
 use LeitviaStudio\Lab\Foreign_Patterns;
+use LeitviaStudio\Lab\Lifecycle;
 use LeitviaStudio\Lab\Pattern_Dates;
 use LeitviaStudio\Lab\Pattern_IO;
 use LeitviaStudio\Lab\Pattern_Meta;
@@ -217,6 +218,40 @@ final class Lab_Controller extends \WP_REST_Controller {
 				'schema' => array( self::class, 'approve_schema' ),
 			)
 		);
+		register_rest_route(
+			'leitvia-studio/v1',
+			'/patterns/status',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'set_status' ),
+					// A person in the browser only, like approve: an agent asks through leitvia/set-pattern-status, which waits
+					// for a person. Lifecycle::apply() checks the rights per pattern.
+					'permission_callback' => static fn( \WP_REST_Request $request ): bool => current_user_can( 'edit_posts' ) && ! \LeitviaStudio\Gateway\Gateway::is_agent() && null === rest_get_authenticated_app_password()
+						&& false !== wp_verify_nonce( (string) $request->get_header( 'X-WP-Nonce' ), 'wp_rest' ),
+					'args'                => array(
+						'action' => array(
+							'description' => __( 'What happens to the patterns: draft, review, trash, restore or delete (only from the trash).', 'leitvia-studio' ),
+							'type'        => 'string',
+							'enum'        => array_keys( Lifecycle::ACTIONS ),
+							'required'    => true,
+						),
+						'refs'   => array(
+							'description' => __( 'Patterns as block:<ID>.', 'leitvia-studio' ),
+							'type'        => 'array',
+							'required'    => true,
+							'minItems'    => 1,
+							'maxItems'    => Approval::MAX,
+							'items'       => array(
+								'type'    => 'string',
+								'pattern' => '^block:[1-9]\d*$',
+							),
+						),
+					),
+				),
+				'schema' => array( self::class, 'status_schema' ),
+			)
+		);
 		$id = array(
 			'id' => array(
 				'type'     => 'integer',
@@ -369,6 +404,25 @@ final class Lab_Controller extends \WP_REST_Controller {
 		$items  = array();
 		foreach ( array_merge( $result['approved'], $result['changed'] ) as $ref ) {
 			$items[] = $this->user_item( (int) substr( $ref, 6 ) );
+		}
+		return rest_ensure_response( $result + array( 'items' => self::with_pages( $items ) ) );
+	}
+
+	/**
+	 * Withdraws approvals, hands drafts in, trashes, restores or deletes a selection of own patterns.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @phpstan-param \WP_REST_Request<array<string, mixed>> $request
+	 * @return \WP_REST_Response
+	 */
+	public function set_status( $request ) {
+		$action = (string) $request['action'];
+		$result = Lifecycle::apply( $action, (array) $request['refs'] );
+		$items  = array();
+		if ( 'trash' !== $action && 'delete' !== $action ) {
+			foreach ( $result['done'] as $ref ) {
+				$items[] = $this->user_item( (int) substr( $ref, 6 ) );
+			}
 		}
 		return rest_ensure_response( $result + array( 'items' => self::with_pages( $items ) ) );
 	}
@@ -614,18 +668,23 @@ final class Lab_Controller extends \WP_REST_Controller {
 	 * @return \WP_REST_Response
 	 */
 	public function get_items( $request ) {
-		$search  = strtolower( (string) $request['search'] );
-		$status  = (array) ( $request['status'] ?? array() );
-		$source  = (string) $request['source'];
-		$parent  = (int) $request['variant_of'];
-		$groups  = 'user' !== $source && ! $parent ? $this->theme_items() : array( array(), array() );
-		$user    = '' === $source || 'user' === $source ? $this->user_items() : array();
-		$all     = $parent ? $this->variant_items( $parent ) : array_merge( $groups[0], $user, $groups[1] );
+		$search = strtolower( (string) $request['search'] );
+		$status = (array) ( $request['status'] ?? array() );
+		$source = (string) $request['source'];
+		$parent = (int) $request['variant_of'];
+		$groups = 'user' !== $source && ! $parent ? $this->theme_items() : array( array(), array() );
+		$trash  = (bool) $request['trash'];
+		$user   = '' === $source || 'user' === $source || $trash ? $this->user_items( $trash ) : array();
+		// The trash holds own patterns only.
+		$all     = $parent ? $this->variant_items( $parent ) : ( $trash ? $user : array_merge( $groups[0], $user, $groups[1] ) );
+		$used    = (string) $request['used'];
+		$in_use  = '' === $used ? array() : Usage_Index::used_refs();
 		$items   = array_values(
 			array_filter(
 				$all,
 				static fn( array $item ): bool => ( '' === $search || str_contains( strtolower( $item['title'] . ' ' . $item['ref'] ), $search ) )
 					&& ( ! $status || in_array( $item['status'], $status, true ) )
+					&& ( '' === $used || ( 'used' === $used ) === isset( $in_use[ $item['ref'] ] ) )
 					// Variants are listed by their original; the source filter of the gallery does not apply to them.
 					&& ( '' === $source || $parent || $source === $item['source'] || ( 'addon' === $item['source'] && 'addon:' . $item['addon'] === $source ) )
 			)
@@ -819,15 +878,16 @@ final class Lab_Controller extends \WP_REST_Controller {
 	}
 
 	/**
-	 * Original wp_block patterns the user may edit.
+	 * Original wp_block patterns the user may edit, those in the trash instead with $trash.
 	 *
+	 * @param bool $trash Whether to list the trash.
 	 * @return list<array<string, mixed>>
 	 */
-	private function user_items(): array {
+	private function user_items( bool $trash = false ): array {
 		// ponytail: loads every pattern and variant at once; move paging into WP_Query when sites reach thousands.
 		$query    = array(
 			'post_type'      => 'wp_block',
-			'post_status'    => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+			'post_status'    => $trash ? array( 'trash' ) : array( 'publish', 'draft', 'pending', 'private', 'future' ),
 			'posts_per_page' => -1,
 			'orderby'        => 'title',
 			'order'          => 'ASC',
@@ -899,6 +959,7 @@ final class Lab_Controller extends \WP_REST_Controller {
 				'review'           => null,
 				// What the Lab showed; an approval of a pattern changed since then is refused (Approval::approve()).
 				'stamp'            => Approval::stamp( $id ),
+				'trashed'          => 'trash' === get_post_status( $id ),
 			)
 		);
 	}
@@ -939,6 +1000,17 @@ final class Lab_Controller extends \WP_REST_Controller {
 			'type'        => 'integer',
 			'minimum'     => 0,
 			'default'     => 0,
+		);
+		$params['trash']      = array(
+			'description' => __( 'List the own patterns in the trash instead.', 'leitvia-studio' ),
+			'type'        => 'boolean',
+			'default'     => false,
+		);
+		$params['used']       = array(
+			'description' => __( 'Limit to patterns that posts or templates use (used) or that nothing uses (unused).', 'leitvia-studio' ),
+			'type'        => 'string',
+			'enum'        => array( '', 'used', 'unused' ),
+			'default'     => '',
 		);
 		unset( $params['context'] );
 		return $params;
@@ -1103,6 +1175,37 @@ final class Lab_Controller extends \WP_REST_Controller {
 				) + $list,
 				'items'    => array(
 					'description' => __( 'Current Lab items of the approved and the changed patterns.', 'leitvia-studio' ),
+					'items'       => array( 'type' => 'object' ),
+				) + $list,
+			),
+		);
+	}
+
+	/**
+	 * Schema of the answer of /patterns/status.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function status_schema(): array {
+		$list = array(
+			'type'     => 'array',
+			'readonly' => true,
+		);
+		return array(
+			'$schema'    => 'http://json-schema.org/draft-04/schema#',
+			'title'      => 'leitvia-studio-pattern-status',
+			'type'       => 'object',
+			'properties' => array(
+				'done'   => array(
+					'description' => __( 'References of the patterns the action applies to now.', 'leitvia-studio' ),
+					'items'       => array( 'type' => 'string' ),
+				) + $list,
+				'failed' => array(
+					'description' => __( 'Patterns the action did not apply to, with ref, message and the posts that use them.', 'leitvia-studio' ),
+					'items'       => array( 'type' => 'object' ),
+				) + $list,
+				'items'  => array(
+					'description' => __( 'Current Lab items of the changed patterns that stay out of the trash.', 'leitvia-studio' ),
 					'items'       => array( 'type' => 'object' ),
 				) + $list,
 			),

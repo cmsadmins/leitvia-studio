@@ -10,6 +10,8 @@ A grown site often keeps its posts as they are after the switch: classic content
 2. **Video or audio file:** host it on the site the same way (`leitvia/add-media` with the file as Base64 data, then `localize-media`), or put it behind consent: `leitvia/update-block` on the block with `replace` and `block: "leitvia/consent-embed"`, `attributes.url` set to the address of the file and `attributes.title` naming it. An address ending in `.mp4`, `.webm`, `.mp3`, `.ogg` and the like plays in the player of the browser after consent.
 3. **Player or other iframe of another host:** the same `replace` with `leitvia/consent-embed` and the address of the iframe.
 
+An image that loads from an absolute `https://` address of this site, for example another size of the file, is reset the same way. `attributes` of `leitvia/update-block` take no `url` or `src`, so send `leitvia/localize-media` with `post`, `from` (the absolute address of this site as it stands in the content) and `media` (the ID of the file): every place with that address gets the path of the file without host, such as `/wp-content/uploads/logo.svg`. Never send the whole content for it.
+
 The audit counts a host per block; run it again after the fixes until no `leitvia/foreign-media` is left, then the [page check](../../leitvia-a11y/references/page-check.md) for `foreignHosts`.
 
 ## Blocks on the top level

@@ -45,7 +45,7 @@ Ask which pages to check when the person did not say it; default is every publis
 | `headings` | 1.3.1, 2.4.6 | empty headings, skipped levels, an h1 in content when the template prints the title as h1 |
 | `page-structure` | 1.3.1 | not exactly one h1 per page, missing header, main or footer |
 | `alt-text` | 1.1.1 | images without alt, alt that is a file name, empty alt without the decorative mark |
-| `link-text` | 2.4.4 | empty links, links to `#`, link texts such as "click here", "read more", "hier" |
+| `link-text` | 2.4.4 | empty links, links to `#`, link texts such as "click here", "read more", "hier" (a warning in a legal text: page `kind` imprint, privacy, terms, withdrawal) |
 | `content-contrast` | 1.4.3 | text role of a block on its ground (own, nearest around it, inverse for `is-style-inverse`) that is no pair of the contract and misses 4.5:1 |
 
 - `leitvia/get-tokens`: `contrast` lists the pairs of the active palette that miss their minimum. Hand the palette to the skill `leitvia-design`; do not change colors in content.

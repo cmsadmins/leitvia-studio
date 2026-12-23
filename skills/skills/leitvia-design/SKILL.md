@@ -21,7 +21,7 @@ Bring a brand onto a Leitvia site as a token set: one DTCG document with every r
 
 ## Ground rules
 
-- No CSS and no child theme of your own.
+- No child theme of your own, and CSS only as a site style ([deviations](../leitvia-page/references/deviations.md)).
 - Token sets and their activation are in the area `design`, which by default only suggests: every write lands in a change package for a person. Send one `package` key for the task, for example `brand-2026-10`.
 - Brand values are facts too: they come from the brand source the person names (style guide, design file, existing site). Never guess a brand color or font; a value you cannot find is a question to the person. The one exception: the person asks you to design the brand ("own brand, your proposal", an invented demo site). Then choose the values, compute every pair and call the set a proposal in its `$description` and in your report.
 - Roles, slugs and the contrast pairs come from `leitvia/get-contract`, never from memory or from files of the theme.

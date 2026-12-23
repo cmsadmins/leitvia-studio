@@ -163,7 +163,8 @@ final class Export {
 		$bytes = 0;
 		$used  = 0;
 		foreach ( array_slice( $posts, 0, $limit ) as $post ) {
-			$item = Scope::readable( $post ) ? self::item( $post ) : null;
+			// A package travels: content behind a password stays out, even for a user who may edit it.
+			$item = Scope::readable( $post ) && '' === $post->post_password ? self::item( $post ) : null;
 			$size = $item ? strlen( (string) wp_json_encode( $item ) ) : 0;
 			// ponytail: a single post over MAX_BYTES still goes out whole; split its content if that ever bites.
 			if ( $items && $bytes + $size > self::MAX_BYTES ) {

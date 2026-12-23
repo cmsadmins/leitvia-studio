@@ -1098,13 +1098,13 @@ final class Recipes {
 	}
 
 	/**
-	 * Whether the site is still as WordPress installed it: the theme Leitvia itself (no child or other theme), no static
+	 * Whether the site is still as WordPress installed it: the theme Leitvia or a child theme of it, no static
 	 * front page, no published page or post of its own (the sample page and Hello world of the install do not count) and
 	 * no global styles of the user. The Recipes screen then ticks every part of a recipe, else only the content, so
 	 * design, header, footer, navigation and front page of a running site stay.
 	 */
 	public static function fresh_site(): bool {
-		if ( 'leitvia' !== get_stylesheet() || ( 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) ) ) {
+		if ( 'leitvia' !== get_template() || ( 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) ) ) {
 			return false;
 		}
 		// At most one page and one post are samples of the install, so two of each are enough to find one of the site's own.

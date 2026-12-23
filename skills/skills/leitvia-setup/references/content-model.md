@@ -108,7 +108,7 @@ A price field is `{"type": "number", "label": "Price", "format": "money", "unit"
 
 ### taxonomies
 
-Key: 2 to 32 characters, same characters as post types. Required: `label`, `singularLabel`, `postTypes` (post types of the model, or `post`). Optional: `public`, `hierarchical`, `slug`, `description`. A name no term has yet creates the term with the entry in create-content and update-content, in a change package when it is applied; hierarchical terms land at the top level and need a user who may manage them. There is no ability for a term on its own or for its parent.
+Key: 2 to 32 characters, same characters as post types. Required: `label`, `singularLabel`, `postTypes` (post types of the model, or `post`). Optional: `public`, `hierarchical`, `slug`, `description`. A name no term has yet creates the term with the entry in create-content and update-content, in a change package when it is applied; hierarchical terms land at the top level and need a user who may manage them. A term on its own, with its slug and its parent, comes from `leitvia/update-term` (`create: true`, `taxonomy`, `name`, `slug`, `parent` as ID or slug), parents first; the same ability moves a term with `term` and `parent` or gives it another `slug`. Create the terms before the entries that name them when their slugs or parents matter, as on a moved site.
 
 ### relations
 

@@ -210,7 +210,7 @@ class Test_Recipes_Front_Page extends WP_UnitTestCase {
 
 	/**
 	 * A fresh install counts as fresh with its sample page and Hello world; a page or post of the site's own, a static
-	 * front page, global styles of the user or a child or other theme do not.
+	 * front page, global styles of the user or another theme do not; a child theme of Leitvia does.
 	 */
 	public function test_fresh_site(): void {
 		$this->assertTrue( Recipes::fresh_site() );
@@ -251,8 +251,12 @@ class Test_Recipes_Front_Page extends WP_UnitTestCase {
 
 		$child = static fn(): string => 'leitvia-child';
 		add_filter( 'stylesheet', $child );
-		$this->assertFalse( Recipes::fresh_site(), 'child theme' );
+		$this->assertTrue( Recipes::fresh_site(), 'child theme' );
 		remove_filter( 'stylesheet', $child );
+		$other = static fn(): string => 'twentytwentyfive';
+		add_filter( 'template', $other );
+		$this->assertFalse( Recipes::fresh_site(), 'other theme' );
+		remove_filter( 'template', $other );
 
 		update_option( 'show_on_front', 'page' );
 		update_option( 'page_on_front', self::factory()->post->create( array( 'post_type' => 'page' ) ) );

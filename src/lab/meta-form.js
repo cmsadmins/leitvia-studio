@@ -10,6 +10,7 @@ import {
 	ComboboxControl,
 	Flex,
 	CheckboxControl,
+	Notice,
 	TextControl,
 	TextareaControl,
 } from '@wordpress/components';
@@ -361,6 +362,23 @@ export default function MetaForm( { item, block, onSaved } ) {
 					) }
 				</p>
 			) }
+			{ ! readOnly &&
+				'approved' === item.status &&
+				[ 'draft', 'review' ].includes( data.status ) &&
+				!! item.used_on?.length && (
+					<Notice status="warning" isDismissible={ false }>
+						{ sprintf(
+							/* translators: %d: number of pages. */
+							_n(
+								'%d page uses this pattern. It keeps its copy, but new pages cannot use the pattern until you approve it again.',
+								'%d pages use this pattern. They keep their copies, but new pages cannot use the pattern until you approve it again.',
+								item.used_on.length,
+								'leitvia-studio'
+							),
+							item.used_on.length
+						) }
+					</Notice>
+				) }
 			<DataForm
 				data={ data }
 				fields={ fields }

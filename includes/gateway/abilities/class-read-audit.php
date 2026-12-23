@@ -104,6 +104,11 @@ final class Read_Audit {
 	public const MOTION_MAX = 6;
 
 	/**
+	 * Headings with a question mark outside an FAQ from which the audit suggests the block style faq (leitvia/faq-headings).
+	 */
+	public const LOOSE_QUESTIONS = 3;
+
+	/**
 	 * Most kinds of scroll effect besides parallax on one page (text that lights up, a line that draws, an image in
 	 * depth), see motion(). More turn the page into a show.
 	 */
@@ -164,7 +169,7 @@ final class Read_Audit {
 			false,
 			null,
 			true,
-			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ) . ' ' . __( 'Also links by post ID (leitvia/query-link), Custom HTML pages and templates (leitvia/custom-render) with forms (leitvia/own-form), links of an imported post waiting for the import (a notice), and on the site leitvia/theme-missing and leitvia/sample-content.', 'leitvia-studio' )
+			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ) . ' ' . __( 'Also links by post ID (leitvia/query-link), Custom HTML pages and templates (leitvia/custom-render) with forms (leitvia/own-form), links of an imported post waiting for the import (a notice), and on the site leitvia/theme-missing and leitvia/sample-content.', 'leitvia-studio' ) . ' ' . __( 'Also FAQ data in the content that names questions the page does not show (leitvia/faq-schema, an error), and three or more headings ending with a question mark outside an FAQ (leitvia/faq-headings, a notice: the block style faq of a group makes them an FAQ).', 'leitvia-studio' )
 		);
 	}
 
@@ -245,6 +250,7 @@ final class Read_Audit {
 				'post'      => $post->ID,
 				'post_type' => $post->post_type,
 				'ability'   => 'leitvia/audit-site',
+				'kind'      => $kind,
 			)
 		);
 		foreach ( Status::refs( $post->post_content ) as $ref ) {
@@ -309,6 +315,37 @@ final class Read_Audit {
 					: sprintf( __( 'The content holds structured data of its own beside the graph of Leitvia Studio (%1$s, from %2$s). Two graphs for one page can contradict each other.', 'leitvia-studio' ), implode( ', ', $schema['types'] ), $schema['source'] ),
 				__( 'Remove the block with the script with leitvia/update-block (remove), and describe the page with leitvia/set-page-structure or leitvia/update-seo (schema_type) instead; real reviews of customers go into the rating block.', 'leitvia-studio' ),
 				$rating ? 'error' : 'warning'
+			);
+		}
+		$shown = null;
+		foreach ( self::foreign_schema( $post->post_content, $rendered ) as $block => $schema ) {
+			if ( ! $schema['questions'] ) {
+				continue;
+			}
+			// The text a visitor reads, scripts left out: the page as rendered, else the content.
+			if ( null === $shown ) {
+				$shown = is_post_publicly_viewable( $post ) ? Gateway\Content_Checks::render_post( $post ) : '';
+				$shown = self::plain( '' !== $shown ? $shown : do_blocks( $post->post_content ) );
+			}
+			$only = array_values( array_filter( $schema['questions'], static fn( string $question ): bool => '' !== self::plain( $question ) && ! str_contains( $shown, self::plain( $question ) ) ) );
+			if ( $only ) {
+				$findings[] = array( 'block' => $block ) + self::finding(
+					'leitvia/faq-schema',
+					/* translators: 1: source (block name and class of the script), 2: questions, separated by " / ". */
+					sprintf( __( 'The FAQ data in the content (from %1$s) names questions the page does not show: %2$s. Structured data has to match the visible text; search engines may drop the rich results of the site for it.', 'leitvia-studio' ), $schema['source'], implode( ' / ', $only ) ),
+					__( 'Remove the block with the script with leitvia/update-block (remove). Visible questions give the FAQ data themselves: as leitvia/faq, or as headings in a group with the block style faq.', 'leitvia-studio' ),
+					'error'
+				);
+			}
+		}
+		$asked = self::loose_questions( parse_blocks( $post->post_content ) );
+		if ( $asked >= self::LOOSE_QUESTIONS ) {
+			$findings[] = self::finding(
+				'leitvia/faq-headings',
+				/* translators: %d: number of headings. */
+				sprintf( _n( '%d heading asks a question outside an FAQ, so the page gives no FAQ data for it.', '%d headings ask questions outside an FAQ, so the page gives no FAQ data for them.', $asked, 'leitvia-studio' ), $asked ),
+				__( 'When the page answers them right below, give the group around the questions the block style faq with leitvia/update-block (attributes {"className": "is-style-faq"}; with a style of its own send both, such as "is-style-inverse is-style-faq"), or wrap them in a group with that style. The answers stay open. Leave headings that are no real questions of visitors as they are.', 'leitvia-studio' ),
+				'notice'
 			);
 		}
 		$lost = self::lost_characters( $post->post_title, $post->post_content );
@@ -1252,11 +1289,11 @@ final class Read_Audit {
 	 *
 	 * @param string                    $content Block markup.
 	 * @param array<string, mixed>|null $context Block context (postId, postType) to render dynamic blocks with, null for the saved markup only.
-	 * @return array<string, array{types: list<string>, source: string}>
+	 * @return array<string, array{types: list<string>, source: string, questions: list<string>}>
 	 */
 	public static function foreign_schema( string $content, ?array $context = null ): array {
-		$found = array();
-		$types = static function ( $data ) use ( &$types ): array {
+		$found     = array();
+		$types     = static function ( $data ) use ( &$types ): array {
 			if ( ! is_array( $data ) ) {
 				return array();
 			}
@@ -1266,7 +1303,17 @@ final class Read_Audit {
 			}
 			return array_values( array_unique( array_filter( $own, 'is_string' ) ) );
 		};
-		$walk  = static function ( array $blocks, string $prefix ) use ( &$walk, &$found, $types, $context ): void {
+		$questions = static function ( $data ) use ( &$questions ): array {
+			if ( ! is_array( $data ) ) {
+				return array();
+			}
+			$own = in_array( 'Question', (array) ( $data['@type'] ?? array() ), true ) && is_string( $data['name'] ?? null ) ? array( $data['name'] ) : array();
+			foreach ( $data as $value ) {
+				$own = array_merge( $own, $questions( $value ) );
+			}
+			return $own;
+		};
+		$walk      = static function ( array $blocks, string $prefix ) use ( &$walk, &$found, $types, $questions, $context ): void {
 			foreach ( Gateway\Block_Ids::blocks( $blocks ) as $index => $block ) {
 				$id               = '' !== Gateway\Block_Ids::id( $block ) ? Gateway\Block_Ids::id( $block ) : $prefix . $index;
 				[ $html, $inner ] = self::markup( $block, $context );
@@ -1276,9 +1323,11 @@ final class Read_Audit {
 						continue;
 					}
 					$class        = trim( (string) $tags->get_attribute( 'class' ) );
+					$data         = json_decode( $tags->get_modifiable_text(), true );
 					$found[ $id ] = array(
-						'types'  => array_values( array_unique( array_merge( $found[ $id ]['types'] ?? array(), $types( json_decode( $tags->get_modifiable_text(), true ) ) ) ) ),
-						'source' => trim( ( null !== $block['blockName'] ? (string) $block['blockName'] : 'core/freeform' ) . ( '' !== $class ? ' .' . $class : '' ) ),
+						'types'     => array_values( array_unique( array_merge( $found[ $id ]['types'] ?? array(), $types( $data ) ) ) ),
+						'source'    => trim( ( null !== $block['blockName'] ? (string) $block['blockName'] : 'core/freeform' ) . ( '' !== $class ? ' .' . $class : '' ) ),
+						'questions' => array_values( array_unique( array_merge( $found[ $id ]['questions'] ?? array(), $questions( $data ) ) ) ),
 					);
 				}
 				if ( $inner ) {
@@ -1288,6 +1337,37 @@ final class Read_Audit {
 		};
 		$walk( parse_blocks( $content ), 'p:' );
 		return $found;
+	}
+
+	/**
+	 * Text of HTML as a visitor reads it, for comparisons: without tags and scripts, entities decoded, spaces folded,
+	 * lower case.
+	 *
+	 * @param string $html HTML or text.
+	 */
+	private static function plain( string $html ): string {
+		return mb_strtolower( trim( (string) preg_replace( '/[\s\x{00A0}]+/u', ' ', html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ) );
+	}
+
+	/**
+	 * Headings that end with a question mark outside an FAQ (leitvia/faq, core/details, a group with the block style
+	 * faq), counted.
+	 *
+	 * @param array<int|string, array<string, mixed>> $blocks Parsed blocks.
+	 */
+	public static function loose_questions( array $blocks ): int {
+		$count = 0;
+		foreach ( $blocks as $block ) {
+			$name = (string) ( $block['blockName'] ?? '' );
+			if ( in_array( $name, array( 'leitvia/faq', 'core/details' ), true ) || \LeitviaStudio\Blocks\Faq::marked( $block ) ) {
+				continue;
+			}
+			if ( 'core/heading' === $name && str_ends_with( trim( wp_strip_all_tags( (string) $block['innerHTML'] ) ), '?' ) ) {
+				++$count;
+			}
+			$count += self::loose_questions( (array) ( $block['innerBlocks'] ?? array() ) );
+		}
+		return $count;
 	}
 
 	/**

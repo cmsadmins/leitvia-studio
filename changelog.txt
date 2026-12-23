@@ -1,6 +1,16 @@
-== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.74 ==
+== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.75 ==
 
 Newer versions are listed in readme.txt.
+
+= 1.3.75 =
+* New: leitvia/update-product sets the period of a sale and the stock status of a product.
+* New: The checks warn about images from other hosts and about sections visitors do not see, as the content their pattern shows is missing.
+* New: A YouTube address in a consent embed plays behind the consent without cookies.
+* Change: A section whose lists were set to content the site has shows on the front end.
+* Change: leitvia/add-media rejects HEIC and damaged images; a script in a title and an unreadable accent color are rejected.
+* Fix: Font weights, icon lines and the colors of dark bands stay when an agent writes the global styles.
+* Fix: Moving a page to the trash reports links to it in header, footer and menus, and values such as the email can be emptied.
+* Fix: The shop recipe uses placeholders for delivery times and other promises.
 
 = 1.3.74 =
 * New: A host that keeps a restore point before every write may let agents decide on their own packages (filter leitvia_studio_agent_decides); agents then also use their own Lab drafts on pages.

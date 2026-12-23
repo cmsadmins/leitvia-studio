@@ -51,6 +51,11 @@ final class Import {
 	public const SOURCE_META = '_leitvia_import_source';
 
 	/**
+	 * Option with the keep_absolute prefixes of every import: paths of a link plugin, never posts of the site.
+	 */
+	public const KEEP_ABSOLUTE_OPTION = 'leitvia_studio_keep_absolute';
+
+	/**
 	 * Most images one call loads.
 	 */
 	private const MAX_IMAGES = 30;
@@ -71,6 +76,25 @@ final class Import {
 	public const DOCUMENT_TYPES = array( 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.oasis.opendocument.text', 'application/vnd.oasis.opendocument.spreadsheet', 'application/vnd.oasis.opendocument.presentation' );
 
 	/**
+	 * Types of a video the import loads.
+	 */
+	public const VIDEO_TYPES = array( 'video/mp4', 'video/webm', 'video/ogg', 'video/quicktime' );
+
+	/**
+	 * Types a file of each kind of media() may have.
+	 */
+	private const KIND_TYPES = array(
+		'image' => self::IMAGE_TYPES,
+		'file'  => self::DOCUMENT_TYPES,
+		'video' => self::VIDEO_TYPES,
+	);
+
+	/**
+	 * IDs kept free above the next ID of the site for what an import writes before its post: images, packages.
+	 */
+	private const ID_RESERVE = 50;
+
+	/**
 	 * File extensions of such documents in a link.
 	 */
 	private const DOCUMENTS = '/\.(?:pdf|docx?|xlsx?|pptx?|odt|ods|odp)$/i';
@@ -82,6 +106,7 @@ final class Import {
 		'a'      => array(
 			'href'  => true,
 			'title' => true,
+			'rel'   => true,
 		),
 		'strong' => array(),
 		'b'      => array(),
@@ -97,6 +122,11 @@ final class Import {
 	);
 
 	/**
+	 * Tokens of rel a link keeps: what search engines and browsers read (partner links, user content, no opener).
+	 */
+	private const REL = array( 'sponsored', 'nofollow', 'ugc', 'noopener', 'noreferrer' );
+
+	/**
 	 * Elements that stay inside the text around them.
 	 */
 	private const INLINE_TAGS = array( 'a', 'abbr', 'b', 'big', 'br', 'cite', 'code', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var' );
@@ -104,7 +134,7 @@ final class Import {
 	/**
 	 * Elements that are no text of the page.
 	 */
-	private const FOREIGN = array( 'script', 'style', 'noscript', 'form', 'input', 'select', 'textarea', 'button', 'object', 'embed', 'svg', 'canvas', 'video', 'audio', 'template' );
+	private const FOREIGN = array( 'script', 'style', 'noscript', 'form', 'input', 'select', 'textarea', 'button', 'object', 'embed', 'svg', 'canvas', 'audio', 'template' );
 
 	/**
 	 * Shortcodes of the builders that are presentation only: spacing, icons, sharing buttons.
@@ -164,6 +194,20 @@ final class Import {
 	private int $deferred = 0;
 
 	/**
+	 * Images the dry run would load: neither in the library nor loaded.
+	 *
+	 * @var int
+	 */
+	private int $unloaded = 0;
+
+	/**
+	 * Count of img elements without an address (no src, no data-src), reported each and not counted as found.
+	 *
+	 * @var int
+	 */
+	private int $no_address = 0;
+
+	/**
 	 * Images of the content so far, for the place a report names.
 	 *
 	 * @var int
@@ -192,8 +236,9 @@ final class Import {
 	 * @param bool                  $fetch   Whether images are loaded into the library.
 	 * @param array<string, string> $images  Source attachment ID => image address, for image shortcodes.
 	 * @param bool                  $preview Whether images that are not loaded keep their source address (dry run).
+	 * @param string[]              $absolute Path prefixes on the source host whose links stay absolute (keep_absolute).
 	 */
-	public function __construct( private string $source, private array $hosts, private bool $fetch, private array $images = array(), private bool $preview = false ) {}
+	public function __construct( private string $source, private array $hosts, private bool $fetch, private array $images = array(), private bool $preview = false, private array $absolute = array() ) {}
 
 	/**
 	 * Registers the ability. Runs on leitvia_studio_init.
@@ -212,58 +257,66 @@ final class Import {
 					'input_schema'        => array(
 						'type'                 => 'object',
 						'properties'           => array(
-							'source'         => array(
+							'source'           => array(
 								'type'        => 'string',
 								'format'      => 'uri',
 								'maxLength'   => 2000,
 								'description' => __( 'Address of the post on the old site, http or https; the key that makes a second import update the same post.', 'leitvia-studio' ),
 							),
-							'post_type'      => $text( 40, __( 'post, page or a post type of the content model.', 'leitvia-studio' ) ),
-							'title'          => array(
+							'post_type'        => $text( 40, __( 'post, page or a post type of the content model.', 'leitvia-studio' ) ),
+							'title'            => array(
 								'type'        => 'string',
 								'minLength'   => 1,
 								'maxLength'   => 200,
 								'description' => __( 'Title of the post on the old site, without the name of the site.', 'leitvia-studio' ),
 							),
-							'content'        => $text( 500000, __( 'HTML of the post as the old site stores it, shortcodes included.', 'leitvia-studio' ) ),
-							'excerpt'        => $text( 1000 ),
-							'slug'           => array(
-								'type'    => 'string',
-								'pattern' => '^[a-z0-9-]+$',
+							'content'          => $text( 500000, __( 'HTML of the post as the old site stores it, shortcodes included.', 'leitvia-studio' ) ),
+							'excerpt'          => $text( 1000 ),
+							// As WordPress stores it (sanitize_title()), percent encoding included; without it the slug of source.
+							'slug'             => array(
+								'type'      => 'string',
+								'maxLength' => 200,
+								'pattern'   => '^(?:[a-z0-9_-]|%[0-9a-f]{2})+$',
 							),
-							'date'           => Content::date_schema(),
-							'status'         => array(
+							'date'             => Content::date_schema(),
+							'status'           => array(
 								'type' => 'string',
 								'enum' => array( 'draft', 'pending', 'publish' ),
 							),
-							'author'         => array(
+							'author'           => array(
 								'type'        => array( 'integer', 'string' ),
 								'description' => __( 'User ID, login or email of an existing user of this site; without a match the post belongs to the user who writes it and report.author says so.', 'leitvia-studio' ),
 							),
-							'author_name'    => array(
+							'author_name'      => array(
 								'type'        => 'string',
 								'minLength'   => 1,
 								'maxLength'   => 100,
 								'description' => __( 'Name of an author of the old site who has no account here, as the old site showed it: the post shows it as its author name and in its structured data (Person), and no user is created. Written on every import, so a second one can add or correct it; leitvia/update-content takes it too.', 'leitvia-studio' ),
 							),
-							'author_page'    => Content::author_page_schema(),
-							'parent'         => array(
+							'author_page'      => Content::author_page_schema(),
+							// Post ID on the old site, kept for a new post when free; no description, so no string for the catalogs.
+							'id'               => array(
 								'type'    => 'integer',
 								'minimum' => 1,
 							),
-							'parent_source'  => array(
+							'parent'           => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+							),
+							'parent_source'    => array(
 								'type'        => 'string',
 								'format'      => 'uri',
 								'maxLength'   => 2000,
 								'description' => __( 'Old address of the parent, imported before with leitvia/import-post or waiting in the open package with the same package key; instead of parent. Without such a parent the import is rejected, never placed at the top level. A second import with it moves the post under that parent.', 'leitvia-studio' ),
 							),
-							'terms'          => Content::terms_schema(),
-							'kind'           => array(
+							'terms'            => Content::terms_schema(),
+							'primary_category' => Content::primary_schema(),
+							'kind'             => array(
 								'type'        => 'string',
 								'enum'        => Build::PAGE_KINDS,
 								'description' => __( 'Kind of an imported page, such as imprint or privacy for a legal text, as leitvia/compose-page sets it. A legal kind keeps the page at suggest: the import waits in a change package for a person.', 'leitvia-studio' ),
 							),
-							'featured_image' => array(
+							'featured_image'   => array(
 								'type'                 => 'object',
 								'properties'           => array(
 									'url' => array(
@@ -277,7 +330,7 @@ final class Import {
 								'required'             => array( 'url' ),
 								'additionalProperties' => false,
 							),
-							'images'         => array(
+							'images'           => array(
 								'type'                 => 'object',
 								'additionalProperties' => array(
 									'type'      => 'string',
@@ -286,13 +339,33 @@ final class Import {
 								),
 								'description'          => __( 'Attachment ID on the old site => address of that image, for image shortcodes such as vc_single_image image="123".', 'leitvia-studio' ),
 							),
-							'media_hosts'    => array(
+							'media_hosts'      => array(
 								'type'        => 'array',
 								'maxItems'    => 5,
 								'items'       => $text( 253 ),
 								'description' => __( 'More hosts images may come from, such as the CDN of the old site.', 'leitvia-studio' ),
 							),
-							'seo'            => array(
+							'keep_absolute'    => array(
+								'type'        => 'array',
+								'maxItems'    => 20,
+								'items'       => array(
+									'type'      => 'string',
+									'maxLength' => 200,
+									'pattern'   => '^/[^\\s?#]*/$',
+								),
+								'description' => __( 'Path prefixes on the source host whose links stay absolute addresses of the old site instead of paths here, such as /go/ or /recommends/ of an affiliate plugin whose redirects do not exist on this site. Each starts and ends with /; a path matches when it starts with the prefix exactly, case included, so /go/ takes /go/kettle but not /go or /Go/. The import keeps them for the site, so leitvia/repair-links and leitvia/audit-site treat such paths as targets once the domain moves here.', 'leitvia-studio' ),
+							),
+							'strip'            => array(
+								'type'        => 'array',
+								'maxItems'    => 20,
+								'items'       => array(
+									'type'      => 'string',
+									'maxLength' => 100,
+									'pattern'   => '^[a-z0-9_-]+$',
+								),
+								'description' => __( 'CSS classes of insertions of an ad or another plugin in the HTML, such as ad-slot: every element with one of them goes with all its content before the conversion, and its images do not count. report.stripped counts the removed elements per class.', 'leitvia-studio' ),
+							),
+							'seo'              => array(
 								'type'                 => 'object',
 								'properties'           => array(
 									'title'       => $text( 200 ),
@@ -306,13 +379,13 @@ final class Import {
 								'additionalProperties' => false,
 								'description'          => __( 'SEO title and meta description of the old site, written as by leitvia/update-seo.', 'leitvia-studio' ),
 							),
-							'faq'            => array(
+							'faq'              => array(
 								'type'        => 'boolean',
 								'default'     => true,
 								'description' => __( 'Turns the FAQ part of the post into the block leitvia/faq with FAQPage structured data: after a heading such as FAQ or Frequently asked questions, each question as a heading one level below it or a paragraph in bold, its answer the paragraphs and lists up to the next question; report.faq counts the questions. false keeps headings and paragraphs.', 'leitvia-studio' ),
 							),
-							'dry_run'        => array( 'type' => 'boolean' ),
-							'package'        => array(
+							'dry_run'          => array( 'type' => 'boolean' ),
+							'package'          => array(
 								'type'        => 'string',
 								'maxLength'   => 64,
 								'description' => __( 'Key of the task: every import of a migration with the same key goes into one change package.', 'leitvia-studio' ),
@@ -356,8 +429,12 @@ final class Import {
 		}
 		$dry   = ! empty( $input['dry_run'] );
 		$hosts = array_values( array_unique( array_merge( array( $host ), array_map( 'strtolower', array_map( 'strval', (array) ( $input['media_hosts'] ?? array() ) ) ) ) ) );
-		$self  = new self( $source, $hosts, ! $dry && current_user_can( 'upload_files' ), array_map( 'strval', (array) ( $input['images'] ?? array() ) ), $dry );
-		$html  = (string) ( $input['content'] ?? '' );
+		$self  = new self( $source, $hosts, ! $dry && current_user_can( 'upload_files' ), array_map( 'strval', (array) ( $input['images'] ?? array() ) ), $dry, array_map( 'strval', (array) ( $input['keep_absolute'] ?? array() ) ) );
+		if ( ! $dry && ! empty( $input['keep_absolute'] ) ) {
+			// Kept for the site: once the domain moves here, repair-links and the audit leave these paths alone.
+			update_option( self::KEEP_ABSOLUTE_OPTION, array_slice( array_values( array_unique( array_merge( self::kept_absolute(), array_map( 'strval', (array) $input['keep_absolute'] ) ) ) ), 0, 50 ), false );
+		}
+		$html = $self->strip( (string) ( $input['content'] ?? '' ), array_values( array_unique( array_map( 'strval', (array) ( $input['strip'] ?? array() ) ) ) ) );
 		/**
 		 * Filters the block markup of imported HTML before Studio converts it; null lets Studio convert.
 		 *
@@ -374,13 +451,38 @@ final class Import {
 			'placed' => substr_count( $content, '<!-- wp:image ' ),
 		);
 
-		$lost = $self->report['images']['found'] - $self->report['images']['placed'] - count( array_filter( $self->report['unmapped'], static fn( array $entry ): bool => 'image' === $entry['kind'] ) );
+		// An img without an address is no image found: its own entry in unmapped says so.
+		$lost = $self->report['images']['found'] - $self->report['images']['placed'] - count( array_filter( $self->report['unmapped'], static fn( array $entry ): bool => 'image' === $entry['kind'] ) ) + $self->no_address;
 		if ( $lost > 0 && ! $self->deferred ) {
 			/* translators: %d: number of images. */
 			$self->unmapped( 'image', 'img', sprintf( _n( '%d image of the source is not in the result.', '%d images of the source are not in the result.', $lost, 'leitvia-studio' ), $lost ) );
 		}
 		$found = self::find( $source );
 		$kind  = (string) ( $input['kind'] ?? '' );
+		// The ID of the old site is kept on create when it is free; the code is fixed, the report never needs a translation.
+		$keep = 0;
+		if ( isset( $input['id'] ) ) {
+			$want = (int) $input['id'];
+			$why  = match ( true ) {
+				(bool) $found            => 'update',
+				$want < 1                => 'invalid',
+				(bool) get_post( $want ) => 'taken',
+				default                  => '',
+			};
+			$keep               = '' === $why ? $want : 0;
+			$self->report['id'] = array(
+				'requested' => $want,
+				'kept'      => '' === $why,
+				'reason'    => $why,
+			);
+			// The images of this import and other writes take IDs from the next one up before the post is written (in a
+			// package only when it is applied), so an ID just above it may be gone by then. One below it stays free.
+			$next = self::next_id();
+			if ( $keep && $next > 0 && $want >= $next && $want <= $next + $self->unloaded + $self->deferred + self::ID_RESERVE ) {
+				/* translators: %d: next ID of the site. */
+				$self->report['id']['warning'] = sprintf( __( 'The ID is close above the next ID of the site (%d): images and other writes may take it before this post is written, and the post then gets another ID. Apply the posts with such IDs alone and first.', 'leitvia-studio' ), $next );
+			}
+		}
 		// The dry run refuses what the import would refuse: a kind on another type than page, a type agents may not create.
 		$invalid = match ( true ) {
 			'' !== $kind && 'page' !== ( $input['post_type'] ?? '' ) => Rejection::make( 'leitvia_invalid_input', __( 'Only pages have a kind.', 'leitvia-studio' ), 422, 'kind', array( 'post' => 0 ), '', 'never' ),
@@ -390,7 +492,7 @@ final class Import {
 		if ( $invalid ) {
 			return Abilities::run( self::NAME, static fn() => $invalid, $input );
 		}
-		$write = array_intersect_key( $input, array_flip( array( 'title', 'excerpt', 'date', 'terms', 'package' ) ) );
+		$write = array_intersect_key( $input, array_flip( array( 'title', 'excerpt', 'date', 'terms', 'primary_category', 'package' ) ) );
 		if ( '' !== trim( $content ) ) {
 			$write['content'] = $content;
 		}
@@ -476,7 +578,7 @@ final class Import {
 					array(
 						'post_type' => (string) ( $input['post_type'] ?? '' ),
 						'kind'      => $kind,
-						'slug'      => (string) ( $input['slug'] ?? '' ),
+						'slug'      => sanitize_title( (string) ( $input['slug'] ?? basename( (string) wp_parse_url( $source, PHP_URL_PATH ) ) ) ),
 						'status'    => (string) ( $input['status'] ?? '' ),
 						'parent'    => $parent,
 					)
@@ -484,10 +586,13 @@ final class Import {
 			);
 			if ( is_array( $parts ) ) {
 				$inner           = $parts['change'];
-				$parts['change'] = static function ( array $state ) use ( $inner, $source ) {
+				$parts['change'] = static function ( array $state ) use ( $inner, $source, $keep ) {
 					$state = $inner( $state );
 					if ( is_array( $state ) ) {
 						$state['meta_input'] = array( self::SOURCE_META => $source ) + (array) ( $state['meta_input'] ?? array() );
+						if ( $keep ) {
+							$state['import_id'] = $keep; // wp_insert_post writes the post under this ID.
+						}
 					}
 					return $state;
 				};
@@ -528,7 +633,30 @@ final class Import {
 				$input
 			);
 		}
-		return Abilities::execute_write( self::NAME, static fn() => $parts, $input );
+		$result = Abilities::execute_write( self::NAME, static fn() => $parts, $input );
+		// Files this call loaded stay in the library when the write is refused: the data names them for a cleanup.
+		$loaded = array_column( wp_list_filter( $self->report['media'], array( 'reused' => false ) ), 'id' );
+		if ( is_wp_error( $result ) && $loaded ) {
+			$result->add_data( array( 'media' => $loaded ) + (array) $result->get_error_data() );
+		}
+		return $result;
+	}
+
+	/**
+	 * The next ID the posts table gives: the higher of its auto increment and the highest ID plus one, as the auto
+	 * increment some databases report is cached and others (SQLite) have no information_schema. 0 when not even the
+	 * highest ID reads, so no warning guesses.
+	 */
+	private static function next_id(): int {
+		global $wpdb;
+		$max = $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->posts}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One read per import with id.
+		if ( null === $max && '' !== $wpdb->last_error ) {
+			return 0;
+		}
+		$quiet = $wpdb->suppress_errors();
+		$auto  = $wpdb->get_var( $wpdb->prepare( 'SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $wpdb->posts ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One read per import with id.
+		$wpdb->suppress_errors( $quiet );
+		return max( (int) $max + 1, (int) $auto );
 	}
 
 	/**
@@ -659,6 +787,30 @@ final class Import {
 	}
 
 	/**
+	 * The keep_absolute prefixes imports recorded for the site.
+	 *
+	 * @return string[]
+	 */
+	public static function kept_absolute(): array {
+		return array_values( array_filter( array_map( 'strval', (array) get_option( self::KEEP_ABSOLUTE_OPTION, array() ) ) ) );
+	}
+
+	/**
+	 * Whether a path (with or without the slashes around it) lies below a keep_absolute prefix an import recorded.
+	 *
+	 * @param string $path Path of a link, relative to home.
+	 */
+	public static function kept_path( string $path ): bool {
+		$path = '/' . trim( $path, '/' ) . '/';
+		foreach ( self::kept_absolute() as $prefix ) {
+			if ( str_starts_with( $path, $prefix ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Lower-case host of an http or https address, '' otherwise.
 	 *
 	 * @param string $url Address.
@@ -675,6 +827,77 @@ final class Import {
 	 */
 	public function report(): array {
 		return $this->report;
+	}
+
+	/**
+	 * HTML without the elements that carry one of the classes, with all their content: insertions of an ad or another
+	 * plugin in content.rendered. report.stripped counts the removed elements per class; HTML without a match stays as
+	 * it was, HTML with one comes back as equivalent HTML with its entities as they were.
+	 *
+	 * @param string   $html    HTML of the source.
+	 * @param string[] $classes Class names.
+	 */
+	public function strip( string $html, array $classes ): string {
+		if ( ! $classes ) {
+			return $html;
+		}
+		$this->report['stripped'] = array_fill_keys( $classes, 0 );
+		if ( ! array_filter( $classes, static fn( string $c ): bool => str_contains( $html, $c ) ) ) {
+			return $html;
+		}
+		$doc      = new \DOMDocument();
+		$internal = libxml_use_internal_errors( true );
+		$amp      = '__lv' . wp_generate_password( 12, false ) . '__';
+		// Every & stands in for itself through the DOM, so entities (&nbsp;, &amp;) come back as they were, never as characters.
+		$doc->loadHTML( '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>' . str_replace( '&', $amp, $html ) . '</body></html>', LIBXML_NONET );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $internal );
+		$body = $doc->getElementsByTagName( 'body' )->item( 0 );
+		if ( ! $body ) {
+			return $html;
+		}
+		$removed = 0;
+		foreach ( iterator_to_array( $body->getElementsByTagName( '*' ) ) as $el ) {
+			$hit = array_values( array_intersect( $classes, self::classes( $el ) ) );
+			// An element inside one removed before went with it.
+			$up = $el->parentNode;
+			while ( $up && $up !== $body ) {
+				$up = $up->parentNode;
+			}
+			if ( ! $hit || ! $up ) {
+				continue;
+			}
+			$el->parentNode?->removeChild( $el );
+			++$this->report['stripped'][ $hit[0] ];
+			++$removed;
+		}
+		if ( ! $removed ) {
+			return $html;
+		}
+		$out = '';
+		foreach ( iterator_to_array( $body->childNodes ) as $node ) {
+			$out .= (string) $doc->saveHTML( $node );
+		}
+		return str_replace( $amp, '&', $out );
+	}
+
+	/**
+	 * Class names of an element.
+	 *
+	 * @param \DOMElement $el Element.
+	 * @return string[]
+	 */
+	private static function classes( \DOMElement $el ): array {
+		return array_values( array_filter( (array) preg_split( '/\s+/', trim( $el->getAttribute( 'class' ) ) ) ) );
+	}
+
+	/**
+	 * The tokens of rel a link keeps (REL), lower case, each once; '' for none.
+	 *
+	 * @param string $rel Value of rel.
+	 */
+	private static function rel( string $rel ): string {
+		return implode( ' ', array_values( array_unique( array_intersect( (array) preg_split( '/\s+/', strtolower( trim( $rel ) ) ), self::REL ) ) ) );
 	}
 
 	/**
@@ -1075,8 +1298,17 @@ final class Import {
 		if ( $el->hasAttribute( 'data-lv-embed' ) ) {
 			return $this->embed( $el->getAttribute( 'data-lv-embed' ) );
 		}
+		if ( 'video' === $tag ) {
+			return $this->video( $el, '' );
+		}
 		if ( in_array( $tag, self::FOREIGN, true ) ) {
 			return $this->unmapped( 'element', $tag, (string) $el->textContent );
+		}
+		if ( 'div' === $tag && in_array( 'wp-block-buttons', self::classes( $el ), true ) ) {
+			$buttons = $this->rendered_buttons( $el );
+			if ( '' !== $buttons ) {
+				return $buttons;
+			}
 		}
 		// A gallery of the block editor, of the classic editor or a figure with several images stays a gallery.
 		if ( ( 'figure' === $tag || preg_match( '/(?:^|\s)(?:wp-block-)?gallery(?:\s|$)/', $el->getAttribute( 'class' ) ) ) && $el->getElementsByTagName( 'img' )->length > 1 ) {
@@ -1097,7 +1329,7 @@ final class Import {
 	}
 
 	/**
-	 * A paragraph; images in it follow as image blocks.
+	 * A paragraph; images and videos in it (wpautop() wraps a video of classic content in one) follow as their blocks.
 	 *
 	 * @param \DOMElement $el Paragraph.
 	 */
@@ -1110,6 +1342,9 @@ final class Import {
 		foreach ( iterator_to_array( $el->getElementsByTagName( 'img' ) ) as $img ) {
 			$link     = $img->parentNode instanceof \DOMElement && 'a' === strtolower( $img->parentNode->tagName ) ? $img->parentNode->getAttribute( 'href' ) : '';
 			$blocks[] = $this->image_element( $img, '', $link );
+		}
+		foreach ( iterator_to_array( $el->getElementsByTagName( 'video' ) ) as $video ) {
+			$blocks[] = $this->video( $video, '' );
 		}
 		return implode( "\n\n", array_filter( $blocks ) );
 	}
@@ -1237,14 +1472,18 @@ final class Import {
 	}
 
 	/**
-	 * A figure: an image with its caption, a table or an embed.
+	 * A figure: an image or a video with its caption, a table or an embed.
 	 *
 	 * @param \DOMElement $el figure.
 	 */
 	private function figure( \DOMElement $el ): string {
 		$caption = $el->getElementsByTagName( 'figcaption' )->item( 0 );
 		$text    = $caption ? $this->inline( $caption ) : '';
-		$img     = $el->getElementsByTagName( 'img' )->item( 0 );
+		$video   = $el->getElementsByTagName( 'video' )->item( 0 );
+		if ( $video ) {
+			return $this->video( $video, $text );
+		}
+		$img = $el->getElementsByTagName( 'img' )->item( 0 );
 		if ( $img ) {
 			$link = $img->parentNode instanceof \DOMElement && 'a' === strtolower( $img->parentNode->tagName ) ? $img->parentNode->getAttribute( 'href' ) : '';
 			return $this->image_element( $img, $text, $link );
@@ -1255,6 +1494,31 @@ final class Import {
 		}
 		$frame = $el->getElementsByTagName( 'iframe' )->item( 0 );
 		return $frame ? $this->embed( $frame->getAttribute( 'src' ) ) : $this->children( $el );
+	}
+
+	/**
+	 * A video block of a video element (src, else its first source), the file loaded into the library as an image is;
+	 * without it the video is in report.unmapped with its address.
+	 *
+	 * @param \DOMElement $video   video.
+	 * @param string      $caption Caption, inline HTML.
+	 */
+	private function video( \DOMElement $video, string $caption ): string {
+		$src    = trim( $video->getAttribute( 'src' ) );
+		$source = $video->getElementsByTagName( 'source' )->item( 0 );
+		$src    = '' === $src && $source ? trim( $source->getAttribute( 'src' ) ) : $src;
+		if ( '' === $src ) {
+			return $this->unmapped( 'video', 'video', __( 'Video without an address (no src).', 'leitvia-studio' ) );
+		}
+		$file = $this->media( $src, '', 'video' );
+		if ( ! $file && ! $this->preview ) {
+			return '';
+		}
+		return self::block(
+			'video',
+			$file ? array( 'id' => $file['id'] ) : array(),
+			sprintf( '<figure class="wp-block-video"><video controls src="%1$s"></video>%2$s</figure>', esc_url( $file ? $file['url'] : $src ), '' === $caption ? '' : '<figcaption class="wp-element-caption">' . $caption . '</figcaption>' )
+		);
 	}
 
 	/**
@@ -1301,7 +1565,8 @@ final class Import {
 			$src = ( '' === $src || str_starts_with( $src, 'data:' ) ) && '' !== trim( $img->getAttribute( $lazy ) ) ? trim( $img->getAttribute( $lazy ) ) : $src;
 		}
 		if ( '' === $src ) {
-			return '';
+			++$this->no_address;
+			return $this->unmapped( 'image', 'img', __( 'Image without an address (no src or data-src).', 'leitvia-studio' ) );
 		}
 		$alt = $img->hasAttribute( 'alt' ) ? trim( $img->getAttribute( 'alt' ) ) : null;
 		// A file name is no alt text; the check of Studio refuses it.
@@ -1316,7 +1581,15 @@ final class Import {
 		if ( '' === $alt ) {
 			$this->report['missing_alt'][] = $image['url'];
 		}
-		$link = $this->local( $link );
+		// The nearest a around the image (a > picture > img too) gives its link and its rel tokens, as a text link keeps
+		// them (core/image reads rel from figure > a).
+		$a = $img->parentNode;
+		while ( $a instanceof \DOMElement && 'a' !== strtolower( $a->tagName ) ) {
+			$a = $a->parentNode;
+		}
+		$a    = $a instanceof \DOMElement ? $a : null;
+		$link = $this->local( '' === $link && $a ? $a->getAttribute( 'href' ) : $link );
+		$rel  = '' !== $link && $a ? self::rel( $a->getAttribute( 'rel' ) ) : '';
 		// A linked image without alt text is a link without text (WCAG 2.4.4): the image comes without its link, and the
 		// report names the place and what to do, instead of the whole import failing on the check.
 		++$this->image_count;
@@ -1341,7 +1614,7 @@ final class Import {
 			$attrs,
 			sprintf(
 				'<figure class="wp-block-image size-full">%1$s%2$s</figure>',
-				'' === $link ? $img : '<a href="' . esc_url( $link ) . '">' . $img . '</a>',
+				'' === $link ? $img : '<a href="' . esc_url( $link ) . '"' . ( '' === $rel ? '' : ' rel="' . esc_attr( $rel ) . '"' ) . '>' . $img . '</a>',
 				'' === $caption ? '' : '<figcaption class="wp-element-caption">' . $caption . '</figcaption>'
 			)
 		);
@@ -1413,6 +1686,59 @@ final class Import {
 		$href = $this->local( $a->getAttribute( 'href' ) );
 		$text = esc_html( trim( (string) $a->textContent ) );
 		return self::block( 'buttons', array(), '<div class="wp-block-buttons">' . self::block( 'button', array(), '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="' . esc_url( $href ) . '">' . $text . '</a></div>' ) . '</div>' );
+	}
+
+	/**
+	 * Rendered core buttons (div.wp-block-buttons > div.wp-block-button > a.wp-block-button__link) as core/buttons:
+	 * each button with its address, text, rel and the classes of its wrapper (styles that exist here only), the
+	 * justification of the group as its layout. '' when the group holds no button with an address.
+	 *
+	 * @param \DOMElement $el div.wp-block-buttons.
+	 */
+	private function rendered_buttons( \DOMElement $el ): string {
+		$inner = '';
+		foreach ( iterator_to_array( $el->getElementsByTagName( 'div' ) ) as $div ) {
+			$classes = self::classes( $div );
+			if ( ! in_array( 'wp-block-button', $classes, true ) ) {
+				continue;
+			}
+			$a = null;
+			foreach ( iterator_to_array( $div->getElementsByTagName( 'a' ) ) as $link ) {
+				$a = $a ?? ( in_array( 'wp-block-button__link', self::classes( $link ), true ) ? $link : null );
+			}
+			$text = $a ? $this->inline( $a ) : '';
+			$href = $a ? $this->local( $a->getAttribute( 'href' ) ) : '';
+			if ( '' === $text || '' === $href ) {
+				$this->unmapped( 'element', 'a', (string) $div->textContent );
+				continue;
+			}
+			$rel    = self::rel( $a->getAttribute( 'rel' ) );
+			$class  = implode(
+				' ',
+				array_map(
+					'sanitize_html_class',
+					array_filter(
+						$classes,
+						static fn( string $c ): bool => ! in_array( $c, array( 'wp-block-button', 'wp-element-button' ), true ) && ( ! str_starts_with( $c, 'is-style-' ) || in_array( $c, array( 'is-style-outline', 'is-style-fill' ), true ) || \WP_Block_Styles_Registry::get_instance()->is_registered( 'core/button', substr( $c, 9 ) ) )
+					)
+				)
+			);
+			$inner .= self::block( 'button', '' === $class ? array() : array( 'className' => $class ), '<div class="wp-block-button' . ( '' === $class ? '' : ' ' . esc_attr( $class ) ) . '"><a class="wp-block-button__link wp-element-button" href="' . esc_url( $href ) . '"' . ( '' === $rel ? '' : ' rel="' . esc_attr( $rel ) . '"' ) . '>' . $text . '</a></div>' );
+		}
+		if ( '' === $inner ) {
+			return '';
+		}
+		$justify = preg_match( '/(?:^|\s)is-content-justification-(left|center|right|space-between)(?:\s|$)/', $el->getAttribute( 'class' ), $m ) ? $m[1] : '';
+		return self::block(
+			'buttons',
+			'' === $justify ? array() : array(
+				'layout' => array(
+					'type'           => 'flex',
+					'justifyContent' => $justify,
+				),
+			),
+			'<div class="wp-block-buttons">' . $inner . '</div>'
+		);
 	}
 
 	/**
@@ -1488,6 +1814,13 @@ final class Import {
 				if ( $path !== $href ) {
 					$tags->set_attribute( 'href', $path );
 				}
+				// Partner and user links keep what they say about themselves; any other token of rel goes.
+				$rel = self::rel( (string) $tags->get_attribute( 'rel' ) );
+				if ( '' === $rel ) {
+					$tags->remove_attribute( 'rel' );
+				} else {
+					$tags->set_attribute( 'rel', $rel );
+				}
 			}
 			$html = $tags->get_updated_html();
 		}
@@ -1505,12 +1838,18 @@ final class Import {
 			return $href;
 		}
 		$parts = (array) wp_parse_url( $href );
+		// Redirect paths of an affiliate plugin (/go/, /recommends/) do not exist here: such links keep the old address.
+		foreach ( $this->absolute as $prefix ) {
+			if ( str_starts_with( (string) ( $parts['path'] ?? '' ), $prefix ) ) {
+				return $href;
+			}
+		}
 		++$this->report['links'];
 		// A file of the old site in the library (a PDF, an image) may sit at another path here: the link follows it. A
 		// document of the old site comes into the library with the post.
 		$path = (string) ( $parts['path'] ?? '' );
 		$file = preg_match( '/\.[a-z0-9]{2,5}$/i', $path ) ? self::find( (string) strtok( $href, '#' ), 'attachment' ) : 0;
-		$file = ! $file && preg_match( self::DOCUMENTS, $path ) ? (int) ( $this->media( (string) strtok( $href, '#' ), '', true )['id'] ?? 0 ) : $file;
+		$file = ! $file && preg_match( self::DOCUMENTS, $path ) ? (int) ( $this->media( (string) strtok( $href, '#' ), '', 'file' )['id'] ?? 0 ) : $file;
 		if ( $file ) {
 			return (string) wp_parse_url( (string) wp_get_attachment_url( $file ), PHP_URL_PATH );
 		}
@@ -1518,14 +1857,15 @@ final class Import {
 	}
 
 	/**
-	 * Images of the source HTML, counted before the conversion: img elements outside code and scripts, and the
-	 * attachment IDs of image and gallery shortcodes, nested ones (lists, galleries, columns) included.
+	 * Images of the source HTML, counted before the conversion: img elements with an address (src or data-src, also of a
+	 * lazy-load plugin) outside code and scripts, and the attachment IDs of image and gallery shortcodes, nested ones
+	 * (lists, galleries, columns) included.
 	 *
 	 * @param string $html HTML of the source.
 	 */
 	public static function count_images( string $html ): int {
 		$html  = (string) preg_replace( '#<(script|noscript|template|style|pre|code)\b[^>]*>.*?</\1\s*>#is', '', $html );
-		$count = (int) preg_match_all( '/<img\b/i', $html );
+		$count = (int) preg_match_all( '/<img\b(?=[^>]*\s(?:src|data-src|data-lazy-src|data-orig-file)\s*=\s*(?:"\s*[^"\s]|\'\s*[^\'\s]|[^\s"\'>]))/i', $html );
 		preg_match_all( '/' . get_shortcode_regex( array( 'vc_single_image', 'us_image', 'vc_gallery', 'us_gallery', 'vc_images_carousel', 'gallery' ) ) . '/s', $html, $found, PREG_SET_ORDER );
 		foreach ( $found as $m ) {
 			if ( '[' === $m[1] && ']' === $m[6] ) {
@@ -1538,21 +1878,24 @@ final class Import {
 	}
 
 	/**
-	 * Loads an image (or, with $document, a PDF or office document) of an allowed host into the media library once;
-	 * null when it is not allowed or fails, with the reason in the report. A file imported before is reused. The
+	 * Loads an image (or a PDF or office document a link names, or a video) of an allowed host into the media library
+	 * once; null when it is not allowed or fails, with the reason in the report. A file imported before is reused. The
 	 * original is tried first, without the size suffix of WordPress (-1024x683). An add-on may load the file itself
 	 * (filter leitvia_studio_import_file), for example at the path it had on the old site.
 	 *
-	 * @param string $src      Address, absolute or relative to the source.
-	 * @param string $alt      Alt text for a new image.
-	 * @param bool   $document Whether the file is a document a link names.
+	 * @param string $src  Address, absolute or relative to the source.
+	 * @param string $alt  Alt text of the source for the image, new or reused.
+	 * @param string $kind image, file (a document) or video.
 	 * @return array{id: int, url: string}|null
 	 */
-	public function media( string $src, string $alt, bool $document = false ): ?array {
-		$kind = $document ? 'file' : 'image';
-		$tag  = $document ? 'a' : 'img';
-		$url  = html_entity_decode( trim( $src ), ENT_QUOTES, 'UTF-8' );
-		$url  = str_starts_with( $url, '//' ) ? 'https:' . $url : $url;
+	public function media( string $src, string $alt, string $kind = 'image' ): ?array {
+		$tag = array(
+			'image' => 'img',
+			'file'  => 'a',
+			'video' => 'video',
+		)[ $kind ];
+		$url = html_entity_decode( trim( $src ), ENT_QUOTES, 'UTF-8' );
+		$url = str_starts_with( $url, '//' ) ? 'https:' . $url : $url;
 		if ( str_starts_with( $url, '/' ) ) {
 			$parts = (array) wp_parse_url( $this->source );
 			$url   = (string) ( $parts['scheme'] ?? 'https' ) . '://' . (string) ( $parts['host'] ?? '' ) . $url;
@@ -1566,10 +1909,11 @@ final class Import {
 		$found = self::find( $url, 'attachment' );
 		$found = $found ? $found : ( $original !== $url ? self::find( $original, 'attachment' ) : 0 );
 		if ( $found ) {
-			return $this->loaded_file( $url, $found, true, '' );
+			return $this->loaded_file( $url, $found, true, $alt );
 		}
 		if ( ! $this->fetch ) {
 			if ( $this->preview ) {
+				++$this->unloaded;
 				return null;
 			}
 			$this->unmapped( $kind, $tag, $url . ' ' . __( '(your user may not upload files)', 'leitvia-studio' ) );
@@ -1606,10 +1950,14 @@ final class Import {
 			}
 			$name = sanitize_file_name( wp_basename( (string) wp_parse_url( $candidate, PHP_URL_PATH ) ) );
 			$type = wp_check_filetype_and_ext( $tmp, $name );
-			$max  = $document ? wp_max_upload_size() : self::MAX_BYTES;
-			if ( '' === $name || (int) filesize( $tmp ) > $max || ! in_array( $type['type'], $document ? self::DOCUMENT_TYPES : self::IMAGE_TYPES, true ) ) {
+			$max  = 'image' === $kind ? self::MAX_BYTES : wp_max_upload_size();
+			if ( '' === $name || (int) filesize( $tmp ) > $max || ! in_array( $type['type'], self::KIND_TYPES[ $kind ], true ) ) {
 				wp_delete_file( $tmp );
-				$error = $document ? __( 'no PDF or office document of an allowed size whose content fits its name', 'leitvia-studio' ) : __( 'no image up to 5 MB in JPEG, PNG, GIF, WebP or AVIF', 'leitvia-studio' );
+				$error = array(
+					'image' => __( 'no image up to 5 MB in JPEG, PNG, GIF, WebP or AVIF', 'leitvia-studio' ),
+					'file'  => __( 'no PDF or office document of an allowed size whose content fits its name', 'leitvia-studio' ),
+					'video' => __( 'no video of an allowed size in MP4, WebM, Ogg or QuickTime', 'leitvia-studio' ),
+				)[ $kind ];
 				continue;
 			}
 			// As Packages::promote_file(): core writes uploads with PHP (wp_upload_bits()), whatever FS_METHOD says.
@@ -1648,7 +1996,8 @@ final class Import {
 	}
 
 	/**
-	 * A file of the library for the import, noted in report.media; a new image takes the alt text when it has none.
+	 * A file of the library for the import, noted in report.media; an image takes the alt text the import sends, also
+	 * one loaded before (the dry run changes nothing).
 	 *
 	 * @param string $url    Old address.
 	 * @param int    $id     Attachment ID.
@@ -1657,8 +2006,17 @@ final class Import {
 	 * @return array{id: int, url: string}
 	 */
 	private function loaded_file( string $url, int $id, bool $reused, string $alt ): array {
-		if ( ! $reused && '' !== $alt && '' === (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) ) {
-			update_post_meta( $id, '_wp_attachment_image_alt', $alt );
+		$alt = sanitize_text_field( $alt );
+		if ( ! $this->preview && '' !== $alt && (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) !== $alt ) {
+			// An attachment the user may not edit keeps its alt text; report.alt_kept names it.
+			if ( $reused && ! current_user_can( 'edit_post', $id ) ) {
+				$this->report['alt_kept'][] = array(
+					'id'  => $id,
+					'alt' => $alt,
+				);
+			} else {
+				update_post_meta( $id, '_wp_attachment_image_alt', $alt );
+			}
 		}
 		$this->report['media'][] = array(
 			'url'    => $url,
@@ -1679,7 +2037,8 @@ final class Import {
 	 * @param string               $html  Saved HTML.
 	 */
 	private static function block( string $name, array $attrs, string $html ): string {
-		$json = $attrs ? ' ' . wp_json_encode( $attrs, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) : '';
+		// As core writes them: -- in a class name (BEM) would otherwise end the block comment.
+		$json = $attrs ? ' ' . serialize_block_attributes( $attrs ) : '';
 		return '<!-- wp:' . $name . $json . ' -->' . $html . '<!-- /wp:' . $name . ' -->';
 	}
 }

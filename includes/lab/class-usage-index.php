@@ -275,6 +275,55 @@ final class Usage_Index {
 	}
 
 	/**
+	 * Every pattern reference that a post of an indexed type (any status but trash) or a template of the active theme
+	 * uses, for the filter used or unused of the Lab.
+	 *
+	 * @return array<string, true>
+	 */
+	public static function used_refs(): array {
+		global $wpdb;
+		$types = self::types();
+		$refs  = $types ? (array) $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One indexed read for a filter of the Lab.
+			$wpdb->prepare(
+				'SELECT DISTINCT m.meta_value FROM %i m INNER JOIN %i p ON p.ID = m.post_id WHERE m.meta_key = %s AND p.post_type IN (' . implode( ',', array_fill( 0, count( $types ), '%s' ) ) . ") AND p.post_status NOT IN ('trash', 'auto-draft', 'inherit')", // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders built per type.
+				array_merge( array( $wpdb->postmeta, $wpdb->posts, self::META ), $types )
+			)
+		) : array();
+		foreach ( self::theme_files() as $file ) {
+			$refs = array_merge( $refs, $file['refs'] );
+		}
+		return array_fill_keys( array_map( 'strval', $refs ), true );
+	}
+
+	/**
+	 * Whether anything uses a pattern, whoever may read it: the IDs of the posts of every indexed type and status but
+	 * trash, plus 0 when a template of the active theme does. For decisions that must not miss a use (trash, delete).
+	 *
+	 * @param string $ref Pattern reference.
+	 * @return list<int>
+	 */
+	public static function in_use( string $ref ): array {
+		global $wpdb;
+		$types = self::types();
+		$ids   = $types ? array_map(
+			'intval',
+			(array) $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One indexed lookup before a pattern is removed.
+				$wpdb->prepare(
+					'SELECT DISTINCT p.ID FROM %i m INNER JOIN %i p ON p.ID = m.post_id WHERE m.meta_key = %s AND m.meta_value = %s AND p.post_type IN (' . implode( ',', array_fill( 0, count( $types ), '%s' ) ) . ") AND p.post_status NOT IN ('trash', 'auto-draft', 'inherit') ORDER BY p.ID LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders built per type.
+					array_merge( array( $wpdb->postmeta, $wpdb->posts, self::META, $ref ), $types, array( self::LIMIT ) )
+				)
+			)
+		) : array();
+		foreach ( self::theme_files() as $file ) {
+			if ( in_array( $ref, $file['refs'], true ) ) {
+				$ids[] = 0;
+				break;
+			}
+		}
+		return array_values( $ids );
+	}
+
+	/**
 	 * Address of a post for a person who checks it: the permalink when it is published, else its preview; with the
 	 * anchor of a section when one is given.
 	 *

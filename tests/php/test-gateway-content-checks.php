@@ -519,6 +519,33 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A vague link text in a legal text (page kind imprint, privacy, terms or withdrawal) is a warning, so the wording
+	 * of the text can stay; elsewhere it is an error. The pipeline reads the kind of the page.
+	 */
+	public function test_vague_link_in_legal_text_warns(): void {
+		$content = '<!-- wp:paragraph --><p>Details <a href="https://example.org/">here</a>.</p><!-- /wp:paragraph -->';
+		$context = array(
+			'post'      => 0,
+			'post_type' => 'page',
+		);
+		$this->assertSame( array( 'error' ), array_column( Content_Checks::link_text( $content, $context ), 'severity' ) );
+		$this->assertSame( array( 'warning' ), array_column( Content_Checks::link_text( $content, $context + array( 'kind' => 'privacy' ) ), 'severity' ) );
+
+		$page   = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_status'  => 'draft',
+				'post_content' => self::fixture( 'headings-good' ),
+				'meta_input'   => array( '_leitvia_page_kind' => 'privacy' ),
+			)
+		);
+		$change = static fn( array $state ): array => array( 'post_content' => $content ) + $state;
+		$result = Pipeline::run( new Operation( 'leitvia/test-write', 'content', array( 'post' => $page ), Hashes::document( $page ), $change ) );
+		$this->assertNotWPError( $result );
+		$this->assertSame( 'package', $result['mode'], 'a legal text waits for a person' );
+	}
+
+	/**
 	 * Blocks of types that are not registered (a plugin that is gone, a core/missing placeholder) give one warning per
 	 * content with code and count per type; the write goes through, audit-site and check-composition report them, and a
 	 * template keeps the error of block validity.
@@ -1456,6 +1483,8 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		}
 		$this->assertSame( array(), Content_Checks::link_text( $card, $context ) );
 		$this->assertCount( 1, Content_Checks::link_text( $bare, $context ) );
+		$logo = '<!-- wp:group --><div class="wp-block-group"><!-- wp:image --><figure class="wp-block-image"><img src="/logo.svg" alt="Hive"/></figure><!-- /wp:image -->' . $call . '</div><!-- /wp:group -->';
+		$this->assertSame( array(), Content_Checks::link_text( $logo, $context ), 'a logo card is named by the alt text of its logo' );
 		remove_filter( 'render_block_core/group', 'Leitvia\card_cta_target' );
 		$this->assertCount( 1, Content_Checks::link_text( $card, $context ) );
 		if ( ! $added ) {

@@ -48,7 +48,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 
 ## Block styles
 
-68 styles. Set a style with `className` `is-style-<style>` on the block. Theme styles carry the purpose of the design contract, Studio styles their label.
+69 styles. Set a style with `className` `is-style-<style>` on the block. Theme styles carry the purpose of the design contract, Studio styles their label.
 
 | Block | Style | From | Purpose or label |
 |---|---|---|---|
@@ -103,6 +103,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `core/paragraph` | `eyebrow` | Theme | Short label in capitals by CSS (text-transform, so type it in normal case), 12 px in the ui font, in accent; its weight follows fontWeight.eyebrow of the token set, its case the token eyebrowCase (none sets eyebrows and badges as typed, without letter spacing). |
 | `core/paragraph` | `highlight` | Theme | One link or short text that stands out in a row of links, such as an emergency line in the service bar: bold, its link underlined in the accent color, also on dark bands. |
 | `core/paragraph` | `label` | Theme | Short label in normal case in the ui font, weight 600; size and color come from the block (meta and ink-muted in the patterns). The eyebrow without capitals and letter spacing. |
+| `core/post-template` | `level` | Theme | The cards of a row share their rows, so image, label, title, facts and read-more link of neighbours start at the same height, set by the longest of each. Needs the layout grid. |
 | `core/post-terms` | `badge` | Theme | Category or tag links shown as pill labels. |
 | `core/post-title` | `display-xl` | Theme | The title of a template a third larger than display, as display-xl of the heading. |
 | `core/quote` | `compact` | Theme | The same quote one size step smaller: body instead of lead, heading-m instead of heading-l, heading-s instead of heading-m. |

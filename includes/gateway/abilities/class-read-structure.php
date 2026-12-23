@@ -17,6 +17,11 @@ defined( 'ABSPATH' ) || exit;
 final class Read_Structure {
 
 	/**
+	 * Most posts of get-page-outline with posts, one call instead of one per post.
+	 */
+	public const MAX_POSTS = 20;
+
+	/**
 	 * Registers both abilities. Runs on leitvia_studio_init.
 	 */
 	public static function register(): void {
@@ -61,12 +66,19 @@ final class Read_Structure {
 				'type'                 => 'object',
 				'properties'           => array(
 					'post'   => $post,
+					'posts'  => array(
+						'type'        => 'array',
+						'minItems'    => 1,
+						'maxItems'    => self::MAX_POSTS,
+						'items'       => $post,
+						/* translators: %d: most posts per call. */
+						'description' => sprintf( __( 'In place of post: up to %d post IDs, one call; items holds their outlines, skipped the IDs agents may not read.', 'leitvia-studio' ), self::MAX_POSTS ),
+					),
 					'markup' => array(
 						'type'        => 'boolean',
 						'description' => __( 'true adds content, the whole block markup of the post.', 'leitvia-studio' ),
 					),
 				),
-				'required'             => array( 'post' ),
 				'additionalProperties' => false,
 			),
 			array(
@@ -104,10 +116,20 @@ final class Read_Structure {
 							),
 						),
 					),
+					'items'                => array(
+						'type'        => 'array',
+						'items'       => array( 'type' => 'object' ),
+						'description' => __( 'Only with posts: the outline of each post in their order.', 'leitvia-studio' ),
+					),
+					'skipped'              => array(
+						'type'        => 'array',
+						'items'       => array( 'type' => 'integer' ),
+						'description' => __( 'Only with posts: IDs agents may not read or that do not exist.', 'leitvia-studio' ),
+					),
 				),
 			),
-			static fn( $input ) => Gateway\Outline::page( (int) ( $input['post'] ?? 0 ), ! empty( $input['markup'] ) ),
-			details: __( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text (when it is longer with text_truncated true, text_length and text_hash of the whole text, which leitvia/get-block returns), the link targets of the block itself (links, only when it has any), for image and cover blocks the image with attachment ID, alt text and decorative mark, size, hash and children. shortcodes: unhandled shortcodes per block. With Polylang language and translations name the language of the post and its translations. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and get-block for full attributes.', 'leitvia-studio' ) . ' ' . __( 'markup true: content holds the whole post as block markup, one call instead of get-block per block.', 'leitvia-studio' )
+			array( self::class, 'outline' ),
+			details: __( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text (when it is longer with text_truncated true, text_length and text_hash of the whole text, which leitvia/get-block returns), the link targets of the block itself (links, only when it has any), for image and cover blocks the image with attachment ID, alt text and decorative mark, size, hash and children. shortcodes: unhandled shortcodes per block. With Polylang language and translations name the language of the post and its translations. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and get-block for full attributes.', 'leitvia-studio' ) . ' ' . __( 'markup true: content holds the whole post as block markup, one call instead of get-block per block.', 'leitvia-studio' ) . ' ' . __( 'posts in place of post reads several posts in one call, also with markup.', 'leitvia-studio' )
 		);
 		Gateway\Abilities::read(
 			'leitvia/get-block',
@@ -160,5 +182,36 @@ final class Read_Structure {
 			),
 			static fn( $input ) => Gateway\Outline::block( (int) ( $input['post'] ?? 0 ), (string) ( $input['block'] ?? '' ) )
 		);
+	}
+
+	/**
+	 * Callback of get-page-outline: one post, or with posts up to MAX_POSTS in one call, those agents may not read
+	 * listed in skipped, so checking many pages costs one call against the rate limit.
+	 *
+	 * @param mixed $input Input.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function outline( $input ) {
+		$input  = is_array( $input ) ? $input : array();
+		$markup = ! empty( $input['markup'] );
+		if ( isset( $input['post'] ) === isset( $input['posts'] ) ) {
+			return Gateway\Block_Edit::invalid( 'posts', __( 'Send one post ID as post or several as posts, not both.', 'leitvia-studio' ) );
+		}
+		if ( isset( $input['post'] ) ) {
+			return Gateway\Outline::page( (int) $input['post'], $markup );
+		}
+		$out = array(
+			'items'   => array(),
+			'skipped' => array(),
+		);
+		foreach ( array_slice( array_values( array_unique( array_map( 'intval', (array) $input['posts'] ) ) ), 0, self::MAX_POSTS ) as $id ) {
+			$page = Gateway\Outline::page( $id, $markup );
+			if ( is_wp_error( $page ) ) {
+				$out['skipped'][] = $id;
+			} else {
+				$out['items'][] = $page;
+			}
+		}
+		return $out;
 	}
 }

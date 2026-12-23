@@ -265,7 +265,7 @@ final class Setup {
 						'type'        => 'string',
 						'maxLength'   => 100,
 						'pattern'     => '^/?([a-z0-9-]+(/[a-z0-9-]+)*)?/?$',
-						'description' => __( 'Base of category addresses, such as topic or several levels as knowledge/topic, empty for category.', 'leitvia-studio' ),
+						'description' => __( 'Base of category addresses, such as topic or several levels as knowledge/topic, empty for category, / for none (/travel/tests/).', 'leitvia-studio' ),
 					),
 					'tag_base'      => array(
 						'type'        => 'string',
@@ -281,7 +281,7 @@ final class Setup {
 			) + $object,
 			array( self::class, 'describe_set_permalinks' ),
 			/* translators: %postname%, %post_id%, %year%, %monthnum% and %category% are permalink tags of WordPress, keep them as they are. */
-			details: __( 'Sets the permalink structure of posts and the bases of category and tag addresses, as in Settings, Permalinks, for a migration that keeps the addresses of the old site: structure such as /news/%postname%/ or /%postname%/ (needs %postname% or %post_id%), category_base and tag_base such as topic, or several levels as knowledge/topic for addresses like /knowledge/topic/<slug>/ (empty for the default; the two must differ). Pages keep their addresses, posts take the structure. page_tags true lets pages take tags too, and tag archives then list posts and pages. Only the fields you send change; the rewrite rules are rebuilt on the next request. base_hash is empty. Like every setting it waits in a change package for a person; notice warns when published posts change their address, which leitvia/set-redirects can lead from the old addresses.', 'leitvia-studio' )
+			details: __( 'Sets the permalink structure of posts and the bases of category and tag addresses, as in Settings, Permalinks, for a migration that keeps the addresses of the old site: structure such as /news/%postname%/ or /%postname%/ (needs %postname% or %post_id%), category_base and tag_base such as topic, or several levels as knowledge/topic for addresses like /knowledge/topic/<slug>/ (empty for the default; the two must differ). category_base / drops the base, as on a site whose SEO plugin stripped it: categories answer at /<parent>/<child>/ with /page/N/ and feed, an old address under /category/ leads there with 301, the rules follow new and moved categories, and notice names categories whose address a published page holds (the page wins). Pages keep their addresses, posts take the structure. page_tags true lets pages take tags too, and tag archives then list posts and pages. Only the fields you send change; the rewrite rules are rebuilt on the next request. base_hash is empty. Like every setting it waits in a change package for a person; notice warns when published posts change their address, which leitvia/set-redirects can lead from the old addresses.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-privacy-page',
@@ -1494,7 +1494,7 @@ final class Setup {
 			}
 		}
 		foreach ( (array) ( $fields['llms_pages'] ?? array() ) as $page ) {
-			if ( 'publish' !== get_post_status( (int) $page ) || ! Scope::readable( (int) $page ) ) {
+			if ( 'publish' !== get_post_status( (int) $page ) || '' !== get_post_field( 'post_password', (int) $page ) || ! Scope::readable( (int) $page ) ) {
 				return Block_Edit::invalid( 'pages', __( 'llms.txt lists published pages and posts agents can read only.', 'leitvia-studio' ), $target + array( 'post' => (int) $page ), 'leitvia/list-content' );
 			}
 		}
@@ -1629,9 +1629,11 @@ final class Setup {
 	}
 
 	/**
-	 * Operations of set-permalinks: permalink_structure, category_base, tag_base and the Studio setting page_tags, one per
-	 * field sent. A structure needs a tag that names one post. While the site has published posts and the structure
-	 * changes, notice says that their addresses move.
+	 * Operations of set-permalinks: permalink_structure, category_base, tag_base and the Studio settings page_tags and
+	 * category_no_base, one per field sent. A structure needs a tag that names one post. While the site has published
+	 * posts and the structure changes, notice says that their addresses move. category_base "/" empties the option and
+	 * turns category_no_base on (Seo\Category_Base), and notice names the category paths a published page holds; any
+	 * other category_base turns it off.
 	 *
 	 * @param array<string, mixed> $input Input.
 	 * @return array<string, mixed>|\WP_Error
@@ -1651,6 +1653,12 @@ final class Setup {
 				: '';
 			$ops[] = self::option_op( 'permalink_structure', $structure, $notice );
 		}
+		// "/" means no base: the WordPress option stays empty and the Studio setting category_no_base takes over.
+		$no_base = array_key_exists( 'category_base', $input ) ? '/' === trim( (string) $input['category_base'] ) : null;
+		// Anything else that cleans to nothing ("//", ".") would fall back to the default without a word.
+		if ( false === $no_base && '' !== trim( (string) $input['category_base'] ) && '' === implode( '', array_map( 'sanitize_title', explode( '/', (string) $input['category_base'] ) ) ) ) {
+			return Block_Edit::invalid( 'category_base', __( 'Send / for category addresses without a base, empty for the default or a base such as topic.', 'leitvia-studio' ), array( 'option' => 'category_base' ) );
+		}
 		// A base may have several levels (knowledge/topic), as Settings, Permalinks allows; each level is a slug.
 		$bases = array();
 		foreach ( array( 'category_base', 'tag_base' ) as $key ) {
@@ -1663,22 +1671,37 @@ final class Setup {
 		}
 		foreach ( $bases as $key => $base ) {
 			if ( array_key_exists( $key, $input ) ) {
-				$ops[] = self::option_op( $key, $base );
+				$ops[] = self::option_op( $key, $base, 'category_base' === $key && $no_base ? self::category_collisions() : '' );
 			}
 		}
-		if ( array_key_exists( 'page_tags', $input ) ) {
-			$page_tags = (bool) $input['page_tags'];
-			$ops[]     = array(
+		$values = array_key_exists( 'page_tags', $input ) ? array( 'page_tags' => (bool) $input['page_tags'] ) : array();
+		if ( null !== $no_base && (bool) leitvia_studio_setting( 'category_no_base' ) !== $no_base ) {
+			$values['category_no_base'] = $no_base;
+		}
+		if ( $values ) {
+			$ops[] = array(
 				'area'      => 'structure',
 				'target'    => array( 'option' => Settings::OPTION ),
 				'base_hash' => Hashes::of( (string) wp_json_encode( get_option( Settings::OPTION ) ) ),
-				'change'    => static fn( array $state ): array => array( 'value' => array( 'page_tags' => $page_tags ) + (array) $state['value'] ),
+				'change'    => static fn( array $state ): array => array( 'value' => $values + (array) $state['value'] ),
 			);
 		}
 		if ( ! $ops ) {
 			return Block_Edit::invalid( 'change', __( 'Name what to change: structure, category_base, tag_base or page_tags.', 'leitvia-studio' ), $target );
 		}
 		return 1 === count( $ops ) ? $ops[0] : array( 'batch' => $ops );
+	}
+
+	/**
+	 * Notice of category_base "/": the category paths a published page holds too, whose page keeps the bare address;
+	 * '' for none.
+	 */
+	private static function category_collisions(): string {
+		$paths = array_map( static fn( string $path ): string => '/' . $path . '/', \LeitviaStudio\Seo\Category_Base::collisions() );
+		return $paths
+			/* translators: %s: list of addresses such as /travel/. */
+			? sprintf( __( 'A published page has the same address as a category: %s. The page keeps the address and the category archive stays out of reach there; change the slug of the page or the category.', 'leitvia-studio' ), implode( ', ', $paths ) )
+			: '';
 	}
 
 	/**

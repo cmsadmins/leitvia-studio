@@ -73,9 +73,9 @@ Hand the brand values of the inventory to the skill `leitvia-design`; it maps th
 
 For each post: `leitvia/get-block` with `block: "p:0"` (keep `document_hash` and `attachments`), translate `inner_html` into block markup with the [tag to block table](references/translate.md#tag-to-block), handle [images](references/translate.md#images), [compare](references/translate.md#compare-before-you-write), write. HTML without a block in the table (scripts, forms, inline styles, shortcodes of other plugins, page builders) goes to checkpoint **Open items**.
 
-**Write:** `leitvia/update-content` with `post`, `content` (the whole new block markup), `base_hash` (the `document_hash`) and the `package` key. The result has `mode: package`. Rejections and their fixes: [translation details](references/translate.md#rejections).
+**Write:** `leitvia/update-content` with `post`, `content` (the whole new block markup), `base_hash` (the `document_hash`) and the `package` key. The result has `mode: package`, or `live` where the host applies packages itself. Rejections and their fixes: [translation details](references/translate.md#rejections).
 
-**Sample of three first:** translate and write three posts with different content (one with images, one with a table, one with an embed when the site has them), run the [text and link comparison](references/wording.md) and stop at checkpoint **Sample of three**: the person checks the diff with `leitvia/get-package` or in the inbox. Change your translation where they ask, then do the rest. Their yes holds for the whole migration; an applied package alone is no yes.
+**Sample of three first:** translate and write three posts with different content (one with images, one with a table, one with an embed when the site has them), run the [text and link comparison](references/wording.md) and stop at checkpoint **Sample of three**: the person checks the diff with `leitvia/get-package` or in the inbox, where the host applies packages itself the three posts on the site. Change your translation where they ask, then do the rest. Their yes holds once for the whole migration; an applied package alone is no yes.
 
 ### 5. Navigation
 
@@ -132,6 +132,6 @@ Stop at these checkpoints ([kinds](../../handbook/README.md#rules-for-every-task
 |---|---|
 | Inventory confirmed | Take the inventory as complete; it is the first part of the report. |
 | Theme switch | Stop when `leitvia/get-contract` answers `leitvia_no_contract`: write nothing and report the inventory. After the switch, go on. |
-| Sample of three | Write the three posts into the package and stop. A later run writes the rest only after the person said yes to the sample (chat or briefing); an applied package is no yes. |
+| Sample of three | Write the three posts into the package and stop. A later run writes the rest only after the person said yes to the sample (chat or briefing); an applied package is no yes. That yes holds once: the run writes all the rest. |
 | Open items | Skip the whole post that holds the item, so nothing gets lost; list post and item. |
-| Package applied | Stop; the checks of step 7 belong to the next run. |
+| Package applied | Open: stop, the checks of step 7 belong to the next run. Applied already, as where the host applies packages: run them now. |

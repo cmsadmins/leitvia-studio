@@ -1060,7 +1060,6 @@ final class Commerce {
 		$args = array(
 			'post_type'      => 'product',
 			'post_status'    => array( 'publish', 'future', 'draft', 'pending' ),
-			'has_password'   => false,
 			'posts_per_page' => 20,
 			'paged'          => max( 1, (int) ( $input['page'] ?? 1 ) ),
 			'orderby'        => 'ID',
@@ -1093,6 +1092,7 @@ final class Commerce {
 					'featured'     => $product->get_featured(),
 					'link'         => (string) get_permalink( $product->get_id() ),
 					'hash'         => Hashes::document( $product->get_id() ),
+					'protected'    => '' !== (string) $product->get_post_password(),
 				);
 			}
 		}

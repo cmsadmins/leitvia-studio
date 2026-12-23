@@ -113,6 +113,8 @@ final class Hashes {
 			Abilities\Setup::FEATURED_IMAGE_META,
 			// The focal point of an image (set-alt-text focal).
 			\LeitviaStudio\Media_Focal::META,
+			// The primary category of the SEO plugin (update-content primary_category).
+			Abilities\Seo::primary_key(),
 		);
 		// The schema types of update-seo (schema_type) count only once set, as the keys above.
 		$unset = array_merge( $unset, Abilities\Seo::SCHEMA_KEYS );
@@ -144,10 +146,15 @@ final class Hashes {
 	/**
 	 * Hash of a term over the state the pipeline writes, see Pipeline::term_state(); '' when the term does not exist.
 	 *
-	 * @param int $term_id Term ID.
+	 * @param int  $term_id Term ID.
+	 * @param bool $slug    Whether the slug counts; without it, the format before the slug joined the state (Studio
+	 *                      1.3.74), which Pipeline::matches() still accepts.
 	 */
-	public static function term( int $term_id ): string {
+	public static function term( int $term_id, bool $slug = true ): string {
 		$state = Pipeline::term_state( $term_id );
+		if ( ! $slug ) {
+			unset( $state['term']['slug'] );
+		}
 		// The SEO texts of a term count only once they are set, so the hashes of terms stay as they were before.
 		foreach ( Abilities\Seo::term_keys() as $key ) {
 			if ( '' === ( $state['term'][ $key ] ?? null ) ) {

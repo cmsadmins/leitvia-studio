@@ -115,8 +115,8 @@ class Test_Gateway_Scope extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Published and draft posts are readable; private, password protected, blocked types and posts the user may not
-	 * read are not.
+	 * Published and draft posts are readable, behind a password only for a user who may edit them; private, blocked
+	 * types and posts the user may not read are not.
 	 */
 	public function test_readable(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
@@ -137,10 +137,10 @@ class Test_Gateway_Scope extends WP_UnitTestCase {
 			'tokens'   => self::factory()->post->create( array( 'post_type' => 'leitvia_tokens' ) ),
 		);
 		$this->assertSame( 'private', get_post_status( $posts['tokens'] ) );
-		foreach ( array( 'publish', 'draft', 'event', 'tokens' ) as $key ) {
+		foreach ( array( 'publish', 'draft', 'event', 'tokens', 'password' ) as $key ) {
 			$this->assertTrue( Scope::readable( $posts[ $key ] ), $key );
 		}
-		foreach ( array( 'private', 'password', 'trash', 'request', 'session' ) as $key ) {
+		foreach ( array( 'private', 'trash', 'request', 'session' ) as $key ) {
 			$this->assertFalse( Scope::readable( $posts[ $key ] ), $key );
 		}
 		$this->assertFalse( Scope::readable( 0 ) );
@@ -148,6 +148,7 @@ class Test_Gateway_Scope extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 		$this->assertTrue( Scope::readable( get_post( $posts['publish'] ) ) );
 		$this->assertFalse( Scope::readable( $posts['draft'] ), 'read_post decides' );
+		$this->assertFalse( Scope::readable( $posts['password'] ), 'edit_post decides behind a password' );
 		$this->assertFalse( Scope::readable( $posts['tokens'] ), 'token sets need edit_theme_options' );
 	}
 }

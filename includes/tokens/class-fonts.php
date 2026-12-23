@@ -293,6 +293,44 @@ final class Fonts {
 	}
 
 	/**
+	 * Sets a font of all() for headings or text where the site keeps its fonts: in the document of the active token set,
+	 * which is written into the global styles again, so the set and the site stay alike (no drift); without an active
+	 * set of this theme in the global styles as save() does.
+	 *
+	 * @param string $slug Slug from all().
+	 * @param string $role heading or body.
+	 * @return array{heading: string, body: string, accent: string}|WP_Error The fonts in effect afterwards.
+	 */
+	public static function assign( string $slug, string $role ) {
+		$font = self::chosen( array( $role => $slug ) );
+		if ( is_wp_error( $font ) || ! isset( $font[ $role ] ) ) {
+			return is_wp_error( $font ) ? $font : new WP_Error( 'leitvia_invalid_input', __( 'role is heading or body.', 'leitvia-studio' ), array( 'status' => 422 ) );
+		}
+		$set     = (int) get_option( Compiler::ACTIVE_OPTION );
+		$applied = get_option( Compiler::HASH_OPTION );
+		$doc     = $set ? Compiler::document( $set ) : null;
+		if ( ! is_array( $doc ) || ! is_array( $applied ) || get_stylesheet() !== ( $applied['theme'] ?? null ) ) {
+			return self::save( array( $role => $slug ) );
+		}
+		$token = is_array( $doc['fontFamily'][ $role ] ?? null ) ? $doc['fontFamily'][ $role ] : array();
+		// The value names the family; a css extension would win over it.
+		unset( $token['$extensions'][ Dtcg::EXT ]['css'] );
+		$doc['fontFamily'][ $role ] = array(
+			'$type'  => 'fontFamily',
+			'$value' => $font[ $role ]['family'],
+		) + $token;
+
+		$json  = (string) wp_json_encode( $doc );
+		$valid = Token_Sets::validate( $json );
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
+		}
+		update_post_meta( $set, Token_Sets::META, wp_slash( $json ) );
+		$active = Compiler::activate( $set );
+		return is_wp_error( $active ) ? $active : self::current();
+	}
+
+	/**
 	 * Fonts of all() by preset for apply(); a slug the site does not have is refused with its field.
 	 *
 	 * @param array<string, mixed> $choice Slugs by key of ROLES, heading, body and accent_font; '' or missing leaves the

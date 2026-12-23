@@ -36,7 +36,7 @@ final class Pipeline {
 	 * content type in terms), the date, the author and the translations of Polylang (Model\Languages). A failed create
 	 * deletes the post, so nothing of them needs restoring.
 	 */
-	public const CREATE_FIELDS = array( 'post_mime_type', 'file', 'meta_input', 'tax_input', 'terms', 'rows', 'post_date', 'post_author', 'translations' );
+	public const CREATE_FIELDS = array( 'post_mime_type', 'file', 'meta_input', 'tax_input', 'terms', 'rows', 'post_date', 'post_author', 'translations', 'import_id' );
 
 	/**
 	 * Meta keys per post type that belong to the state of an existing post, under meta_input: hashed, snapshotted,
@@ -45,12 +45,14 @@ final class Pipeline {
 	public const META = array(
 		'attachment'     => array( '_wp_attachment_image_alt', Content::AI_META, \LeitviaStudio\Media_Focal::META ),
 		'leitvia_tokens' => array( Token_Sets::META ),
+		// The own status of a Lab pattern, for set-pattern-status; approved stays a person's (see process()).
+		'wp_block'       => array( '_leitvia_lab_status' ),
 	);
 
 	/**
 	 * Term fields of the state of a term; TERM_META adds meta keys per taxonomy (the image of a product category).
 	 */
-	public const TERM_FIELDS = array( 'name', 'description', 'parent' );
+	public const TERM_FIELDS = array( 'name', 'slug', 'description', 'parent' );
 
 	public const TERM_META = array( 'product_cat' => array( 'thumbnail_id' ) );
 
@@ -173,7 +175,7 @@ final class Pipeline {
 				'code'        => $code,
 				'object_type' => match ( true ) {
 					'' !== $op->option() => 'option',
-					$op->term() > 0      => 'term',
+					isset( $op->target['term'] ) => 'term',
 					$op->attribute() > 0 => 'attribute',
 					$op->review() > 0    => 'review',
 					default              => (string) ( get_post_type( $op->post_id() ) ? get_post_type( $op->post_id() ) : ( $op->target['post_type'] ?? '' ) ),
@@ -206,7 +208,7 @@ final class Pipeline {
 			return Hashes::of( (string) wp_json_encode( get_option( $op->option() ) ) );
 		}
 		if ( isset( $op->target['term'] ) ) {
-			return Hashes::term( $op->term() );
+			return Hashes::term( $post_id ?? $op->term() );
 		}
 		if ( isset( $op->target['attribute'] ) ) {
 			return Commerce::attribute_hash( $op->attribute() );
@@ -221,7 +223,8 @@ final class Pipeline {
 	 * Whether a stored hash matches the current state of the target, see hash(); for a post a hash in the format before
 	 * the template joined the state matches as well, unless the operation writes another template (Hashes::matches()). For
 	 * an option a hash from before Studio 1.3.70 matches as well: it took an integer value as int from the cache after the
-	 * write (absint of page_on_front), the database gives it back as a string.
+	 * write (absint of page_on_front), the database gives it back as a string. For a term a hash without the slug, from
+	 * before Studio 1.3.75, matches as well; process() refuses it for a write that changes the slug.
 	 *
 	 * @param Operation   $op       Operation.
 	 * @param string      $stored   Stored hash.
@@ -232,6 +235,9 @@ final class Pipeline {
 			$current = self::hash( $op );
 			if ( '' === $current || hash_equals( $current, $stored ) ) {
 				return '' !== $current;
+			}
+			if ( isset( $op->target['term'] ) ) {
+				return hash_equals( Hashes::term( $op->term(), false ), $stored );
 			}
 			$value = '' !== $op->option() ? get_option( $op->option() ) : null;
 			return is_string( $value ) && (string) (int) $value === $value && hash_equals( Hashes::of( (string) wp_json_encode( (int) $value ) ), $stored );
@@ -277,7 +283,7 @@ final class Pipeline {
 			'once',
 			array( 'current_hash' => $current )
 		);
-		if ( ! $op->creates() && ! self::matches( $op, $op->base_hash ) ) {
+		if ( ! $op->creates() && ! $op->creates_term() && ! self::matches( $op, $op->base_hash ) ) {
 			return $stale();
 		}
 		// A base hash of the format before Studio 1.3.31 cannot see the template, see Hashes::matches().
@@ -289,8 +295,29 @@ final class Pipeline {
 		if ( is_wp_error( $after ) ) {
 			return $follows ? self::in_package( $after, $op->package ) : $after;
 		}
+		// An approval is a person's; a rollback may bring back the one a person gave.
+		$lab = (string) ( $after['meta_input']['_leitvia_lab_status'] ?? '' );
+		if ( ! $rollback && 'approved' === $lab && (string) ( $before['meta_input']['_leitvia_lab_status'] ?? '' ) !== $lab ) {
+			return Rejection::make( 'leitvia_out_of_scope', __( 'Only a person approves a pattern, in the Pattern Lab.', 'leitvia-studio' ), 403, 'status', $target, '', 'never' );
+		}
 		if ( $legacy && isset( $after['meta_input']['_wp_page_template'] ) && ! self::matches( $op, $op->base_hash, (string) $after['meta_input']['_wp_page_template'] ) ) {
 			return $stale();
+		}
+		// A term hash without the slug cannot vouch for it: a write that changes the slug needs the current hash.
+		// A state stored before Studio 1.3.75 has no slug, so there is none to compare.
+		if ( $legacy && isset( $op->target['term'] ) && array_key_exists( 'slug', (array) ( $after['term'] ?? array() ) ) && ( $after['term']['slug'] ?? null ) !== ( $before['term']['slug'] ?? null ) ) {
+			return $stale();
+		}
+		// A new term takes the slug it asks for or none: core would give it another one (norway-ferry-travel) in silence.
+		$taken = $op->creates_term() ? get_term_by( 'slug', (string) ( $after['term']['slug'] ?? '' ), (string) $op->target['taxonomy'] ) : false;
+		if ( $taken instanceof \WP_Term ) {
+			return Block_Edit::invalid(
+				'slug',
+				/* translators: %d: term ID */
+				sprintf( __( 'Term %d of this taxonomy has this slug already. Change that term with term, or choose another slug.', 'leitvia-studio' ), $taken->term_id ),
+				$target + array( 'existing' => $taken->term_id ),
+				'leitvia/list-content'
+			);
 		}
 		$result = self::decide( $op, $before, $after, $package, $rollback, (int) ( $follows['id'] ?? 0 ) );
 		// A file the change put in the private area belongs to nobody after a rejection or a probe; a stored one stays for a retry.
@@ -421,9 +448,9 @@ final class Pipeline {
 		// A package key from the caller always means a package: an agent may hold itself to more than the autonomy asks.
 		// A setting that points to a page waiting in the package (target page, see Recipes) can only wait as well.
 		// So can content whose featured image waits in the package (target media, see Abilities\Content), and a video
-		// whose poster does (Abilities\Build). The reading settings of a recipe run that settles join its package too, so
+		// whose poster does (Abilities\Build), and a term whose parent waits in the package (target parent_term). The reading settings of a recipe run that settles join its package too, so
 		// rolling the package back gives the site its earlier front page.
-		$strict = '' !== $op->package && ( ! Recipes::collects( $op->package ) || isset( $op->target['page'] ) || isset( $op->target['media'] ) || ( Recipes::settles( $op->package ) && in_array( $op->option(), Recipes::READING, true ) ) );
+		$strict = '' !== $op->package && ( ! Recipes::collects( $op->package ) || isset( $op->target['page'] ) || isset( $op->target['media'] ) || isset( $op->target['parent_term'] ) || ( Recipes::settles( $op->package ) && in_array( $op->option(), Recipes::READING, true ) ) );
 		$mode   = match ( true ) {
 			$package > 0            => 'live',
 			$follows > 0 || $strict => 'package',
@@ -616,10 +643,19 @@ final class Pipeline {
 	 */
 	private static function before( Operation $op, int $package = 0 ) {
 		$target    = self::target( $op );
-		$out       = Rejection::make( 'leitvia_out_of_scope', __( 'Agents may not change this object. Only published or draft content of the allowed post types is open to them.', 'leitvia-studio' ), 403, 'scope', $target, '', 'never' );
+		$out       = Rejection::make( 'leitvia_out_of_scope', __( 'Agents may not change this object. Only published or draft content of the allowed post types is open to them, content behind a password only to users who may edit it.', 'leitvia-studio' ), 403, 'scope', $target, '', 'never' );
 		$forbidden = Rejection::make( 'leitvia_forbidden', __( 'Your user may not change this object.', 'leitvia-studio' ), 403, 'capability', $target, '', 'never' );
 		if ( '' !== $op->option() ) {
 			return in_array( $op->option(), self::OPTIONS, true ) || self::MODEL_OPTION === $op->option() || self::model_setting( $op->option() ) || isset( self::addon_options()[ $op->option() ] ) ? array( 'value' => get_option( $op->option() ) ) : $out;
+		}
+		if ( $op->creates_term() ) {
+			// A new term starts empty, with every field the state of a term knows.
+			$taxonomy = get_taxonomy( (string) ( $op->target['taxonomy'] ?? '' ) );
+			if ( ! $taxonomy || ! in_array( $taxonomy->name, Scope::taxonomies(), true ) ) {
+				return $out;
+			}
+			$fields = array_fill_keys( array_merge( self::TERM_FIELDS, self::term_meta( $taxonomy->name ) ), '' );
+			return current_user_can( $taxonomy->cap->edit_terms ) ? array( 'term' => array( 'parent' => 0 ) + $fields ) : $forbidden;
 		}
 		if ( isset( $op->target['term'] ) ) {
 			if ( ! Scope::term_readable( $op->term() ) ) {
@@ -760,6 +796,7 @@ final class Pipeline {
 		}
 		$state = array(
 			'name'        => $term->name,
+			'slug'        => $term->slug,
 			'description' => $term->description,
 			'parent'      => (int) $term->parent,
 		);
@@ -1311,7 +1348,8 @@ final class Pipeline {
 
 	/**
 	 * Findings of the registry checks with scope content and page, see Content_Checks::run(). The context has post,
-	 * post_type, ability and, for a new post, the template it will use; frame when the state names a page frame.
+	 * post_type, ability, the page kind and, for a new post, the template it will use; frame when the state names a page
+	 * frame.
 	 *
 	 * @param Operation            $op    Operation.
 	 * @param array<string, mixed> $after State after.
@@ -1331,6 +1369,8 @@ final class Pipeline {
 		if ( isset( $after['meta_input']['_wp_page_template'] ) ) {
 			$context['template'] = (string) $after['meta_input']['_wp_page_template'];
 		}
+		// The page kind the write sets or the page has; a legal text keeps its wording, see Content_Checks::link_text().
+		$context['kind'] = (string) ( $after['meta_input']['_leitvia_page_kind'] ?? ( $op->post_id() ? get_post_meta( $op->post_id(), '_leitvia_page_kind', true ) : '' ) );
 		// The page frame the write gives the page counts, as the composition check reads it from the saved page later.
 		if ( isset( $after['meta_input'][ Composition::FRAME_META ] ) ) {
 			$context['frame'] = (string) $after['meta_input'][ Composition::FRAME_META ];
@@ -1489,13 +1529,13 @@ final class Pipeline {
 		$option = $op->option();
 		$type   = match ( true ) {
 			'' !== $option  => 'option',
-			$op->term() > 0      => 'term',
+			isset( $op->target['term'] ) => 'term',
 			$op->attribute() > 0 => 'attribute',
 			$op->review() > 0    => 'review',
 			default              => (string) $after['post_type'],
 		};
 		$id = max( $op->post_id(), $op->term(), $op->attribute(), $op->review() );
-		if ( ! $op->creates() ) {
+		if ( ! $op->creates() && ! $op->creates_term() ) {
 			$result['snapshot'] = Store::snapshot( $type, $id, $op->base_hash, $before, (int) $result['package'] );
 			if ( ! $result['snapshot'] ) {
 				return self::failed( $result['target'] );
@@ -1503,6 +1543,11 @@ final class Pipeline {
 		}
 		// The target remove of trash-content and delete-media, '' for a rollback, which writes the snapshot back.
 		$remove = $rollback ? '' : (string) ( $op->target['remove'] ?? '' );
+		if ( $delete && 'term' === $type ) {
+			// The rollback of a term the package created.
+			$term = get_term( $id );
+			return $term instanceof \WP_Term && '' !== $term->taxonomy && true === wp_delete_term( $id, $term->taxonomy ) ? $result : self::failed( $result['target'] );
+		}
 		if ( $delete || 'delete' === $remove ) {
 			// Forced: an attachment takes its files along, and agents cannot see the trash.
 			return wp_delete_post( $id, true ) ? $result : self::failed( $result['target'] );
@@ -1552,6 +1597,10 @@ final class Pipeline {
 			} elseif ( '' !== $option ) {
 				self::write_option( $option, $after['value'] );
 				$failed = false;
+			} elseif ( $op->creates_term() ) {
+				$id      = self::insert_term( (string) $op->target['taxonomy'], (array) $after['term'] );
+				$created = $id;
+				$failed  = ! $id;
 			} elseif ( $op->term() ) {
 				$failed = ! self::update_term( $id, (array) $after['term'] );
 			} elseif ( $op->attribute() ) {
@@ -1625,9 +1674,9 @@ final class Pipeline {
 		if ( $failed ) {
 			return self::failed( $result['target'] );
 		}
-		if ( $op->creates() ) {
-			$result['target']['post'] = $id;
-			$result['snapshot']       = Store::snapshot( $type, $id, '', array(), (int) $result['package'] );
+		if ( $op->creates() || $op->creates_term() ) {
+			$result['target'][ $op->creates() ? 'post' : 'term' ] = $id;
+			$result['snapshot']                                   = Store::snapshot( $type, $id, '', array(), (int) $result['package'] );
 		}
 		$result['hash'] = self::hash( $op, $id );
 		return $result;
@@ -1814,6 +1863,24 @@ final class Pipeline {
 	}
 
 	/**
+	 * Creates a term with the fields of its state and the meta keys of its taxonomy that are set.
+	 *
+	 * @param string               $taxonomy Taxonomy.
+	 * @param array<string, mixed> $fields   Term fields, see term_state().
+	 * @return int Term ID, 0 when core refused it.
+	 */
+	private static function insert_term( string $taxonomy, array $fields ): int {
+		$args = array_intersect_key( $fields, array_flip( array( 'slug', 'description', 'parent' ) ) );
+		$made = self::write_term( static fn() => wp_insert_term( wp_slash( (string) ( $fields['name'] ?? '' ) ), $taxonomy, wp_slash( $args ) ) );
+		if ( ! is_array( $made ) ) {
+			return 0;
+		}
+		$id   = (int) $made['term_id'];
+		$meta = array_filter( array_intersect_key( $fields, array_flip( self::term_meta( $taxonomy ) ) ), static fn( $value ): bool => '' !== (string) $value );
+		return ! $meta || self::update_term( $id, $meta ) ? $id : 0;
+	}
+
+	/**
 	 * Writes an option. A site setting of the content model without a value before (false, as a rollback puts it back)
 	 * is deleted: its sanitize callback would refuse false and keep the value of the write. An option of the settings
 	 * register is replaced whole, as its sanitizing merges and would keep keys set after the snapshot.
@@ -1837,11 +1904,11 @@ final class Pipeline {
 	}
 
 	/**
-	 * Restores the state before a failed write: the old post fields or option value, or deletes a half-created post.
+	 * Restores the state before a failed write: the old post fields or option value, or deletes a half-created post or term.
 	 *
 	 * @param Operation            $op      Operation.
 	 * @param array<string, mixed> $before  State before.
-	 * @param int                  $created ID of a post created before the failure, 0 for none.
+	 * @param int                  $created ID of a post or term created before the failure, 0 for none.
 	 */
 	private static function restore( Operation $op, array $before, int $created ): void {
 		try {
@@ -1849,6 +1916,11 @@ final class Pipeline {
 				Model::save( (array) $before['value'] );
 			} elseif ( '' !== $op->option() ) {
 				self::write_option( $op->option(), $before['value'] );
+			} elseif ( $op->creates_term() ) {
+				$term = $created ? get_term( $created ) : null;
+				if ( $term instanceof \WP_Term && '' !== $term->taxonomy ) {
+					wp_delete_term( $created, $term->taxonomy );
+				}
 			} elseif ( $op->term() ) {
 				self::update_term( $op->term(), (array) $before['term'] );
 			} elseif ( $op->attribute() ) {

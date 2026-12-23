@@ -114,16 +114,27 @@ function fit( panel ) {
 	panel.style.removeProperty( '--leitvia-mega-shift' );
 	panel.style.removeProperty( '--leitvia-mega-max' );
 	panel.style.removeProperty( '--leitvia-mega-width' );
+	panel.style.removeProperty( '--leitvia-mega-drop' );
 	if ( inOverlay( panel ) ) {
 		return;
 	}
-	// A wide panel takes the width of the row of the header around the menu and lines up with it.
+	// A wide panel takes the width of the row of the header around the menu and lines up with it. It opens below the
+	// row, not below the navigation, which is lower than a button at the end of the row: the panel would cut that off.
 	const wide = panel.querySelector( WIDE );
 	const row = wide && panel.closest( '.alignwide' );
 	if ( row ) {
 		panel.style.setProperty(
 			'--leitvia-mega-width',
 			`${ row.getBoundingClientRect().width }px`
+		);
+		const nav = panel.closest( '.wp-block-navigation' );
+		panel.style.setProperty(
+			'--leitvia-mega-drop',
+			`${ Math.max(
+				0,
+				row.getBoundingClientRect().bottom -
+					nav.getBoundingClientRect().bottom
+			) }px`
 		);
 	}
 	const box = panel.getBoundingClientRect();

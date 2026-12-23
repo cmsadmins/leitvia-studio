@@ -523,6 +523,31 @@ class Test_News_Schema extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An author without an account (author_name) and without an author page links to the archive of a user of that
+	 * public name, else nowhere: never to the archive of the user who wrote the post.
+	 */
+	public function test_author_name_without_page_links_nowhere(): void {
+		$post = self::factory()->post->create( array( 'post_author' => $this->author ) );
+		update_post_meta( $post, Schema::AUTHOR_NAME_META, 'Robin Example' );
+		$this->go_to( get_permalink( $post ) );
+		$this->assertSame( '', get_author_posts_url( $this->author ) );
+		$html = do_blocks( '<!-- wp:post-author-name {"isLink":true} /-->' );
+		$this->assertStringContainsString( 'Robin Example', $html );
+		$this->assertStringNotContainsString( '<a ', $html );
+
+		$robin = self::factory()->user->create(
+			array(
+				'role'          => 'author',
+				'user_login'    => 'r_login',
+				'user_nicename' => 'robin-example',
+				'display_name'  => 'Robin Example',
+			)
+		);
+		$this->assertNotSame( '', get_author_posts_url( $robin ) );
+		$this->assertSame( get_author_posts_url( $robin ), get_author_posts_url( $this->author ) );
+	}
+
+	/**
 	 * The author box shows the description of the profile of the same name, also for an author without an account; an
 	 * author without a profile keeps the biography of the account.
 	 */

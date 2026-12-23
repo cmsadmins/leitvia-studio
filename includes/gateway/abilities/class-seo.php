@@ -605,7 +605,7 @@ final class Seo {
 				/* translators: %d: most posts or terms per call. */
 				__( 'items takes up to %d posts or terms with their own fields and base_hash: one call against the rate limit, one package, each item fails alone. News of a blog in own categories: news_categories of leitvia/set-organization, not schema_type per post.', 'leitvia-studio' ),
 				self::MAX_ITEMS
-			)
+			) . ' ' . __( 'notice names the items still open; a repeat of the whole call skips the done ones (mode unchanged).', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-page-structure',
@@ -1162,6 +1162,16 @@ final class Seo {
 		}
 		$keys = array_values( array_intersect_key( self::PLUGINS[ $key ]['meta'], array_flip( self::WRITABLE ) ) );
 		return in_array( $key, self::SCHEMA_PLUGINS, true ) ? array_values( array_unique( array_merge( $keys, array( self::SCHEMA_META ) ) ) ) : $keys;
+	}
+
+	/**
+	 * Post meta key of the primary category in the active SEO plugin, '' where Studio knows none.
+	 */
+	public static function primary_key(): string {
+		return array(
+			'rank-math' => 'rank_math_primary_category',
+			'yoast'     => '_yoast_wpseo_primary_category',
+		)[ self::plugin() ] ?? '';
 	}
 
 	/**

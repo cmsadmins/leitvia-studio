@@ -1,6 +1,6 @@
 # leitvia/create-content
 
-Generated from Leitvia Studio 1.3.78. Do not edit. Group: Build. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.80. Do not edit. Group: Build. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Create content.** Creates a post, a page or an entry of the content model from block markup or patterns; base_hash is empty. Post types come from leitvia/get-content-model, sections work as in leitvia/compose-page. The content runs through the same checks as leitvia/update-content. Terms take IDs, names or slugs; a name no term has yet creates the term with the content, in categories at the top level and only for a user who may manage them, and in a change package it stays a name until the package is applied. Fields follow the content model; required fields must be set before publishing. rows fill the repeaters of an entry. The featured image needs alt text (leitvia/set-alt-text) or the decorative mark, or names the file of an image that waits in the same package from leitvia/add-media. The status is capped by the autonomy level. ai_generated adds a visible note to the text. With Polylang language and translation_of make it a translation.
 
@@ -24,6 +24,7 @@ MCP tool `leitvia-create-content`, REST POST. Annotations: readonly false, destr
 | `author_name` | string, max length `100` |  | Name of an author without an account here, for example from a migration: the post shows it as its author name and in its structured data (Person), and no user is created. Empty removes it, then the post shows its user again. |
 | `author_page` | integer, min `0` |  | ID of a published page about the author of author_name, such as an about or team page: the author name links to it and the structured data (Person) names it as url, which Google News asks for. 0 removes it. |
 | `terms` | object |  | Terms by taxonomy, such as {"category": ["News"], "post_tag": ["events", 12]}: IDs as numbers, names or slugs as text. A new term with its own slug or description goes as an object, such as {"name": "Garden design", "slug": "garden", "description": "\<p>…\</p>"}; text makes a term named after the text. They replace the terms of that taxonomy. |
+| `primary_category` | integer or string |  | Primary category in Rank Math or Yoast SEO: ID, name or slug of a category of the post. Empty clears it. |
 | `fields` | object |  | Values of the fields and relations of the content model by meta key; null empties a field. |
 | `rows` | object |  | Rows of the repeaters of an entry by repeater key, such as {"event_agenda": [{"title": "Welcome", "session_time": "09:00"}]}: title and the field keys of the repeater from leitvia/get-content-model. A list replaces the rows of its repeater in this order, an empty list removes them; repeaters you leave out stay. |
 | `featured_image` | object { id, decorative, file } |  |  |

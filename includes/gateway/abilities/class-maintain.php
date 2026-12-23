@@ -14,6 +14,7 @@ use LeitviaStudio\Gateway\Content_Checks;
 use LeitviaStudio\Gateway\Hashes;
 use LeitviaStudio\Gateway\Normalize;
 use LeitviaStudio\Gateway\Outline;
+use LeitviaStudio\Gateway\Packages;
 use LeitviaStudio\Gateway\Rejection;
 use LeitviaStudio\Gateway\Scope;
 use LeitviaStudio\Lab\Status;
@@ -150,6 +151,15 @@ final class Maintain {
 								'links'        => Build::links_schema(),
 								'unlink'       => Build::unlink_schema(),
 								'replace_text' => Build::replace_text_schema(),
+								'emphasis'     => Build::emphasis_schema(),
+								'strike'       => Build::strike_schema(),
+								'nowrap'       => Build::nowrap_schema(),
+								'strong'       => Build::strong_schema(),
+								'code'         => Build::code_schema(),
+								'mark'         => Build::mark_schema(),
+								'bind'         => Build::bind_schema(),
+								'image'        => Build::image_schema(),
+								'video'        => Build::video_schema(),
 								'caption'      => Build::caption_schema(),
 								'table'        => Build::table_schema(),
 								'columns'      => Build::columns_schema(),
@@ -174,6 +184,7 @@ final class Maintain {
 					'author_name'          => Content::author_name_schema(),
 					'author_page'          => Content::author_page_schema(),
 					'terms'                => Content::terms_schema(),
+					'primary_category'     => Content::primary_schema(),
 					'fields'               => Content::fields_schema(),
 					'rows'                 => Content::rows_schema(),
 					'featured_image'       => Content::image_schema( false ),
@@ -204,7 +215,7 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_update_content' ),
-			details: __( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, in classic blocks too, caption the caption of a figure, columns the column count of a grid or a gallery and anchor the HTML anchor of a block, as in leitvia/update-block, the anchors checked on the result of all blocks, so one moves from a block to another in the same call; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, wrap puts a block and the blocks after it unchanged into a group, with a block style such as a notice box or without one and with attributes such as leitviaLang (unwrap takes them out again), and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: the first edit that fails rejects the call, and target.block with edit (its index) name it. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks as in leitvia/update-block; for the image of a block use leitvia/update-block.', 'leitvia-studio' )
+			details: __( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, in classic blocks too, caption the caption of a figure, columns the column count of a grid or a gallery and anchor the HTML anchor of a block, as in leitvia/update-block, the anchors checked on the result of all blocks, so one moves from a block to another in the same call; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, wrap puts a block and the blocks after it unchanged into a group, with a block style such as a notice box or without one and with attributes such as leitviaLang (unwrap takes them out again), and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: the first edit that fails rejects the call, and target.block with edit (its index) name it. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks and image sets the image, both as in leitvia/update-block.', 'leitvia-studio' )
 		);
 		$link  = array(
 			'type'        => 'string',
@@ -261,12 +272,17 @@ final class Maintain {
 						'type'        => 'boolean',
 						'description' => __( 'Find links to posts whose slug changed and point them to the current address.', 'leitvia-studio' ) . ' ' . __( 'Links that name a post by its ID (/?p=12) get its address too.', 'leitvia-studio' ),
 					),
+					// Without post: report.next of the call before; explained in details, so no string of its own.
+					'after' => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+					),
 				),
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_repair_links' ),
 			false,
-			details: __( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects. The base hash is the hash of the post from leitvia/get-page-outline. A pair may also point a link to an https, mailto or tel address of another site, such as a page that moved to a shop of its own, or name an external link by its whole address as from. External links are never requested, only listed in the report, as are internal links that lead nowhere and cannot be resolved. Links with an empty href or a # without target are listed under empty, with in (content or page) and their class.', 'leitvia-studio' ) . ' ' . __( 'Without post: every post with such a link, up to 50 per call in one package (notice says when to call again). A link to the site the posts are imported from is refused with old_site; links of an imported post that lead nowhere wait for their post (report.waiting): repair them after the whole import.', 'leitvia-studio' )
+			details: __( 'Repairs internal links of one post: from pairs of old and new link, or with auto through the old slugs WordPress keeps for redirects. The base hash is the hash of the post from leitvia/get-page-outline. A pair may also point a link to an https, mailto or tel address of another site, such as a page that moved to a shop of its own, or name an external link by its whole address as from. External links are never requested, only listed in the report, as are internal links that lead nowhere and cannot be resolved. Links with an empty href or a # without target are listed under empty, with in (content or page) and their class.', 'leitvia-studio' ) . ' ' . __( 'Without post: every post with such a link, up to 50 per call in one package (notice says when to call again). A link to the site the posts are imported from is refused with old_site; links of an imported post that lead nowhere wait for their post (report.waiting): repair them after the whole import.', 'leitvia-studio' ) . ' ' . __( 'Without post and with no link to repair the answer is no error: mode unchanged, an empty report.repaired and report.posts with the external links, the links that lead nowhere (unresolved) and those without target (empty) per post, 50 posts at a time; send report.next as after for the next ones until it is null.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/localize-media',
@@ -281,7 +297,7 @@ final class Maintain {
 						'type'        => 'string',
 						'minLength'   => 1,
 						'maxLength'   => 2000,
-						'description' => __( 'Address of the file of the other host, as it stands in the content.', 'leitvia-studio' ),
+						'description' => __( 'Address of the file of the other host, as it stands in the content.', 'leitvia-studio' ) . ' ' . __( 'Or an absolute address of this site: it becomes the path of the file without host.', 'leitvia-studio' ),
 					),
 					'media' => array(
 						'type'        => 'integer',
@@ -293,7 +309,7 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_localize_media' ),
-			details: __( 'Points every place of one post that loads a file of another host to a file of the media library instead: src, srcset, poster, links and url in block comments, in any block, classic content included, so the browser of a visitor asks no other host. Alt texts, captions and the rest of the markup stay; an image whose srcset named other files of the other host loses srcset and sizes. First take the file into the library with leitvia/add-media and its url (images of other hosts are fetched once by the server); leitvia/audit-site reports such places (leitvia/foreign-media). The base hash is the hash of the post from leitvia/get-page-outline. A post that does not use the address is refused with nothing_to_fix.', 'leitvia-studio' )
+			details: __( 'Points every place of one post that loads a file of another host to a file of the media library instead: src, srcset, poster, links and url in block comments, in any block, classic content included, so the browser of a visitor asks no other host. Alt texts, captions and the rest of the markup stay; an image whose srcset named other files of the other host loses srcset and sizes. First take the file into the library with leitvia/add-media and its url (images of other hosts are fetched once by the server); leitvia/audit-site reports such places (leitvia/foreign-media). The base hash is the hash of the post from leitvia/get-page-outline. A post that does not use the address is refused with nothing_to_fix.', 'leitvia-studio' ) . ' ' . __( 'With an absolute address of this site as from, every place of it points to the file of media as a path without host, for example an image that showed another size: the way to reset the address of an image without sending the whole content.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-alt-text',
@@ -634,7 +650,7 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/update-term',
 			__( 'Update term', 'leitvia-studio' ),
-			__( 'Changes name and description of a category, tag or term of the content model, such as the intro of a topic archive; the description takes paragraphs, lists, links and headings from h2 down. IDs and hashes come from terms_of of leitvia/list-content; send the hash of the term as base_hash. The slug stays. Product categories change with leitvia/update-product-category.', 'leitvia-studio' ),
+			__( 'Changes or creates a category, tag or term of the content model: name, slug, parent and description, such as the intro of a topic archive (paragraphs, lists, links, headings from h2 down). IDs and hashes come from terms_of of leitvia/list-content; send the hash of the term as base_hash. Without term, create with taxonomy and name makes a new term. Product categories change with leitvia/update-product-category.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -642,12 +658,31 @@ final class Maintain {
 					'term'        => array(
 						'type'        => 'integer',
 						'minimum'     => 1,
-						'description' => __( 'Term ID from terms_of of leitvia/list-content.', 'leitvia-studio' ),
+						'description' => __( 'Term ID from terms_of of leitvia/list-content; leave it out with create.', 'leitvia-studio' ),
+					),
+					'create'      => array(
+						'type'        => 'boolean',
+						'description' => __( 'Creates the term when term is left out: needs taxonomy and name. A term with the same slug under the same parent is changed instead, so a repeat writes nothing.', 'leitvia-studio' ),
+					),
+					'taxonomy'    => array(
+						'type'        => 'string',
+						'pattern'     => '^[a-z0-9_-]+$',
+						'description' => __( 'Taxonomy of the new term: category, post_tag or a taxonomy of the content model.', 'leitvia-studio' ),
 					),
 					'name'        => array(
 						'type'      => 'string',
 						'minLength' => 1,
 						'maxLength' => 200,
+					),
+					'slug'        => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'maxLength'   => 200,
+						'description' => __( 'Address part of the archive; a new term takes it from the name without one. Another slug changes the address of the archive.', 'leitvia-studio' ),
+					),
+					'parent'      => array(
+						'type'        => array( 'integer', 'string' ),
+						'description' => __( 'ID or slug of the parent term in the same taxonomy, 0 for the top level. Tags have no parent.', 'leitvia-studio' ),
 					),
 					'description' => array(
 						'type'        => 'string',
@@ -655,11 +690,10 @@ final class Maintain {
 						'description' => __( 'Intro of the archive as HTML (p, h2 to h4, ul, ol, a, strong, em), "" for none.', 'leitvia-studio' ),
 					),
 				),
-				'required'             => array( 'term' ),
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_update_term' ),
-			details: __( 'Changes name and description of a category, a tag or a term of a taxonomy of the content model, such as the intro of a topic archive. The archive of the term shows its description below its title, the h1 of the page, so the description takes paragraphs, lists, links and headings from h2 down, never an h1. IDs, current descriptions and hashes come from terms_of of leitvia/list-content; send the hash of the term as base_hash. The slug stays, so the address of the archive stays. Product categories and tags change with leitvia/update-product-category. Visitors see the change, so where the area content is not autonomous it waits in a change package; leitvia/rollback undoes it.', 'leitvia-studio' )
+			details: __( 'Changes or creates a category, a tag or a term of a taxonomy of the content model: name, slug, parent and description, such as the intro of a topic archive. The archive of the term shows its description below its title, the h1 of the page, so the description takes paragraphs, lists, links and headings from h2 down, never an h1. IDs, current descriptions and hashes come from terms_of of leitvia/list-content; send the hash of the term as base_hash. A new slug changes the address of the archive; the old address then leads nowhere, so set a redirect with leitvia/set-redirects. parent takes the ID or slug of a term of the same taxonomy, 0 for the top level; a term never goes below itself or one of its subterms, and tags have no parent. Without term, create with taxonomy and name makes a new term (base_hash ""), with slug and parent as given; a term with the same slug under the same parent is changed instead, so a repeat writes nothing (mode unchanged), and under another parent the slug is refused. When moving a site, create the categories first with the slugs and parents of the old site, parents before their subterms, then the posts. Product categories and tags change with leitvia/update-product-category. Visitors see the change, so where the area content is not autonomous it waits in a change package; leitvia/rollback undoes it, a new term it deletes again.', 'leitvia-studio' )
 		);
 		$remove = array(
 			'destructive' => true,
@@ -727,7 +761,7 @@ final class Maintain {
 			),
 			'is_string'
 		);
-		$extra    = array_intersect_key( $input, array_flip( array( 'date', 'author', 'author_name', 'author_page', 'terms', 'fields', 'rows', 'featured_image' ) ) );
+		$extra    = array_intersect_key( $input, array_flip( array( 'date', 'author', 'author_name', 'author_page', 'terms', 'primary_category', 'fields', 'rows', 'featured_image' ) ) );
 		$status   = isset( $input['status'] ) ? (string) $input['status'] : null;
 		$template = isset( $input['template'] ) ? (string) $input['template'] : null;
 		$parent   = isset( $input['parent'] ) ? (int) $input['parent'] : null;
@@ -833,7 +867,7 @@ final class Maintain {
 			return Block_Edit::invalid( 'change', __( 'Send pairs of old and new links, or set auto.', 'leitvia-studio' ), $target );
 		}
 		if ( ! $post ) {
-			return self::repair_site( $pairs, $auto );
+			return self::repair_site( $pairs, $auto, (int) ( $input['after'] ?? 0 ) );
 		}
 		$report = array();
 		return array(
@@ -926,9 +960,10 @@ final class Maintain {
 	 *
 	 * @param array<string, string> $pairs Link key => new link.
 	 * @param bool                  $auto  Whether old slugs and IDs resolve.
-	 * @return array<string, mixed>|\WP_Error
+	 * @param int                   $after Post ID the report starts after when nothing is left to repair.
+	 * @return array<string, mixed>
 	 */
-	private static function repair_site( array $pairs, bool $auto ) {
+	private static function repair_site( array $pairs, bool $auto, int $after ): array {
 		global $wpdb;
 		$needles = array_map( static fn( string $key ): string => substr( $key, 2 ), array_keys( $pairs ) );
 		if ( $auto ) {
@@ -974,12 +1009,74 @@ final class Maintain {
 			);
 		}
 		if ( ! $batch ) {
-			return Rejection::make( 'leitvia_invalid_input', __( 'No link needs or allows a repair. The report lists external links, internal links that could not be resolved and links that lead nowhere.', 'leitvia-studio' ), 422, 'nothing_to_repair', array( 'post' => 0 ), '', 'never' );
+			// Nothing to repair is no failure for the whole site: the answer is the report of the links that stay.
+			return array(
+				'answer' => array(
+					'mode'     => 'unchanged',
+					'package'  => 0,
+					'findings' => array(),
+					'items'    => array(),
+					'notice'   => __( 'No link needs or allows a repair. The report lists external links, internal links that could not be resolved and links that lead nowhere.', 'leitvia-studio' ),
+					'report'   => array( 'repaired' => array() ) + self::link_report( $pairs, $auto, $after ),
+				),
+			);
 		}
 		if ( $more ) {
 			$batch[ count( $batch ) - 1 ]['notice'] = __( 'More posts hold such links: send the same call again.', 'leitvia-studio' );
 		}
 		return array( 'batch' => $batch );
+	}
+
+	/**
+	 * The links of the site that stay after repair-links, per post with such links: external ones, internal ones that
+	 * resolve to nothing (unresolved) and those without target in the content (empty). One page of at most
+	 * MAX_BUTTON_POSTS posts with a link after the post ID after, within the time budget of the audit; next is the
+	 * after of the next page, null at the end.
+	 *
+	 * @param array<string, string> $pairs Link key => new link.
+	 * @param bool                  $auto  Whether old slugs and IDs resolve.
+	 * @param int                   $after Post ID to start after.
+	 * @return array{posts: list<array<string, mixed>>, next: int|null}
+	 */
+	private static function link_report( array $pairs, bool $auto, int $after ): array {
+		global $wpdb;
+		$types = Scope::post_types();
+		$ids   = $types ? array_map(
+			'intval',
+			$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Cursor over the IDs of posts with a link, each read through get_post_field().
+				$wpdb->prepare(
+					"SELECT ID FROM {$wpdb->posts} WHERE post_status IN ('publish','draft','pending','future','private') AND ID > %d AND post_type IN (" . implode( ',', array_fill( 0, count( $types ), '%s' ) ) . ') AND post_content LIKE %s ORDER BY ID ASC LIMIT %d', // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders built per type.
+					array_merge( array( $after ), $types, array( '%<a%', self::MAX_BUTTON_POSTS + 1 ) )
+				)
+			)
+		) : array();
+		$posts = array();
+		$start = microtime( true );
+		$last  = 0;
+		foreach ( array_slice( $ids, 0, self::MAX_BUTTON_POSTS ) as $id ) {
+			if ( microtime( true ) - $start > Read_Audit::TIME_BUDGET ) {
+				break;
+			}
+			$last = $id;
+			if ( ! Scope::readable( $id ) ) {
+				continue;
+			}
+			$content = (string) get_post_field( 'post_content', $id, 'raw' );
+			$report  = array();
+			self::repaired_links( $content, $pairs, $auto, $report );
+			$entry = array(
+				'external'   => $report['external'],
+				'unresolved' => $report['unresolved'],
+				'empty'      => Content_Checks::empty_links( $content ),
+			);
+			if ( array_filter( $entry ) ) {
+				$posts[] = array( 'post' => $id ) + $entry;
+			}
+		}
+		return array(
+			'posts' => $posts,
+			'next'  => $last && end( $ids ) !== $last ? $last : null,
+		);
 	}
 
 	/**
@@ -997,8 +1094,13 @@ final class Maintain {
 		if ( '' === $local ) {
 			return Rejection::make( 'leitvia_not_found', __( 'There is no file with this ID in the media library. List the media for the current IDs.', 'leitvia-studio' ), 404, 'media', array( 'post' => $media ), 'leitvia/list-media' );
 		}
-		if ( '' === \LeitviaStudio\Consent\Consent::service_for( $from ) ) {
-			return Block_Edit::invalid( 'from', __( 'from must be the address of a file of another host, as leitvia/audit-site names it.', 'leitvia-studio' ), $target );
+		// An absolute address of this site gives way to the path of the file without host.
+		$own = ! str_starts_with( $from, '/' ) && self::internal( $from );
+		if ( ! $own && '' === \LeitviaStudio\Consent\Consent::service_for( $from ) ) {
+			return Block_Edit::invalid( 'from', __( 'from must be the address of a file of another host, as leitvia/audit-site names it, or an absolute address of this site.', 'leitvia-studio' ), $target );
+		}
+		if ( $own && self::internal( $local ) ) {
+			$local = (string) wp_parse_url( $local, PHP_URL_PATH );
 		}
 		return array(
 			'area'   => 'corrections',
@@ -1366,9 +1468,11 @@ final class Maintain {
 	 * @param array<string, mixed>      $target  Target for rejections.
 	 * @param array<string, mixed>|null $section Pattern with edits and carry that replaces the section, null for the
 	 *                                           replacement of a deprecated pattern.
+	 * @param string                    $named   With a section: replace every top-level section of this pattern name
+	 *                                           (metadata.patternName) instead of $only.
 	 * @return string|\WP_Error
 	 */
-	private static function replace( string $content, string $only, array $target, ?array $section = null ) {
+	private static function replace( string $content, string $only, array $target, ?array $section = null, string $named = '' ) {
 		// ponytail: top-level sections only, as compose-page writes them; nested ones would need placeholder bookkeeping.
 		self::$lost = array();
 		$blocks     = array();
@@ -1382,10 +1486,11 @@ final class Maintain {
 			}
 			$path   = 'p:' . ( $index++ );
 			$id     = '' !== Block_Ids::id( $block ) ? Block_Ids::id( $block ) : $path;
-			$chosen = '' === $only || $id === $only || $path === $only;
-			$found  = $found || ( '' !== $only && $chosen );
 			$name   = (string) ( $block['attrs']['metadata']['patternName'] ?? '' );
-			if ( ! $chosen || ( '' === $only && ( '' === $name || 'deprecated' !== Status::own( 'pattern:' . $name ) ) ) ) {
+			$chosen = '' !== $named ? $named === $name : ( '' === $only || $id === $only || $path === $only );
+			$found  = $found || ( '' !== $only && $chosen );
+			// A Lab pattern names itself core/block/<ID>, Status::of_name() gives its block:<ID>.
+			if ( ! $chosen || ( '' === $only && '' === $named && ( '' === $name || 'deprecated' !== Status::own( Status::of_name( $name ) ) ) ) ) {
 				$blocks[] = $block;
 				continue;
 			}
@@ -1433,6 +1538,36 @@ final class Maintain {
 	}
 
 	/**
+	 * Extension point for add-ons that roll out a changed pattern: every top-level section of the pattern $ref in the
+	 * markup takes the current markup of the pattern, with texts, button links and images of the old section carried
+	 * over as replace-pattern with carry does. Copies nested in other blocks stay. Returns the markup, how many sections
+	 * changed and the texts that found no place, or the rejection of Build::sections() (unknown, deprecated, not
+	 * approved) or leitvia_no_replacement when no top-level section uses the pattern.
+	 *
+	 * @param string               $content Block markup of a post.
+	 * @param string               $ref     Pattern slug or block:<ID>.
+	 * @param array<string, mixed> $target  Target for rejections.
+	 * @return array{content: string, sections: int, lost: list<string>}|\WP_Error
+	 */
+	public static function renew_sections( string $content, string $ref, array $target ) {
+		$found = Build::sections( array( array( 'pattern' => $ref ) ) );
+		if ( is_wp_error( $found ) ) {
+			return $found;
+		}
+		$name  = preg_match( '/^block:([1-9]\d*)$/D', $ref, $match ) ? 'core/block/' . $match[1] : $ref;
+		$count = 0;
+		foreach ( parse_blocks( $content ) as $block ) {
+			$count += ( $block['attrs']['metadata']['patternName'] ?? '' ) === $name ? 1 : 0;
+		}
+		$markup = self::replace( $content, '', $target, $found[0] + array( 'carry' => true ), $name );
+		return is_wp_error( $markup ) ? $markup : array(
+			'content'  => $markup,
+			'sections' => $count,
+			'lost'     => array_values( array_unique( self::$lost ) ),
+		);
+	}
+
+	/**
 	 * The pattern that replaces a section pattern: the replacement of a deprecated one, with a single section asked
 	 * for also the successor the contract names (docs.successor: an older pattern that stays approved, such as the
 	 * numbered services before the services with icons). '' for none.
@@ -1441,6 +1576,11 @@ final class Maintain {
 	 * @param bool   $successor Whether the successor counts.
 	 */
 	private static function replacement( string $name, bool $successor ): string {
+		$lab = '' !== $name ? Status::of_name( $name ) : '';
+		if ( str_starts_with( $lab, 'block:' ) ) {
+			// The replacement of a Lab pattern is in its details: pattern:<slug> or block:<ID>, as Build::pattern() takes it.
+			return (string) preg_replace( '/^pattern:/', '', (string) get_post_meta( (int) substr( $lab, 6 ), '_leitvia_lab_replaced_by', true ) );
+		}
 		$docs = '' !== $name ? (array) ( leitvia_studio_contract()->any_pattern( $name )['docs'] ?? array() ) : array();
 		$ref  = (string) ( $docs['replacedBy'] ?? '' );
 		$ref  = '' === $ref && $successor ? (string) ( $docs['successor'] ?? '' ) : $ref;
@@ -1656,6 +1796,10 @@ final class Maintain {
 	 * @return string|\WP_Error
 	 */
 	private static function carry( array $old, string $markup, array $target, array $keep = array() ) {
+		$markup = self::carry_images( $old, $markup, $target, $keep );
+		if ( is_wp_error( $markup ) ) {
+			return $markup;
+		}
 		$from = self::slots( array( $old ) );
 		$to   = self::slots( parse_blocks( $markup ) );
 		if ( count( $from['entries'] ) > 1 && count( $to['entries'] ) > 1 ) {
@@ -1685,6 +1829,68 @@ final class Maintain {
 			self::lost( $items );
 		}
 		return $markup;
+	}
+
+	/**
+	 * The images of the old section in the new one: each core/image and core/cover of the new markup takes the image
+	 * from the media library of the block of the same type at the same place in order, with its alt text (an empty one
+	 * stays decorative). Images without an attachment, and blocks an edit changed, stay as the pattern has them.
+	 *
+	 * @param array<string, mixed> $old    Parsed old section.
+	 * @param string               $markup Replacement markup.
+	 * @param array<string, mixed> $target Target for rejections.
+	 * @param string[]             $keep   Path IDs of blocks an edit changed.
+	 * @return string|\WP_Error
+	 */
+	private static function carry_images( array $old, string $markup, array $target, array $keep ) {
+		$images = array();
+		foreach ( self::images( array( $old ), 'p:' ) as $item ) {
+			$images[ $item['name'] ][] = $item;
+		}
+		foreach ( self::images( parse_blocks( $markup ), 'p:' ) as $item ) {
+			$from = isset( $images[ $item['name'] ] ) ? array_shift( $images[ $item['name'] ] ) : null;
+			if ( ! $from || ! $from['id'] || in_array( $item['path'], $keep, true ) || ! wp_attachment_is_image( $from['id'] ) ) {
+				continue;
+			}
+			$image  = array( 'id' => $from['id'] ) + ( '' === $from['alt'] ? array( 'decorative' => true ) : array( 'alt' => $from['alt'] ) );
+			$markup = Block_Edit::apply( $markup, $item['path'], array( 'image' => $image ), $target );
+			if ( is_wp_error( $markup ) ) {
+				return $markup;
+			}
+		}
+		return $markup;
+	}
+
+	/**
+	 * Image and cover blocks in document order with name, path ID (counted as Block_Edit counts), attachment ID and alt
+	 * text.
+	 *
+	 * @param array<mixed> $blocks Parsed blocks.
+	 * @param string       $path   Path prefix.
+	 * @return list<array{name: string, path: string, id: int, alt: string}>
+	 */
+	private static function images( array $blocks, string $path ): array {
+		$found = array();
+		$index = 0;
+		foreach ( $blocks as $block ) {
+			if ( null === $block['blockName'] && '' === trim( (string) $block['innerHTML'] ) ) {
+				continue;
+			}
+			$here = $path . ( $index++ );
+			$name = (string) $block['blockName'];
+			if ( 'core/image' === $name || 'core/cover' === $name ) {
+				$tags    = new \WP_HTML_Tag_Processor( implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) ) );
+				$alt     = $tags->next_tag( array( 'tag_name' => 'img' ) ) ? $tags->get_attribute( 'alt' ) : null;
+				$found[] = array(
+					'name' => $name,
+					'path' => $here,
+					'id'   => 'core/cover' === $name && ! empty( $block['attrs']['useFeaturedImage'] ) ? 0 : (int) ( $block['attrs']['id'] ?? 0 ),
+					'alt'  => trim( is_string( $alt ) ? $alt : (string) ( $block['attrs']['alt'] ?? '' ) ),
+				);
+			}
+			$found = array_merge( $found, self::images( (array) $block['innerBlocks'], $here . '.' ) );
+		}
+		return $found;
 	}
 
 	/**
@@ -2037,34 +2243,90 @@ final class Maintain {
 	}
 
 	/**
-	 * Operation of update-term: name and description of a term of POST_TAXONOMIES or of a taxonomy of the content model
-	 * in scope. A description with an h1 is refused, the archive title is the h1 of its page.
+	 * Operation of update-term: name, slug, parent and description of a term of POST_TAXONOMIES or of a taxonomy of the
+	 * content model in scope; without term and with create a new term (target term 0 with its taxonomy). A create whose
+	 * slug exists under the same parent changes that term instead, so a repeat is unchanged; under another parent it is
+	 * refused. A description with an h1 is refused, the archive title is the h1 of its page.
 	 *
 	 * @param array<string, mixed> $input Input.
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	public static function describe_update_term( array $input ) {
 		$id     = (int) ( $input['term'] ?? 0 );
-		$target = array( 'term' => $id );
-		$term   = get_term( $id );
-		if ( ! $term instanceof \WP_Term || ! Scope::term_readable( $id ) ) {
-			return Rejection::make( 'leitvia_out_of_scope', __( 'Agents may not change this term. Categories, tags and taxonomies of the content model are open to them.', 'leitvia-studio' ), 403, 'scope', $target, 'leitvia/list-content', 'never' );
+		$create = ! $id && ! empty( $input['create'] );
+		$out    = static fn( array $target ): \WP_Error => Rejection::make( 'leitvia_out_of_scope', __( 'Agents may not change this term. Categories, tags and taxonomies of the content model are open to them.', 'leitvia-studio' ), 403, 'scope', $target, 'leitvia/list-content', 'never' );
+		if ( $create ) {
+			$taxonomy = (string) ( $input['taxonomy'] ?? '' );
+			$target   = array(
+				'term'     => 0,
+				'taxonomy' => $taxonomy,
+			);
+		} else {
+			$target   = array( 'term' => $id );
+			$term     = get_term( $id );
+			$taxonomy = $term instanceof \WP_Term ? $term->taxonomy : '';
+			if ( ! $id ) {
+				return Block_Edit::invalid( 'term', __( 'Name the term to change, or send create with taxonomy and name for a new term.', 'leitvia-studio' ), $target, 'leitvia/list-content' );
+			}
+			if ( ! Scope::term_readable( $id ) ) {
+				return $out( $target );
+			}
 		}
-		if ( in_array( $term->taxonomy, Scope::TAXONOMIES, true ) ) {
+		if ( in_array( $taxonomy, Scope::TAXONOMIES, true ) ) {
 			return Block_Edit::invalid( 'term', __( 'Product categories and tags change with leitvia/update-product-category.', 'leitvia-studio' ), $target, 'leitvia/update-product-category' );
 		}
-		$fields = array_filter( array_intersect_key( $input, array_flip( array( 'name', 'description' ) ) ), 'is_string' );
-		if ( isset( $fields['name'] ) ) {
-			$fields['name'] = trim( (string) preg_replace( '/\s+/u', ' ', $fields['name'] ) );
+		if ( ! in_array( $taxonomy, Scope::taxonomies(), true ) ) {
+			return $out( $target );
+		}
+		$fields = array_filter( array_intersect_key( $input, array_flip( array( 'name', 'slug', 'description' ) ) ), 'is_string' );
+		$name   = trim( (string) preg_replace( '/\s+/u', ' ', (string) ( $fields['name'] ?? '' ) ) );
+		if ( isset( $fields['slug'] ) || $create ) {
+			$fields['slug'] = sanitize_title( (string) ( $fields['slug'] ?? $name ) );
+			// A create without a name fails on the name below.
+			if ( '' === $fields['slug'] && ! ( $create && '' === $name ) ) {
+				return Block_Edit::invalid( 'slug', __( 'The slug needs letters or digits.', 'leitvia-studio' ), $target );
+			}
+		}
+		if ( isset( $fields['name'] ) || $create ) {
+			// As core stores it (& as &amp;), so a repeat compares equal and writes nothing.
+			$fields['name'] = '' === $name ? '' : wp_unslash( (string) sanitize_term_field( 'name', wp_slash( $name ), 0, $taxonomy, 'db' ) );
 			if ( '' === $fields['name'] ) {
 				return Block_Edit::invalid( 'name', __( 'A term needs a name.', 'leitvia-studio' ), $target );
 			}
 		}
+		if ( array_key_exists( 'parent', $input ) || $create ) {
+			$parent = self::term_parent( $input['parent'] ?? 0, $taxonomy, $id, $target, (string) ( $input['package'] ?? '' ) );
+			if ( is_wp_error( $parent ) ) {
+				return $parent;
+			}
+			// A parent that a create of the same open package makes gets its ID when the package is applied.
+			if ( is_string( $parent ) ) {
+				$target['parent_term'] = $parent;
+				$parent                = 0;
+			}
+			$fields['parent'] = $parent;
+		}
 		if ( ! $fields ) {
-			return Block_Edit::invalid( 'change', __( 'Name what to change: name or description.', 'leitvia-studio' ), $target );
+			return Block_Edit::invalid( 'change', __( 'Name what to change: name, slug, parent or description.', 'leitvia-studio' ), $target );
 		}
 		if ( preg_match( '/<h1[\s>]/i', (string) ( $fields['description'] ?? '' ) ) ) {
 			return Block_Edit::invalid( 'description', __( 'The archive title is the h1 of the page: start the headings of the description at h2.', 'leitvia-studio' ), $target );
+		}
+		$base  = null;
+		$taken = isset( $fields['slug'] ) ? get_term_by( 'slug', $fields['slug'], $taxonomy ) : false;
+		if ( $taken instanceof \WP_Term && $taken->term_id !== $id ) {
+			if ( ! $create || isset( $target['parent_term'] ) || (int) $taken->parent !== $fields['parent'] ) {
+				return Block_Edit::invalid(
+					'slug',
+					/* translators: %d: term ID */
+					sprintf( __( 'Term %d of this taxonomy has this slug already. Change that term with term, or choose another slug.', 'leitvia-studio' ), $taken->term_id ),
+					$target + array( 'existing' => $taken->term_id ),
+					'leitvia/list-content'
+				);
+			}
+			// The term is there under this parent: the create changes what differs, a repeat writes nothing.
+			$target = array( 'term' => $taken->term_id );
+			$base   = Hashes::term( $taken->term_id );
 		}
 		return array(
 			'area'   => 'content',
@@ -2074,7 +2336,40 @@ final class Maintain {
 				$state['term'] = $fields + (array) $state['term'];
 				return $state;
 			},
-		);
+		) + ( null === $base ? array() : array( 'base_hash' => $base ) );
+	}
+
+	/**
+	 * The parent of a term by ID or slug in the same taxonomy, 0 for none; refused in a taxonomy without hierarchy,
+	 * for a term of another taxonomy and below the term itself or one of its subterms. A slug no term has yet, which a
+	 * create of the open package with this key makes, comes back as that slug.
+	 *
+	 * @param mixed                $value    ID, slug, 0 or "".
+	 * @param string               $taxonomy Taxonomy of the term.
+	 * @param int                  $id       Term ID, 0 for a new term.
+	 * @param array<string, mixed> $target   Target for the rejection.
+	 * @param string               $package  Package key of the call, '' for none.
+	 * @return int|string|\WP_Error
+	 */
+	private static function term_parent( $value, string $taxonomy, int $id, array $target, string $package = '' ) {
+		if ( in_array( $value, array( 0, '', '0' ), true ) ) {
+			return 0;
+		}
+		$parent = is_int( $value ) ? get_term( $value, $taxonomy ) : get_term_by( 'slug', sanitize_title( (string) $value ), $taxonomy );
+		if ( ! $parent instanceof \WP_Term && is_string( $value ) && ctype_digit( $value ) ) {
+			$parent = get_term( (int) $value, $taxonomy );
+		}
+		$open = ! $parent instanceof \WP_Term && is_string( $value ) && '' !== $package && is_taxonomy_hierarchical( $taxonomy ) ? Packages::find( $package ) : 0;
+		if ( $open && Packages::waiting_term( Packages::operations( $open ), $taxonomy, sanitize_title( $value ) ) ) {
+			return sanitize_title( $value );
+		}
+		if ( ! is_taxonomy_hierarchical( $taxonomy ) || ! $parent instanceof \WP_Term ) {
+			return Block_Edit::invalid( 'parent', __( 'The parent must be another category of the same kind, or 0. Tags have no parent.', 'leitvia-studio' ), $target + array( 'parent' => $value ), 'leitvia/list-content' );
+		}
+		if ( $id && ( $parent->term_id === $id || in_array( $id, array_map( 'intval', get_ancestors( $parent->term_id, $taxonomy, 'taxonomy' ) ), true ) ) ) {
+			return Block_Edit::invalid( 'parent', __( 'A term cannot go below itself or one of its subterms. Move the subterm first.', 'leitvia-studio' ), $target + array( 'parent' => $parent->term_id ) );
+		}
+		return (int) $parent->term_id;
 	}
 
 	/**
@@ -2270,7 +2565,7 @@ final class Maintain {
 				array_merge( array( $skip ), self::USE_STATUSES, $types, $likes, array( self::MAX_USAGE ) )
 			)
 		);
-		return array_values( array_filter( array_map( static fn( $post ) => get_post( (int) $post ), $ids ), static fn( $post ): bool => $post instanceof \WP_Post && '' === $post->post_password ) );
+		return array_values( array_filter( array_map( static fn( $post ) => get_post( (int) $post ), $ids ), static fn( $post ): bool => $post instanceof \WP_Post && ( '' === $post->post_password || current_user_can( 'edit_post', $post->ID ) ) ) );
 	}
 
 	/**
@@ -2341,7 +2636,8 @@ final class Maintain {
 		$path     = trim( (string) wp_parse_url( $absolute, PHP_URL_PATH ), '/' );
 		$home_dir = trim( (string) ( $home['path'] ?? '' ), '/' );
 		$below    = ltrim( substr( $path, strlen( $home_dir ) ), '/' );
-		if ( $path === $home_dir || str_contains( wp_basename( $path ), '.' ) || str_starts_with( $below . '/', 'wp-admin/' ) || url_to_postid( $absolute ) || self::posts_page( $below ) || self::archive( $below ) ) {
+		// A path of a link plugin the import kept absolute (keep_absolute) leads to its redirect, never to a post.
+		if ( $path === $home_dir || str_contains( wp_basename( $path ), '.' ) || str_starts_with( $below . '/', 'wp-admin/' ) || Import::kept_path( $below ) || url_to_postid( $absolute ) || self::posts_page( $below ) || self::archive( $below ) ) {
 			return '';
 		}
 		$ids = get_posts(

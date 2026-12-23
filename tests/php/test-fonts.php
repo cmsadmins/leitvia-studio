@@ -6,9 +6,13 @@
  * @package LeitviaStudio
  */
 
+use LeitviaStudio\Gateway\Gateway;
+use LeitviaStudio\Gateway\Packages;
 use LeitviaStudio\Setup\Draft;
+use LeitviaStudio\Tokens\Compiler;
 use LeitviaStudio\Tokens\Fonts;
 use LeitviaStudio\Tokens\Look;
+use LeitviaStudio\Tokens\Token_Sets;
 
 /**
  * Fonts on the Leitvia theme; the collection google-fonts and the font files come from a mocked HTTP layer.
@@ -484,5 +488,53 @@ class Test_Fonts extends WP_UnitTestCase {
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => \LeitviaStudio\Gateway\Gateway::ROLE ) ) );
 		$this->assertSame( 'lorem-sans', $install->execute( array( 'slug' => 'lorem-sans' ) )['slug'] );
+	}
+
+	/**
+	 * Install-font with role sets the font where the site keeps its fonts: in the active token set, which stays free of
+	 * drift. An agent's role waits in the package like the font and is set when a person applies it.
+	 */
+	public function test_role_sets_the_font_in_the_active_token_set(): void {
+		$admin = get_current_user_id();
+		foreach ( wp_get_abilities() as $ability ) {
+			if ( 'leitvia' === $ability->get_category() ) {
+				wp_unregister_ability( $ability->get_name() );
+			}
+		}
+		if ( wp_has_ability_category( 'leitvia' ) ) {
+			wp_unregister_ability_category( 'leitvia' );
+		}
+		leitvia_studio()->reset_for_tests();
+		do_action( 'wp_abilities_api_categories_init' );
+		do_action( 'wp_abilities_api_init' );
+		$install = wp_get_ability( 'leitvia/install-font' );
+		$set     = Token_Sets::create_from_active_theme( 'Brand' );
+		$this->assertIsInt( $set );
+		$this->assertTrue( Compiler::activate( $set ) );
+
+		$result = $install->execute(
+			array(
+				'slug' => 'lorem-sans',
+				'role' => 'heading',
+			)
+		);
+		$this->assertSame( 'heading', $result['role'] ?? null, (string) wp_json_encode( $result instanceof WP_Error ? $result->get_error_message() : $result ) );
+		$this->assertSame( 'lorem-sans', Fonts::current()['heading'] );
+		$this->assertSame( '"Lorem Sans", sans-serif', Compiler::document( $set )['fontFamily']['heading']['$value'] );
+		$this->assertFalse( Compiler::drift(), 'the token set and the site stay alike' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => Gateway::ROLE ) ) );
+		$result = $install->execute(
+			array(
+				'slug' => 'lorem-sans',
+				'role' => 'body',
+			)
+		);
+		$this->assertSame( 'package', $result['mode'] ?? null, (string) wp_json_encode( $result instanceof WP_Error ? $result->get_error_message() : $result ) );
+		$this->assertNotSame( 'lorem-sans', Fonts::current()['body'], 'nothing changes before a person decides' );
+		wp_set_current_user( $admin );
+		$this->assertIsArray( Packages::apply( (int) $result['package'] ) );
+		$this->assertSame( 'lorem-sans', Fonts::current()['body'] );
+		$this->assertSame( array( 'lorem-sans:body' ), get_option( \LeitviaStudio\Gateway\Abilities\Fonts::REQUESTS ) );
 	}
 }

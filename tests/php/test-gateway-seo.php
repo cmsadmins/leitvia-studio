@@ -783,7 +783,8 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Update-seo with items writes many posts in one call, one operation per post with its own hash; a stale item fails alone. The news
+	 * Update-seo with items writes many posts in one call, one operation per post with its own hash; a stale item fails alone,
+	 * the notice names it, and a repeat of the call skips the done items. The news
 	 * settings of a blog go through set-organization and show in get-seo, so no post needs schema_type of its own.
 	 */
 	public function test_items_and_news_settings(): void {
@@ -792,31 +793,35 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$second = $this->page();
 		$third  = $this->page();
 		$read   = wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $first, $second ) ) );
-		$result = wp_get_ability( 'leitvia/update-seo' )->execute(
-			array(
-				'items' => array(
-					array(
-						'post'        => $first,
-						'base_hash'   => $read['items'][0]['hash'],
-						'schema_type' => 'AboutPage',
-					),
-					array(
-						'post'        => $second,
-						'base_hash'   => $read['items'][1]['hash'],
-						'schema_type' => 'ContactPage',
-					),
-					array(
-						'post'        => $third,
-						'base_hash'   => '0000000000000000',
-						'schema_type' => 'AboutPage',
-					),
+		$items  = array(
+			'items' => array(
+				array(
+					'post'        => $first,
+					'base_hash'   => $read['items'][0]['hash'],
+					'schema_type' => 'AboutPage',
 				),
-			)
+				array(
+					'post'        => $second,
+					'base_hash'   => $read['items'][1]['hash'],
+					'schema_type' => 'ContactPage',
+				),
+				array(
+					'post'        => $third,
+					'base_hash'   => '0000000000000000',
+					'schema_type' => 'AboutPage',
+				),
+			),
 		);
+		$result = wp_get_ability( 'leitvia/update-seo' )->execute( $items );
 		$this->assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
 		$this->assertCount( 3, $result['items'] );
 		$this->assertSame( 'leitvia_stale_hash', $result['items'][2]['code'], 'the stale item fails alone' );
 		$this->assertSame( array( 'AboutPage', 'ContactPage', '' ), array( get_post_meta( $first, '_leitvia_schema_type', true ), get_post_meta( $second, '_leitvia_schema_type', true ), get_post_meta( $third, '_leitvia_schema_type', true ) ) );
+		$this->assertStringContainsString( '2 of 3 items are done. Open: post ' . $third . ' (leitvia_stale_hash)', $result['notice'] );
+		$again = wp_get_ability( 'leitvia/update-seo' )->execute( $items );
+		$this->assertIsArray( $again, $again instanceof WP_Error ? $again->get_error_message() : '' );
+		$this->assertSame( array( 'unchanged', 'unchanged' ), array( $again['items'][0]['mode'] ?? '', $again['items'][1]['mode'] ?? '' ), 'a repeat skips the done items' );
+		$this->assertSame( 'leitvia_stale_hash', $again['items'][2]['code'] );
 		$this->assert_rejected(
 			'leitvia_invalid_input',
 			'items',
@@ -852,5 +857,37 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$this->assertSame( array( $news ), wp_get_ability( 'leitvia/get-seo' )->execute( array( 'posts' => array( $first ) ) )['news']['categories'] );
 		$blog = self::factory()->post->create( array( 'post_title' => 'A recipe' ) );
 		$this->assertFalse( \LeitviaStudio\News\Schema::is_news( get_post( $blog ) ), 'a post outside the news categories is a BlogPosting' );
+	}
+
+	/**
+	 * The primary category of a post goes to the meta of the SEO plugin, only as one of its categories, and leaves the
+	 * hash of posts without one alone.
+	 */
+	public function test_primary_category(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$year  = self::factory()->category->create( array( 'name' => '2026' ) );
+		$house = self::factory()->category->create( array( 'name' => 'City museum' ) );
+		$other = self::factory()->category->create( array( 'name' => 'Elsewhere' ) );
+		$post  = self::factory()->post->create( array( 'post_category' => array( $year, $house ) ) );
+		$send  = static fn( array $input ) => wp_get_ability( 'leitvia/update-content' )->execute(
+			$input + array(
+				'post'      => $post,
+				'base_hash' => Hashes::document( $post ),
+			)
+		);
+		$this->assertWPError( $send( array( 'primary_category' => $house ) ), 'no SEO plugin that keeps one' );
+		self::adapter( 'rank-math' );
+		$plain = Hashes::document( $post );
+		$this->assertWPError( $send( array( 'primary_category' => $other ) ) );
+		$result = $send( array( 'primary_category' => 'City museum' ) );
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		if ( 'package' === ( $result['mode'] ?? '' ) ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+			Packages::apply( (int) $result['package'] );
+		}
+		$this->assertSame( (string) $house, (string) get_post_meta( $post, 'rank_math_primary_category', true ) );
+		$this->assertNotSame( $plain, Hashes::document( $post ) );
+		update_post_meta( $post, 'rank_math_primary_category', '' );
+		$this->assertSame( $plain, Hashes::document( $post ), 'an empty one does not count' );
 	}
 }

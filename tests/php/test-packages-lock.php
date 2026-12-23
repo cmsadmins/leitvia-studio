@@ -150,6 +150,38 @@ class Test_Packages_Lock extends WP_UnitTestCase {
 	}
 
 	/**
+	 * While a request applies a package, the detail (get-package) says busy applying and the state stays open; a lock
+	 * left behind or released says nothing. A second apply after the first applies nothing again.
+	 */
+	public function test_detail_says_applying_while_locked(): void {
+		$package = $this->package( 'Busy page' );
+		$this->assertSame( '', Packages::detail( $package )['busy'] );
+
+		$seen  = array();
+		$watch = static function () use ( $package, &$seen ): void {
+			$detail = Packages::detail( $package );
+			$seen[] = array( $detail['busy'], $detail['state'] );
+		};
+		add_action( 'wp_insert_post', $watch );
+		$first = Packages::apply( $package );
+		remove_action( 'wp_insert_post', $watch );
+		$this->assertSame( array( 'applying', 'open' ), $seen[0] );
+		$this->assertSame( 'applied', $first['state'] );
+		$this->assertSame( '', Packages::busy_with( $package ) );
+
+		$again = Packages::apply( $package );
+		$this->assertWPError( $again );
+		$this->assertSame( 'leitvia_package_closed', $again->get_error_code() );
+		$this->assertSame( 1, self::pages( 'Busy page' ) );
+
+		self::hold( $package, time() );
+		$this->assertSame( 'busy', Packages::busy_with( $package ), 'a lock without its action' );
+		delete_option( Packages::LOCK_PREFIX . $package );
+		self::hold( $package, time() - 2 * HOUR_IN_SECONDS );
+		$this->assertSame( '', Packages::busy_with( $package ), 'a lock left behind' );
+	}
+
+	/**
 	 * While another request holds the lock, reject() refuses with leitvia_package_busy and the package stays open;
 	 * unlock() leaves a lock it does not hold alone.
 	 */

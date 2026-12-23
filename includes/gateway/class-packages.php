@@ -110,6 +110,10 @@ final class Packages {
 		// A template or template part the package creates already, by the same slug: the new state takes its place, so
 		// applying creates one post and not <slug>-2.
 		$waiting = empty( $entry['target']['post'] ) ? self::waiting_create( $operations, (string) ( $entry['target']['post_type'] ?? '' ), (string) ( $entry['state']['post_name'] ?? '' ) ) : array();
+		// So does a term the package creates already in the same taxonomy with the same slug: a repeat makes one term.
+		if ( ! $waiting && isset( $entry['target']['term'] ) && ! $entry['target']['term'] ) {
+			$waiting = self::waiting_term( $operations, (string) ( $entry['target']['taxonomy'] ?? '' ), (string) ( $entry['state']['term']['slug'] ?? '' ) );
+		}
 		if ( $waiting ) {
 			$entry      = array( 'id' => (int) $waiting['id'] ) + $entry;
 			$operations = array_map( static fn( array $earlier ): array => (int) $earlier['id'] === $entry['id'] ? $entry : $earlier, $operations );
@@ -190,9 +194,14 @@ final class Packages {
 		if ( $found ) {
 			return (int) $found[0];
 		}
-		$post   = (int) ( $result['target']['post'] ?? $result['target']['term'] ?? $result['target']['attribute'] ?? $result['target']['review'] ?? 0 );
-		$target = $op->no_post() ? $op->target : array( 'post' => $post ) + $op->target;
-		$entry  = array(
+		$post = (int) ( $result['target']['post'] ?? $result['target']['term'] ?? $result['target']['attribute'] ?? $result['target']['review'] ?? 0 );
+		// A new post or term is recorded under the ID it got.
+		$target = match ( true ) {
+			isset( $op->target['term'] ) => array( 'term' => $post ) + $op->target,
+			$op->no_post()               => $op->target,
+			default                      => array( 'post' => $post ) + $op->target,
+		};
+		$entry = array(
 			'ability'   => $op->ability,
 			'area'      => $op->area,
 			'target'    => $target,
@@ -234,7 +243,7 @@ final class Packages {
 	 * @return array<string, mixed>
 	 */
 	public static function follows( Operation $op ): array {
-		$id   = '' !== $op->package && ! $op->creates() ? self::find( $op->package ) : 0;
+		$id   = '' !== $op->package && ! $op->creates() && ! $op->creates_term() ? self::find( $op->package ) : 0;
 		$last = array();
 		foreach ( $id ? self::operations( $id ) : array() as $entry ) {
 			if ( ! isset( $entry['applied'] ) && ! isset( $entry['conflict'] ) && self::same_target( (array) $entry['target'], $op->target ) ) {
@@ -318,14 +327,66 @@ final class Packages {
 	}
 
 	/**
-	 * Operations of a package.
+	 * The operation of a package that creates a term of this taxonomy with this slug and is not applied yet, an empty
+	 * array for none.
+	 *
+	 * @param list<array<string, mixed>> $operations Operations of the package.
+	 * @param string                     $taxonomy   Taxonomy.
+	 * @param string                     $slug       Slug.
+	 * @return array<string, mixed>
+	 */
+	public static function waiting_term( array $operations, string $taxonomy, string $slug ): array {
+		foreach ( '' === $slug ? array() : $operations as $entry ) {
+			if ( self::creates_term( $entry, $taxonomy, $slug ) && ! isset( $entry['applied'] ) ) {
+				return $entry;
+			}
+		}
+		return array();
+	}
+
+	/**
+	 * ID of the term an applied operation of the package created in this taxonomy with this slug, 0 for none.
+	 *
+	 * @param list<array<string, mixed>> $operations Operations of the package.
+	 * @param string                     $taxonomy   Taxonomy.
+	 * @param string                     $slug       Slug.
+	 */
+	private static function created_term( array $operations, string $taxonomy, string $slug ): int {
+		foreach ( $operations as $entry ) {
+			if ( self::creates_term( $entry, $taxonomy, $slug ) ) {
+				return (int) ( $entry['applied']['post'] ?? 0 );
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * Whether a stored operation creates a term of this taxonomy with this slug.
+	 *
+	 * @param array<string, mixed> $entry    Stored operation.
+	 * @param string               $taxonomy Taxonomy.
+	 * @param string               $slug     Slug.
+	 */
+	private static function creates_term( array $entry, string $taxonomy, string $slug ): bool {
+		return isset( $entry['target']['term'] ) && ! $entry['target']['term'] && ( $entry['target']['taxonomy'] ?? '' ) === $taxonomy && ( $entry['state']['term']['slug'] ?? '' ) === $slug;
+	}
+
+	/**
+	 * Operations of a package. The last package read stays decoded while its JSON stays the same: detail() and the
+	 * summary, label and preview it calls read a large package (hundreds of operations, each with a whole post) several
+	 * times per request.
 	 *
 	 * @param int $id Package ID.
 	 * @return list<array<string, mixed>>
 	 */
 	public static function operations( int $id ): array {
-		$operations = json_decode( (string) get_post_field( 'post_content', $id, 'raw' ), true );
-		return is_array( $operations ) ? array_values( $operations ) : array();
+		static $last = array( '', array() );
+		$json        = (string) get_post_field( 'post_content', $id, 'raw' );
+		if ( '' === $json || $json !== $last[0] ) {
+			$operations = json_decode( $json, true );
+			$last       = array( $json, is_array( $operations ) ? array_values( $operations ) : array() );
+		}
+		return $last[1];
 	}
 
 	/**
@@ -542,6 +603,10 @@ final class Packages {
 			/* translators: %s: name of the option. */
 			return sprintf( __( 'Change setting %s', 'leitvia-studio' ), (string) $target['option'] );
 		}
+		if ( isset( $target['term'] ) && ! $target['term'] ) {
+			/* translators: %s: name of the new category or tag. */
+			return sprintf( __( 'Create term “%s”', 'leitvia-studio' ), (string) ( $state['term']['name'] ?? '' ) );
+		}
 		if ( isset( $target['term'] ) || isset( $target['attribute'] ) || isset( $target['review'] ) ) {
 			$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( (string) $entry['ability'] ) : null;
 			return $ability ? (string) $ability->get_label() : (string) $entry['ability'];
@@ -655,7 +720,7 @@ final class Packages {
 	 * status, applied (post and hash), conflict, modified_by (who saved the target post last) and, for open ones, the block diff against the
 	 * current state (or diff_error) with fields, the same changes in plain words (Diff::fields()), and, for global
 	 * styles, styles: changed colors and fonts (Diff::styles()) and token_set, the title of the token set being activated
-	 * or ''. previews has the live address (before) and the preview with the open operations (after), see Preview::links().
+	 * or ''. busy says what another request does with the package right now (see busy_with()). previews has the live address (before) and the preview with the open operations (after), see Preview::links().
 	 *
 	 * @param int $id Package ID.
 	 * @return array<string, mixed>|\WP_Error
@@ -706,6 +771,8 @@ final class Packages {
 			$operations[] = $item;
 		}
 		return self::summary( $id ) + array(
+			// Another request applies, rolls back or rejects it right now: state changes once it is done.
+			'busy'     => self::busy_with( $id ),
 			'previews' => Preview::links( $id ),
 			// Whether Undo after a rollback can apply the package again, see reapplicable().
 			'reapply'  => 'rolled_back' === self::state( $id ) && self::reapplicable( $id ),
@@ -836,7 +903,7 @@ final class Packages {
 	 * @return array<string, mixed>|\WP_Error Package, state, applied operation IDs, conflicts and errors.
 	 */
 	public static function apply( int $id, array $only = array(), bool $person = true ) {
-		if ( ! self::lock( $id ) ) {
+		if ( ! self::lock( $id, 'applying' ) ) {
 			return self::busy( $id );
 		}
 		try {
@@ -930,8 +997,30 @@ final class Packages {
 			if ( $parent ) {
 				$new['post_parent'] = $parent;
 			}
-			$target = array_diff_key( (array) $entry['target'], array( 'parent_source' => true ) );
+			// A term whose parent a create of this package makes (target parent_term) gets the ID that parent got.
+			$above = (string) ( $entry['target']['parent_term'] ?? '' );
+			$term  = '' !== $above ? get_term( (int) ( $entry['target']['term'] ?? 0 ) ) : null;
+			$made  = '' !== $above ? self::created_term( $operations, (string) ( $entry['target']['taxonomy'] ?? ( $term instanceof \WP_Term ? $term->taxonomy : '' ) ), $above ) : 0;
+			if ( $made ) {
+				$new['term']['parent'] = $made;
+			}
+			$target = array_diff_key(
+				(array) $entry['target'],
+				array(
+					'parent_source' => true,
+					'parent_term'   => true,
+				)
+			);
+			// A create whose slug a term got meanwhile under the same parent changes that term, as the same create does
+			// before the package (Abilities\Maintain::describe_update_term()); fields it left empty stay as the term has them.
+			$taken = isset( $entry['target']['term'] ) && ! $entry['target']['term'] ? get_term_by( 'slug', (string) ( $new['term']['slug'] ?? '' ), (string) ( $entry['target']['taxonomy'] ?? '' ) ) : false;
+			if ( $taken instanceof \WP_Term && (int) ( $new['term']['parent'] ?? 0 ) === (int) $taken->parent ) {
+				$target      = array( 'term' => $taken->term_id );
+				$base        = Hashes::term( $taken->term_id );
+				$new['term'] = array_filter( (array) $new['term'], static fn( $value ): bool => '' !== $value );
+			}
 			$result = match ( true ) {
+				'' !== $above && ! $made    => Rejection::make( 'leitvia_parent_missing', __( 'The parent of this term is not applied yet. Apply the parent first.', 'leitvia-studio' ), 409, 'parent_missing', array( 'term' => (int) ( $entry['target']['term'] ?? 0 ) ), '', 'never', array( 'parent_term' => (string) $entry['target']['parent_term'] ) ),
 				'' !== $slug && ! $page     => Rejection::make( 'leitvia_page_missing', __( 'The page this setting points to is not applied yet. Apply the page first.', 'leitvia-studio' ), 409, 'page_missing', array( 'option' => (string) ( $entry['target']['option'] ?? '' ) ), '', 'never', array( 'page' => $slug ) ),
 				'' !== $file && ! $image    => Rejection::make( 'leitvia_media_missing', __( 'The image this content uses is not applied yet. Apply the image first.', 'leitvia-studio' ), 409, 'media_missing', array( 'post' => 0 ), '', 'never', array( 'file' => $file ) ),
 				'' !== $source && ! $parent => Rejection::make( 'leitvia_parent_missing', __( 'The parent of this post is not applied yet. Apply the parent first.', 'leitvia-studio' ), 409, 'parent_missing', array( 'post' => (int) ( $entry['target']['post'] ?? 0 ) ), '', 'never', array( 'parent_source' => $source ) ),
@@ -1047,7 +1136,7 @@ final class Packages {
 	 * @return array<string, mixed>|\WP_Error Package and state.
 	 */
 	public static function reject( int $id ) {
-		if ( ! self::lock( $id ) ) {
+		if ( ! self::lock( $id, 'rejecting' ) ) {
 			return self::busy( $id );
 		}
 		try {
@@ -1089,7 +1178,7 @@ final class Packages {
 	 * @return array<string, mixed>|\WP_Error Package, state and the rolled back operation IDs.
 	 */
 	public static function rollback( int $id ) {
-		if ( ! self::lock( $id ) ) {
+		if ( ! self::lock( $id, 'rolling_back' ) ) {
 			return self::busy( $id );
 		}
 		try {
@@ -1116,8 +1205,24 @@ final class Packages {
 		$conflicts  = array();
 		// A target a later operation wrote again is checked through that one; the pipeline checks it again on the way back.
 		$followed = array_column( $applied, 'follows' );
+		// Posts the package wrote and terms it created: their rollback takes them along, so they keep no new term in use.
+		$ids   = static fn( callable $keep ): array => array_values( array_map( static fn( array $entry ): int => (int) $entry['applied']['post'], array_filter( $applied, $keep ) ) );
+		$posts = $ids( static fn( array $entry ): bool => ! array_intersect_key( (array) $entry['target'], array_flip( array( 'term', 'option', 'attribute', 'review' ) ) ) );
+		$terms = $ids( static fn( array $entry ): bool => isset( $entry['target']['term'] ) );
 		foreach ( $applied as $index => $entry ) {
 			$undo[ $index ] = self::undo( $entry );
+			// A term the package created that other posts use since stays: deleting it would take it from them.
+			$users = $undo[ $index ] && ! empty( $undo[ $index ]->target['delete'] ) && $undo[ $index ]->term() ? self::term_users( $undo[ $index ]->term(), $posts, $terms ) : array();
+			if ( $users ) {
+				$conflicts[] = array(
+					'op'           => (int) $entry['id'],
+					'applied_hash' => (string) $entry['applied']['hash'],
+					'current_hash' => Pipeline::hash( $undo[ $index ] ),
+					'in_use'       => $users,
+					'diff'         => array(),
+				);
+				continue;
+			}
 			if ( $undo[ $index ] && in_array( $entry['id'], $followed, true ) ) {
 				continue;
 			}
@@ -1567,6 +1672,26 @@ final class Packages {
 	}
 
 	/**
+	 * IDs of the posts and subterms that use a term, without those of the package.
+	 *
+	 * @param int   $term_id Term ID.
+	 * @param int[] $posts   Posts the package wrote.
+	 * @param int[] $terms   Terms the package created.
+	 * @return list<int>
+	 */
+	private static function term_users( int $term_id, array $posts, array $terms ): array {
+		$term = get_term( $term_id );
+		if ( ! $term instanceof \WP_Term || '' === $term->taxonomy ) {
+			return array();
+		}
+		$objects  = get_objects_in_term( $term_id, $term->taxonomy );
+		$children = get_term_children( $term_id, $term->taxonomy );
+		$objects  = is_array( $objects ) ? array_diff( array_map( 'intval', $objects ), $posts ) : array();
+		$children = is_array( $children ) ? array_diff( array_map( 'intval', $children ), $terms ) : array();
+		return array_values( array_merge( $objects, $children ) );
+	}
+
+	/**
 	 * The operation that writes the snapshot of an applied operation back, null when the snapshot is gone. Its base
 	 * hash is the hash the package left, so the pipeline refuses it after a later change.
 	 *
@@ -1587,7 +1712,7 @@ final class Packages {
 			isset( $entry['target']['review'] )    => array( 'review' => (int) $entry['applied']['post'] ),
 			default                             => array( 'post' => (int) $entry['applied']['post'] ),
 		};
-		if ( ! $before && isset( $target['post'] ) ) {
+		if ( ! $before && ( isset( $target['post'] ) || isset( $target['term'] ) ) ) {
 			$target['delete'] = true;
 		}
 		// A post trash-content put in the trash comes back out of it, see Pipeline::before().
@@ -1638,17 +1763,19 @@ final class Packages {
 	/**
 	 * Takes the lock of a package for apply, rollback or reject; a lock older than lock_ttl() seconds counts as left
 	 * behind and is taken over. INSERT IGNORE on the unique option_name is atomic, unlike add_option(), which reads
-	 * first. The value is "time:token", so unlock() deletes only the lock this request holds.
+	 * first. The value is "time:token:action", so unlock() deletes only the lock this request holds and busy_with()
+	 * names what it does.
 	 *
-	 * @param int $id Package ID.
+	 * @param int    $id     Package ID.
+	 * @param string $action applying, rolling_back or rejecting.
 	 * @return bool Whether this request holds the lock now.
 	 */
-	private static function lock( int $id ): bool {
+	private static function lock( int $id, string $action ): bool {
 		global $wpdb;
 		$name = self::LOCK_PREFIX . $id;
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- The lock must bypass the options API and its cache to be atomic.
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) < %d", $name, time() - self::lock_ttl() ) );
-		$value = time() . ':' . wp_generate_password( 8, false );
+		$value = time() . ':' . wp_generate_password( 8, false ) . ':' . $action;
 		$taken = (bool) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", $name, $value ) );
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery
 		wp_cache_delete( $name, 'options' );
@@ -1656,6 +1783,23 @@ final class Packages {
 			self::$locks[ $id ] = $value;
 		}
 		return $taken;
+	}
+
+	/**
+	 * What another request does with a package right now: applying, rolling_back or rejecting while it holds the lock,
+	 * busy for a lock without its action, '' without a lock or with one left behind. Read from the database, as lock()
+	 * writes past the options cache.
+	 *
+	 * @param int $id Package ID.
+	 */
+	public static function busy_with( int $id ): string {
+		global $wpdb;
+		$value = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_PREFIX . $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- See lock().
+		$parts = explode( ':', $value, 3 );
+		if ( '' === $value || (int) $parts[0] < time() - self::lock_ttl() ) {
+			return '';
+		}
+		return $parts[2] ?? 'busy';
 	}
 
 	/**

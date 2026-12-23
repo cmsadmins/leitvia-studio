@@ -70,7 +70,7 @@ final class Dtcg {
 	public const MAX_BYTES     = 512 * 1024;
 	public const MAX_DEPTH     = 32;
 	private const ALIAS_DEPTH  = 10;
-	private const EXT          = 'com.leitvia';
+	public const EXT           = 'com.leitvia';
 	private const NUMBER_UNIT  = '(-?\d*\.?\d+)(px|rem)';
 	private const CSS_CHARS    = '/^[a-z0-9 .,%()+\-*\/#"\']*$/iD';
 	private const CSS_DENY     = '/\/\*|\bexpression\b|\bimport\b|image-set|url\s*\(/i';

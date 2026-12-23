@@ -75,6 +75,11 @@
 			border: 1px solid var(--wp--preset--color--stroke, currentcolor);
 		}
 
+		// A cell without a value would stand as an empty line in its card.
+		td:empty {
+			display: none;
+		}
+
 		tr > :last-child {
 			border-block-end: 0;
 		}

@@ -620,7 +620,8 @@ final class Schema {
 
 	/**
 	 * The author link of a post whose author has no account and a page of their own (AUTHOR_PAGE_META) leads to that
-	 * page, in the byline and the author box as in the structured data. A user account whose public name has a profile
+	 * page, in the byline and the author box as in the structured data; without one to the page of the profile of that
+	 * name, else to the archive of a user with that public name, else nowhere (archive_of()). A user account whose public name has a profile
 	 * with a published page (leitvia/set-organization people) links to that page on every post instead of the author
 	 * archive, without a write per post. An account that writes as the organization (writes_as_organization(), as the
 	 * structured data has it) links to the page of the organization (organization_url()), without one to nothing, so
@@ -633,9 +634,12 @@ final class Schema {
 	 */
 	public static function author_link( $link, $user_id = 0 ) {
 		$post = get_post();
-		if ( $post && (int) $user_id === (int) $post->post_author && '' !== (string) get_post_meta( $post->ID, self::AUTHOR_NAME_META, true ) ) {
+		$own  = $post && (int) $user_id === (int) $post->post_author ? trim( (string) get_post_meta( $post->ID, self::AUTHOR_NAME_META, true ) ) : '';
+		if ( '' !== $own ) {
 			$page = self::author_page_url( $post );
-			return '' !== $page ? $page : $link;
+			$page = '' !== $page ? $page : Organization::page( $own );
+			// shortcut: no archive of its own for a name without an account; the name links nowhere unless a user has it.
+			return '' !== $page ? $page : self::archive_of( $own, (int) $user_id, (string) $link );
 		}
 		if ( ! (int) $user_id ) {
 			return $link;
@@ -646,6 +650,34 @@ final class Schema {
 			return $page;
 		}
 		return self::writes_as_organization( $name ) ? self::organization_url() : $link;
+	}
+
+	/**
+	 * Address of the author archive of the user whose public name is the name of an author without an account, ''
+	 * without one: the archive of the user who wrote the post only when that user has the name.
+	 *
+	 * @param string $name    Name of AUTHOR_NAME_META.
+	 * @param int    $user_id Author of the post.
+	 * @param string $link    Address of the archive of that author.
+	 */
+	private static function archive_of( string $name, int $user_id, string $link ): string {
+		if ( \LeitviaStudio\Model\Author_Name::of( $user_id ) === $name ) {
+			return $link;
+		}
+		$users = get_users(
+			array(
+				'search'         => $name,
+				'search_columns' => array( 'display_name' ),
+				'number'         => 5,
+				'fields'         => 'ID',
+			)
+		);
+		foreach ( $users as $id ) {
+			if ( \LeitviaStudio\Model\Author_Name::of( (int) $id ) === $name ) {
+				return (string) get_author_posts_url( (int) $id );
+			}
+		}
+		return '';
 	}
 
 	/**

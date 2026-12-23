@@ -145,6 +145,25 @@ class Test_Gateway_Diff extends WP_UnitTestCase {
 		$this->assertStringEndsWith( 'required', $late[0]['before_text'] );
 		$this->assertStringEndsWith( 'optional', $late[0]['after_text'] );
 		$this->assertLessThanOrEqual( 300, mb_strlen( $late[0]['after_text'] ) );
+
+		// A long code block shows its change far down as a text change, as a paragraph does; lines stay apart.
+		$code   = static fn( string $tail ): string => '<!-- wp:code {"metadata":{"leitviaId":"cccccccc"}} --><pre class="wp-block-code"><code>' . str_repeat( "wp plugin list\n", 40 ) . $tail . '</code></pre><!-- /wp:code -->';
+		$fields = Diff::fields( Diff::states( array( 'post_content' => $code( 'wp plugin update --all' ) ), array( 'post_content' => $code( '' ) ) ) );
+		$this->assertCount( 1, $fields );
+		$this->assertStringEndsWith( 'wp plugin update --all', $fields[0]['before'] );
+		$this->assertStringEndsWith( 'wp plugin list', $fields[0]['after'] );
+		$pre = static fn( string $text ): string => '<!-- wp:preformatted --><pre class="wp-block-preformatted">' . $text . '</pre><!-- /wp:preformatted -->';
+		$this->assertSame( 'one two', Diff::fields( Diff::states( array( 'post_content' => $pre( 'onetwo' ) ), array( 'post_content' => $pre( 'one<br>two' ) ) ) )[0]['after'] );
+
+		// Code that looks like markup stays text: removing it is a text change with before and after, in verse too.
+		$raw    = static fn( string $text ): string => '<!-- wp:code --><pre class="wp-block-code"><code>' . $text . '</code></pre><!-- /wp:code -->';
+		$fields = Diff::fields( Diff::states( array( 'post_content' => $raw( "<?php echo 1;\n<script>track();</script> &lt;b&gt;" ) ), array( 'post_content' => $raw( '&lt;b&gt;' ) ) ) );
+		$this->assertCount( 1, $fields );
+		$this->assertSame( 'changed', $fields[0]['change'] );
+		$this->assertSame( '<?php echo 1; track(); <b>', $fields[0]['before'] );
+		$this->assertSame( '<b>', $fields[0]['after'] );
+		$verse = static fn( string $text ): string => '<!-- wp:verse --><pre class="wp-block-verse">' . $text . '</pre><!-- /wp:verse -->';
+		$this->assertSame( 'Roses <em>red</em>', Diff::fields( Diff::states( array( 'post_content' => $verse( 'Roses' ) ), array( 'post_content' => $verse( 'Roses &lt;em&gt;red&lt;/em&gt;' ) ) ) )[0]['after'] );
 	}
 
 	/**

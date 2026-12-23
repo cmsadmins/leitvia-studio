@@ -59,9 +59,14 @@ final class Build {
 	private const STRUCTURE_TYPES = array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation' );
 
 	/**
+	 * Most Lab patterns one call of set-pattern-status changes.
+	 */
+	public const MAX_STATUS_PATTERNS = 50;
+
+	/**
 	 * Keys of a block edit that Block_Edit::apply() takes.
 	 */
-	private const CHANGES = array( 'attributes', 'text', 'link_text', 'url', 'add_link', 'links', 'unlink', 'emphasis', 'strike', 'nowrap', 'mark', 'replace_text', 'caption', 'anchor', 'columns', 'image', 'video', 'table', 'bind' );
+	private const CHANGES = array( 'attributes', 'text', 'link_text', 'url', 'add_link', 'links', 'unlink', 'emphasis', 'strike', 'nowrap', 'strong', 'code', 'mark', 'replace_text', 'caption', 'anchor', 'columns', 'image', 'video', 'table', 'bind' );
 
 	/**
 	 * Registers the abilities. Runs on leitvia_studio_init.
@@ -184,6 +189,52 @@ final class Build {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_create_pattern' )
+		);
+		Abilities::write(
+			'leitvia/set-pattern-status',
+			__( 'Set pattern status', 'leitvia-studio' ),
+			__( 'Withdraws the approval of Lab patterns (draft), hands drafts in for review (review) or moves unused ones to the trash (trash), 1 to 50 at once. It waits in the inbox as a change package until it is confirmed; pages keep their copies. Never approves: approval is a person\'s, in the Pattern Lab.', 'leitvia-studio' ),
+			'build',
+			array(
+				'destructive' => true,
+				'idempotent'  => true,
+			),
+			array(
+				'properties'           => array(
+					'status' => array(
+						'type'        => 'string',
+						'enum'        => array( 'draft', 'review', 'trash' ),
+						'description' => __( 'draft for approved patterns and patterns in review, review for drafts, trash for patterns nothing uses.', 'leitvia-studio' ),
+					),
+					'items'  => array(
+						'type'        => 'array',
+						'minItems'    => 1,
+						'maxItems'    => self::MAX_STATUS_PATTERNS,
+						'description' => __( 'Lab patterns, each with its hash from leitvia/list-patterns.', 'leitvia-studio' ),
+						'items'       => array(
+							'type'                 => 'object',
+							'properties'           => array(
+								'pattern'   => array(
+									'type'        => 'string',
+									'pattern'     => '^block:[1-9]\\d*$',
+									'description' => __( 'Patterns as block:<ID>.', 'leitvia-studio' ),
+								),
+								'base_hash' => array(
+									'type'        => 'string',
+									'description' => __( 'Hash of the pattern as last read.', 'leitvia-studio' ),
+								),
+							),
+							'required'             => array( 'pattern', 'base_hash' ),
+							'additionalProperties' => false,
+						),
+					),
+				),
+				'required'             => array( 'status', 'items' ),
+				'additionalProperties' => false,
+			),
+			array( self::class, 'describe_set_pattern_status' ),
+			false,
+			details: __( 'Changes the own status of Lab patterns (block:<ID> from leitvia/list-patterns with source lab), 1 to 50 per call, each with its hash: draft withdraws the approval of an approved pattern or one in review, review hands a draft in again, trash archives a pattern nothing uses (list-patterns with used false finds them; one in use is refused with pattern_in_use and the posts, deprecate it with a replacement in the Lab instead). Every call waits as a change package in the inbox, whatever the autonomy, until a person confirms it (where the host lets the agent decide, leitvia/apply-package applies it), and leitvia/rollback of the package brings the earlier status back. Pages keep their copies of the pattern: a draft only leaves the inserter and new use, and leitvia/audit-site names its use as leitvia/pattern-approval. Variants follow their original into the trash. Approving and deleting for good stay with a person in the Pattern Lab.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/vary-pattern',
@@ -399,6 +450,8 @@ final class Build {
 				'emphasis'   => self::emphasis_schema(),
 				'strike'     => self::strike_schema(),
 				'nowrap'     => self::nowrap_schema(),
+				'strong'     => self::strong_schema(),
+				'code'       => self::code_schema(),
 				'mark'       => self::mark_schema(),
 				'image'      => self::image_schema(),
 				'video'      => self::video_schema(),
@@ -425,7 +478,7 @@ final class Build {
 	 *
 	 * @return array<string, mixed>
 	 */
-	private static function video_schema(): array {
+	public static function video_schema(): array {
 		return array(
 			'type'                 => 'object',
 			'description'          => __( 'Video of a core/video from the media library: sets src, poster, controls and preload none, also on a video block that is still empty. caption and attributes with tracks or align go in the same edit. Text tracks the block has stay; send tracks when the new video has other captions. On a core/audio it sets the audio file (id only, MP3, M4A or WAV), also on a new core/audio of insert.', 'leitvia-studio' ),
@@ -451,7 +504,7 @@ final class Build {
 	 *
 	 * @return array<string, mixed>
 	 */
-	private static function bind_schema(): array {
+	public static function bind_schema(): array {
 		return array(
 			'type'                 => 'object',
 			'maxProperties'        => 5,
@@ -604,6 +657,8 @@ final class Build {
 				'emphasis'     => self::emphasis_schema(),
 				'strike'       => self::strike_schema(),
 				'nowrap'       => self::nowrap_schema(),
+				'strong'       => self::strong_schema(),
+				'code'         => self::code_schema(),
 				'mark'         => self::mark_schema(),
 				'replace_text' => self::replace_text_schema(),
 				'caption'      => self::caption_schema(),
@@ -713,11 +768,10 @@ final class Build {
 	 * @return array<string, mixed>
 	 */
 	public static function emphasis_schema(): array {
-		return array(
+		$one = array(
 			'type'                 => array( 'string', 'object' ),
 			'minLength'            => 1,
 			'maxLength'            => 500,
-			'description'          => __( 'The exact words of a passage to set in italics (em), within one run of text; links and other formatting stay, and text in the same edit comes first. As an object, text with font sets them in another font role: {"text": "your", "font": "ui"}.', 'leitvia-studio' ),
 			'properties'           => array(
 				'text' => array(
 					'type'        => 'string',
@@ -734,6 +788,13 @@ final class Build {
 			'required'             => array( 'text' ),
 			'additionalProperties' => false,
 		);
+		return array(
+			'type'        => array( 'string', 'array', 'object' ),
+			'description' => __( 'The exact words of a passage to set in italics (em), within one run of text; links and other formatting stay, and text in the same edit comes first. As an object, text with font sets them in another font role: {"text": "your", "font": "ui"}. A list of both sets several passages in order, each at its first place that is not italic yet.', 'leitvia-studio' ),
+			'minItems'    => 1,
+			'maxItems'    => 20,
+			'items'       => $one,
+		) + $one;
 	}
 
 	/**
@@ -761,6 +822,46 @@ final class Build {
 			'minLength'   => 1,
 			'maxLength'   => 100,
 			'description' => __( 'The exact words of a passage that must not break across lines, found like emphasis, such as a term with a hyphen (KI-Beratung) or two words that belong together (Due Diligence) in a heading; it never breaks at its hyphen or space. Keep it short, a long passage overflows narrow screens.', 'leitvia-studio' ),
+		);
+	}
+
+	/**
+	 * Schema of passages in bold, shared by the block edits, update-content and the blocks of insert.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function strong_schema(): array {
+		return self::passages_schema( __( 'The exact words of a passage to set in bold (strong), such as a price or a warning, found like emphasis; text in the same edit comes first. A list sets several passages in order, each at its first place that is not bold yet.', 'leitvia-studio' ) );
+	}
+
+	/**
+	 * Schema of passages as inline code, shared by the block edits, update-content and the blocks of insert.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function code_schema(): array {
+		return self::passages_schema( __( 'The exact words of a passage to set as inline code (code), such as a command, an option like --no-vulns or a file name, found like emphasis; text in the same edit comes first, and WordPress keeps -- in code as two hyphens. A list sets several passages in order, each at its first place that is not code yet. Only outside links: words that stand only in a link are refused.', 'leitvia-studio' ) );
+	}
+
+	/**
+	 * Schema of one passage or a list of passages of a text.
+	 *
+	 * @param string $description Description.
+	 * @return array<string, mixed>
+	 */
+	private static function passages_schema( string $description ): array {
+		return array(
+			'type'        => array( 'string', 'array' ),
+			'minLength'   => 1,
+			'maxLength'   => 500,
+			'minItems'    => 1,
+			'maxItems'    => 20,
+			'items'       => array(
+				'type'      => 'string',
+				'minLength' => 1,
+				'maxLength' => 500,
+			),
+			'description' => $description,
 		);
 	}
 
@@ -811,7 +912,7 @@ final class Build {
 				'find' => array(
 					'type'        => 'string',
 					'minLength'   => 1,
-					'maxLength'   => 500,
+					'maxLength'   => 2000,
 					'description' => __( 'The exact words to replace, without markup, as leitvia/get-block shows them; they must stand once in the text.', 'leitvia-studio' ),
 				),
 				'with' => array(
@@ -837,7 +938,7 @@ final class Build {
 			'maxItems' => Block_Edit::TABLE_MAX_COLUMNS,
 			'items'    => array(
 				'type'      => 'string',
-				'maxLength' => 500,
+				'maxLength' => 2000,
 			),
 		);
 		return array(
@@ -1080,12 +1181,27 @@ final class Build {
 	}
 
 	/**
-	 * Operation of create-pattern.
+	 * Operation of create-pattern; a title another pattern has already is refused.
 	 *
 	 * @param array<string, mixed> $input Input.
-	 * @return array<string, mixed>
+	 * @return array<string, mixed>|\WP_Error
 	 */
-	public static function describe_create_pattern( array $input ): array {
+	public static function describe_create_pattern( array $input ) {
+		// Two patterns with one title cannot be told apart in the Lab, the inserter and the composition score.
+		$same = get_posts(
+			array(
+				'post_type'      => 'wp_block',
+				'post_status'    => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+				'title'          => (string) $input['title'],
+				'fields'         => 'ids',
+				'posts_per_page' => 1,
+				'no_found_rows'  => true,
+			)
+		);
+		if ( $same ) {
+			/* translators: %d: ID of the pattern with the same title. */
+			return Block_Edit::invalid( 'title', sprintf( __( 'A pattern with this title exists already (block:%d). Give the new one another title, or build on that one with leitvia/vary-pattern.', 'leitvia-studio' ), $same[0] ), array( 'post' => (int) $same[0] ) );
+		}
 		$sync = empty( $input['synced'] ) ? 'unsynced' : '';
 		return self::new_pattern( (string) $input['title'], static fn(): string => (string) $input['content'], array_filter( array( 'wp_pattern_sync_status' => $sync ) ) );
 	}
@@ -1118,6 +1234,58 @@ final class Build {
 		$title = '' !== $title ? $title : sprintf( __( '%s (variant)', 'leitvia-studio' ), $original['title'] );
 		$build = static fn() => self::edit( (string) ( $input['content'] ?? $original['content'] ), (array) ( $input['edits'] ?? array() ), array( 'pattern' => $ref ) );
 		return self::new_pattern( $title, $build, array_filter( $meta ) );
+	}
+
+	/**
+	 * Operations of set-pattern-status, one per Lab pattern as a batch. The target lab_status lets only a person confirm
+	 * them (Autonomy::person_decides()); trash is a remove, which the pipeline writes with wp_trash_post().
+	 *
+	 * @param array<string, mixed> $input Input.
+	 * @return array{batch: list<array<string, mixed>>}
+	 */
+	public static function describe_set_pattern_status( array $input ): array {
+		$to    = (string) ( $input['status'] ?? '' );
+		$batch = array();
+		foreach ( array_slice( array_values( (array) ( $input['items'] ?? array() ) ), 0, self::MAX_STATUS_PATTERNS ) as $item ) {
+			$ref     = (string) ( $item['pattern'] ?? '' );
+			$id      = preg_match( '/^block:([1-9]\d*)$/D', $ref, $match ) ? (int) $match[1] : 0;
+			$target  = array(
+				'post'       => $id,
+				'lab_status' => $to,
+			) + ( 'trash' === $to ? array( 'remove' => 'trash' ) : array() );
+			$batch[] = array(
+				'base_hash' => (string) ( $item['base_hash'] ?? '' ),
+				'area'      => 'structure',
+				'target'    => $target,
+				'record'    => true,
+				'change'    => static function ( array $state ) use ( $id, $to, $target ) {
+					if ( 'wp_block' !== ( $state['post_type'] ?? '' ) || (int) get_post_meta( $id, '_leitvia_lab_variant_of', true ) ) {
+						return Rejection::make( 'leitvia_not_found', __( 'This is no Lab pattern. Take block:<ID> of a pattern with source lab from leitvia/list-patterns.', 'leitvia-studio' ), 404, 'pattern', $target, 'leitvia/list-patterns' );
+					}
+					$own = (string) ( $state['meta_input']['_leitvia_lab_status'] ?? '' );
+					if ( 'trash' === $to ) {
+						$pages = \LeitviaStudio\Lab\Lifecycle::used( $id );
+						if ( $pages || ! \LeitviaStudio\Lab\Usage_Index::is_built() ) {
+							return Rejection::make( 'leitvia_invalid_input', __( 'Posts or templates use this pattern, so it stays. Deprecate it with a replacement in the Pattern Lab instead.', 'leitvia-studio' ), 422, 'pattern_in_use', $target, '', 'never', array( 'posts' => $pages ) );
+						}
+						return array( 'post_status' => 'trash' ) + $state;
+					}
+					$from = \LeitviaStudio\Lab\Lifecycle::ACTIONS[ $to ] ?? array();
+					if ( $own === $to ) {
+						return Rejection::make( 'leitvia_invalid_input', __( 'The pattern has this status already.', 'leitvia-studio' ), 422, 'nothing_to_fix', $target, '', 'never' );
+					}
+					if ( ! in_array( $own, $from, true ) ) {
+						/* translators: 1: status asked for, 2: current status. */
+						return Rejection::make( 'leitvia_invalid_input', sprintf( __( 'A pattern with the status %2$s cannot go to %1$s.', 'leitvia-studio' ), $to, '' === $own ? 'unreviewed' : $own ), 422, 'lab_status', $target, '', 'never' );
+					}
+					$state['meta_input']['_leitvia_lab_status'] = $to;
+					return $state;
+				},
+				/* translators: 1: pattern reference, 2: status. */
+				'notice'    => sprintf( __( '%1$s: %2$s.', 'leitvia-studio' ), $ref, $to ),
+			);
+		}
+		return array( 'batch' => $batch );
 	}
 
 	/**

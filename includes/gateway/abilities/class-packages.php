@@ -129,6 +129,10 @@ final class Packages {
 			),
 			array(
 				'properties' => $object['properties'] + array(
+					'busy'  => array(
+						'type'        => 'string',
+						'description' => __( 'What another request does with the package right now: applying, rolling_back or rejecting; empty when nothing runs. While it is applying, state still says open: wait and read the package again instead of applying it a second time.', 'leitvia-studio' ),
+					),
 					'items' => array(
 						'type'        => 'array',
 						'items'       => array( 'type' => 'object' ),
@@ -142,7 +146,7 @@ final class Packages {
 		self::write(
 			'leitvia/apply-package',
 			__( 'Apply change package', 'leitvia-studio' ),
-			__( 'Applies the open operations of a change package, all or the listed ones. Find the package with leitvia/list-packages and check its diff with leitvia/get-package first. Each operation checks its base hash; one whose own fields changed since it was written stays open with a conflict, the others are written with snapshot and audit entry. Agents may only apply operations whose autonomy level is autonomous.', 'leitvia-studio' ),
+			__( 'Applies the open operations of a change package, all or the listed ones. Find the package with leitvia/list-packages and check its diff with leitvia/get-package first. Each operation checks its base hash; one whose own fields changed since it was written stays open with a conflict, the others are written with snapshot and audit entry. Agents may only apply operations whose autonomy level is autonomous, unless the host lets them decide.', 'leitvia-studio' ),
 			true,
 			$id,
 			static function ( array $input ) {
@@ -163,7 +167,7 @@ final class Packages {
 		self::write(
 			'leitvia/rollback',
 			__( 'Roll back change package', 'leitvia-studio' ),
-			__( 'Rolls back the applied operations of a change package from their snapshots. Package IDs come from leitvia/list-packages. If anyone changed a target since, nothing is rolled back and leitvia_rollback_conflict lists both hashes and the diff. Agents may only roll back operations whose autonomy level is autonomous.', 'leitvia-studio' ),
+			__( 'Rolls back the applied operations of a change package from their snapshots. Package IDs come from leitvia/list-packages. If anyone changed a target since, nothing is rolled back and leitvia_rollback_conflict lists both hashes and the diff. Agents may only roll back operations whose autonomy level is autonomous, unless the host lets them decide.', 'leitvia-studio' ),
 			false,
 			$id,
 			static fn( array $input ) => self::guard( self::id( $input ), static fn( array $entry ): bool => isset( $entry['applied'] ) ) ?? Store::rollback( self::id( $input ) )

@@ -15,10 +15,8 @@ defined( 'ABSPATH' ) || exit;
  * of RATIO over its aspect ratio between MIN and MAX, which the stylesheets multiply with the shared height, so the
  * logos come close to one area; a word mark wider than LONG to one is held to WIDEST times the mean width of the others. The ratio comes from the width and height of the img, else from the metadata of its
  * attachment (wp-image-<ID>); an image without either keeps the shared height. A vertical stack of logos (the product
- * logos of a footer column) shows them at one height instead: each image gets --leitvia-logo-share, its ratio over the
- * widest of the stack, and the theme gives it that share of the column width, so the widest fills the column and all
- * stand equally high. The stack gets --leitvia-logo-widest, the widest ratio, from which the theme takes the least width
- * of its column. A grid of cards or menu entries with one lockup each (a logo alone in its Logo row, as in
+ * logos of a footer column) shows them at one height instead: the stack gets --leitvia-logo-widest, the widest ratio,
+ * from which the theme takes the height of all logos and the least width of the column. A grid of cards or menu entries with one lockup each (a logo alone in its Logo row, as in
  * teaser-logo-cards, or an image with a height and no width, as in mega-menu-image-entries) shows them at one height
  * too: the grid gets --leitvia-logo-grid, the widest ratio of those lockups, and the theme holds each of them to the
  * height at which the widest fits its cell, so 12:1 and 16:1 stand equally high where the cells are narrow.
@@ -62,7 +60,7 @@ final class Logos {
 	}
 
 	/**
-	 * Scale of the images of a logo row or a marquee, the share of each in a vertical stack.
+	 * Scale of the images of a logo row or a marquee, the widest ratio of a vertical stack.
 	 *
 	 * @param string               $content Rendered block.
 	 * @param array<string, mixed> $block   Parsed block.
@@ -97,8 +95,7 @@ final class Logos {
 				// A very wide word mark (over LONG to one) would still come out about twice as wide as the others.
 				$scale = round( $ratio > self::LONG ? min( $scale, $cap / $ratio ) : $scale, 2 );
 				$style = trim( (string) $tags->get_attribute( 'style' ) );
-				$share = $widest ? ';--leitvia-logo-share:' . round( $ratio / $widest, 3 ) : '';
-				$tags->set_attribute( 'style', ( '' !== $style ? rtrim( $style, ';' ) . ';' : '' ) . '--leitvia-logo-scale:' . $scale . $share );
+				$tags->set_attribute( 'style', ( '' !== $style ? rtrim( $style, ';' ) . ';' : '' ) . '--leitvia-logo-scale:' . $scale );
 			}
 		}
 		return $tags->get_updated_html();

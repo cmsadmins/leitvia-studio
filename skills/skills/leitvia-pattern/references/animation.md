@@ -87,7 +87,7 @@ Two site settings of Studio add motion that belongs to no block. Both are off by
 
 ## Through the abilities
 
-- **New pattern or variant:** set `leitviaAnimation` and `leitviaMotion` in the markup of `leitvia/create-pattern`, or of `leitvia/vary-pattern` with a full `content`. `edits` of a variant set them too, with `attributes: {"leitviaAnimation": "fade"}` at a block ID, as `leitvia/update-block` does.
+- **New pattern or variant:** set `leitviaAnimation` in the markup of `leitvia/create-pattern`, or of `leitvia/vary-pattern` with a full `content`. `edits` of a variant set it too, with `attributes: {"leitviaAnimation": "fade"}` at a block ID, as `leitvia/update-block` does.
 - **New page:** `leitvia/compose-page` keeps the attributes the patterns carry; its edits set or remove them the same way.
 - **Existing page:** `leitvia/update-block` with `attributes: { "leitviaAnimation": "fade" }` works on every block that lists the attributes, core blocks and blocks with saved markup included, since only the block comment changes; they go with other attributes in the same call. `"leitviaAnimation": "none"` removes the effect, `"leitviaMotion": null` returns to the site setting, `"leitviaHover": "lift"` or `null` sets or removes the hover.
 - **Whole site:** `leitvia/set-motion` (`motion`), waits in a package. A block without the attributes (the excluded ones above) is refused with `leitvia_invalid_input`.

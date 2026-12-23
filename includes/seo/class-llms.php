@@ -250,7 +250,7 @@ final class Llms {
 			$lines[] = '> ' . self::line( $summary );
 			$lines[] = '';
 		}
-		$extra = array_values( array_filter( array_map( 'get_post', array_slice( (array) leitvia_studio_setting( 'llms_pages' ), 0, self::MAX_PAGES ) ), static fn( $post ): bool => $post instanceof WP_Post && 'publish' === $post->post_status && ! post_password_required( $post ) ) );
+		$extra = array_values( array_filter( array_map( 'get_post', array_slice( (array) leitvia_studio_setting( 'llms_pages' ), 0, self::MAX_PAGES ) ), static fn( $post ): bool => $post instanceof WP_Post && 'publish' === $post->post_status && '' === $post->post_password ) );
 		$seen  = array();
 		/**
 		 * Sections of llms.txt below the summary: a heading each with its pages, as Markdown links with their excerpts.
@@ -272,7 +272,7 @@ final class Llms {
 		foreach ( $sections as $heading => $pages ) {
 			$links = array();
 			foreach ( array_slice( (array) $pages, 0, self::MAX_PAGES ) as $page ) {
-				if ( ! $page instanceof WP_Post || isset( $seen[ $page->ID ] ) || 'publish' !== $page->post_status || post_password_required( $page ) ) {
+				if ( ! $page instanceof WP_Post || isset( $seen[ $page->ID ] ) || 'publish' !== $page->post_status || '' !== $page->post_password ) {
 					continue;
 				}
 				$seen[ $page->ID ] = true;

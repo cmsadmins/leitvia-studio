@@ -67,7 +67,8 @@
 	inline-size: var(--leitvia-mega-width, min(56rem, calc(100vw - 2 * var(--wp--preset--spacing--s, 1rem))));
 	// view.js moves a panel that would leave the window back inside it.
 	translate: var(--leitvia-mega-shift, 0) 0;
-	margin-block-start: var(--wp--preset--spacing--xs, 0.5rem);
+	// view.js adds the way from the navigation to the lower edge of the header row (--leitvia-mega-drop).
+	margin-block-start: calc(var(--wp--preset--spacing--xs, 0.5rem) + var(--leitvia-mega-drop, 0px));
 	// A panel is a list to scan: a small padding, so four columns of five entries and a card fit 1440 x 900 without
 	// scrolling (tests/e2e/blocks/mega-menu.spec.mjs).
 	padding: var(--wp--preset--spacing--s, 1rem);
@@ -85,7 +86,7 @@
 		position: absolute;
 		inset-block-end: 100%;
 		inset-inline: 0;
-		block-size: calc(var(--wp--preset--spacing--xs, 0.5rem) + 1px);
+		block-size: calc(var(--wp--preset--spacing--xs, 0.5rem) + var(--leitvia-mega-drop, 0px) + 1px);
 	}
 
 	&[hidden] {

@@ -37,7 +37,7 @@ Before any call that writes, collect the answers to these questions. Ask only wh
 4. Is the site live (mode `package`) or a fresh install nobody visits yet (mode `direct`)?
 5. Which kind of site: company, shop, blog, publication or documentation? A shop needs WooCommerce active before you start.
 6. Du or Sie? Sie: `leitvia/set-organization` with `address` `formal`.
-7. Does the site have a design of its own (design file, Figma, brand rules beyond colors and fonts), or will it differ from the patterns? Then the child theme Leitvia Child is the active theme from the start, set up by the operator before your first write ([child theme from the start](../../workflows/new-site-operator.md#child-theme-from-the-start)).
+7. Does the site have a design of its own (design file, Figma, brand rules beyond colors and fonts), or will it differ from the patterns? Then Leitvia Child is the active theme before your first write: with Leitvia Pro it is by default, else the operator sets it up ([child theme from the start](../../workflows/new-site-operator.md#child-theme-from-the-start)).
 8. With or without motion: `off`, `subtle` (default) or `bold`? Write it with `leitvia/set-motion` in the package.
 
 When the operator has legal pages elsewhere, fetch them, copy the facts verbatim and compare the facts of the pages with each other (name, address, contact on imprint versus privacy policy). Report every contradiction to the person; never decide which one is right.

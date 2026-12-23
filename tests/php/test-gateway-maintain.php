@@ -177,6 +177,13 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		$blocks = wp_get_ability( 'leitvia/update-content' )->get_input_schema()['properties']['blocks']['items']['properties'];
 		$this->assertArrayHasKey( 'table', $blocks, 'the cells of a table as in update-block' );
 		$this->assertArrayHasKey( 'caption', $blocks );
+		$this->assertSame( array( 'emphasis', 'strong', 'code' ), array_values( array_intersect( array_keys( $blocks ), array( 'emphasis', 'strong', 'code' ) ) ) );
+		// A block of update-content takes every edit of update-block, such as image with alt on an image that exists.
+		$single = wp_get_ability( 'leitvia/update-block' )->get_input_schema()['properties'];
+		$this->assertSame( array(), array_values( array_diff( array_keys( $single ), array_keys( $blocks ), array( 'post', 'base_hash', 'package' ) ) ) );
+		$this->assertSame( Build::image_schema(), $blocks['image'] );
+		$this->assertSame( Build::table_schema(), $blocks['table'] );
+		$this->assertSame( Build::caption_schema(), $blocks['caption'] );
 		$this->assertStringContainsString( '<p>New text</p>', $content );
 	}
 
@@ -1266,6 +1273,55 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 
 		$this->roll_back( $result );
 		$this->assertStringContainsString( '"patternName":"leitvia/cta-banner"', get_post_field( 'post_content', $page ) );
+	}
+
+	/**
+	 * A deprecated Lab pattern (core/block/<ID>) becomes the replacement from its details, and the image of the old
+	 * section from the media library moves over with its alt text.
+	 */
+	public function test_replace_pattern_of_a_deprecated_lab_pattern_carries_its_image(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$image   = self::factory()->attachment->create_object(
+			array(
+				'file'           => 'oven.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		$section = static fn( string $style, string $img ): string => '<!-- wp:group {"className":"' . $style . '"} --><div class="wp-block-group ' . $style . '"><!-- wp:heading --><h2 class="wp-block-heading">Title</h2><!-- /wp:heading --><!-- wp:image ' . $img . ' --><figure class="wp-block-image"><img src="https://example.org/sample.jpg" alt="Sample"/></figure><!-- /wp:image --></div><!-- /wp:group -->';
+		$new     = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => $section( 'is-new', '' ),
+				'meta_input'   => array(
+					'_leitvia_lab_status'  => 'approved',
+					'_leitvia_lab_version' => '1.0.0',
+				),
+			)
+		);
+		$old     = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_content' => $section( 'is-old', '' ),
+				'meta_input'   => array(
+					'_leitvia_lab_status'      => 'deprecated',
+					'_leitvia_lab_version'     => '1.0.0',
+					'_leitvia_lab_replaced_by' => 'block:' . $new,
+				),
+			)
+		);
+		$copy    = '<!-- wp:group {"className":"is-old","metadata":{"patternName":"core/block/' . $old . '"}} --><div class="wp-block-group is-old"><!-- wp:heading --><h2 class="wp-block-heading">Our oven</h2><!-- /wp:heading --><!-- wp:image {"id":' . $image . '} --><figure class="wp-block-image"><img src="' . wp_get_attachment_url( $image ) . '" alt="The oven at night" class="wp-image-' . $image . '"/></figure><!-- /wp:image --></div><!-- /wp:group -->';
+		$page    = $this->page( $copy );
+
+		$this->assert_ok( self::call( 'leitvia/replace-pattern', $page, array( 'post' => $page ) ) );
+		$markup = (string) get_post_field( 'post_content', $page );
+		$this->assertStringContainsString( 'is-new', $markup );
+		$this->assertStringContainsString( '"patternName":"core/block/' . $new . '"', $markup );
+		$this->assertStringContainsString( 'Our oven</h2>', $markup );
+		$this->assertStringContainsString( 'wp-image-' . $image, $markup );
+		$this->assertStringContainsString( 'alt="The oven at night"', $markup );
+		$this->assertStringNotContainsString( 'sample.jpg', $markup );
 	}
 
 	/**
@@ -2395,6 +2451,31 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	}
 
 	/**
+	 * FAQ data in a Custom HTML block with a question the page no longer shows is leitvia/faq-schema, one that matches
+	 * the visible text is not; three headings with a question mark outside an FAQ are leitvia/faq-headings, inside a
+	 * group with the block style faq they are not.
+	 */
+	public function test_audit_compares_faq_data_with_the_page(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$heading = static fn( string $text ): string => '<!-- wp:heading {"level":3} --><h3 class="wp-block-heading">' . $text . '</h3><!-- /wp:heading -->';
+		$schema  = '<!-- wp:html --><script type="application/ld+json">{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Does it cost &amp; more?"},{"@type":"Question","name":"Is it gone?"}]}</script><!-- /wp:html -->';
+		$loose   = $heading( 'Does it cost &amp; more?' ) . self::paragraph( 'No.' ) . $heading( 'Why?' ) . self::paragraph( 'A.' ) . $heading( 'How?' ) . self::paragraph( 'B.' );
+		$post    = $this->page( $schema . $loose );
+		$marked  = $this->page( '<!-- wp:group {"className":"is-style-faq"} --><div class="wp-block-group is-style-faq">' . $loose . '</div><!-- /wp:group -->' );
+		wp_set_current_user( $this->agent );
+		$items = array_column( \LeitviaStudio\Gateway\Abilities\Read_Audit::audit( 0, 20 )['items'], null, 'post' );
+		$drift = array_values( wp_list_filter( $items[ $post ]['findings'], array( 'check' => 'leitvia/faq-schema' ) ) );
+		$this->assertCount( 1, $drift, (string) wp_json_encode( $items[ $post ]['findings'] ) );
+		$this->assertSame( 'error', $drift[0]['severity'] );
+		$this->assertStringContainsString( ': Is it gone?.', $drift[0]['message'] );
+		$this->assertStringNotContainsString( 'more?', $drift[0]['message'] );
+		$this->assertCount( 1, wp_list_filter( $items[ $post ]['findings'], array( 'check' => 'leitvia/faq-headings' ) ) );
+		$this->assertSame( array(), wp_list_filter( $items[ $marked ]['findings'] ?? array(), array( 'check' => 'leitvia/faq-headings' ) ) );
+		// The rendered pages added their FAQ to the nodes of this request.
+		\LeitviaStudio\Blocks\Schema_Nodes::reset();
+	}
+
+	/**
 	 * The audit names each block that loads media of another host, an image as an error, a video behind the consent
 	 * placeholder as a warning; localize-media points every place of the address to the file of the library, the alt
 	 * texts stay, srcset of the other host goes, and it rolls back.
@@ -2437,6 +2518,26 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'media.example.net', $content, 'other addresses stay' );
 		$this->roll_back( $result );
 		$this->assert_rejected( 'leitvia_invalid_input', $localize( 'https://cdn.example.com/other.jpg' ) );
+
+		// An absolute address of this site, such as another size of the image, gives way to the path of the file.
+		$sized    = home_url( '/wp-content/uploads/own-300x200.jpg' );
+		$post     = $this->page( '<!-- wp:image {"id":' . $media . '} --><figure class="wp-block-image"><a href="' . $sized . '"><img src="' . $sized . '" alt="Own" class="wp-image-' . $media . '"/></a></figure><!-- /wp:image -->' );
+		$localize = static fn( string $from ) => self::call(
+			'leitvia/localize-media',
+			$post,
+			array(
+				'post'  => $post,
+				'from'  => $from,
+				'media' => $media,
+			)
+		);
+		$this->assert_ok( $localize( $sized ) );
+		$content  = get_post( $post )->post_content;
+		$path     = (string) wp_parse_url( $local, PHP_URL_PATH );
+		$this->assertStringNotContainsString( 'own-300x200', $content );
+		$this->assertStringContainsString( 'src="' . $path . '"', $content );
+		$this->assertStringContainsString( 'href="' . $path . '"', $content );
+		$this->assert_rejected( 'leitvia_invalid_input', $localize( $path ) );
 	}
 
 	/**
@@ -2942,6 +3043,37 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Repair-links with auto and without post when nothing is left to repair: no error, an empty repaired and per post
+	 * the external links, the links that lead nowhere and the links without target, a page at a time (after, next).
+	 */
+	public function test_repair_site_without_repairs_reports_links(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$first  = $this->page( self::paragraph( 'See <a href="https://example.org/x">the other site</a> and <a href="/gone/">a gone page</a>.' ) );
+		$second = $this->page( self::paragraph( 'Only <a href="">a link without target</a>.' ) );
+		$plain  = $this->page( self::paragraph( 'No link.' ) );
+		$result = $this->assert_ok( wp_get_ability( 'leitvia/repair-links' )->execute( array( 'auto' => true ) ) );
+		$this->assertSame( array( 'unchanged', array() ), array( $result['mode'], $result['report']['repaired'] ) );
+		$posts = array_column( $result['report']['posts'], null, 'post' );
+		$this->assertSame( array( 'https://example.org/x' ), $posts[ $first ]['external'] );
+		$this->assertSame( array( '/gone/' ), $posts[ $first ]['unresolved'] );
+		$this->assertNotEmpty( $posts[ $second ]['empty'] );
+		$this->assertArrayNotHasKey( $plain, $posts, 'a post without such links is left out' );
+		$this->assertNull( $result['report']['next'] );
+		$this->assertStringContainsString( 'No link needs or allows a repair', $result['notice'] );
+
+		$page = $this->assert_ok(
+			wp_get_ability( 'leitvia/repair-links' )->execute(
+				array(
+					'auto'  => true,
+					'after' => $first,
+				)
+			)
+		);
+		$this->assertNotContains( $first, array_column( $page['report']['posts'], 'post' ), 'after skips the posts up to that ID' );
+		$this->assertContains( $second, array_column( $page['report']['posts'], 'post' ) );
+	}
+
+	/**
 	 * Links that name a post by its ID: written as its permalink, reported by the audit, repaired for the whole site by
 	 * repair-links without post. In an imported post a link that leads nowhere waits for its post, and a link to the old
 	 * site is refused.
@@ -2977,8 +3109,8 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		foreach ( array( $first, $second ) as $page ) {
 			$this->assertStringContainsString( 'href="' . $path . '"', get_post_field( 'post_content', $page ) );
 		}
-		$again = $this->assert_rejected( 'leitvia_invalid_input', wp_get_ability( 'leitvia/repair-links' )->execute( array( 'auto' => true ) ) );
-		$this->assertSame( 'nothing_to_repair', $again['reason'] );
+		$again = $this->assert_ok( wp_get_ability( 'leitvia/repair-links' )->execute( array( 'auto' => true ) ) );
+		$this->assertSame( array( 'unchanged', array() ), array( $again['mode'], $again['report']['repaired'] ) );
 
 		$imported = $this->page( self::paragraph( '<a href="/not-yet-imported/">Next post</a>' ) );
 		update_post_meta( $imported, \LeitviaStudio\Gateway\Abilities\Import::SOURCE_META, 'https://www.old.example/first-post/' );
@@ -3044,5 +3176,23 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		);
 		$this->assertSame( get_post_field( 'post_content', $page ), $outline['content'] );
 		$this->assertArrayNotHasKey( 'content', wp_get_ability( 'leitvia/get-page-outline' )->execute( array( 'post' => $page ) ) );
+		$many = wp_get_ability( 'leitvia/get-page-outline' )->execute(
+			array(
+				'posts'  => array( $page, 999999 ),
+				'markup' => true,
+			)
+		);
+		$this->assertSame( array( $page ), array_column( $many['items'], 'id' ), 'several posts in one call' );
+		$this->assertSame( get_post_field( 'post_content', $page ), $many['items'][0]['content'] );
+		$this->assertSame( array( 999999 ), $many['skipped'] );
+		$this->assert_rejected(
+			'leitvia_invalid_input',
+			wp_get_ability( 'leitvia/get-page-outline' )->execute(
+				array(
+					'post'  => $page,
+					'posts' => array( $page ),
+				)
+			)
+		);
 	}
 }

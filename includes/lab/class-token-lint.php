@@ -31,11 +31,13 @@ final class Token_Lint {
 	);
 
 	/**
-	 * Readable text is no style context: text nodes and the values of alt, title, aria-label and placeholder are blanked
-	 * before the rules run, so an address like "Suite #5000" or "#343" in a paragraph stays as written. <style>
-	 * elements, style attributes and block attributes stay. Same expression as PROSE in lintMarkup().
+	 * Readable text and addresses are no style context: text nodes, the values of alt, title, aria-label and placeholder,
+	 * and addresses (src, srcset, href, poster, data-src, the block attributes url, href, src and poster, CSS url()) are
+	 * blanked before the rules run, so "Suite #5000" in a paragraph or a file name like 800px-sample.jpg stays as
+	 * written. <style> elements, style attributes and other block attributes stay. Same expression as PROSE in
+	 * lintMarkup().
 	 */
-	public const PROSE = '/(<style\b[^>]*>[\s\S]*?<\/style>)|(>)([^<]+)|(\s(?:alt|title|aria-label|placeholder)=")([^"]*)/i';
+	public const PROSE = '/(<style\b[^>]*>[\s\S]*?<\/style>)|(>)([^<]+)|(\s(?:alt|title|aria-label|placeholder|src|srcset|href|poster|data-src|data-srcset)="|"(?:url|href|src|poster)":")([^"]*)|(url\(\s*["\']?)([^)"\']*)/i';
 
 	/**
 	 * A preset reference in block attributes or CSS, and the slug attributes of blocks, as PRESET in lintMarkup(). The
@@ -89,8 +91,12 @@ final class Token_Lint {
 	public static function without_prose( string $content ): string {
 		return (string) preg_replace_callback(
 			self::PROSE,
-			// Match groups: 1 a style element (kept whole), 2 and 3 a text node, 4 and 5 a readable attribute.
+			// Match groups: 1 a style element (kept whole), 2 and 3 a text node, 4 and 5 a readable attribute or an
+			// address, 6 and 7 a CSS url().
 			static function ( array $m ): string {
+				if ( isset( $m[7] ) ) {
+					return $m[6] . str_repeat( ' ', strlen( $m[7] ) );
+				}
 				if ( isset( $m[5] ) ) {
 					return $m[4] . str_repeat( ' ', strlen( $m[5] ) );
 				}

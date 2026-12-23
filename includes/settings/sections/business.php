@@ -350,6 +350,15 @@ return array(
 			'level'    => 'expert',
 			'sanitize' => Settings::sanitizer( 'page_tags' ),
 		),
+		'category_no_base'              => array(
+			'type'     => 'boolean',
+			'default'  => Settings::DEFAULTS['category_no_base'],
+			'label'    => __( 'Category addresses without a base', 'leitvia-studio' ),
+			'help'     => __( 'When on, a category archive answers at /travel/ instead of /category/travel/, and the old address leads there. A page with the same address wins.', 'leitvia-studio' ),
+			'doc'      => 'settings/business#category-no-base',
+			'level'    => 'expert',
+			'sanitize' => Settings::sanitizer( 'category_no_base' ),
+		),
 		'news_categories'               => array(
 			'type'     => 'array',
 			'items'    => array(

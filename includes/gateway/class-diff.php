@@ -316,9 +316,21 @@ final class Diff {
 		if ( is_array( $old ) || is_array( $next ) ) {
 			return array( self::entry( $id, $change, $before, $after ) );
 		}
+		return array( self::entry( $id, $change, ...self::window( $before, $after ) ) );
+	}
+
+	/**
+	 * Before and after of a long text from shortly before their first difference, at most TEXT_LENGTH each: cut at the
+	 * start alone, a change further down would look like no change.
+	 *
+	 * @param string $before Whole text before.
+	 * @param string $after  Whole text after.
+	 * @return array{0: string, 1: string}
+	 */
+	private static function window( string $before, string $after ): array {
 		$same = mb_strlen( mb_strcut( $before, 0, strspn( $before ^ $after, "\0" ) ) );
 		$from = max( mb_strlen( $before ), mb_strlen( $after ) ) > self::TEXT_LENGTH ? max( 0, $same - 60 ) : 0;
-		return array( self::entry( $id, $change, mb_substr( $before, $from, self::TEXT_LENGTH ), mb_substr( $after, $from, self::TEXT_LENGTH ) ) );
+		return array( mb_substr( $before, $from, self::TEXT_LENGTH ), mb_substr( $after, $from, self::TEXT_LENGTH ) );
 	}
 
 	/**
@@ -399,7 +411,7 @@ final class Diff {
 		foreach ( $new as $key => $node ) {
 			if ( ! isset( $pairs[ $key ] ) ) {
 				$values    = $whole( $node, true );
-				$changes[] = self::entry( self::label( $key, $node ), 'added', '', $node['text'], array_map( 'strval', array_keys( $values ) ), $values, $node['name'] ) + array( 'nth' => $new_nth[ $key ] );
+				$changes[] = self::entry( self::label( $key, $node ), 'added', '', mb_substr( $node['text'], 0, self::TEXT_LENGTH ), array_map( 'strval', array_keys( $values ) ), $values, $node['name'] ) + array( 'nth' => $new_nth[ $key ] );
 				continue;
 			}
 			$was = $old[ $pairs[ $key ] ];
@@ -414,14 +426,15 @@ final class Diff {
 						'after'  => self::text( $node['attrs'][ $name ] ?? '' ),
 					);
 				}
-				$changes[] = self::entry( self::label( $key, $node ), 'changed', $was['text'], $node['text'], array_map( 'strval', $attrs ), $values, $node['name'] ) + array( 'nth' => $new_nth[ $key ] );
+				[ $text_before, $text_after ] = self::window( $was['text'], $node['text'] );
+				$changes[]                    = self::entry( self::label( $key, $node ), 'changed', $text_before, $text_after, array_map( 'strval', $attrs ), $values, $node['name'] ) + array( 'nth' => $new_nth[ $key ] );
 			} elseif ( $old_rank[ $pairs[ $key ] ] !== $new_rank[ $key ] ) {
-				$changes[] = self::entry( self::label( $key, $node ), 'moved', $was['text'], $node['text'], array(), array(), $node['name'] ) + array( 'nth' => $new_nth[ $key ] );
+				$changes[] = self::entry( self::label( $key, $node ), 'moved', mb_substr( $was['text'], 0, self::TEXT_LENGTH ), mb_substr( $node['text'], 0, self::TEXT_LENGTH ), array(), array(), $node['name'] ) + array( 'nth' => $new_nth[ $key ] );
 			}
 		}
 		foreach ( array_diff_key( $old, array_flip( $pairs ) ) as $key => $node ) {
 			$values    = $whole( $node, false );
-			$changes[] = self::entry( self::label( $key, $node ), 'removed', $node['text'], '', array_map( 'strval', array_keys( $values ) ), $values, $node['name'] ) + array( 'nth' => $old_nth[ $key ] );
+			$changes[] = self::entry( self::label( $key, $node ), 'removed', mb_substr( $node['text'], 0, self::TEXT_LENGTH ), '', array_map( 'strval', array_keys( $values ) ), $values, $node['name'] ) + array( 'nth' => $old_nth[ $key ] );
 		}
 		return $changes;
 	}
@@ -452,7 +465,7 @@ final class Diff {
 				'name'   => (string) $block['blockName'],
 				'parent' => $owner,
 				'attrs'  => $attrs,
-				'text'   => self::own_text( $html, $attrs ),
+				'text'   => self::own_text( $html, $attrs, (string) $block['blockName'] ),
 				'hash'   => Hashes::of( array( $block['blockName'], $attrs, Pipeline::canonical_markup( $html ) ) ),
 			);
 			$nodes        += self::flatten( (array) $block['innerBlocks'], $path . $index . '.', $key );
@@ -521,14 +534,21 @@ final class Diff {
 	}
 
 	/**
-	 * Text of a block for the diff: its own text, else what a person recognizes it by: label and address of a link such
-	 * as a navigation link, alt text and file of an image.
+	 * Whole text of a block for the diff: its own text, else what a person recognizes it by: label and address of a link
+	 * such as a navigation link, alt text and file of an image. In code and preformatted text a line break counts as a
+	 * space, so lines that a change joins or splits still differ, and only tags go: text that looks like markup, such as
+	 * <?php or the content of a <script> shown as code, stays text.
 	 *
 	 * @param string               $html  Own markup.
 	 * @param array<string, mixed> $attrs Attributes.
+	 * @param string               $name  Block name.
 	 */
-	private static function own_text( string $html, array $attrs ): string {
-		$text = self::text( $html );
+	private static function own_text( string $html, array $attrs, string $name ): string {
+		if ( in_array( $name, array( 'core/code', 'core/preformatted', 'core/verse' ), true ) ) {
+			$text = (string) preg_replace( array( '#<br\s*/?>#i', '#</?[a-z][^>]*>#i' ), array( ' ', '' ), $html );
+			return trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		}
+		$text = self::text( $html, PHP_INT_MAX );
 		if ( '' !== $text ) {
 			return $text;
 		}

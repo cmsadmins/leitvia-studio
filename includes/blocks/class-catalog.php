@@ -175,7 +175,7 @@ final class Catalog {
 			),
 		),
 		'core/search'              => array(
-			'extension' => 'leitvia/update-block and the edits of compose-page and update-template-part take label (the name screen readers announce, shown with showLabel true), placeholder, buttonText and buttonUseIcon; the edit insert adds a search field, such as in a header.',
+			'extension' => 'leitvia/update-block and the edits of compose-page and update-template-part take label (the name screen readers announce, shown with showLabel true), placeholder, buttonText, buttonUseIcon, buttonPosition (button-inside puts the button into the field), query with post_type (a search in one content type, such as docs) and leitviaShortcut (the keys / and Ctrl+K focus the field); the edit insert adds a search field, such as in a header.',
 			'usage'     => array(
 				'useWhen'   => 'A site with many pages, posts or entries, where visitors look for something by word.',
 				'avoidWhen' => 'A small site whose menu reaches every page.',

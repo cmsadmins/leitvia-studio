@@ -6,7 +6,7 @@ compatibility: WordPress 7.1+, PHP 8.2+. Needs the theme Leitvia and the plugin 
 
 # leitvia-pattern
 
-A pattern is a reusable section of block markup. New patterns start in the Lab of Leitvia Studio as a draft; a person reviews and approves them. You build them only through the Leitvia abilities and only from the design contract, so they fit every token set and style variation of the site.
+A pattern is a reusable section of block markup. You build it only through the Leitvia abilities and from the design contract, so it fits every token set and style variation; a person approves it in the Lab.
 
 ## When to use
 
@@ -34,15 +34,15 @@ A pattern is a reusable section of block markup. New patterns start in the Lab o
 
 A new pattern is the last resort. First look for one that fits:
 
-- `leitvia/list-patterns` with `role`, `tone` or `layout` (the `composition` metadata), or `category`, the slug of a block pattern category such as `text`, `header`, `footer`, `posts` or `leitvia-shop` (the shop patterns). Read `description`, `useWhen`, `avoidWhen`, `images` and `status` of each candidate; skip deprecated ones (`replacedBy` set).
+- `leitvia/list-patterns` with `role`, `tone` or `layout` (the `composition` metadata), or `category`, the slug of a block pattern category such as `text`, `header`, `footer`, `posts` or `leitvia-shop` (the shop patterns). Read `useWhen`, `avoidWhen`, `images` and `status` of each candidate; skip deprecated ones (`replacedBy` set).
 - `leitvia/get-pattern` with `detail` `full` shows the markup and outline; without it you get `slots`, one line per block. Both show where the pattern is used.
 
 Then decide:
 
-- A pattern fits: use it with the skill `leitvia-page`; no new pattern.
-- A pattern fits except for its texts, links or images: a page edit does that, no new pattern.
+- A pattern fits, or only its texts, links or images differ: use it with the skill `leitvia-page` and edits; no new pattern.
 - A pattern fits in structure and only its look differs (a line, a hover, a size between two steps): no new pattern, a site style finding for the child theme: [deviations](../leitvia-page/references/deviations.md).
 - A pattern fits in structure but needs other fixed texts or a different image for reuse: a variant (step 3).
+- A pattern needs a new structure on every page that uses it: change the pattern itself. Pages hold copies: roll the change out per page with `leitvia/replace-pattern` and `carry: true` (keeps texts, button links and images), or at once with the rollout ability of Leitvia Pro when `tools/list` has it.
 - Nothing fits: a new pattern (step 2).
 
 Tell the person which existing patterns you looked at and why they do not fit: checkpoint **Need confirmed**.
@@ -51,11 +51,11 @@ Tell the person which existing patterns you looked at and why they do not fit: c
 
 Start from the markup of the closest existing pattern and follow every [markup rule](references/markup.md#markup-rules): colors only as roles from `pairs`, spacing and sizes only as presets, never raw values, block styles of the contract, attribute keys in the order the editor saves them, one root block with `metadata.name`, width only through `align`, headings from h2, real link targets, images from the media library, no scripts or Custom HTML, every text editable by a page edit. An effect on scroll (`leitviaAnimation`) only where the [animation rules](references/animation.md) allow it: a few sections, never the first screen, header, forms or a call to action.
 
-Create it with `leitvia/create-pattern`: `title`, `content`, `base_hash: ""`, `package`, and `synced: true` only for a person who inserts it in the editor; abilities copy patterns. Opening hours and other values kept in one place are bindable settings.
+Create it with `leitvia/create-pattern`: `title`, `content`, `base_hash: ""`, `package`, and `synced: true` only for a person who inserts it in the editor; abilities copy patterns.
 
 ### 3. Vary an existing pattern
 
-`leitvia/vary-pattern` with `original` set to a slug from `leitvia/list-patterns` or `block:<ID>` of a Lab pattern, a `title`, and either `edits` (path IDs from the `slots` of `leitvia/get-pattern`, as in the skill `leitvia-page`) or a full new `content` that follows the rules of step 2. Variants are made from the original, never from another variant. The variant starts as a draft in the Lab.
+`leitvia/vary-pattern` with `original` set to a slug from `leitvia/list-patterns` or `block:<ID>` of a Lab pattern, a `title`, and either `edits` (path IDs from the `slots` of `leitvia/get-pattern`, as in the skill `leitvia-page`) or a full new `content` that follows the rules of step 2. Variants are made from the original, never from another variant.
 
 ### 4. Handle rejections
 
@@ -63,7 +63,7 @@ The write result or the rejection lists `findings` with check, block path and a 
 
 ### 5. Review in the Lab
 
-Every new pattern and variant starts with Lab status `draft` and version 0.1.0. A person moves it to `review`, then to `approved`, in the Lab of Leitvia Studio; agents cannot change the Lab status. Over MCP 2026-07-28, `subscriptions/listen` with `resourceSubscriptions: ["leitvia://patterns"]` tells you when the Lab saved the pattern; then read it again. The Lab rates a page by the least mature pattern it uses, so a draft pattern marks every page that uses it as draft. Checkpoint **Review in the Lab**.
+Every new pattern and variant starts with Lab status `draft` and version 0.1.0. `leitvia/set-pattern-status` hands it in for `review`; only a person moves it to `approved`, in the Lab of Leitvia Studio. Over MCP 2026-07-28, `subscriptions/listen` with `resourceSubscriptions: ["leitvia://patterns"]` tells you when the Lab saved the pattern; then read it again. A draft pattern marks every page that uses it as draft. Checkpoint **Review in the Lab**.
 
 ### Replace deprecated patterns
 
@@ -84,7 +84,7 @@ Every new pattern and variant starts with Lab status `draft` and version 0.1.0. 
 
 ## Report
 
-Pattern ID, title, `mode` of the write, which rules you followed for colors and spacing, and what the person should look at in the review.
+Pattern ID, title, `mode` of the write, and what the person should look at in the review.
 
 ## Escalation
 

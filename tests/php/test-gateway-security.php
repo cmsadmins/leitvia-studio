@@ -587,6 +587,25 @@ class Test_Gateway_Security extends WP_UnitTestCase {
 					),
 				);
 			},
+			'leitvia/set-pattern-status'    => static function (): array {
+				$id = self::factory()->post->create(
+					array(
+						'post_type'    => 'wp_block',
+						'post_status'  => 'publish',
+						'post_content' => '<!-- wp:paragraph --><p>Lab</p><!-- /wp:paragraph -->',
+						'meta_input'   => array( '_leitvia_lab_status' => 'approved' ),
+					)
+				);
+				return array(
+					'status' => 'draft',
+					'items'  => array(
+						array(
+							'pattern'   => 'block:' . $id,
+							'base_hash' => LeitviaStudio\Gateway\Hashes::document( $id ),
+						),
+					),
+				);
+			},
 			'leitvia/fix-presets'           => function (): array {
 				$post = $this->page( '<!-- wp:paragraph {"textColor":"nv-c-1"} --><p class="has-nv-c-1-color has-text-color">Old</p><!-- /wp:paragraph -->' );
 				return array(
@@ -920,7 +939,7 @@ class Test_Gateway_Security extends WP_UnitTestCase {
 			$pattern = self::call(
 				'leitvia/create-pattern',
 				array(
-					'title'   => 'Slashes',
+					'title'   => 'Slashes ' . md5( $value ),
 					'content' => $markup,
 				)
 			);
@@ -967,7 +986,7 @@ class Test_Gateway_Security extends WP_UnitTestCase {
 	}
 
 	/**
-	 * 3. Scope: private, password protected and blocked objects (privacy requests, orders, change packages) are out
+	 * 3. Scope: private and blocked objects (privacy requests, orders, change packages) are out
 	 * of scope for reads and writes and the rejection holds none of their content; new objects of blocked types too.
 	 */
 	public function test_scope(): void {
@@ -977,17 +996,16 @@ class Test_Gateway_Security extends WP_UnitTestCase {
 			register_post_type( 'shop_order' );
 		}
 		$objects = array(
-			'private'  => $this->page( $markup, array( 'post_status' => 'private' ) ),
-			'password' => $this->page( $markup, array( 'post_password' => 'pw' ) ),
-			'request'  => (int) wp_create_user_request( 'someone@example.com', 'export_personal_data' ),
-			'order'    => self::factory()->post->create(
+			'private' => $this->page( $markup, array( 'post_status' => 'private' ) ),
+			'request' => (int) wp_create_user_request( 'someone@example.com', 'export_personal_data' ),
+			'order'   => self::factory()->post->create(
 				array(
 					'post_type'    => 'shop_order',
 					'post_status'  => 'publish',
 					'post_content' => $markup,
 				)
 			),
-			'package'  => $this->queue( $this->page( $markup ), array( 'post_title' => $secret ) ),
+			'package' => $this->queue( $this->page( $markup ), array( 'post_title' => $secret ) ),
 		);
 		foreach ( $objects as $kind => $id ) {
 			$this->assertGreaterThan( 0, $id, $kind );
@@ -1044,6 +1062,47 @@ class Test_Gateway_Security extends WP_UnitTestCase {
 		foreach ( wp_get_abilities() as $ability ) {
 			$this->assertDoesNotMatchRegularExpression( '/user|order|request/', $ability->get_name(), 'No ability reads or writes users, orders or requests.' );
 		}
+	}
+
+	/**
+	 * 3b. A published page behind a password is open to an agent that may edit it: outline, list-content with
+	 * protected and update-content work, the password stays as it is and shows nowhere. A user who may not edit it gets
+	 * leitvia_out_of_scope, and llms.txt leaves it out.
+	 */
+	public function test_password_protected(): void {
+		$password = 'pw-7f3a-secret';
+		$page     = $this->page( '<!-- wp:paragraph --><p>Members only</p><!-- /wp:paragraph -->', array( 'post_password' => $password ) );
+		$outline  = self::call( 'leitvia/get-page-outline', array( 'post' => $page ) );
+		$this->assertIsArray( $outline, self::describe( $outline ) );
+		$list = self::call(
+			'leitvia/list-content',
+			array(
+				'post_type' => 'page',
+				'status'    => 'any',
+			)
+		);
+		$item = array_column( $list['items'], null, 'id' )[ $page ] ?? array();
+		$this->assertTrue( $item['protected'] ?? null );
+		$updated = self::call(
+			'leitvia/update-content',
+			array(
+				'post'  => $page,
+				'title' => 'Members',
+			)
+		);
+		$this->assertIsArray( $updated, self::describe( $updated ) );
+		$this->assertSame( array( 'Members', $password ), array( get_post_field( 'post_title', $page ), get_post_field( 'post_password', $page ) ) );
+		$this->assertStringNotContainsString( $password, (string) wp_json_encode( array( $outline, $list, $updated ) ) );
+
+		$open = $this->page( '<!-- wp:paragraph --><p>Open</p><!-- /wp:paragraph -->', array( 'post_title' => 'Open notes' ) );
+		update_option( 'leitvia_studio_settings', array( 'llms_pages' => array( $page, $open ) ) + (array) get_option( 'leitvia_studio_settings', array() ) );
+		$llms = \LeitviaStudio\Seo\Llms::text();
+		$this->assertStringContainsString( 'Open notes', $llms );
+		$this->assertStringNotContainsString( 'Members', $llms );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
+		$this->assertFalse( \LeitviaStudio\Gateway\Scope::readable( $page ) );
+		$this->assertSame( 'leitvia_out_of_scope', Pipeline::run( new Operation( 'leitvia/update-content', 'corrections', array( 'post' => $page ), Hashes::document( $page ), static fn( array $state ): array => $state ) )->get_error_code() );
 	}
 
 	/**
