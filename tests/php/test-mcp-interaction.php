@@ -856,7 +856,7 @@ class Test_Mcp_Interaction extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'result', $state );
 		$this->assertFalse( wp_next_scheduled( Tasks::HOOK, array( $task['taskId'] ) ) );
 		$this->assertArrayNotHasKey( 'resultType', self::call( 'leitvia-get-contract', null, self::TASKS ) );
-		foreach ( array( 'leitvia/apply-recipe', 'leitvia/audit-site', 'leitvia/export' ) as $name ) {
+		foreach ( array( 'leitvia/apply-recipe', 'leitvia/audit-site', 'leitvia/export', 'leitvia/import-post' ) as $name ) {
 			$this->assertTrue( wp_get_ability( $name )->get_meta_item( 'long_running', false ), $name );
 		}
 	}

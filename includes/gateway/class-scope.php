@@ -77,24 +77,41 @@ final class Scope {
 	}
 
 	/**
-	 * Post types of other plugins the content model adopts (Model::adopted()) that are registered now, public with
-	 * single pages and in the REST API, and none of WooCommerce or the content model; the type stays as its plugin
-	 * registered it.
+	 * Post types of other plugins the content model adopts (Model::adopted()) that agents may read and change now, see
+	 * closed_reason(); the type stays as its plugin registered it.
 	 *
 	 * @return list<string>
 	 */
 	public static function adopted(): array {
-		return array_values(
-			array_filter(
-				Model::adopted(),
-				static function ( string $type ): bool {
-					$object = get_post_type_object( $type );
-					return $object && $object->public && $object->show_in_rest && is_post_type_viewable( $object )
-						&& ! Registrar::owns_post_type( $type ) && ! Registrar::is_repeater( $type ) && ! self::blocked( $type )
-						&& ! in_array( $type, array_merge( self::POST_TYPES, self::COMMERCE_TYPES ), true );
-				}
-			)
-		);
+		return array_values( array_filter( Model::adopted(), static fn( string $type ): bool => '' === self::closed_reason( $type ) ) );
+	}
+
+	/**
+	 * Why a post type of another plugin stays closed to agents though the content model adopts it, '' when it is open.
+	 * It needs the REST API and a screen in the admin, so a person can see and correct what an agent changes; a type
+	 * without pages of its own (public false), such as the products behind a block, is open too, see readable().
+	 *
+	 * @param string $type Post type.
+	 */
+	public static function closed_reason( string $type ): string {
+		$object = get_post_type_object( $type );
+		return match ( true ) {
+			/* translators: %s: post type. */
+			! $object => sprintf( __( 'No active plugin registers the post type %s.', 'leitvia-studio' ), $type ),
+			Registrar::owns_post_type( $type ) || Registrar::is_repeater( $type ) || in_array( $type, array_merge( self::POST_TYPES, self::COMMERCE_TYPES ), true )
+				/* translators: %s: post type. */
+				=> sprintf( __( 'The post type %s needs no adoption.', 'leitvia-studio' ), $type ),
+			self::blocked( $type )
+				/* translators: %s: post type. */
+				=> sprintf( __( 'The post type %s is never open to agents.', 'leitvia-studio' ), $type ),
+			! $object->show_in_rest
+				/* translators: %s: post type. */
+				=> sprintf( __( 'Its plugin registers the post type %s without show_in_rest. The plugin has to change that; it cannot be opened from here.', 'leitvia-studio' ), $type ),
+			! $object->show_ui
+				/* translators: %s: post type. */
+				=> sprintf( __( 'Its plugin registers the post type %s without a screen in the admin (show_ui), so a person could not correct a change.', 'leitvia-studio' ), $type ),
+			default => '',
+		};
 	}
 
 	/**
@@ -158,8 +175,9 @@ final class Scope {
 		if ( ! in_array( $post->post_status, self::statuses( $post->post_type ), true ) ) {
 			return false;
 		}
-		// The password keeps visitors out, not the people who may edit the post anyway.
-		if ( '' !== $post->post_password ) {
+		// The password keeps visitors out, not the people who may edit the post anyway. An entry without a page of its own
+		// is no public content either, whatever its status says.
+		if ( '' !== $post->post_password || ( in_array( $post->post_type, self::adopted(), true ) && ! is_post_type_viewable( $post->post_type ) ) ) {
 			return current_user_can( 'edit_post', $post->ID );
 		}
 		$privacy = 'page' === $post->post_type && (int) get_option( 'wp_page_for_privacy_policy' ) === $post->ID;

@@ -1,6 +1,6 @@
 # MCP server leitvia
 
-Generated from Leitvia Studio 1.3.80. Do not edit. Hashes, autonomy and rejections: [agent handbook](README.md).
+Generated from Leitvia Studio 1.3.81. Do not edit. Hashes, autonomy and rejections: [agent handbook](README.md).
 
 The MCP server `leitvia` is part of Leitvia Studio. It answers at `POST <address of the site>/wp-json/leitvia-studio/v1/mcp` over streamable HTTP and speaks the revisions `2026-07-28` and `2025-11-25` of MCP. Its tools are the abilities of the [handbook](README.md#abilities), with the same checks, autonomy levels and change packages as over REST.
 
@@ -27,6 +27,8 @@ The server is the whole route `<address of the site>/wp-json/leitvia-studio/v1/m
 
 **Tool groups.** The parameter `group` of the server address limits the tools to a task: `<address of the site>/wp-json/leitvia-studio/v1/mcp?group=build` lists the read tools and those that build pages, `setup` and `maintain` work alike and combine with a comma (`?group=setup,build`), `read` lists the read tools alone. The groups only shorten the list: a call of a tool outside them still runs, and a client that shows views also gets the tools of its views. Without the parameter every tool is listed. The groups are those of the [handbook](README.md#abilities).
 
+**Tools of other plugins.** A plugin with abilities marked for MCP shows up here once a person switched it on under Leitvia, AI and agents, Agents, Autonomy and checks, Tools of other plugins. No tool can do that for you. `_meta.com.leitvia/closedPluginTools` of `tools/list` counts the ones still off per plugin. Their changes bypass the Inbox and have no rollback of their own: ask before you change something with them.
+
 ## Resources
 
 Fixed resources: `leitvia://contract`, `leitvia://tokens`, `leitvia://patterns` and `leitvia://inbox` (open change packages). Templates: `leitvia://page/{id}/outline`, `leitvia://pattern/{slug}` and `leitvia://skills/{owner}/{+path}` (Markdown files the prompts link to). The others are JSON, the result of the matching read ability; `leitvia://patterns` holds every page. Lists and reads carry `cacheScope` `private` and `ttlMs` 60000. A resource that does not exist gets `-32602` with `data.uri` (under 2025-11-25 `-32002`). `completion/complete` completes pattern slugs, page IDs, recipes and the arguments of prompts.
@@ -41,7 +43,7 @@ Only under 2026-07-28, for a client that declares form elicitation. Before a cal
 
 ## Tasks
 
-Only under 2026-07-28, for a client that declares the extension `io.modelcontextprotocol/tasks`. `leitvia-apply-recipe`, `leitvia-audit-site` and `leitvia-export` then answer at once with `resultType` `task`, a `taskId` and `pollIntervalMs` 2000. Call `tasks/get` until `status` is no longer `working` (`completed`, `failed` or `cancelled`); the last state holds the tool result. `tasks/cancel` stops a task only before it starts. A task lasts 1 hour and belongs to its user and connection. A user holds at most 3 running tasks; further calls run in the request. Without the extension these tools run in the request as well.
+Only under 2026-07-28, for a client that declares the extension `io.modelcontextprotocol/tasks`. `leitvia-apply-recipe`, `leitvia-audit-site`, `leitvia-export` and `leitvia-import-post` then answer at once with `resultType` `task`, a `taskId` and `pollIntervalMs` 2000. Call `tasks/get` until `status` is no longer `working` (`completed`, `failed` or `cancelled`); the last state holds the tool result. `tasks/cancel` stops a task only before it starts. A task lasts 1 hour and belongs to its user and connection. A user holds at most 3 running tasks; further calls run in the request. Without the extension these tools run in the request as well.
 
 ## Progress
 

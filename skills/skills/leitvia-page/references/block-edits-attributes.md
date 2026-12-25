@@ -2,7 +2,7 @@
 
 Details for `leitvia-page`, `leitvia-maintain` and `leitvia-a11y`: what `attributes` of an edit takes per block type, in `leitvia/update-block`, per block in `leitvia/update-content` and in the edits of a pattern. Other block types: [index](block-edits.md).
 
-Attributes come from `leitvia/list-blocks`. Per block type:
+Attributes come from `leitvia/list-blocks`: `search` finds one block, `core` names what core blocks take. An error lists every wrong attribute at once. Per block type:
 
 - **core/heading:** its `level`, 1 to 6.
 - **core/heading, core/paragraph:** `textColor` (`ink`, `ink-muted` or `accent`), `fontSize`, `fontFamily` (a font role of the theme: `body`, `heading`, `mono`, `ui` or `accent`) and `textAlign` (`left`, `center` or `right`).

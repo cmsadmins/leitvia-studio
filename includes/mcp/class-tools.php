@@ -7,7 +7,10 @@
 
 namespace LeitviaStudio\Mcp;
 
+use LeitviaStudio\Gateway\Abilities;
+use LeitviaStudio\Gateway\Gateway;
 use LeitviaStudio\Gateway\Mcp;
+use LeitviaStudio\Gateway\Store;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -29,7 +32,13 @@ final class Tools {
 	private const TEXT_ONLY = array( 'leitvia-get-contract' );
 
 	/**
-	 * Abilities by tool name, sorted by name.
+	 * Key in _meta of tools/list: the plugins whose abilities are marked for MCP but not switched on, with their number.
+	 */
+	public const CLOSED = 'com.leitvia/closedPluginTools';
+
+	/**
+	 * Abilities by tool name, sorted by name: those of Studio and its add-ons, then those of other plugins a person
+	 * switched on, which never take the name of the first.
 	 *
 	 * @return array<string, \WP_Ability>
 	 */
@@ -41,6 +50,12 @@ final class Tools {
 				$tools[ str_replace( '/', '-', $name ) ] = $ability;
 			}
 		}
+		foreach ( Mcp::opened() as $name ) {
+			$ability = wp_get_ability( $name );
+			if ( null !== $ability ) {
+				$tools += array( str_replace( '/', '-', $name ) => $ability );
+			}
+		}
 		ksort( $tools );
 		return $tools;
 	}
@@ -49,7 +64,7 @@ final class Tools {
 	 * Result of tools/list. A tool for views (Apps) only for a client that shows them.
 	 *
 	 * @param Context|null $context Protocol state, null outside a request.
-	 * @return array{tools: list<array<string, mixed>>}
+	 * @return array{tools: list<array<string, mixed>>, _meta?: array<string, mixed>}
 	 */
 	public static function list( ?Context $context = null ): array {
 		$tools = array();
@@ -58,7 +73,8 @@ final class Tools {
 				$tools[] = self::definition( $name, $ability, $context );
 			}
 		}
-		return array( 'tools' => $tools );
+		$closed = array_map( 'count', array_diff_key( Mcp::foreign(), array_flip( Gateway::settings()['plugin_tools'] ) ) );
+		return array( 'tools' => $tools ) + ( $closed ? array( '_meta' => array( self::CLOSED => $closed ) ) : array() );
 	}
 
 	/**
@@ -197,7 +213,7 @@ final class Tools {
 	 * @return array<string, mixed>
 	 */
 	public static function execute( \WP_Ability $ability, $arguments, Context $context ): array {
-		$result = $ability->execute( self::input( $ability, $arguments ) );
+		$result = self::is_foreign( $ability ) ? self::run_foreign( $ability, self::input( $ability, $arguments ) ) : $ability->execute( self::input( $ability, $arguments ) );
 		if ( is_wp_error( $result ) ) {
 			return self::failure( $result );
 		}
@@ -231,6 +247,38 @@ final class Tools {
 		 * @param Context              $context Protocol state; Apps::offered( $context ) tells whether the client shows views.
 		 */
 		return (array) apply_filters( 'leitvia_studio_mcp_tool_result', $tool, $name, $ability, $result, $context );
+	}
+
+	/**
+	 * Whether an ability belongs to another plugin, see Mcp::foreign().
+	 *
+	 * @param \WP_Ability $ability Ability.
+	 */
+	private static function is_foreign( \WP_Ability $ability ): bool {
+		return null === leitvia_studio()->registry( 'abilities' )->get( $ability->get_name() );
+	}
+
+	/**
+	 * Runs an ability of another plugin with what the gateway gives its own: the rate limit and an entry in the audit
+	 * log, without payload. Rights and checks are those of the plugin.
+	 *
+	 * @param \WP_Ability $ability Ability.
+	 * @param mixed       $input   Input.
+	 * @return mixed
+	 */
+	private static function run_foreign( \WP_Ability $ability, $input ) {
+		$reads  = true === ( ( (array) $ability->get_meta_item( 'annotations', array() ) )['readonly'] ?? false );
+		$result = Abilities::rate_limit( get_current_user_id(), $reads ) ?? $ability->execute( $input );
+		$error  = is_wp_error( $result );
+		Store::audit(
+			array(
+				'ability'     => $ability->get_name(),
+				'result'      => $error ? 'rejected' : 'ok',
+				'code'        => $error ? (string) $result->get_error_code() : '',
+				'object_type' => $reads ? Store::READ : 'plugin',
+			)
+		);
+		return $result;
 	}
 
 	/**
@@ -278,8 +326,22 @@ final class Tools {
 		if ( self::wraps( $ability ) ) {
 			return is_array( $arguments ) ? ( $arguments['input'] ?? null ) : null;
 		}
+		if ( is_array( $arguments ) ) {
+			// Some abilities count with limit, some with per_page; the other name means the same.
+			$takes = (array) ( $ability->get_input_schema()['properties'] ?? array() );
+			foreach ( array(
+				'limit'    => 'per_page',
+				'per_page' => 'limit',
+			) as $sent => $meant ) {
+				if ( isset( $arguments[ $sent ], $takes[ $meant ] ) && ! isset( $takes[ $sent ] ) && ! isset( $arguments[ $meant ] ) ) {
+					$arguments[ $meant ] = $arguments[ $sent ];
+					unset( $arguments[ $sent ] );
+				}
+			}
+			return $arguments;
+		}
 		// Missing arguments reach the ability as null, so the default of its schema applies as over REST.
-		return is_array( $arguments ) ? $arguments : null;
+		return null;
 	}
 
 	/**

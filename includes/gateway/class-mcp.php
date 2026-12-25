@@ -142,6 +142,38 @@ final class Mcp {
 	}
 
 	/**
+	 * Abilities of other plugins that their plugin marked for MCP (meta mcp.public, with show_in_rest), by namespace. The
+	 * server offers a namespace only after a person switched it on (setting plugin_tools of the Agents screen): these
+	 * abilities write past the pipeline, without change package, checks and rollback. Core, Studio, its add-ons and the
+	 * MCP Adapter are never among them.
+	 *
+	 * @return array<string, list<\WP_Ability>>
+	 */
+	public static function foreign(): array {
+		$found = array();
+		foreach ( wp_get_abilities() as $ability ) {
+			$name      = $ability->get_name();
+			$namespace = (string) strstr( $name, '/', true );
+			$mcp       = $ability->get_meta_item( 'mcp', array() );
+			if ( ! self::is_leitvia( $name ) && ! in_array( $namespace, array( 'core', 'leitvia', 'mcp-adapter' ), true ) && true === $ability->get_meta_item( 'show_in_rest' ) && is_array( $mcp ) && true === ( $mcp['public'] ?? false ) ) {
+				$found[ $namespace ][] = $ability;
+			}
+		}
+		ksort( $found );
+		return $found;
+	}
+
+	/**
+	 * Names of the abilities of other plugins the server offers now: those of foreign() a person switched on.
+	 *
+	 * @return list<string>
+	 */
+	public static function opened(): array {
+		$open = array_merge( array(), ...array_values( array_intersect_key( self::foreign(), array_flip( Gateway::settings()['plugin_tools'] ) ) ) );
+		return array_map( static fn( \WP_Ability $ability ): string => $ability->get_name(), $open );
+	}
+
+	/**
 	 * Keeps the rejection of a Leitvia ability, so error_details() can restore code and data after execute-ability of
 	 * the default server reduced it to its message.
 	 *

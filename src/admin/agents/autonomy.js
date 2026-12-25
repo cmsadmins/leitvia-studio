@@ -366,3 +366,94 @@ export function Autonomy( { gateway, onSaved } ) {
 		</form>
 	);
 }
+
+// Plugins of the site that offer tools to agents (abilities marked for MCP); off until a person switches one on here.
+// Without such a plugin the section says what would appear, so nobody searches for it.
+export function PluginTools( { gateway, onSaved } ) {
+	const [ on, setOn ] = useState( gateway.settings.plugin_tools );
+	const [ saving, save ] = useSave(
+		( response ) => {
+			setOn( response.settings.plugin_tools );
+			onSaved( response );
+		},
+		__( 'Tools of plugins saved.', 'leitvia-studio' )
+	);
+	return (
+		<form
+			className="leitvia-studio-agents__panel"
+			aria-labelledby="leitvia-studio-plugin-tools"
+			onSubmit={ ( event ) => {
+				event.preventDefault();
+				save( { plugin_tools: on } );
+			} }
+		>
+			<h2 id="leitvia-studio-plugin-tools">
+				{ __( 'Tools of other plugins', 'leitvia-studio' ) }
+			</h2>
+			<p>
+				{ __(
+					'Plugins can offer tools of their own to agents. They stay off until you switch them on here; an agent cannot do that itself.',
+					'leitvia-studio'
+				) }
+			</p>
+			{ gateway.plugins.length > 0 ? (
+				<>
+					<p>
+						{ __(
+							'These tools follow the rights and checks of their plugin. Their changes do not wait in the Inbox and cannot be rolled back one by one, so make a backup first.',
+							'leitvia-studio'
+						) }
+					</p>
+					{ gateway.plugins.map( ( { id, name, reads, writes } ) => (
+						<CheckboxControl
+							key={ id }
+							__nextHasNoMarginBottom
+							label={ name === id ? id : `${ name } (${ id })` }
+							help={ [
+								reads.length > 0 &&
+									sprintf(
+										/* translators: %s: names of tools. */
+										__( 'Reads: %s.', 'leitvia-studio' ),
+										reads.join( ', ' )
+									),
+								writes.length > 0 &&
+									sprintf(
+										/* translators: %s: names of tools. */
+										__( 'Changes: %s.', 'leitvia-studio' ),
+										writes.join( ', ' )
+									),
+							]
+								.filter( Boolean )
+								.join( ' ' ) }
+							checked={ on.includes( id ) }
+							onChange={ ( checked ) =>
+								setOn(
+									checked
+										? [ ...on, id ]
+										: on.filter( ( item ) => item !== id )
+								)
+							}
+						/>
+					) ) }
+					<Button
+						__next40pxDefaultSize
+						type="submit"
+						variant="primary"
+						isBusy={ saving }
+						disabled={ saving }
+						accessibleWhenDisabled
+					>
+						{ __( 'Save tools of plugins', 'leitvia-studio' ) }
+					</Button>
+				</>
+			) : (
+				<p>
+					{ __(
+						'No active plugin offers tools for agents.',
+						'leitvia-studio'
+					) }
+				</p>
+			) }
+		</form>
+	);
+}

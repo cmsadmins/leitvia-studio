@@ -436,18 +436,23 @@ final class Read_Design {
 			'leitvia/list-blocks',
 			__( 'List blocks', 'leitvia-studio' ),
 			/* translators: %s: product name */
-			sprintf( __( 'Returns the block catalog of %s and its add-ons with attribute schema and usage rules, and the registered block styles of every block, core blocks included, by block name; a style is set as the class is-style-<name>. With post_type only the blocks the editor allows for that post type.', 'leitvia-studio' ), leitvia_studio_brand()['name'] ),
+			sprintf( __( 'Returns the block catalog of %s and its add-ons with attribute schema and usage rules, and the registered block styles of every block, core blocks included, by block name; a style is set as the class is-style-<name>. core lists the core blocks with the attributes an edit takes on each. With post_type only the blocks the editor allows for that post type, with search only those with the word in name or title.', 'leitvia-studio' ), leitvia_studio_brand()['name'] ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
+					'search'    => array(
+						'type'        => 'string',
+						'maxLength'   => 100,
+						'description' => __( 'Word in the name or title of a block, such as timeline or core/column.', 'leitvia-studio' ),
+					),
 					'post_type' => array(
 						'type'        => 'string',
-						'maxLength'   => 20,
+						'maxLength'   => 100,
 						'description' => __( 'Limit to the blocks allowed for this post type.', 'leitvia-studio' ),
 					),
 					'type'      => array(
 						'type'        => 'string',
-						'maxLength'   => 20,
+						'maxLength'   => 100,
 						'description' => __( 'The same as post_type.', 'leitvia-studio' ),
 					),
 				),
@@ -461,6 +466,11 @@ final class Read_Design {
 					'blocks' => array(
 						'type'  => 'array',
 						'items' => \LeitviaStudio\Blocks\Catalog::schema()['items'] ?? array( 'type' => 'object' ),
+					),
+					'core'   => array(
+						'type'                 => 'object',
+						'description'          => __( 'Attributes update-block and the other edits take on a core block, by block name, each with its JSON schema; null removes one. A block style goes into className. What is not listed here comes from a block style or a pattern.', 'leitvia-studio' ),
+						'additionalProperties' => array( 'type' => 'object' ),
 					),
 					'styles' => array(
 						'type'                 => 'object',
@@ -478,7 +488,12 @@ final class Read_Design {
 					),
 				),
 			),
-			static fn( $input ) => self::blocks( (string) ( $input['post_type'] ?? $input['type'] ?? '' ) )
+			static function ( $input ) {
+				$type   = (string) ( $input['post_type'] ?? $input['type'] ?? '' );
+				$search = trim( (string) ( $input['search'] ?? '' ) );
+				// Agents send a block name as type: that is a search.
+				return str_contains( $type, '/' ) ? self::blocks( '', '' === $search ? $type : $search ) : self::blocks( $type, $search );
+			}
 		);
 	}
 
@@ -1110,18 +1125,16 @@ final class Read_Design {
 	}
 
 	/**
-	 * The block catalog, limited to the blocks the editor allows for a post type when one is given.
+	 * The block catalog, limited to the blocks the editor allows for a post type when one is given, and to those with a
+	 * word in name or title.
 	 *
 	 * @param string $post_type Post type, '' for all blocks.
-	 * @return array{blocks: list<array<string, mixed>>, styles: array<string, list<array{name: string, label: string}>>}|\WP_Error
+	 * @param string $search    Word, '' for all blocks.
+	 * @return array{blocks: list<array<string, mixed>>, core: object, styles: array<string, list<array{name: string, label: string}>>}|\WP_Error
 	 */
-	public static function blocks( string $post_type ) {
-		$blocks = \LeitviaStudio\Blocks\Catalog::get();
+	public static function blocks( string $post_type, string $search = '' ) {
 		if ( '' === $post_type ) {
-			return array(
-				'blocks' => $blocks,
-				'styles' => self::block_styles( null ),
-			);
+			return self::block_list( null, $search );
 		}
 		if ( ! in_array( $post_type, Gateway\Scope::post_types(), true ) ) {
 			return Gateway\Block_Edit::invalid( 'post_type', __( 'This post type is not open to agents. Leave post_type empty or use an allowed post type.', 'leitvia-studio' ), array( 'post_type' => $post_type ) );
@@ -1143,15 +1156,34 @@ final class Read_Design {
 				)
 			)
 		);
-		if ( true === $allowed ) {
-			return array(
-				'blocks' => $blocks,
-				'styles' => self::block_styles( null ),
-			);
+		return self::block_list( true === $allowed ? null : array_values( array_filter( (array) $allowed ) ), $search );
+	}
+
+	/**
+	 * The answer of blocks() for the allowed blocks.
+	 *
+	 * @param list<string>|null $allowed Block names to include, null for every registered block.
+	 * @param string            $search  Word in name or title, '' for all.
+	 * @return array{blocks: list<array<string, mixed>>, core: object, styles: array<string, list<array{name: string, label: string}>>}
+	 */
+	private static function block_list( ?array $allowed, string $search ): array {
+		$types = \WP_Block_Type_Registry::get_instance()->get_all_registered();
+		if ( '' !== $search ) {
+			$found   = array_keys( array_filter( $types, static fn( \WP_Block_Type $type ): bool => false !== stripos( $type->name . ' ' . $type->title, $search ) ) );
+			$allowed = null === $allowed ? $found : array_values( array_intersect( $allowed, $found ) );
 		}
-		$allowed = is_array( $allowed ) ? array_values( $allowed ) : array();
+		$listed = static fn( string $name ): bool => null === $allowed || in_array( $name, $allowed, true );
+		$core   = array();
+		foreach ( array_keys( $types ) as $name ) {
+			$takes = str_starts_with( $name, 'core/' ) && $listed( $name ) ? Gateway\Block_Edit::accepts( array( 'blockName' => $name ) ) : array();
+			if ( $takes ) {
+				$core[ $name ] = $takes;
+			}
+		}
+		ksort( $core );
 		return array(
-			'blocks' => array_values( array_filter( $blocks, static fn( array $block ): bool => in_array( $block['name'], $allowed, true ) ) ),
+			'blocks' => array_values( array_filter( \LeitviaStudio\Blocks\Catalog::get(), static fn( array $block ): bool => $listed( $block['name'] ) ) ),
+			'core'   => (object) $core,
 			'styles' => self::block_styles( $allowed ),
 		);
 	}

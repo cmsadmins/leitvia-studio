@@ -951,4 +951,66 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 			$this->assertNotContains( (string) $id, $values );
 		}
 	}
+
+	/**
+	 * Abilities of another plugin marked for MCP stay off and are only counted; once a person switched the plugin on they are
+	 * tools with the rights of their plugin, and each call that ran is in the audit log. One not marked never appears.
+	 */
+	public function test_tools_of_other_plugins(): void {
+		global $wp_current_filter, $wpdb;
+		$ability             = static fn( array $mcp, callable $may, bool $reads ): array => array(
+			'label'               => 'Parts',
+			'description'         => 'Parts of the shop.',
+			'category'            => 'leitvia',
+			'input_schema'        => array(
+				'type'       => 'object',
+				'properties' => array( 'per_page' => array( 'type' => 'integer' ) ),
+			),
+			'execute_callback'    => static fn( $input ) => array( 'count' => (int) ( $input['per_page'] ?? 0 ) ),
+			'permission_callback' => $may,
+			'meta'                => array(
+				'show_in_rest' => true,
+				'mcp'          => $mcp,
+				'annotations'  => array( 'readonly' => $reads ),
+			),
+		);
+		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Core registers abilities during the action only.
+		wp_register_ability( 'parts-shop/list', $ability( array( 'public' => true ), '__return_true', true ) );
+		wp_register_ability( 'parts-shop/write', $ability( array( 'public' => true ), '__return_false', false ) );
+		wp_register_ability( 'parts-shop/hidden', $ability( array(), '__return_true', true ) );
+		array_pop( $wp_current_filter );
+
+		$context = new Context( Server::LATEST, true );
+		$call    = static fn( string $tool, array $arguments = array() ): array => Tools::call(
+			array(
+				'name'      => $tool,
+				'arguments' => $arguments,
+			),
+			$context
+		);
+		$listed  = Tools::list( $context );
+		$this->assertSame( 2, $listed['_meta'][ Tools::CLOSED ]['parts-shop'] );
+		$this->assertNotContains( 'parts-shop-list', array_column( $listed['tools'], 'name' ) );
+		try {
+			$call( 'parts-shop-list' );
+			$this->fail( 'A tool that is off must not run.' );
+		} catch ( Protocol_Error $error ) {
+			$this->assertStringContainsString( 'Unknown tool', $error->getMessage() );
+		}
+
+		update_option( Gateway::OPTION, array( 'plugin_tools' => array( 'parts-shop' ) ) + Gateway::settings() );
+		$listed = Tools::list( $context );
+		$this->assertArrayNotHasKey( 'parts-shop', $listed['_meta'][ Tools::CLOSED ] ?? array() );
+		$names = array_column( $listed['tools'], 'name' );
+		$this->assertContains( 'parts-shop-list', $names );
+		$this->assertContains( 'parts-shop-write', $names );
+		$this->assertNotContains( 'parts-shop-hidden', $names );
+		// limit means per_page where the ability knows only that.
+		$this->assertSame( array( 'count' => 7 ), $call( 'parts-shop-list', array( 'limit' => 7 ) )['structuredContent'] );
+		$this->assertTrue( $call( 'parts-shop-write' )['isError'] );
+		$this->assertSame( array( 'parts-shop/list' ), $wpdb->get_col( $wpdb->prepare( 'SELECT ability FROM %i WHERE ability LIKE %s ORDER BY id', \LeitviaStudio\Gateway\Store::table( 'audit' ), 'parts-shop/%' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads the log the test wrote.
+		foreach ( array( 'list', 'write', 'hidden' ) as $name ) {
+			wp_unregister_ability( 'parts-shop/' . $name );
+		}
+	}
 }

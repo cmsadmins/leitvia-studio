@@ -90,6 +90,14 @@ final class Block_Edit {
 				'maximum' => 6,
 			),
 		),
+		// Dynamic: core renders the title of the entry, the level lives in the comment.
+		'core/post-title'          => array(
+			'level' => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+				'maximum' => 6,
+			),
+		),
 		'core/query'               => array(
 			'query'     => array(
 				'type'                 => 'object',
@@ -742,16 +750,17 @@ final class Block_Edit {
 		if ( ! $entry && $attrs && ! in_array( $name, array( 'core/social-link', 'core/navigation-link' ), true ) ) {
 			// A block outside the catalog renders on the server: its attributes live in the comment only. A social
 			// link goes through CORE_ATTRIBUTES below, so service and url are checked as in an edit.
+			$own     = array_filter( (array) $type->attributes, static fn( $schema ): bool => is_array( $schema ) && ! isset( $schema['source'] ) );
+			$unknown = array_diff_key( $attrs, $own );
+			if ( $unknown ) {
+				return self::invalid( 'attributes', self::no_attribute( $name, array_keys( $unknown ), array_keys( $own ) ), $target, 'leitvia/list-blocks' );
+			}
 			foreach ( $attrs as $key => $value ) {
-				$schema = $type->attributes[ $key ] ?? null;
-				if ( ! is_array( $schema ) || isset( $schema['source'] ) ) {
-					$own = array_keys( array_filter( (array) $type->attributes, static fn( $schema ): bool => is_array( $schema ) && ! isset( $schema['source'] ) ) );
-					return self::invalid( 'attributes', self::no_attribute( $name, (string) $key, $own ), $target, 'leitvia/list-blocks' );
-				}
+				$schema = $own[ $key ];
 				// null keeps the default, as in update-block.
 				$valid = null === $value ? true : rest_validate_value_from_schema( $value, array_diff_key( $schema, array( 'default' => true ) ), (string) $key );
 				if ( is_wp_error( $valid ) ) {
-					return self::named( self::invalid( 'attributes', $valid->get_error_message(), $target, 'leitvia/list-blocks' ), $name, '', array( $key ) );
+					return self::named( self::invalid( 'attributes', self::schema_message( $value, $schema, (string) $key, $valid ), $target, 'leitvia/list-blocks' ), $name, '', array( $key ) );
 				}
 			}
 			$unknown = self::unknown_icon( $name, $attrs, $target );
@@ -2716,16 +2725,19 @@ final class Block_Edit {
 		// group and is refused with the attributes it takes.
 		if ( ! $entry || ( 'core/group' === $name && array_key_exists( 'backgroundColor', $attrs ) ) ) {
 			// Outside the catalog a block takes only what the steps above handle: its presets and align.
-			$own = array_merge( array_keys( self::presets( $block, self::in_header( $target ) ) ), self::aligns( $name ) ? array( 'align' ) : array(), self::takes_margin( $block ) ? array( 'style' ) : array() );
-			return self::invalid( 'attributes', self::no_attribute( $name, (string) array_key_first( $attrs ), $own ), $target, 'leitvia/list-blocks' );
+			$own = array_diff_key( (array) ( $entry['attributes']['properties'] ?? array() ), array( 'backgroundColor' => true ) );
+			return self::invalid( 'attributes', self::no_attribute( $name, array_keys( array_diff_key( $attrs, $own ) ), array_keys( $own + self::accepts( $block, self::in_header( $target ) ) ) ), $target, 'leitvia/list-blocks' );
+		}
+		$own     = array_filter( (array) $entry['attributes']['properties'], 'is_array' );
+		$unknown = array_diff_key( $attrs, $own );
+		if ( $unknown ) {
+			return self::invalid( 'attributes', self::no_attribute( $name, array_keys( $unknown ), array_keys( $own + self::accepts( $block, self::in_header( $target ) ) ) ), $target, 'leitvia/list-blocks' );
 		}
 		$texts    = array();
+		$wrong    = array();
 		$position = self::POSITION_ATTRIBUTES[ $name ] ?? array();
 		foreach ( $attrs as $key => $value ) {
-			$schema = $entry['attributes']['properties'][ $key ] ?? null;
-			if ( ! is_array( $schema ) ) {
-				return self::invalid( 'attributes', self::no_attribute( $name, (string) $key, array_keys( (array) $entry['attributes']['properties'] ) ), $target, 'leitvia/list-blocks' );
-			}
+			$schema = $own[ $key ];
 			if ( null === $value ) {
 				// null puts an attribute back to its default: one of the block comment leaves it (merged(), as the
 				// editor saves a default), one whose markup is rebuilt takes the default of its block type, a text
@@ -2753,9 +2765,13 @@ final class Block_Edit {
 			}
 			$valid = rest_validate_value_from_schema( $value, array_diff_key( $schema, array( 'default' => true ) ), (string) $key );
 			if ( is_wp_error( $valid ) ) {
-				$hint = 'core/query' === $name && 'query' === $key ? ' ' . __( 'Send only the keys of query that change, such as {"query": {"perPage": 20}}; the others stay as saved. Keys with their saved value may stay in.', 'leitvia-studio' ) : '';
-				return self::invalid( 'attributes', $valid->get_error_message() . $hint, $target, 'leitvia/list-blocks' );
+				$hint    = 'core/query' === $name && 'query' === $key ? ' ' . __( 'Send only the keys of query that change, such as {"query": {"perPage": 20}}; the others stay as saved. Keys with their saved value may stay in.', 'leitvia-studio' ) : '';
+				$wrong[] = self::schema_message( $value, $schema, (string) $key, $valid ) . $hint;
 			}
+		}
+		// Every wrong value of the call at once, so the next one can be right.
+		if ( $wrong ) {
+			return self::invalid( 'attributes', implode( ' ', $wrong ), $target, 'leitvia/list-blocks' );
 		}
 		if ( 'core/navigation-link' === $name && is_string( $attrs['leitviaIcon'] ?? null ) && ! isset( \LeitviaStudio\Blocks\Icon::icons()[ $attrs['leitviaIcon'] ] ) ) {
 			return self::invalid( 'attributes', __( 'leitviaIcon is not in the icon set. Use a name from the icon set (attribute icon of leitvia/icon in leitvia/list-blocks), such as book-open, or null for no icon.', 'leitvia-studio' ), $target, 'leitvia/list-blocks' );
@@ -2769,7 +2785,7 @@ final class Block_Edit {
 		}
 		if ( $core ) {
 			return match ( true ) {
-				isset( $attrs['level'] )  => self::level( $block, (int) $attrs['level'], $rebuild ),
+				isset( $attrs['level'] ) && 'core/post-title' !== $name => self::level( $block, (int) $attrs['level'], $rebuild ),
 				array_key_exists( 'ordered', $attrs ) => self::ordered( $block, (bool) $attrs['ordered'], $rebuild ),
 				isset( $attrs['tracks'] ) => self::tracks( $block, array_values( (array) $attrs['tracks'] ), $target, $rebuild ),
 				'core/query' === $name    => self::query( $block, $attrs ),
@@ -2778,7 +2794,7 @@ final class Block_Edit {
 				'core/column' === $name    => self::column_width( $block, $attrs['width'] ?? null, $rebuild ),
 				// Dynamic, no markup of its own: the comment takes the text or the image settings, null gives back the
 				// default of core.
-				in_array( $name, array( 'core/read-more', 'core/post-featured-image', 'core/social-link', 'core/navigation-link', 'core/search', 'core/icon' ), true ) => array( 'attrs' => self::merged( (array) $block['attrs'], $attrs ) ) + $block,
+				in_array( $name, array( 'core/post-title', 'core/read-more', 'core/post-featured-image', 'core/social-link', 'core/navigation-link', 'core/search', 'core/icon' ), true ) => array( 'attrs' => self::merged( (array) $block['attrs'], $attrs ) ) + $block,
 				default                   => $block,
 			};
 		}
@@ -3342,14 +3358,19 @@ final class Block_Edit {
 				$attrs[ $key ] = round( (float) $px[1] / 16, 3 ) . 'rem';
 			}
 		}
+		$unknown = array_diff_key( $attrs, $schema );
+		if ( $unknown ) {
+			return self::invalid( 'attributes', self::no_attribute( $name, array_keys( $unknown ), array_keys( $schema ) ), $target, 'leitvia/list-blocks' );
+		}
+		$wrong = array();
 		foreach ( $attrs as $key => $value ) {
-			if ( ! isset( $schema[ $key ] ) ) {
-				return self::invalid( 'attributes', self::no_attribute( $name, (string) $key, array_keys( $schema ) ), $target, 'leitvia/list-blocks' );
-			}
 			$valid = rest_validate_value_from_schema( $value, $schema[ $key ], (string) $key );
 			if ( is_wp_error( $valid ) ) {
-				return self::invalid( 'attributes', 'className' === $key ? self::no_style( $name, (string) $value ) : $valid->get_error_message(), $target, 'leitvia/list-blocks' );
+				$wrong[] = 'className' === $key && is_string( $value ) ? self::no_style( $name, $value ) : self::schema_message( $value, $schema[ $key ], (string) $key, $valid );
 			}
+		}
+		if ( $wrong ) {
+			return self::invalid( 'attributes', implode( ' ', $wrong ), $target, 'leitvia/list-blocks' );
 		}
 		$style = trim( (string) preg_replace( '/\s+/', ' ', (string) ( $attrs['className'] ?? '' ) ) );
 		foreach ( '' === $style ? array() : explode( ' ', $style ) as $class ) {
@@ -5016,19 +5037,110 @@ final class Block_Edit {
 	}
 
 	/**
-	 * Message for an attribute a block does not take, with the attributes it takes.
+	 * Message for attributes a block does not take, all of the call at once, with the attributes it takes.
 	 *
 	 * @param string       $name    Block name.
-	 * @param string       $key     Attribute sent.
+	 * @param array<mixed> $keys    Attributes sent the block does not take.
 	 * @param array<mixed> $allowed Attributes the block takes here.
 	 */
-	private static function no_attribute( string $name, string $key, array $allowed ): string {
-		$allowed = array_values( array_diff( array_map( 'strval', $allowed ), array( 'lock', 'metadata' ) ) );
-		return $allowed
-			/* translators: 1: block name, 2: attribute name, 3: list of attribute names. */
+	private static function no_attribute( string $name, array $keys, array $allowed ): string {
+		$allowed = array_values( array_diff( array_map( 'strval', $allowed ), array( 'lock', 'metadata', 'className' ) ) );
+		$key     = implode( ', ', array_map( 'strval', $keys ) );
+		$message = $allowed
+			/* translators: 1: block name, 2: attribute names, 3: list of attribute names. */
 			? sprintf( __( '%1$s takes no attribute %2$s here. It takes %3$s, besides a block style as className and the effect on scroll (leitvia/list-blocks).', 'leitvia-studio' ), $name, $key, implode( ', ', $allowed ) )
-			/* translators: 1: block name, 2: attribute name. */
+			/* translators: 1: block name, 2: attribute names. */
 			: sprintf( __( '%1$s takes no attribute %2$s here, only a block style as className and the effect on scroll (leitvia/list-blocks).', 'leitvia-studio' ), $name, $key );
+		return in_array( 'metadata', $keys, true ) ? $message . ' ' . __( 'Studio keeps metadata itself: leave it out.', 'leitvia-studio' ) : $message;
+	}
+
+	/**
+	 * Message for a value the schema of an attribute refuses. Core names one wrong property without its place; this
+	 * names every property that does not belong, with its path, and the ones the object takes.
+	 *
+	 * @param mixed                $value  Value sent.
+	 * @param array<string, mixed> $schema Schema of the value.
+	 * @param string               $path   Path of the value, such as style[spacing].
+	 * @param \WP_Error            $error  Error of core.
+	 */
+	private static function schema_message( $value, array $schema, string $path, \WP_Error $error ): string {
+		$found = self::extra_properties( $value, $schema, $path );
+		return $found ? implode( ' ', $found ) : $error->get_error_message();
+	}
+
+	/**
+	 * One sentence per object in a value that has properties its schema does not take.
+	 *
+	 * @param mixed                $value  Value sent.
+	 * @param array<string, mixed> $schema Schema of the value.
+	 * @param string               $path   Path of the value.
+	 * @return list<string>
+	 */
+	private static function extra_properties( $value, array $schema, string $path ): array {
+		$properties = (array) ( $schema['properties'] ?? array() );
+		if ( ! is_array( $value ) || ! $properties ) {
+			return array();
+		}
+		$extra = false === ( $schema['additionalProperties'] ?? true ) ? array_keys( array_diff_key( $value, $properties ) ) : array();
+		$found = $extra
+			/* translators: 1: path of an object, such as style[spacing], 2: names of properties, 3: names of properties. */
+			? array( sprintf( __( '%1$s takes no %2$s. It takes %3$s.', 'leitvia-studio' ), $path, implode( ', ', $extra ), implode( ', ', array_keys( $properties ) ) ) )
+			: array();
+		foreach ( array_intersect_key( $value, $properties ) as $key => $child ) {
+			$found = array_merge( $found, self::extra_properties( $child, (array) $properties[ $key ], $path . '[' . $key . ']' ) );
+		}
+		return $found;
+	}
+
+	/**
+	 * Attributes update-block and the other edits take on a block besides those of the block catalog: the settings of
+	 * CORE_ATTRIBUTES or of a media block, the presets, align, textAlign and the space above and below, each with its
+	 * schema. For the message of a refused attribute and for the core blocks in leitvia/list-blocks.
+	 *
+	 * @param array<string, mixed> $block  Parsed block; blockName is enough.
+	 * @param bool                 $header Whether the block is in a header template part.
+	 * @return array<string, array<string, mixed>>
+	 */
+	public static function accepts( array $block, bool $header = false ): array {
+		$block += array(
+			'attrs'        => array(),
+			'innerContent' => array(),
+		);
+		$name   = (string) $block['blockName'];
+		$one_of = static fn( array $values ): array => array(
+			'type' => array( 'string', 'null' ),
+			'enum' => array_merge( array_values( $values ), array( null ) ),
+		);
+		$own    = in_array( $name, self::MEDIA_BLOCKS, true ) ? array_diff_key( self::media_schema( $name ), array( 'className' => true ) ) : array();
+		$own   += (array) self::core_attributes( $name ) + array_map( $one_of, self::presets( $block, $header ) );
+		$aligns = self::aligns( $name );
+		if ( $aligns ) {
+			$own += array( 'align' => $one_of( $aligns ) );
+		}
+		if ( in_array( $name, array( 'core/heading', 'core/paragraph' ), true ) ) {
+			$own += array(
+				'textAlign' => $one_of( array( 'left', 'center', 'right' ) ),
+				'style'     => array(
+					'type'        => array( 'object', 'null' ),
+					'description' => '{"typography": {"fontWeight": "600"}}',
+				),
+			);
+		}
+		if ( 'core/button' === $name ) {
+			$own += array(
+				'backgroundColor' => $one_of( array_keys( self::BUTTON_PAIRS ) ),
+				'textColor'       => $one_of( array_values( self::BUTTON_PAIRS ) ),
+			);
+		}
+		if ( self::takes_margin( $block ) ) {
+			$own += array(
+				'style' => array(
+					'type'        => array( 'object', 'null' ),
+					'description' => '{"spacing": {"margin": {"top": "var:preset|spacing|s"}}}',
+				),
+			);
+		}
+		return $own;
 	}
 
 	/**

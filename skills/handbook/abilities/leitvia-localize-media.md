@@ -1,6 +1,6 @@
 # leitvia/localize-media
 
-Generated from Leitvia Studio 1.3.80. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.81. Do not edit. Group: Maintain. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
 **Localize media.** Points every place of one post that loads a file of another host to a file of the media library instead: src, srcset, poster, links and url in block comments, in any block, classic content included, so the browser of a visitor asks no other host. Alt texts, captions and the rest of the markup stay; an image whose srcset named other files of the other host loses srcset and sizes. First take the file into the library with leitvia/add-media and its url (images of other hosts are fetched once by the server); leitvia/audit-site reports such places (leitvia/foreign-media). The base hash is the hash of the post from leitvia/get-page-outline. A post that does not use the address is refused with nothing_to_fix. With an absolute address of this site as from, every place of it points to the file of media as a path without host, for example an image that showed another size: the way to reset the address of an image without sending the whole content.
 

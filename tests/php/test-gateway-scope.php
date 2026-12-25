@@ -151,4 +151,44 @@ class Test_Gateway_Scope extends WP_UnitTestCase {
 		$this->assertFalse( Scope::readable( $posts['password'] ), 'edit_post decides behind a password' );
 		$this->assertFalse( Scope::readable( $posts['tokens'] ), 'token sets need edit_theme_options' );
 	}
+
+	/**
+	 * An adopted type without pages of its own (public false) is open when it has REST and a screen, its entries only for
+	 * those who may edit them and without a link; every other type says why it stays closed.
+	 */
+	public function test_adopted_type_without_pages(): void {
+		$types = array(
+			'lv_parts'  => array(
+				'show_ui'      => true,
+				'show_in_rest' => true,
+			),
+			'lv_norest' => array( 'show_ui' => true ),
+			'lv_noui'   => array( 'show_in_rest' => true ),
+		);
+		foreach ( $types as $type => $args ) {
+			register_post_type( $type, array( 'public' => false ) + $args );
+		}
+		$model                     = (array) get_option( Model::OPTION );
+		$model['adoptedPostTypes'] = array_keys( $types );
+		$this->assertTrue( Model::save( $model ) );
+		$this->assertSame( array( 'lv_parts' ), Scope::adopted() );
+		$this->assertStringContainsString( 'show_in_rest', Scope::closed_reason( 'lv_norest' ) );
+		$this->assertStringContainsString( 'show_ui', Scope::closed_reason( 'lv_noui' ) );
+		$this->assertStringContainsString( 'lv_gone', Scope::closed_reason( 'lv_gone' ) );
+		$this->assertNotSame( '', Scope::closed_reason( 'page' ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$entry = self::factory()->post->create( array( 'post_type' => 'lv_parts' ) );
+		$items = \LeitviaStudio\Gateway\Abilities\Content::list( array( 'post_type' => 'lv_parts' ) )['items'];
+		$this->assertSame( array( $entry ), array_column( $items, 'id' ) );
+		$this->assertSame( '', $items[0]['link'] );
+		$closed = \LeitviaStudio\Gateway\Abilities\Content::list( array( 'post_type' => 'lv_norest' ) );
+		$this->assertWPError( $closed );
+		$this->assertStringContainsString( 'show_in_rest', $closed->get_error_message() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertFalse( Scope::readable( $entry ), 'published, yet nothing a visitor sees' );
+		foreach ( array_keys( $types ) as $type ) {
+			unregister_post_type( $type );
+		}
+	}
 }

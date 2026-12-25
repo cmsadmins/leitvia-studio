@@ -61,6 +61,12 @@ final class Import {
 	private const MAX_IMAGES = 30;
 
 	/**
+	 * Seconds after which one call starts no further image: with the 30 seconds one download may take, the answer comes
+	 * before a client gives up after a minute.
+	 */
+	private const SECONDS = 25;
+
+	/**
 	 * Largest image file.
 	 */
 	private const MAX_BYTES = 5 * MB_IN_BYTES;
@@ -187,7 +193,14 @@ final class Import {
 	private int $loaded = 0;
 
 	/**
-	 * Images left for the next call, as this one reached MAX_IMAGES.
+	 * Time the first image was asked for, 0 before.
+	 *
+	 * @var float
+	 */
+	private float $started = 0.0;
+
+	/**
+	 * Images left for the next call, as this one reached MAX_IMAGES or SECONDS.
 	 *
 	 * @var int
 	 */
@@ -405,6 +418,7 @@ final class Import {
 							'idempotent'    => true,
 							'openWorldHint' => true,
 						),
+						'long_running' => true,
 						'show_in_rest' => true,
 					),
 				),
@@ -531,7 +545,7 @@ final class Import {
 				static fn(): array => array(
 					'mode'   => 'unchanged',
 					/* translators: 1: most new images per call, 2: images loaded by this call, 3: images left. */
-					'notice' => sprintf( __( 'One call loads at most %1$d new images. This one loaded %2$d and wrote nothing; %3$d are left. Send the same call again: it reuses the images loaded so far and goes on after the last one.', 'leitvia-studio' ), self::MAX_IMAGES, $self->loaded, $self->deferred ),
+					'notice' => sprintf( __( 'One call loads at most %1$d new images and stops after half a minute. This one loaded %2$d and wrote nothing; %3$d are left. Send the same call again: it reuses the images loaded so far and goes on after the last one.', 'leitvia-studio' ), self::MAX_IMAGES, $self->loaded, $self->deferred ),
 					'report' => array(
 						'action' => 'continue',
 						'post'   => $found,
@@ -1919,7 +1933,8 @@ final class Import {
 			$this->unmapped( $kind, $tag, $url . ' ' . __( '(your user may not upload files)', 'leitvia-studio' ) );
 			return null;
 		}
-		if ( $this->loaded >= self::MAX_IMAGES ) {
+		$this->started = $this->started > 0 ? $this->started : microtime( true );
+		if ( $this->loaded >= self::MAX_IMAGES || ( $this->loaded > 0 && $this->late() ) ) {
 			// The next call with the same input reuses what this one loaded and goes on here; execute() writes nothing.
 			++$this->deferred;
 			return null;
@@ -1936,6 +1951,8 @@ final class Import {
 		$id = apply_filters( 'leitvia_studio_import_file', null, $url, $this->hosts );
 		if ( is_int( $id ) && $id > 0 && 'attachment' === get_post_type( $id ) ) {
 			++$this->loaded;
+			/** This action is documented in includes/mcp/class-progress.php */
+			do_action( 'leitvia_studio_progress', $this->loaded, 0, sprintf( /* translators: %d: number of images. */ __( '%d images loaded', 'leitvia-studio' ), $this->loaded ) );
 			return $this->loaded_file( $url, $id, false, $alt );
 		}
 		require_once ABSPATH . 'wp-admin/includes/file.php';
@@ -1985,6 +2002,8 @@ final class Import {
 			}
 			wp_update_attachment_metadata( $id, wp_generate_attachment_metadata( $id, $upload['file'] ) );
 			++$this->loaded;
+			/** This action is documented in includes/mcp/class-progress.php */
+			do_action( 'leitvia_studio_progress', $this->loaded, 0, sprintf( /* translators: %d: number of images. */ __( '%d images loaded', 'leitvia-studio' ), $this->loaded ) );
 			update_post_meta( $id, self::SOURCE_META, $url );
 			if ( $candidate !== $url ) {
 				add_post_meta( $id, self::SOURCE_META, $candidate );
@@ -1993,6 +2012,18 @@ final class Import {
 		}
 		$this->unmapped( $kind, $tag, $url . ' (' . $error . ')' );
 		return null;
+	}
+
+	/**
+	 * Whether this call has loaded images for as long as it may; never in a task, which nobody waits for.
+	 */
+	private function late(): bool {
+		/**
+		 * Filters the seconds one call of leitvia/import-post loads images, for a host with another time limit.
+		 *
+		 * @param int $seconds Seconds.
+		 */
+		return ! \LeitviaStudio\Mcp\Tasks::running() && microtime( true ) - $this->started >= (int) apply_filters( 'leitvia_studio_import_seconds', self::SECONDS );
 	}
 
 	/**

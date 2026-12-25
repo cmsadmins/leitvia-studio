@@ -18,7 +18,7 @@
 			"type": "array",
 			"maxItems": 20,
 			"uniqueItems": true,
-			"description": "Public post types of other plugins (with show_in_rest) that AI abilities list and change without registering them again: content, SEO, template of an entry and the templates single-<type> and archive-<type>. New entries come from the plugin that registers the type.",
+			"description": "Post types of other plugins (with show_in_rest and a screen in the admin) that AI abilities list and change without registering them again: content, SEO, template of an entry and the templates single-<type> and archive-<type>. New entries come from the plugin that registers the type.",
 			"items": {
 				"type": "string",
 				"pattern": "^[a-z0-9_-]{1,20}$"

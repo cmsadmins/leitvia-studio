@@ -543,4 +543,30 @@ class Test_Gateway_Read_Design extends WP_UnitTestCase {
 		unregister_block_style( 'core/group', 'test-band' );
 		$this->assertSame( array( 'core/group' ), array_keys( $page['styles'] ) );
 	}
+
+	/**
+	 * The list names what an edit takes on core blocks, finds blocks by a word of name or title, and reads a block name sent
+	 * as type as a search.
+	 */
+	public function test_list_blocks_core_attributes_and_search(): void {
+		$all = $this->call( 'leitvia/list-blocks' );
+		foreach ( array(
+			'core/heading'    => array( 'level', 'textAlign' ),
+			'core/post-title' => array( 'level' ),
+			'core/column'     => array( 'width', 'verticalAlignment' ),
+			'core/button'     => array( 'backgroundColor', 'textColor' ),
+		) as $name => $keys ) {
+			foreach ( $keys as $key ) {
+				$this->assertArrayHasKey( $key, $all['core']->$name, $name );
+			}
+		}
+		$found = $this->call( 'leitvia/list-blocks', array( 'search' => 'timeline' ) );
+		$this->assertNotEmpty( $found['blocks'] );
+		foreach ( $found['blocks'] as $block ) {
+			$this->assertStringContainsStringIgnoringCase( 'timeline', $block['name'] . $block['title'] );
+		}
+		$typed = $this->call( 'leitvia/list-blocks', array( 'type' => 'core/heading' ) );
+		$this->assertSame( array( 'core/heading' ), array_keys( (array) $typed['core'] ) );
+		$this->assertSame( array(), $typed['blocks'] );
+	}
 }

@@ -14,7 +14,7 @@ import { notify } from '../notify';
 import Tabs from '../tabs';
 import { ACCESS, SETTINGS } from './common';
 import Advanced from './advanced';
-import { Autonomy, Checks } from './autonomy';
+import { Autonomy, Checks, PluginTools } from './autonomy';
 import { Access, Connections } from './clients';
 import ConnectWizard from './connect-wizard';
 import StatusLine from './status-line';
@@ -110,6 +110,7 @@ export default function AgentsScreen() {
 					onSaved={ setGateway }
 				/>
 				<Autonomy gateway={ gateway } onSaved={ setGateway } />
+				<PluginTools gateway={ gateway } onSaved={ setGateway } />
 			</>
 		);
 	};

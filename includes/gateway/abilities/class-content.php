@@ -1459,6 +1459,9 @@ final class Content {
 	public static function list( array $input ) {
 		$type  = (string) ( $input['post_type'] ?? $input['type'] ?? '' );
 		$types = '' === $type ? self::types() : array_intersect( array( $type ), self::types() );
+		if ( in_array( $type, \LeitviaStudio\Model\Model::adopted(), true ) && '' !== Scope::closed_reason( $type ) ) {
+			return Block_Edit::invalid( 'post_type', Scope::closed_reason( $type ), array( 'post_type' => $type ) );
+		}
 		if ( ! $types ) {
 			return Block_Edit::invalid( 'post_type', __( 'Use post, page, a post type of the content model or a post type of another plugin it adopts (adoptedPostTypes, see leitvia/define-content-type) that agents may read.', 'leitvia-studio' ), array(), 'leitvia/get-content-model' );
 		}
@@ -1523,7 +1526,7 @@ final class Content {
 				'excerpt'           => $excerpt,
 				'excerpt_truncated' => ! $written && wp_trim_words( $text, 40, '' ) !== $excerpt,
 				'terms'             => (object) $terms,
-				'link'              => (string) get_permalink( $post ),
+				'link'              => is_post_type_viewable( $post->post_type ) ? (string) get_permalink( $post ) : '',
 				'hash'              => Hashes::document( $post->ID ),
 				'package'           => $waits[ $post->ID ] ?? null,
 				// Only that a password guards it, never the password.

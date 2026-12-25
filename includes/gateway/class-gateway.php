@@ -60,6 +60,7 @@ final class Gateway {
 	/**
 	 * Every setting with its default. oauth lets clients connect over OAuth (Mcp\OAuth\OAuth), oauth_dcr lets clients
 	 * without a client document register (RFC 7591, deprecated in MCP 2026-07-28); off by default, a saved true stays.
+	 * plugin_tools names the namespaces of other plugins whose abilities the MCP server offers, see Mcp::foreign().
 	 */
 	public const DEFAULTS = array(
 		'retention_days'        => 90,
@@ -75,6 +76,7 @@ final class Gateway {
 		),
 		'oauth'                 => true,
 		'oauth_dcr'             => false,
+		'plugin_tools'          => array(),
 	);
 
 	/**
@@ -449,6 +451,16 @@ final class Gateway {
 				),
 				'oauth'                 => array( 'type' => 'boolean' ),
 				'oauth_dcr'             => array( 'type' => 'boolean' ),
+				'plugin_tools'          => array(
+					'type'        => 'array',
+					'maxItems'    => 50,
+					'uniqueItems' => true,
+					'items'       => array(
+						'type'      => 'string',
+						'pattern'   => '^[a-z0-9-]+$',
+						'maxLength' => 100,
+					),
+				),
 			),
 			'additionalProperties' => false,
 		);

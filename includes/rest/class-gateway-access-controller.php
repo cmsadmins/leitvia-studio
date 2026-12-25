@@ -444,8 +444,37 @@ final class Gateway_Access_Controller {
 			'areas'    => Scope::commerce() ? Gateway::AREAS : array_values( array_diff( Gateway::AREAS, array( 'products' ) ) ),
 			'levels'   => Gateway::LEVELS,
 			'kinds'    => Scope::commerce() ? Gateway::KINDS : array_values( array_diff( Gateway::KINDS, array( 'tax', 'shipping' ) ) ),
+			'plugins'  => self::plugins(),
 			'defaults' => Autonomy::DEFAULTS + ( Scope::commerce() ? array( 'products' => Commerce::LEVEL ) : array() ),
 		);
+	}
+
+	/**
+	 * Plugins that offer abilities to MCP clients, for the switches of the Agents screen: namespace, name (the category of
+	 * their first ability), and the labels of the tools that read and of those that write.
+	 *
+	 * @return list<array{id: string, name: string, reads: list<string>, writes: list<string>}>
+	 */
+	private static function plugins(): array {
+		$plugins = array();
+		foreach ( \LeitviaStudio\Gateway\Mcp::foreign() as $namespace => $abilities ) {
+			$entry    = array(
+				'id'     => (string) $namespace,
+				'name'   => (string) $namespace,
+				'reads'  => array(),
+				'writes' => array(),
+			);
+			$category = wp_get_ability_category( $abilities[0]->get_category() );
+			if ( $category ) {
+				$entry['name'] = wp_strip_all_tags( $category->get_label() );
+			}
+			foreach ( $abilities as $ability ) {
+				$reads                                  = true === ( ( (array) $ability->get_meta_item( 'annotations', array() ) )['readonly'] ?? false );
+				$entry[ $reads ? 'reads' : 'writes' ][] = wp_strip_all_tags( $ability->get_label() );
+			}
+			$plugins[] = $entry;
+		}
+		return $plugins;
 	}
 
 	/**

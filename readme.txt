@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.80
+Stable tag: 1.3.81
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,14 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.81 =
+* New: Tools of other plugins can be offered to AI agents. They stay off until a person switches them on per plugin under Agents, Autonomy and checks; an agent cannot do that itself.
+* New: Post types of other plugins without pages of their own can be opened to agents (adoptedPostTypes) when they have a screen in the admin. A type that stays closed comes with the reason.
+* New: leitvia/list-blocks finds blocks by a word (search) and names the attributes core blocks take (core).
+* New: leitvia/import-post runs as a task, reports how many images are loaded and stops loading after about 25 seconds, so a slow source no longer ends in a timeout. The same call goes on where it stopped.
+* Change: A block edit with wrong attributes names all of them at once with what the block takes, and core/post-title takes its level.
+* Change: The argument limit works as per_page where a tool knows only that, and the other way round.
+
 = 1.3.80 =
 * New: The Pattern Lab withdraws approvals, moves unused patterns to the trash, restores or deletes them, for many at once, and filters by use. Agents propose the same with leitvia/set-pattern-status.
 * New: Categories get addresses without a base (leitvia/set-permalinks), and leitvia/update-term creates terms with slug and parent.
@@ -321,7 +329,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 = 1.3.77 =
 * Fix: An agent that may apply its own changes installs a font from the font library again. The font library's own request no longer counts as a write of the agent past the abilities.
-
-= 1.3.76 =
-* Change: The bundled workflow New site asks for the look of a site without a brand and offers three directions instead of keeping the look of the recipe.
-

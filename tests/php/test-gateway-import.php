@@ -813,6 +813,26 @@ class Test_Gateway_Import extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A call that loads images for longer than its time stops after the current one and says so, so a client gets an answer
+	 * before it gives up; the repeats go on until the post stands.
+	 */
+	public function test_slow_images_in_steps(): void {
+		add_filter( 'leitvia_studio_import_seconds', '__return_zero' );
+		$input = array(
+			'source'    => 'https://old.example/guides/slow/',
+			'post_type' => 'post',
+			'title'     => 'Slow server',
+			'content'   => '<p>Text.</p>' . implode( '', array_map( static fn( int $n ): string => '<p><img src="https://old.example/wp-content/uploads/2024/05/slow-' . $n . '.png" alt="Part ' . $n . '"></p>', range( 1, 3 ) ) ),
+		);
+		$steps = array();
+		foreach ( range( 1, 3 ) as $step ) {
+			$result  = wp_get_ability( Import::NAME )->execute( $input );
+			$steps[] = $result['report']['action'];
+		}
+		$this->assertSame( array( 'continue', 'continue', 'created' ), $steps );
+	}
+
+	/**
 	 * The type chosen before the import lands as the schema type of the post, and a link to a file of the old site that
 	 * sits at another path here follows the file.
 	 */

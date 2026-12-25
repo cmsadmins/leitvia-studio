@@ -308,6 +308,11 @@ class Test_Gateway_Access extends WP_UnitTestCase {
 		$this->assertSame( 'autonomous', Autonomy::area_level( 'content' ) );
 		$this->assertNotEmpty( self::audit( 'access/settings' ) );
 
+		$this->assertSame( 200, self::rest( 'POST', '/gateway/settings', array( 'plugin_tools' => array( 'parts-shop' ) ) )->get_status() );
+		$this->assertSame( array( 'parts-shop' ), Gateway::settings()['plugin_tools'] );
+		$this->assertSame( 400, self::rest( 'POST', '/gateway/settings', array( 'plugin_tools' => array( 'Parts/Shop' ) ) )->get_status() );
+		$this->assertIsArray( self::rest( 'GET', '/gateway/settings' )->get_data()['plugins'] );
+
 		// Staying at "full" needs no new confirmation.
 		$this->assertSame( 200, self::rest( 'POST', '/gateway/settings', array( 'rate_per_minute' => 30 ) )->get_status() );
 		$this->assertSame( 30, Gateway::settings()['rate_per_minute'] );
