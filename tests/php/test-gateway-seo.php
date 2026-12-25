@@ -373,7 +373,7 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<meta name="description" content="Repairs for city bikes in 2 days', get_echo( array( Head::class, 'print' ) ) );
 		$effective = wp_get_ability( 'leitvia/get-seo' )->execute( array( 'terms' => array( $term ) ) )['terms'][0]['effective'];
 		$this->assertSame( array( 'City bike repairs | Bike Shop', 'stored', 'stored' ), array( $effective['title'], $effective['source']['title'], $effective['source']['description'] ) );
-		// Without a stored description the archive prints none; a short one is written with a notice.
+		// Without a stored description the archive prints the one of the term; a short one is written with a notice.
 		$short = wp_get_ability( 'leitvia/update-seo' )->execute(
 			array(
 				'description' => 'City bikes.',
@@ -389,7 +389,37 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		);
 		$effective = wp_get_ability( 'leitvia/get-seo' )->execute( array( 'terms' => array( $term ) ) )['terms'][0]['effective'];
 		$this->assertIsArray( $empty );
-		$this->assertSame( array( '', 'none' ), array( $effective['description'], $effective['source']['description'] ) );
+		$this->assertSame( array( 'Repairs for city bikes in 2 days.', 'term_description' ), array( $effective['description'], $effective['source']['description'] ) );
+		$this->go_to( get_term_link( $term ) );
+		$html = get_echo( array( Head::class, 'print' ) );
+		$this->assertStringContainsString( '<meta name="description" content="Repairs for city bikes in 2 days." />', $html );
+		$this->assertStringContainsString( '<meta property="og:description" content="Repairs for city bikes in 2 days." />', $html );
+	}
+
+	/**
+	 * The posts page is described by its excerpt, without one by nothing: its own text is not shown.
+	 */
+	public function test_description_of_the_posts_page(): void {
+		$page = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_excerpt' => 'News from the workshop.',
+				'post_content' => 'Not shown.',
+			)
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $page );
+		$this->go_to( get_permalink( $page ) );
+		$this->assertTrue( is_home() );
+		$this->assertStringContainsString( '<meta name="description" content="News from the workshop." />', get_echo( array( Head::class, 'print' ) ) );
+		wp_update_post(
+			array(
+				'ID'           => $page,
+				'post_excerpt' => '',
+			)
+		);
+		$this->go_to( get_permalink( $page ) );
+		$this->assertStringNotContainsString( 'name="description"', get_echo( array( Head::class, 'print' ) ) );
 	}
 
 	/**
@@ -574,6 +604,11 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$words               = \LeitviaStudio\Gateway\Abilities\Seo::suggested_description( $draft );
 		$this->assertStringEndsWith( 'ca. 3. bikes We', $words, 'without a sentence at the end of a word: no cut at a short first sentence, an abbreviation or a number' );
 		$this->assertLessThanOrEqual( 155, mb_strlen( $words ) );
+		$draft->post_excerpt = str_repeat( 'We repair bikes. ', 9 ) . 'Call us.';
+		$this->assertSame( 161, mb_strlen( $draft->post_excerpt ) );
+		$this->assertSame( str_repeat( 'We repair bikes. ', 8 ) . 'We repair bikes.', \LeitviaStudio\Gateway\Abilities\Seo::suggested_description( $draft ) );
+		$draft->post_excerpt = str_repeat( 'We repair bikes. ', 9 ) . 'Call us';
+		$this->assertSame( $draft->post_excerpt, \LeitviaStudio\Gateway\Abilities\Seo::suggested_description( $draft ), 'a text of 160 characters stays whole' );
 
 		wp_update_post(
 			array(
@@ -620,11 +655,17 @@ class Test_Gateway_Seo extends WP_UnitTestCase {
 		$this->assertStringStartsWith( 'We repair city bikes', $plain['og:description'] );
 		$this->assertArrayNotHasKey( 'og:image', $plain );
 
+		$other = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/test-image.jpg' );
+		$share = static fn(): int => $other;
+		add_filter( 'leitvia_studio_share_image', $share );
+		$this->assertStringContainsString( 'test-image', $tags()['og:image'] );
+
 		set_post_thumbnail( $page, $image );
 		$this->assertSame( 'live', self::update( $page, array( 'og_title' => 'Bike repairs in 2 days' ) )['mode'] );
 		$featured = $tags();
 		$this->assertSame( array( 'Bike repairs in 2 days', 'summary_large_image', 'A canola field' ), array( $featured['og:title'], $featured['twitter:card'], $featured['og:image:alt'] ) );
-		$this->assertStringContainsString( 'canola', $featured['og:image'] );
+		$this->assertStringContainsString( 'canola', $featured['og:image'], 'the image of the page wins over the shared one' );
+		remove_filter( 'leitvia_studio_share_image', $share );
 		$this->assertGreaterThan( 0, (int) $featured['og:image:width'] );
 		$this->assertStringContainsString( '<meta property="og:title" content="Bike repairs in 2 days" />', get_echo( array( Head::class, 'print' ) ) );
 		$this->assertStringContainsString( '<meta name="twitter:card" content="summary_large_image" />', get_echo( array( Head::class, 'print' ) ) );

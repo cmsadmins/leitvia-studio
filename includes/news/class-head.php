@@ -185,7 +185,7 @@ final class Head {
 		$post    = is_singular() && $object instanceof WP_Post ? $object : null;
 		$article = $post && ( 'post' === $post->post_type || Schema::is_article_page( $post ) );
 		$title   = self::first( self::stored( 'og_title' ), self::stored( 'title' ), $post && ! is_front_page() ? Schema::text( get_the_title( $post ) ) : Outline::decoded( wp_get_document_title() ) );
-		$text    = self::first( self::stored( 'og_description' ), self::stored( 'description' ), $post ? Seo::suggested_description( $post ) : '', Outline::decoded( (string) get_bloginfo( 'description' ) ) );
+		$text    = self::first( self::stored( 'og_description' ), self::stored( 'description' ), self::suggested(), Outline::decoded( (string) get_bloginfo( 'description' ) ) );
 		$url     = $post ? (string) wp_get_canonical_url( $post ) : self::canonical();
 		$locale  = $post ? Schema::locale( $post ) : get_locale();
 		$tags    = array(
@@ -212,6 +212,21 @@ final class Head {
 	}
 
 	/**
+	 * The description of a request without a stored one: a post or page from its excerpt or text, the posts page from
+	 * its excerpt, a term archive from the description of the term (Seo::suggested_description(),
+	 * Seo::suggested_term_description()); '' elsewhere.
+	 */
+	private static function suggested(): string {
+		$object = get_queried_object();
+		return match ( true ) {
+			$object instanceof WP_Term => Seo::suggested_term_description( $object ),
+			// The posts page shows its posts, not its own text, so only a written excerpt describes it.
+			$object instanceof WP_Post && ( is_singular() || ( is_home() && '' !== trim( $object->post_excerpt ) ) ) => Seo::suggested_description( $object ),
+			default                    => '',
+		};
+	}
+
+	/**
 	 * The first text that is not empty, '' when all are.
 	 *
 	 * @param string ...$texts Candidates in order.
@@ -222,16 +237,22 @@ final class Head {
 
 	/**
 	 * Image of the preview: og_image of update-seo, else the featured image of the post (other than the logo), else
-	 * the logo when it is a raster image, else the site icon; in the 16:9 crop of News\Image_Sizes where there is one.
+	 * the one of the filter leitvia_studio_share_image, else the logo when it is a raster image, else the site icon; in the 16:9 crop of News\Image_Sizes where there is one.
 	 * null without any.
 	 *
 	 * @param WP_Post|null $post Post of the request.
 	 * @return array{url: string, width: int, height: int, alt: string}|null
 	 */
 	public static function image( ?WP_Post $post ): ?array {
-		$logo       = (int) get_theme_mod( 'custom_logo' );
-		$featured   = $post ? (int) get_post_thumbnail_id( $post ) : 0;
-		$candidates = array( (int) self::stored( 'og_image' ), $featured !== $logo ? $featured : 0, $logo, (int) get_option( 'site_icon' ) );
+		$logo     = (int) get_theme_mod( 'custom_logo' );
+		$featured = $post ? (int) get_post_thumbnail_id( $post ) : 0;
+		/**
+		 * The preview image of shared pages without an image of their own, before the logo and the site icon.
+		 *
+		 * @param int $image Attachment ID of a raster image, best 1200 by 630 pixels. Default 0, none.
+		 */
+		$share      = (int) apply_filters( 'leitvia_studio_share_image', 0 );
+		$candidates = array( (int) self::stored( 'og_image' ), $featured !== $logo ? $featured : 0, $share, $logo, (int) get_option( 'site_icon' ) );
 		foreach ( $candidates as $id ) {
 			$src = $id && wp_attachment_is_image( $id ) && 'image/svg+xml' !== get_post_mime_type( $id ) ? wp_get_attachment_image_src( $id, 'leitvia-16x9' ) : false;
 			if ( $src ) {
@@ -247,15 +268,14 @@ final class Head {
 	}
 
 	/**
-	 * Prints description, canonical address and the tags of social(). Runs on wp_head. A post or page without a
-	 * stored description gets the one Seo::suggested_description() derives from its excerpt or text.
+	 * Prints description, canonical address and the tags of social(). Runs on wp_head. Without a stored description
+	 * it prints the one of suggested().
 	 */
 	public static function print(): void {
 		if ( 'leitvia' !== Seo::plugin() ) {
 			return;
 		}
-		$object      = get_queried_object();
-		$description = self::first( self::stored( 'description' ), is_singular() && $object instanceof WP_Post ? Seo::suggested_description( $object ) : '' );
+		$description = self::first( self::stored( 'description' ), self::suggested() );
 		if ( '' !== $description ) {
 			echo '<meta name="description" content="' . esc_attr( $description ) . '" />' . "\n";
 		}

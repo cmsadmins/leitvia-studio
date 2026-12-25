@@ -12,6 +12,11 @@
 .wp-block-leitvia-form-errors__title {
 	margin-block: 0 var(--wp--preset--spacing--xs, 0.5rem);
 	font-size: var(--wp--preset--font-size--heading-s, inherit);
+	// The summary the browser fills has a paragraph with the role heading here, which takes no h2 styles of the theme.
+	font-family: var(--wp--preset--font-family--heading, inherit);
+	font-weight: var(--wp--custom--font-weight--heading, 400);
+	line-height: 1.12;
+	letter-spacing: -0.015em;
 }
 
 .wp-block-leitvia-form-errors__list {

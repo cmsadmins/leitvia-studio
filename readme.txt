@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.81
+Stable tag: 1.3.82
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,12 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.82 =
+* New: Without an SEO plugin, category and tag archives take their description and the posts page its excerpt as meta description and for shared links.
+* New: The filter leitvia_studio_share_image sets the preview image of shared pages without an image of their own.
+* Fix: An excerpt of up to 160 characters is printed whole as meta description; it was cut at 155.
+* Change: The hidden summary of a form is no h2 in the source any more, so crawlers no longer read an error heading on every page with a form.
+
 = 1.3.81 =
 * New: Tools of other plugins can be offered to AI agents. They stay off until a person switches them on per plugin under Agents, Autonomy and checks; an agent cannot do that itself.
 * New: Post types of other plugins without pages of their own can be opened to agents (adoptedPostTypes) when they have a screen in the admin. A type that stays closed comes with the reason.
@@ -326,6 +332,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * New: Mega menu entries with an image or a logo, an icon per menu link, twelve Lucide icons for security and technical topics and the token eyebrowCase.
 * New: The shortcode block in the abilities and checks, a migration mode for sites with pages of other plugins, and a contact form with an optional phone field.
 * Fix: Page links and the approval checkbox on the cards of the Lab are 24 px tall (WCAG 2.5.8); SEO titles are counted as they are output, breadcrumbs name the overview page in the language of the page, and dates follow the language files.
-
-= 1.3.77 =
-* Fix: An agent that may apply its own changes installs a font from the font library again. The font library's own request no longer counts as a write of the agent past the abilities.

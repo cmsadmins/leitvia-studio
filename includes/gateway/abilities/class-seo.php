@@ -1542,7 +1542,7 @@ final class Seo {
 	/**
 	 * Title and description News\Head prints without an SEO plugin: the stored title as written, with the site name
 	 * where the setting title_site_name adds it, else the title WordPress builds (defaults()); the stored description,
-	 * else for a post one from its excerpt or text. A term archive without a stored description gets none.
+	 * else for a post one from its excerpt or text. A term archive gets the description of the term.
 	 *
 	 * @param \WP_Post|\WP_Term     $subject Post or term.
 	 * @param array<string, string> $own    Stored title and description.
@@ -1559,7 +1559,11 @@ final class Seo {
 		};
 		return array(
 			'title'       => $title,
-			'description' => '' !== $own['description'] || $subject instanceof \WP_Term ? $own['description'] : self::suggested_description( $subject ),
+			'description' => match ( true ) {
+				'' !== $own['description']   => $own['description'],
+				$subject instanceof \WP_Term => self::suggested_term_description( $subject ),
+				default                      => self::suggested_description( $subject ),
+			},
 		);
 	}
 
@@ -1628,7 +1632,7 @@ final class Seo {
 
 	/**
 	 * A description from the excerpt of a post, else from the first 40 words of its text, without shortcodes and
-	 * markup, at most SUGGESTED_MAX characters. A longer text ends with its last whole sentence within the limit, or,
+	 * markup. A text over DESCRIPTION_MAX characters is cut to SUGGESTED_MAX and ends with its last whole sentence within the limit, or,
 	 * with no end of a sentence after the first 50 characters, at a word. '' for a post behind a password. News\Head
 	 * prints it as meta description while none is stored.
 	 *
@@ -1639,8 +1643,27 @@ final class Seo {
 			return '';
 		}
 		$text = '' !== trim( $post->post_excerpt ) ? strip_shortcodes( $post->post_excerpt ) : wp_trim_words( excerpt_remove_blocks( strip_shortcodes( $post->post_content ) ), 40, '' );
-		$text = Outline::plain( $text, false );
-		if ( mb_strlen( $text ) > self::SUGGESTED_MAX ) {
+		return self::shortened( Outline::plain( $text, false ) );
+	}
+
+	/**
+	 * A description of a term archive from the description of the term, shortened as suggested_description() does, ''
+	 * without one. News\Head prints it as meta description while none is stored.
+	 *
+	 * @param \WP_Term $term Term.
+	 */
+	public static function suggested_term_description( \WP_Term $term ): string {
+		return self::shortened( Outline::plain( strip_shortcodes( $term->description ), false ) );
+	}
+
+	/**
+	 * A plain text cut to the length of a description, see suggested_description().
+	 *
+	 * @param string $text Plain text.
+	 */
+	private static function shortened( string $text ): string {
+		// A text written to the limit of a description stays whole.
+		if ( mb_strlen( $text ) > self::DESCRIPTION_MAX ) {
 			$text = mb_substr( $text, 0, self::SUGGESTED_MAX + 1 );
 			$text = (string) preg_replace( '/\s+\S*$/u', '', $text );
 			// shortcut: a sentence ends at a period after three letters or at ! or ?, so "ca." and "3." end none; a list of abbreviations per language when a cut after "usw." or "etc." shows.
