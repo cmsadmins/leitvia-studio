@@ -202,7 +202,7 @@ final class Content {
 		Abilities::read(
 			'leitvia/list-content',
 			__( 'List content', 'leitvia-studio' ),
-			__( 'Lists posts, pages and entries of the content model, newest first, with ID, type, status, title, slug, dates, author, excerpt, terms, fields, rows, link, hash, the open package that waits for each, protected for content behind a password (open to users who may edit it, the password never shows) and, if hierarchical, parent and path. With Polylang also language and translations. Filter by type, status, parent, language, search text and dates. terms_of adds the terms of one taxonomy with their IDs, 500 per page. Only content agents may read.', 'leitvia-studio' ),
+			__( 'Lists posts, pages and entries of the content model, newest first; to find a post, fields compact gives ID, type, status, title, slug, link and hash only. In full also dates, author, excerpt, terms, fields, rows, the open package that waits for each, protected for content behind a password (open to users who may edit it, the password never shows) and, if hierarchical, parent and path. With Polylang also language and translations. Filter by type, status, parent, language, search text and dates. terms_of adds the terms of one taxonomy with their IDs, 500 per page. Only content agents may read.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -228,6 +228,12 @@ final class Content {
 						'type'        => 'string',
 						'pattern'     => '^[a-z0-9_-]+$',
 						'description' => __( 'With Polylang: only this language (slug).', 'leitvia-studio' ),
+					),
+					'fields'       => array(
+						'type'        => 'string',
+						'enum'        => array( 'full', 'compact' ),
+						'default'     => 'full',
+						'description' => __( 'compact returns only id, type, status, title, slug, link and hash per item, with path, language and package where it has them: enough to find a post, at a fraction of the size.', 'leitvia-studio' ),
 					),
 					'since'        => array( 'description' => __( 'Only content modified after this date.', 'leitvia-studio' ) ) + $date,
 					'after'        => array( 'description' => __( 'Only content dated after this date.', 'leitvia-studio' ) ) + $date,
@@ -301,7 +307,7 @@ final class Content {
 				)
 			),
 			static fn( $input ) => self::list( is_array( $input ) ? $input : array() ),
-			details: __( 'Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. Per item: ID, type, status, title, slug, date, modified, author (ID) and author_name as visitors see it, excerpt, terms, fields, rows of repeaters, link, hash and package. Filter by type, status, search text, modified since and published after a date. terms_of adds the terms of one taxonomy with their IDs (term_list), such as the categories for taxQuery of a query loop, 500 per page (terms_page, term_list_next), found by part of their name or slug (terms_search) or by their slugs (terms_slugs). Only content agents may read; no comments, users or form entries. With Polylang items carry language and translations (IDs by language).', 'leitvia-studio' )
+			details: __( 'Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. Per item: ID, type, status, title, slug, date, modified, author (ID) and author_name as visitors see it, excerpt, terms, fields, rows of repeaters, link, hash and package. Filter by type, status, search text, modified since and published after a date. terms_of adds the terms of one taxonomy with their IDs (term_list), such as the categories for taxQuery of a query loop, 500 per page (terms_page, term_list_next), found by part of their name or slug (terms_search) or by their slugs (terms_slugs). Only content agents may read; no comments, users or form entries. With Polylang items carry language and translations (IDs by language).', 'leitvia-studio' ) . ' ' . __( 'fields compact returns only ID, type, status, title, slug, link and hash per item, with path, language and package where it has them, to find a post before reading it.', 'leitvia-studio' )
 		);
 		Abilities::read(
 			'leitvia/list-media',
@@ -1463,7 +1469,7 @@ final class Content {
 			return Block_Edit::invalid( 'post_type', Scope::closed_reason( $type ), array( 'post_type' => $type ) );
 		}
 		if ( ! $types ) {
-			return Block_Edit::invalid( 'post_type', __( 'Use post, page, a post type of the content model or a post type of another plugin it adopts (adoptedPostTypes, see leitvia/define-content-type) that agents may read.', 'leitvia-studio' ), array(), 'leitvia/get-content-model' );
+			return Block_Edit::invalid( 'post_type', __( 'Use post, page, a post type of the content model or a post type of another plugin it adopts (adoptedPostTypes, see leitvia/define-content-type) that agents may read.', 'leitvia-studio' ), array(), 'leitvia/get-content-model', array( 'allowed' => self::types() ) );
 		}
 		$terms_of = (string) ( $input['terms_of'] ?? '' );
 		$allowed  = array_unique( array_merge( ...array_map( array( self::class, 'taxonomies' ), $types ) ) );
@@ -1497,6 +1503,24 @@ final class Content {
 		$waits = self::waiting();
 		$items = array();
 		foreach ( $query['posts'] as $post ) {
+			$basics = array(
+				'id'     => $post->ID,
+				'type'   => $post->post_type,
+				'status' => $post->post_status,
+				// The title as typed: kses stores & as &amp; for users without unfiltered_html.
+				'title'  => html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'slug'   => $post->post_name,
+			);
+			$link   = is_post_type_viewable( $post->post_type ) ? (string) get_permalink( $post ) : '';
+			if ( 'compact' === ( $input['fields'] ?? 'full' ) ) {
+				$items[] = $basics + array(
+					'link' => $link,
+					'hash' => Hashes::document( $post->ID ),
+				) + ( is_post_type_hierarchical( $post->post_type ) ? array( 'path' => (string) get_page_uri( $post ) ) : array() )
+					+ array_intersect_key( Languages::read( $post->ID ), array( 'language' => true ) )
+					+ ( isset( $waits[ $post->ID ] ) ? array( 'package' => $waits[ $post->ID ] ) : array() );
+				continue;
+			}
 			$terms = array();
 			foreach ( self::taxonomies( $post->post_type ) as $taxonomy ) {
 				$names = wp_get_object_terms( $post->ID, $taxonomy, array( 'fields' => 'names' ) );
@@ -1512,13 +1536,7 @@ final class Content {
 			$text    = $written ? $post->post_excerpt : wp_strip_all_tags( excerpt_remove_blocks( strip_shortcodes( $post->post_content ) ) );
 			// A written excerpt in full as stored, so it can be written back; one cut from the text says so.
 			$excerpt = $written ? $text : wp_trim_words( $text, 40, '…' );
-			$items[] = array(
-				'id'                => $post->ID,
-				'type'              => $post->post_type,
-				'status'            => $post->post_status,
-				// The title as typed: kses stores & as &amp; for users without unfiltered_html.
-				'title'             => html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
-				'slug'              => $post->post_name,
+			$items[] = $basics + array(
 				'date'              => $post->post_date,
 				'modified'          => $post->post_modified,
 				'author'            => (int) $post->post_author,
@@ -1526,7 +1544,7 @@ final class Content {
 				'excerpt'           => $excerpt,
 				'excerpt_truncated' => ! $written && wp_trim_words( $text, 40, '' ) !== $excerpt,
 				'terms'             => (object) $terms,
-				'link'              => is_post_type_viewable( $post->post_type ) ? (string) get_permalink( $post ) : '',
+				'link'              => $link,
 				'hash'              => Hashes::document( $post->ID ),
 				'package'           => $waits[ $post->ID ] ?? null,
 				// Only that a password guards it, never the password.

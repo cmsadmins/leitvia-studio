@@ -1106,7 +1106,7 @@ class Test_Mcp_OAuth extends WP_UnitTestCase {
 		);
 		$this->assertSame( 403, $denied->get_status() );
 		$this->assertSame( Bearer::SCOPE_ERROR, $denied->get_data()['error']['code'] );
-		$this->assertSame( 'Bearer error="insufficient_scope", scope="leitvia:write", resource_metadata="' . OAuth::metadata_url() . '"', $denied->get_headers()['WWW-Authenticate'] );
+		$this->assertSame( 'Bearer error="insufficient_scope", scope="leitvia:read leitvia:write", resource_metadata="' . OAuth::metadata_url() . '"', $denied->get_headers()['WWW-Authenticate'] );
 		// The token endpoint is anonymous; a bearer token signs nobody in there.
 		Bearer::reset();
 		wp_set_current_user( 0 );

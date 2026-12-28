@@ -338,6 +338,15 @@ final class Tools {
 					unset( $arguments[ $sent ] );
 				}
 			}
+			// A read gives as many items as it can instead of refusing a larger number; total tells of the rest.
+			if ( true === ( ( (array) $ability->get_meta_item( 'annotations', array() ) )['readonly'] ?? false ) ) {
+				foreach ( array( 'limit', 'per_page' ) as $count ) {
+					$most = $takes[ $count ]['maximum'] ?? null;
+					if ( null !== $most && is_numeric( $arguments[ $count ] ?? null ) && $arguments[ $count ] > $most ) {
+						$arguments[ $count ] = $most;
+					}
+				}
+			}
 			return $arguments;
 		}
 		// Missing arguments reach the ability as null, so the default of its schema applies as over REST.

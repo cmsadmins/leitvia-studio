@@ -115,6 +115,7 @@ class Test_Gateway_Outline extends WP_UnitTestCase {
 			. '<!-- wp:paragraph --><p>Write to <a href="mailto:hello@example.org">hello@example.org</a> or <a href="/contact/">use the form</a>.</p><!-- /wp:paragraph -->'
 			. '<!-- wp:paragraph --><p>No link.</p><!-- /wp:paragraph -->';
 		$outline = self::ability( 'leitvia/get-page-outline', array( 'post' => $this->page( $content, false ) ) );
+		$this->assertSame( array( 'Imprint', 'About' ), array_column( $outline['blocks'][0]['children'], 'text' ), 'a menu entry shows its label' );
 		$this->assertArrayNotHasKey( 'links', $outline['blocks'][0] );
 		$this->assertSame( array( '#' ), $outline['blocks'][0]['children'][0]['links'] );
 		$this->assertSame( array( 'https://example.org/about/' ), $outline['blocks'][0]['children'][1]['links'] );
@@ -181,6 +182,46 @@ class Test_Gateway_Outline extends WP_UnitTestCase {
 			),
 			$images
 		);
+	}
+
+	/**
+	 * Detail slots gives one line per block in place of the tree, with the pattern, the template part and the ID of the
+	 * image where the block has them; the head with the document hash stays, also with posts.
+	 */
+	public function test_outline_slots(): void {
+		$loaf    = self::factory()->attachment->create_object( 'loaf.png', 0, array( 'post_mime_type' => 'image/png' ) );
+		$content = '<!-- wp:group {"metadata":{"patternName":"leitvia/hero"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Read <a href="/more/">more</a></p><!-- /wp:paragraph --></div><!-- /wp:group -->'
+			. '<!-- wp:image {"id":' . $loaf . '} --><figure class="wp-block-image"><img src="/loaf.png" alt="A loaf"/></figure><!-- /wp:image -->'
+			. '<!-- wp:image --><figure class="wp-block-image"><img src="https://elsewhere.example/b.png" alt="Far"/></figure><!-- /wp:image -->'
+			. '<!-- wp:template-part {"slug":"footer","theme":"leitvia"} /-->';
+		$page    = $this->page( $content, false );
+		$slots   = self::ability(
+			'leitvia/get-page-outline',
+			array(
+				'post'   => $page,
+				'detail' => 'slots',
+			)
+		);
+		$this->assertArrayNotHasKey( 'blocks', $slots );
+		$this->assertSame( array( $page, Hashes::document( $page ) ), array( $slots['id'], $slots['hash'] ) );
+		$this->assertSame(
+			array(
+				'p:0 group [pattern:leitvia/hero]',
+				'  p:0.0 paragraph: Read more -> /more/',
+				'p:1 image [img ' . $loaf . ' alt=A loaf]',
+				'p:2 image [img alt=Far]',
+				'p:3 template-part [part:leitvia//footer]',
+			),
+			$slots['slots']
+		);
+		$several = self::ability(
+			'leitvia/get-page-outline',
+			array(
+				'posts'  => array( $page ),
+				'detail' => 'slots',
+			)
+		);
+		$this->assertSame( $slots['slots'], $several['items'][0]['slots'] );
 	}
 
 	/**

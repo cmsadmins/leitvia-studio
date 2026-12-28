@@ -1,8 +1,8 @@
 # leitvia/list-content
 
-Generated from Leitvia Studio 1.3.82. Do not edit. Group: Read. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
+Generated from Leitvia Studio 1.3.83. Do not edit. Group: Read. How to call abilities, hashes, autonomy and rejections: [agent handbook](../README.md).
 
-**List content.** Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. Per item: ID, type, status, title, slug, date, modified, author (ID) and author_name as visitors see it, excerpt, terms, fields, rows of repeaters, link, hash and package. Filter by type, status, search text, modified since and published after a date. terms_of adds the terms of one taxonomy with their IDs (term_list), such as the categories for taxQuery of a query loop, 500 per page (terms_page, term_list_next), found by part of their name or slug (terms_search) or by their slugs (terms_slugs). Only content agents may read; no comments, users or form entries. With Polylang items carry language and translations (IDs by language).
+**List content.** Lists posts, pages and entries of the content model, newest first, with hash, terms and the open package that waits for each. Per item: ID, type, status, title, slug, date, modified, author (ID) and author_name as visitors see it, excerpt, terms, fields, rows of repeaters, link, hash and package. Filter by type, status, search text, modified since and published after a date. terms_of adds the terms of one taxonomy with their IDs (term_list), such as the categories for taxQuery of a query loop, 500 per page (terms_page, term_list_next), found by part of their name or slug (terms_search) or by their slugs (terms_slugs). Only content agents may read; no comments, users or form entries. With Polylang items carry language and translations (IDs by language). fields compact returns only ID, type, status, title, slug, link and hash per item, with path, language and package where it has them, to find a post before reading it.
 
 MCP tool `leitvia-list-content`, REST GET. Annotations: readonly true, destructive false, idempotent true.
 
@@ -14,6 +14,7 @@ MCP tool `leitvia-list-content`, REST GET. Annotations: readonly true, destructi
 | `search` | string, max length `100` |  |  |
 | `parent` | integer, min `0` |  | Only the children of this page or entry, 0 for the top level. |
 | `language` | string, pattern `^[a-z0-9_-]+$` |  | With Polylang: only this language (slug). |
+| `fields` | one of `full`, `compact` |  | compact returns only id, type, status, title, slug, link and hash per item, with path, language and package where it has them: enough to find a post, at a fraction of the size. |
 | `since` | string, pattern `^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$` |  | Only content modified after this date. |
 | `after` | string, pattern `^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$` |  | Only content dated after this date. |
 | `limit` | integer, min `1`, max `100` |  |  |

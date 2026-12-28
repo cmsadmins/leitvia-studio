@@ -268,7 +268,9 @@ class Test_Mcp_OAuth_Clients extends WP_UnitTestCase {
 			'fragment'       => self::document( array( 'redirect_uris' => array( 'https://client.example/cb#x' ) ) ),
 			'custom scheme'  => self::document( array( 'redirect_uris' => array( 'cursor://callback' ) ) ),
 			'secret'         => self::document( array( 'token_endpoint_auth_method' => 'client_secret_basic' ) ),
+			'secrets only'   => self::document( array( 'token_endpoint_auth_methods_supported' => array( 'private_key_jwt' ) ) ),
 			'implicit'       => self::document( array( 'grant_types' => array( 'implicit' ) ) ),
+			'token response' => self::document( array( 'response_types' => array( 'token' ) ) ),
 			'list'           => array( self::document() ),
 		) as $case => $document ) {
 			$this->serve( $document );
@@ -279,6 +281,15 @@ class Test_Mcp_OAuth_Clients extends WP_UnitTestCase {
 		// A further grant, as in the document of Claude, is no reason to refuse.
 		$this->serve( self::document( array( 'grant_types' => array( 'authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:jwt-bearer' ) ) ) );
 		$this->assertIsArray( Clients::find( self::URL ), 'nothing of the failed fetches was kept' );
+		// The document of ChatGPT prefers a key and lists none beside it: the list counts.
+		$listed = self::document(
+			array(
+				'token_endpoint_auth_method'            => 'private_key_jwt',
+				'token_endpoint_auth_methods_supported' => array( 'none', 'private_key_jwt' ),
+			)
+		);
+		unset( $listed['response_types'] );
+		$this->assertIsArray( Clients::validate( $listed ), 'without response_types code counts' );
 	}
 
 	/**
@@ -298,7 +309,7 @@ class Test_Mcp_OAuth_Clients extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A document comes as application/json, parameters allowed, and never through a proxy, which would look the host
+	 * A document comes as application/json or application/<name>+json, parameters allowed, and never through a proxy, which would look the host
 	 * up itself past the pin; a host the proxy bypasses is fetched.
 	 */
 	public function test_documents_need_json_and_no_proxy(): void {
@@ -308,6 +319,9 @@ class Test_Mcp_OAuth_Clients extends WP_UnitTestCase {
 		}
 		$this->serve( self::document(), 200, array( 'content-type' => 'Application/JSON; charset=utf-8' ) );
 		$this->assertIsArray( Clients::find( self::URL ), 'a parameter is allowed' );
+		delete_transient( 'leitvia_oauth_client_' . md5( self::URL ) );
+		$this->serve( self::document(), 200, array( 'content-type' => 'application/client-metadata+json' ) );
+		$this->assertIsArray( Clients::find( self::URL ), 'a JSON type of its own' );
 		delete_transient( 'leitvia_oauth_client_' . md5( self::URL ) );
 		Clients::$proxy = new class() extends WP_HTTP_Proxy {
 			/**

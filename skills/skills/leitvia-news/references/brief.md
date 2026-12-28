@@ -59,7 +59,7 @@ Rules of Google News that the post and the site have to meet:
 | Description (excerpt) | 120 to 160 characters, one or two full sentences from the post. Only numbers the post holds. |
 | First paragraph | Two or three sentences, at most 60 words with a figure or date: who, what, when, where, why. It makes sense without the rest of the post, so AI answers can quote it. |
 | Headings | Each h2 names its section ("New lane between Felsenkeller and Plagwitz", not "Details"). |
-| Internal links | Two links in the text to pages or posts of the site on the same topic, `link` from `leitvia/list-content`. None fits: none, and say so in the report. |
+| Internal links | Two links in the text to pages or posts of the site on the same topic, `link` from `leitvia/list-content` (`search` with `fields: "compact"` keeps the answer small; an older Leitvia Studio refuses `fields`, leave it out there). None fits: none, and say so in the report. |
 | Image | Featured image of at least 1200 px width with alt text. |
 
 `schema_type` of a published news post in `leitvia/get-seo` names its structured data: `NewsArticle`, or `BlogPosting` for posts outside the news categories set in Studio. `indexable` and `news_sitemap` are site settings of the person; report them, change nothing.

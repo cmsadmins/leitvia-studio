@@ -327,7 +327,8 @@ class Test_Mcp_Interaction extends WP_UnitTestCase {
 
 	/**
 	 * A missing argument with a closed list is asked for next to the confirmation (here switched on by the filter); a
-	 * missing answer asks again with the choice kept, a decline ends the call with leitvia_cancelled.
+	 * missing answer asks again with the choice kept, a decline ends the call with leitvia_cancelled, a question that
+	 * closed or timed out with leitvia_unanswered.
 	 */
 	public function test_choice_answers_again_and_decline(): void {
 		add_filter( 'leitvia_studio_mcp_confirm', static fn( bool $ask, string $ability ): bool => $ask || 'leitvia/set-motion' === $ability, 10, 2 );
@@ -387,6 +388,21 @@ class Test_Mcp_Interaction extends WP_UnitTestCase {
 		);
 		$this->assertTrue( $declined['isError'] );
 		$this->assertSame( 'leitvia_cancelled', json_decode( $declined['content'][0]['text'], true )['code'] );
+		$first  = self::call( 'leitvia-set-motion', $arguments, self::ELICIT );
+		$closed = self::call(
+			'leitvia-set-motion',
+			$arguments,
+			self::ELICIT,
+			array(
+				'requestState'   => $first['requestState'],
+				'inputResponses' => array(
+					'confirm' => array( 'action' => 'cancel' ),
+				),
+			)
+		);
+		$this->assertTrue( $closed['isError'] );
+		$closed = json_decode( $closed['content'][0]['text'], true );
+		$this->assertSame( array( 'leitvia_unanswered', 'once' ), array( $closed['code'], $closed['data']['retry'] ), 'No answer is no refusal.' );
 		$no = self::call( 'leitvia-set-motion', $arguments, self::ELICIT );
 		$this->assertTrue(
 			self::call(
@@ -779,6 +795,59 @@ class Test_Mcp_Interaction extends WP_UnitTestCase {
 
 		$alive = $start( time(), time() - Tasks::TTL - 10 );
 		$this->assertSame( 'working', $get( $alive )['status'], 'A run with a fresh lock keeps its task.' );
+	}
+
+	/**
+	 * A task whose cron event got lost is planned again by tasks/get after 15 seconds and fails after five minutes,
+	 * with the advice to send the call again.
+	 */
+	public function test_task_that_does_not_start(): void {
+		add_filter(
+			'pre_http_request',
+			static fn() => array(
+				'response' => array( 'code' => 200 ),
+				'body'     => '',
+				'headers'  => array(),
+			)
+		);
+		$task   = self::call(
+			'leitvia-apply-recipe',
+			array(
+				'recipe' => 'leitvia/blog',
+				'dryRun' => true,
+			),
+			self::TASKS
+		);
+		$id     = $task['taskId'];
+		$option = 'leitvia_studio_mcp_task_' . $id;
+		$get    = static fn() => Tasks::get( array( 'taskId' => $id ), self::context( self::TASKS ) );
+		$age    = static fn( array $times ) => update_option( $option, $times + get_option( $option ), false );
+		wp_clear_scheduled_hook( Tasks::HOOK, array( $id ) );
+		$this->assertSame( 'working', $get()['status'] );
+		$this->assertFalse( wp_next_scheduled( Tasks::HOOK, array( $id ) ), 'A young task waits for its event.' );
+
+		$age(
+			array(
+				'created' => time() - 20,
+				'updated' => time() - 20,
+			)
+		);
+		$this->assertSame( 'working', $get()['status'] );
+		$this->assertNotFalse( wp_next_scheduled( Tasks::HOOK, array( $id ) ), 'The lost event is back.' );
+		$this->assertFalse( get_option( $option . '_lock' ), 'The lock is free for the runner.' );
+		$this->assertEqualsWithDelta( time(), get_option( $option )['updated'], 5 );
+
+		$age(
+			array(
+				'created' => time() - 301,
+				'updated' => time() - 20,
+			)
+		);
+		$failed = $get();
+		$this->assertSame( array( 'failed', -32603 ), array( $failed['status'], $failed['error']['code'] ) );
+		$this->assertStringContainsString( 'Send the same call again', $failed['error']['message'] );
+		do_action( Tasks::HOOK, $id );
+		$this->assertSame( 'failed', $get()['status'], 'A late event does not run a failed task.' );
 	}
 
 	/**

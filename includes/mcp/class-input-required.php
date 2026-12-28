@@ -25,8 +25,8 @@ defined( 'ABSPATH' ) || exit;
  * The retry carries inputResponses and the requestState of the server: HMAC with wp_salt( 'auth' ) over user,
  * method, a digest of tool and arguments, expiry after TTL, a nonce that works once, the values chosen so far and a
  * yes already given.
- * Answers without a valid state are not taken. Missing answers ask again; decline, cancel or a no end the call with
- * leitvia_cancelled.
+ * Answers without a valid state are not taken. Missing answers ask again; decline or a no end the call with
+ * leitvia_cancelled, cancel (the question closed or timed out) with leitvia_unanswered.
  *
  * A yes is no permission: the pipeline decides on autonomy, checks and the Inbox as for any call, and what has to
  * wait for a person still waits in a package.
@@ -60,7 +60,8 @@ final class Input_Required {
 	);
 
 	/**
-	 * The arguments to run with, the input_required result to answer with, or the rejection leitvia_cancelled.
+	 * The arguments to run with, the input_required result to answer with, or the rejection leitvia_cancelled or
+	 * leitvia_unanswered.
 	 *
 	 * @param string               $tool      Tool name.
 	 * @param \WP_Ability          $ability   Ability.
@@ -90,8 +91,11 @@ final class Input_Required {
 			}
 			$answer = is_array( $answers[ $key ] ?? null ) ? $answers[ $key ] : array();
 			$action = $answer['action'] ?? null;
-			if ( 'decline' === $action || 'cancel' === $action ) {
+			if ( 'decline' === $action ) {
 				return self::cancelled( $ability );
+			}
+			if ( 'cancel' === $action ) {
+				return Rejection::make( 'leitvia_unanswered', __( 'The question to the person closed without an answer; this is no refusal. Nothing was changed: ask them in the chat, and send the same call again when they want it.', 'leitvia-studio' ), 409, 'unanswered', array( 'ability' => $ability->get_name() ) );
 			}
 			$content = 'accept' === $action && is_array( $answer['content'] ?? null ) ? $answer['content'] : null;
 			if ( null !== $content && self::CONFIRM === $key ) {

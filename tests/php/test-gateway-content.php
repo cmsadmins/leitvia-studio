@@ -852,7 +852,36 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 		$this->assertSame( array( $old ), array_column( self::call( 'leitvia/list-content', array( 'search' => 'Old trail' ) )['items'], 'id' ) );
 		$page = self::call( 'leitvia/list-content', array( 'limit' => 2 ) );
 		$this->assertSame( array( 2, 5, 3 ), array( count( $page['items'] ), $page['total'], $page['pages'] ) );
-		$this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/list-content', array( 'post_type' => 'wp_block' ) ) );
+		$refused = $this->assert_rejected( 'leitvia_invalid_input', self::call( 'leitvia/list-content', array( 'post_type' => 'wp_block' ) ) );
+		$this->assertContains( 'event', $refused['allowed'], 'names the types it takes' );
+
+		// Compact: enough to find a post, the package only where one waits.
+		$compact = array_column( self::call( 'leitvia/list-content', array( 'fields' => 'compact' ) )['items'], null, 'id' );
+		$this->assertEqualsCanonicalizing( $ids, array_keys( $compact ) );
+		$this->assertSame( array( 'id', 'type', 'status', 'title', 'slug', 'link', 'hash' ), array_keys( $compact[ $old ] ) );
+		$this->assertSame( array_intersect_key( $item, $compact[ $new ] ), $compact[ $new ] );
+		$this->assertSame( $queued['package'], $compact[ $new ]['package'] );
+		$parent = self::factory()->post->create(
+			array(
+				'post_type' => 'page',
+				'post_name' => 'trails',
+			)
+		);
+		$child  = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_name'   => 'north',
+				'post_parent' => $parent,
+			)
+		);
+		$pages  = self::call(
+			'leitvia/list-content',
+			array(
+				'post_type' => 'page',
+				'fields'    => 'compact',
+			)
+		);
+		$this->assertSame( 'trails/north', array_column( $pages['items'], 'path', 'id' )[ $child ] );
 	}
 
 	/**

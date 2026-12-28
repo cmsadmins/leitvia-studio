@@ -1,6 +1,6 @@
 # Rejections
 
-Generated from Leitvia Studio 1.3.82. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
+Generated from Leitvia Studio 1.3.83. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
 
 Every rejection of Leitvia Studio with its retry rule and next ability. Messages with `%s` or `%d` get a value at run time; codes with several rows come from several places.
 
@@ -158,6 +158,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_static_markup` | 422 | `once` | `leitvia/get-block` | The text holds more than one link, so text cannot keep them. Change words in it with replace_text (find and with), which keeps links and inline formatting, or set a new link on a passage with add_link. |
 | `leitvia_static_markup` | 422 | `once` | `leitvia/compose-page` | This change needs markup that cannot be rebuilt safely. Insert the pattern again with leitvia/compose-page, or change a block that supports it. |
 | `leitvia_too_large` | 413 | `once` | none | The change is too large to compare (more than %d KB). Split it into smaller changes. |
+| `leitvia_unanswered` | 409 | `once` | none | The question to the person closed without an answer; this is no refusal. Nothing was changed: ask them in the chat, and send the same call again when they want it. |
 | `leitvia_unknown_building_block` | 404 | `never` | none | There is no building block with this name. |
 | `leitvia_unknown_package` | 404 | `never` | `leitvia/list-packages` | There is no change package with this ID. List the packages and use one of them. |
 | `leitvia_unknown_pattern` | 404 | `never` | `leitvia/list-patterns` | The pattern leitvia/content-faq is not the one of the theme Leitvia, so the questions cannot go into it. |

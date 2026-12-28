@@ -1137,7 +1137,7 @@ final class Read_Design {
 			return self::block_list( null, $search );
 		}
 		if ( ! in_array( $post_type, Gateway\Scope::post_types(), true ) ) {
-			return Gateway\Block_Edit::invalid( 'post_type', __( 'This post type is not open to agents. Leave post_type empty or use an allowed post type.', 'leitvia-studio' ), array( 'post_type' => $post_type ) );
+			return Gateway\Block_Edit::invalid( 'post_type', __( 'This post type is not open to agents. Leave post_type empty or use an allowed post type.', 'leitvia-studio' ), array( 'post_type' => $post_type ), '', array( 'allowed' => Gateway\Scope::post_types() ) );
 		}
 		// A new post of the type stands in for the post being edited, as filters of allowed_block_types_all expect one.
 		$post    = new \WP_Post(

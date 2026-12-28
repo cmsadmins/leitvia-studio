@@ -25,7 +25,7 @@ A maintenance run takes a site that already works and leaves it in a better stat
 
 ## Ground rules
 
-- **Combine the changes of one post** in one call where the ability allows it (`leitvia/update-content` takes up to 50 blocks; `leitvia/repair-links` repairs all links of a post at once); writes to one post in one package build on each other ([mode package](../../handbook/README.md#mode-package)).
+- **Combine the changes of one post** in one call where possible (`leitvia/update-content` takes up to 50 blocks, `leitvia/repair-links` all links of a post); writes to one post in one package build on each other ([mode package](../../handbook/README.md#mode-package)). Small: `leitvia/list-content` `fields: "compact"`, `leitvia/get-page-outline` `detail: "slots"`.
 - **Only what a write brings counts:** findings the post already had do not block a write; one that adds a finding or makes one worse is rejected with `leitvia_check_failed`, which names it. Unchanged blocks keep their old findings even when a section above them shifts their path IDs (`p:17` becomes `p:18`), when writing and when a package is applied; raw values in an old page are no reason to rebuild it.
 - Never change prices, legal texts or organization data on your own, and never write review notes or HTML comments into content; open questions go into the report.
 

@@ -96,7 +96,7 @@ final class Maintain {
 		Abilities::write(
 			'leitvia/update-content',
 			__( 'Update content', 'leitvia-studio' ),
-			__( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows, featured image, template, parent and the blocks of one post in one operation, blocks found by their ID with the edits of leitvia/update-block; the first edit that fails rejects the call. content replaces the whole content with block markup. Read the post with leitvia/get-page-outline first and send its hash as base_hash; a slug or parent change lands at most as a suggestion.', 'leitvia-studio' ),
+			__( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows, featured image, template, parent and the blocks of one post in one operation, blocks found by their ID with the edits of leitvia/update-block; one edit that fails rejects the call, and data.errors names up to ten. content replaces the whole content with block markup. Read the post with leitvia/get-page-outline first and send its hash as base_hash; a slug or parent change lands at most as a suggestion.', 'leitvia-studio' ),
 			'maintain',
 			$overwrite,
 			array(
@@ -116,9 +116,10 @@ final class Maintain {
 						'pattern' => '^[a-z0-9-]+$',
 					),
 					'blocks'               => array(
-						'type'     => 'array',
-						'maxItems' => 50,
-						'items'    => array(
+						'type'        => 'array',
+						'maxItems'    => 50,
+						'description' => __( 'Edits of single blocks; a whole section of a pattern is removed, added or swapped with leitvia/remove-section, leitvia/insert-section or leitvia/replace-pattern.', 'leitvia-studio' ),
+						'items'       => array(
 							'type'                 => 'object',
 							'properties'           => array(
 								'block'        => array(
@@ -136,7 +137,7 @@ final class Maintain {
 									'type'        => 'string',
 									'minLength'   => 1,
 									'maxLength'   => 500,
-									'description' => __( 'Part of text that stays linked when the text holds a link, such as the mail address in a contact line; with url it links that part of a text without a link. Without it the link stays around its old text, and a text without that is refused unless the link only points to #.', 'leitvia-studio' ),
+									'description' => __( 'Part of text that stays linked when the text holds a link, such as the mail address in a contact line; with url it links that part of a text without a link. Without it a link around the whole text stays around the whole new text, a mailto: or tel: link only when url goes with it, any other link around its old words, and a text without them is refused unless the link only points to #.', 'leitvia-studio' ),
 								),
 								'url'          => array(
 									'type'        => 'string',
@@ -215,7 +216,7 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_update_content' ),
-			details: __( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, in classic blocks too, caption the caption of a figure, columns the column count of a grid or a gallery and anchor the HTML anchor of a block, as in leitvia/update-block, the anchors checked on the result of all blocks, so one moves from a block to another in the same call; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, wrap puts a block and the blocks after it unchanged into a group, with a block style such as a notice box or without one and with attributes such as leitviaLang (unwrap takes them out again), and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: the first edit that fails rejects the call, and target.block with edit (its index) name it. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks and image sets the image, both as in leitvia/update-block.', 'leitvia-studio' )
+			details: __( 'Updates title, excerpt, slug, date, status, author, terms, fields, rows of repeaters, featured image, comment status and the texts and button links of several blocks of one post in one operation, blocks found by their ID from the outline. Per block, url changes the one link of a text too, link_text names the part that stays linked, add_link sets a new link on a passage, replace_text changes words in a text and keeps its links and inline formatting, in classic blocks too, caption the caption of a figure, columns the column count of a grid or a gallery and anchor the HTML anchor of a block, as in leitvia/update-block, the anchors checked on the result of all blocks, so one moves from a block to another in the same call; remove, repeat, move and insert (with position) take blocks out of their parent, copy them, move them or add a block of leitvia/list-blocks next to them, such as a read more link in the card of a query loop, as the edits of leitvia/compose-page do, in order, so later IDs count from the result; replace puts a new block in place of one, wrap puts a block and the blocks after it unchanged into a group, with a block style such as a notice box or without one and with attributes such as leitviaLang (unwrap takes them out again), and all of them work on the top level of older content too (blocks of running text, no section of a pattern). The blocks change in one write: one edit that fails rejects the call, target.block with edit (its index) name the first, and data.errors lists up to ten failed edits with edit, block and message, so one more call can fix them all; after a failure the check ends at the next change of structure, such as remove or insert, because IDs move there. status publishes a draft, schedules it (future, with a date) or takes a post back to draft or pending; like every change it follows the autonomy level, so at a lower level it waits in a change package, and publishing needs the right to publish when it is applied. Terms, fields, rows, featured image and template follow the rules of leitvia/create-content; terms replace those of their taxonomy, and template switches the post to another template of the contract (page-landing for a page). Instead of blocks, content replaces the whole content with block markup, for example to turn classic content into blocks; the new content may hold no classic block. parent moves a page below another page of the same type, 0 to the top level; a page cannot go below itself or one of its subpages. Read the post with leitvia/get-page-outline first and send its hash as base_hash. A slug or parent change is a URL change and lands at most as a suggestion; after a slug change leitvia/repair-links with auto points the links of other posts to the new address, after a parent change leitvia/repair-links with from and to. Per block, attributes changes attributes from leitvia/list-blocks and image sets the image, both as in leitvia/update-block.', 'leitvia-studio' )
 		);
 		$link  = array(
 			'type'        => 'string',
@@ -549,7 +550,7 @@ final class Maintain {
 				'additionalProperties' => false,
 			),
 			array( self::class, 'describe_replace_pattern' ),
-			details: __( 'Replaces top-level sections of one post with another pattern. Without pattern the sections that use a deprecated pattern (metadata.patternName) get the replacement the contract names, all of them or the one given by block; the one given by block also gets the successor of an older pattern (successor in leitvia/list-patterns, such as leitvia-studio/teaser-icon-areas for leitvia/teaser-services); leitvia/audit-site reports such posts, and a section without replacement is rejected with leitvia_no_replacement. With pattern the one section given by block gets that pattern, any approved one of leitvia/list-patterns, with edits at block IDs of its outline as in leitvia/compose-page (text, link, image, caption, catalog attributes such as the level of a heading, anchor, columns of a grid, remove, repeat and insert; they apply in order, and after a remove the later blocks of the same parent move up one place): so a section of an existing page changes its pattern. Texts and button links of the old section move over in order per block type (carry false keeps the texts of the pattern); a section of entries such as services or steps moves over entry by entry, with as many entries as before, headings, eyebrows, texts, links and icons by role (an eyebrow without a heading becomes the heading, labels count the steps), and texts and sample links of the pattern without a counterpart are removed, a group whose blocks all go as a whole. Questions of an FAQ (details blocks) move over as pairs with their answers, as many as the old section had, in the details blocks of the pattern. Texts of the old section the new pattern has no place for are named in notice. The edits name the path IDs of the pattern (outline of leitvia/get-pattern) and apply first; carry leaves the blocks they change, so they win and stay without a counterpart, such as a key figure the old section lacked. The HTML anchor of the old section does not move over, set it again with an anchor edit. The base hash is the hash of the post from leitvia/get-page-outline.', 'leitvia-studio' )
+			details: __( 'Replaces top-level sections of one post with another pattern. Without pattern the sections that use a deprecated pattern (metadata.patternName) get the replacement the contract names, all of them or the one given by block; the one given by block also gets the successor of an older pattern (successor in leitvia/list-patterns, such as leitvia-studio/teaser-icon-areas for leitvia/teaser-services); leitvia/audit-site reports such posts, and a section without replacement is rejected with leitvia_no_replacement. With pattern the one section given by block gets that pattern, any approved one of leitvia/list-patterns, with edits at block IDs of its outline as in leitvia/compose-page (text, link, image, caption, catalog attributes such as the level of a heading, anchor, columns of a grid, remove, repeat and insert; they apply in order, and after a remove the later blocks of the same parent move up one place): so a section of an existing page changes its pattern. Texts, each with its link (the first of several), and button links of the old section move over in order per block type (carry false keeps the texts of the pattern); a section of entries such as services or steps moves over entry by entry, with as many entries as before, headings, eyebrows, texts, links and icons by role (an eyebrow without a heading becomes the heading, labels count the steps), and texts and sample links of the pattern without a counterpart are removed, a group whose blocks all go as a whole. Questions of an FAQ (details blocks) move over as pairs with their answers, as many as the old section had, in the details blocks of the pattern. Texts of the old section the new pattern has no place for are named in notice. The edits name the path IDs of the pattern (outline of leitvia/get-pattern) and apply first; carry leaves the blocks they change, so they win and stay without a counterpart, such as a key figure the old section lacked. The HTML anchor of the old section does not move over, set it again with an anchor edit. The base hash is the hash of the post from leitvia/get-page-outline.', 'leitvia-studio' )
 		);
 		$insert = array(
 			'destructive' => false,
@@ -1786,7 +1787,7 @@ final class Maintain {
 	/**
 	 * Replacement markup with the content of the old section. Sections of entries on both sides (two or more groups
 	 * side by side that hold no group, such as services, steps or tiles) move over entry by entry and by role, see
-	 * carry_entries(); other sections take the texts and button links of the old one in order per block type, an eyebrow
+	 * carry_entries(); other sections take the texts and links of the old one in order per block type, an eyebrow
 	 * (paragraph in is-style-eyebrow) only from an eyebrow, so a lead never lands in the eyebrow of the new pattern.
 	 *
 	 * @param array<string, mixed> $old    Old section.
@@ -1809,7 +1810,7 @@ final class Maintain {
 		// slip to the question before when only one side has a paragraph more, such as an intro.
 		$faq    = \LeitviaStudio\Gateway\Faq::carry( $old, $markup, $keep );
 		$markup = $faq ?? $markup;
-		// ponytail: plain text only; inline formatting and links inside paragraphs do not move over.
+		// ponytail: plain text with its first link; inline formatting and further links do not move over.
 		$texts = array();
 		foreach ( self::texts( array( $old ), 'p:', null !== $faq ) as $item ) {
 			$texts[ $item['name'] ][] = $item;
@@ -1819,8 +1820,7 @@ final class Maintain {
 			if ( ! $from || '' === $from['text'] || in_array( $item['path'], $keep, true ) ) {
 				continue;
 			}
-			$change = array( 'text' => $from['text'] ) + ( 'core/button' === $item['name'] && '' !== $from['url'] ? array( 'url' => $from['url'] ) : array() );
-			$markup = Block_Edit::apply( $markup, $item['path'], $change, $target );
+			$markup = Block_Edit::apply( $markup, $item['path'], self::moved( $from, $item['name'] ), $target );
 			if ( is_wp_error( $markup ) ) {
 				return $markup;
 			}
@@ -1829,6 +1829,29 @@ final class Maintain {
 			self::lost( $items );
 		}
 		return $markup;
+	}
+
+	/**
+	 * Edit that moves a text of the old section with its link into a block of the new one. A text without a link, or
+	 * with one that leads nowhere, takes the link of the pattern out, so no text ends up on a sample target.
+	 *
+	 * @param array<string, mixed> $item Text item or slot of the old section: text, url and link.
+	 * @param string               $name Name of the block that takes it.
+	 * @return array<string, string>
+	 */
+	private static function moved( array $item, string $name ): array {
+		$change = array( 'text' => (string) $item['text'] );
+		$url    = (string) $item['url'];
+		if ( 'core/button' === $name ) {
+			return $change + ( '' !== $url ? array( 'url' => $url ) : array() );
+		}
+		if ( 'core/code' === $name ) {
+			return $change;
+		}
+		return $change + ( '' !== $item['link'] && ! in_array( Block_Edit::url( $url ), array( '', '#' ), true ) ? array(
+			'url'       => $url,
+			'link_text' => (string) $item['link'],
+		) : array( 'url' => '' ) );
 	}
 
 	/**
@@ -1908,13 +1931,13 @@ final class Maintain {
 	}
 
 	/**
-	 * Text blocks in document order with name, path ID (counted as Block_Edit counts), plain text and link. The name of
-	 * an eyebrow ends in #eyebrow, so carry() pairs eyebrows with eyebrows.
+	 * Text blocks in document order with name, path ID (counted as Block_Edit counts), plain text, address and words of
+	 * its first link. The name of an eyebrow ends in #eyebrow, so carry() pairs eyebrows with eyebrows.
 	 *
 	 * @param array<mixed> $blocks  Parsed blocks.
 	 * @param string       $path    Path prefix.
 	 * @param bool         $details Whether to leave out details blocks with their answers (Faq::carry() moved them).
-	 * @return list<array{name: string, path: string, text: string, url: string}>
+	 * @return list<array{name: string, path: string, text: string, url: string, link: string}>
 	 */
 	private static function texts( array $blocks, string $path, bool $details = false ): array {
 		$found = array();
@@ -1929,19 +1952,31 @@ final class Maintain {
 				continue;
 			}
 			if ( isset( Block_Edit::TEXT_BLOCKS[ $name ] ) ) {
-				$html    = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
-				$tags    = new \WP_HTML_Tag_Processor( $html );
-				$url     = $tags->next_tag( array( 'tag_name' => 'a' ) ) ? $tags->get_attribute( 'href' ) : '';
 				$found[] = array(
 					'name' => $name . ( preg_match( '/(^|\s)is-style-eyebrow(\s|$)/', (string) ( $block['attrs']['className'] ?? '' ) ) ? '#eyebrow' : '' ),
 					'path' => $here,
-					'text' => Outline::decoded( $html ),
-					'url'  => is_string( $url ) ? $url : '',
-				);
+				) + self::text_link( $block );
 			}
 			$found = array_merge( $found, self::texts( (array) $block['innerBlocks'], $here . '.', $details ) );
 		}
 		return $found;
+	}
+
+	/**
+	 * Plain text of a block, without its inner blocks, with address and words of its first link, '' without one.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 * @return array{text: string, url: string, link: string}
+	 */
+	private static function text_link( array $block ): array {
+		$html = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		$url  = $tags->next_tag( array( 'tag_name' => 'a' ) ) ? $tags->get_attribute( 'href' ) : '';
+		return array(
+			'text' => Outline::decoded( $html ),
+			'url'  => is_string( $url ) ? $url : '',
+			'link' => preg_match( '#<a\b[^>]*>(.*?)</a>#s', $html, $match ) ? Outline::decoded( $match[1] ) : '',
+		);
 	}
 
 	/**
@@ -2106,11 +2141,7 @@ final class Maintain {
 				continue;
 			}
 			if ( $item && '' !== $item['text'] ) {
-				$change = array( 'text' => $item['text'] );
-				if ( '' !== $item['url'] && ( 'core/button' === $slot['name'] || '' !== $item['link'] ) ) {
-					$change += array( 'url' => $item['url'] ) + ( 'core/button' === $slot['name'] ? array() : array( 'link_text' => $item['link'] ) );
-				}
-				$changes[ $slot['path'] ] = $change;
+				$changes[ $slot['path'] ] = self::moved( $item, $slot['name'] );
 				continue;
 			}
 			if ( $at >= 0 && 'eyebrow' === $slot['role'] && ( $counts || ! $item ) && preg_match( '/\d+/', $slot['text'] ) ) {
@@ -2174,27 +2205,20 @@ final class Maintain {
 					'icon' => (string) ( $block['attrs']['icon'] ?? '' ),
 				);
 			} elseif ( isset( Block_Edit::TEXT_BLOCKS[ $name ] ) ) {
-				$html  = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
-				$text  = Outline::decoded( $html );
-				$link  = preg_match( '#<a\b[^>]*>(.*?)</a>#s', $html, $match ) ? Outline::decoded( $match[1] ) : '';
-				$tags  = new \WP_HTML_Tag_Processor( $html );
-				$url   = $tags->next_tag( array( 'tag_name' => 'a' ) ) ? $tags->get_attribute( 'href' ) : '';
+				$own   = self::text_link( $block );
 				$class = (string) ( $block['attrs']['className'] ?? '' );
 				$role  = match ( true ) {
 					'core/heading' === $name => 'h' . (int) ( $block['attrs']['level'] ?? 2 ),
 					'core/paragraph' !== $name => $name,
 					(bool) preg_match( '/(^|\s)is-style-eyebrow(\s|$)/', $class ) => 'eyebrow',
-					(bool) preg_match( '/^\d{1,3}[.)]?$/', $text ) => 'number',
-					'' !== $link && $link === $text => 'link',
+					(bool) preg_match( '/^\d{1,3}[.)]?$/', $own['text'] ) => 'number',
+					'' !== $own['link'] && $own['link'] === $own['text'] => 'link',
 					default => 'text',
 				};
 				$slot = array(
 					'role' => $role,
-					'text' => $text,
-					'url'  => is_string( $url ) ? $url : '',
-					'link' => $link,
 					'icon' => '',
-				);
+				) + $own;
 			}
 			if ( $slot ) {
 				$slot += array(

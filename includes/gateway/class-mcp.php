@@ -142,8 +142,8 @@ final class Mcp {
 	}
 
 	/**
-	 * Abilities of other plugins that their plugin marked for MCP (meta mcp.public, with show_in_rest), by namespace. The
-	 * server offers a namespace only after a person switched it on (setting plugin_tools of the Agents screen): these
+	 * Abilities of other plugins that their plugin marked for MCP (meta mcp.public, else public as of WordPress 7.1, with
+	 * show_in_rest), by namespace. The server offers a namespace only after a person switched it on (setting plugin_tools of the Agents screen): these
 	 * abilities write past the pipeline, without change package, checks and rollback. Core, Studio, its add-ons and the
 	 * MCP Adapter are never among them.
 	 *
@@ -155,7 +155,7 @@ final class Mcp {
 			$name      = $ability->get_name();
 			$namespace = (string) strstr( $name, '/', true );
 			$mcp       = $ability->get_meta_item( 'mcp', array() );
-			if ( ! self::is_leitvia( $name ) && ! in_array( $namespace, array( 'core', 'leitvia', 'mcp-adapter' ), true ) && true === $ability->get_meta_item( 'show_in_rest' ) && is_array( $mcp ) && true === ( $mcp['public'] ?? false ) ) {
+			if ( ! self::is_leitvia( $name ) && ! in_array( $namespace, array( 'core', 'leitvia', 'mcp-adapter' ), true ) && true === $ability->get_meta_item( 'show_in_rest' ) && is_array( $mcp ) && true === ( $mcp['public'] ?? $ability->get_meta_item( 'public', false ) ) ) {
 				$found[ $namespace ][] = $ability;
 			}
 		}

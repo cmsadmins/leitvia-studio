@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * fetched by the server only for a signed-in person on the page "Connect agent": https on port 443, from a host whose
  * every address is public, looked up once and pinned for cURL (CURLOPT_RESOLVE) so a second lookup cannot lead
  * elsewhere (DNS rebinding), never through a proxy (it would look the host up itself), without redirects, as
- * application/json, at most MAX_BYTES, kept for a day. Only public clients connect: no
+ * application/json or application/<name>+json, at most MAX_BYTES, kept for a day. Only public clients connect: no
  * secret, redirect URIs over https or to the loopback address of the computer. Error texts are OAuth error
  * descriptions, ASCII and untranslated (RFC 6749, section 5.2).
  */
@@ -161,7 +161,7 @@ final class Clients {
 			return self::error( 'invalid_client', 'The client document must answer with status 200, without redirect.' );
 		}
 		$type = implode( ',', (array) ( $response['headers']['content-type'] ?? '' ) );
-		if ( 'application/json' !== strtolower( trim( explode( ';', $type )[0] ) ) ) {
+		if ( ! preg_match( '#^application/(?:[a-z0-9.!$&^_-]+\+)?json$#D', strtolower( trim( explode( ';', $type )[0] ) ) ) ) {
 			return self::error( 'invalid_client', 'The client document must be served as application/json.' );
 		}
 		$body = (string) $response['body'];
@@ -310,13 +310,18 @@ final class Clients {
 				return self::error( 'invalid_redirect_uri', 'Every redirect URI uses https, or http on localhost, 127.0.0.1 or [::1], without fragment.' );
 			}
 		}
-		if ( 'none' !== ( $meta['token_endpoint_auth_method'] ?? 'none' ) ) {
+		// A document may list every method the client can use, as the one of ChatGPT does; then the list counts, not its preference.
+		$methods = $meta['token_endpoint_auth_methods_supported'] ?? null;
+		if ( ! in_array( 'none', is_array( $methods ) ? $methods : array( $meta['token_endpoint_auth_method'] ?? 'none' ), true ) ) {
 			return self::error( 'invalid_client_metadata', 'Only public clients connect: token_endpoint_auth_method none.' );
 		}
 		// Grants unknown here do no harm: the token endpoint serves its own two only (RFC 7591, section 2). Claude lists jwt-bearer.
 		$grants = $meta['grant_types'] ?? array( 'authorization_code' );
 		if ( ! is_array( $grants ) || array_filter( $grants, 'is_string' ) !== $grants || ! in_array( 'authorization_code', $grants, true ) ) {
 			return self::error( 'invalid_client_metadata', 'grant_types must hold authorization_code.' );
+		}
+		if ( ! in_array( 'code', (array) ( $meta['response_types'] ?? 'code' ), true ) ) {
+			return self::error( 'invalid_client_metadata', 'response_types must hold code.' );
 		}
 		return array(
 			'client_name'   => $name,

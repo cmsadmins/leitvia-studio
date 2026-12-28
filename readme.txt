@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.82
+Stable tag: 1.3.83
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,13 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.83 =
+* New: leitvia/get-page-outline with detail slots returns one line per block, and leitvia/list-content with fields compact only what finds a post: the short forms for changing texts.
+* New: A call with several block edits names up to ten failed edits at once in data.errors, and a call with a property a tool does not take names the ones it takes.
+* New: The sign-in over OAuth accepts the client document ChatGPT sends.
+* Change: leitvia/replace-pattern carries links inside a text over to the new section, and a text without a link no longer keeps the sample link of the pattern.
+* Fix: A task whose start got lost is planned again instead of staying open, and a question to the person that closed or timed out says so (leitvia_unanswered) instead of counting as a no.
+
 = 1.3.82 =
 * New: Without an SEO plugin, category and tag archives take their description and the posts page its excerpt as meta description and for shared links.
 * New: The filter leitvia_studio_share_image sets the preview image of shared pages without an image of their own.
@@ -324,11 +331,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * New: Calls for many posts at once: leitvia/update-seo with items, leitvia/repair-links for the whole site, and leitvia/get-page-outline with the whole markup of a post.
 * New: leitvia/set-organization sets the news schema and the news categories, so a blog needs no schema type per post.
 * Fix: Next to Rank Math the types without their own schema keep WebSite, WebPage and Organization, and replace_text without a replacement closes the gap in lists.
-
-= 1.3.78 =
-* New: The Pattern Lab approves patterns on their card and all chosen drafts at once; leitvia/audit-site and leitvia/check-composition report patterns that still wait for approval.
-* New: Translations with Polylang through the abilities: pages in a second language carry their language in the markup and in the structured data and stay out of the search of other languages.
-* New: leitvia/import-post takes long posts completely, keeps the anchor of a gallery and loads PDF and Office documents from links (filter leitvia_studio_import_file).
-* New: Mega menu entries with an image or a logo, an icon per menu link, twelve Lucide icons for security and technical topics and the token eyebrowCase.
-* New: The shortcode block in the abilities and checks, a migration mode for sites with pages of other plugins, and a contact form with an optional phone field.
-* Fix: Page links and the approval checkbox on the cards of the Lab are 24 px tall (WCAG 2.5.8); SEO titles are counted as they are output, breadcrumbs name the overview page in the language of the page, and dates follow the language files.

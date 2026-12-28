@@ -1,8 +1,8 @@
 # Leitvia agent handbook
 
-Generated from Leitvia Studio 1.3.82. Do not edit.
+Generated from Leitvia Studio 1.3.83. Do not edit.
 
-What an agent needs on a WordPress site with Leitvia Studio through its 85 abilities. Read this file before the first call, with Leitvia Pro also [pro.md](links.md#pro).
+The 85 abilities of a WordPress site with Leitvia Studio. Read this file before the first call, with Leitvia Pro also [pro.md](links.md#pro).
 
 ## Rules for every task
 
@@ -23,9 +23,9 @@ Sign in as a WordPress user of its own for the agent, one that may edit posts; e
 
 **Which site.** Every path starts at the address of the site, not at the host: on the network site `https://example.org/club/` the MCP server is `https://example.org/club/wp-json/leitvia-studio/v1/mcp`. `site.url` of `leitvia/get-contract` is the site of the connection, `site.rest` its REST base. An application password Studio created in a network works on its own site only (401 elsewhere).
 
-**MCP.** The server `leitvia` of Leitvia Studio answers at `POST /wp-json/leitvia-studio/v1/mcp`, revisions `2026-07-28` and `2025-11-25`. `tools/list` lists the abilities, named with a hyphen for the slash (`leitvia-get-contract`). `tools/call` takes the input of the ability as `arguments`. A rejection comes back as a tool result with `isError` true whose text is JSON with `code`, `message` and `data`. Tasks, questions and the connection check: [mcp.md](mcp.md).
+**MCP.** The server `leitvia` answers at `POST /wp-json/leitvia-studio/v1/mcp`, revisions `2026-07-28` and `2025-11-25`. `tools/list` lists the abilities, named with a hyphen for the slash (`leitvia-get-contract`). A rejection comes back as a tool result with `isError` true whose text is JSON with `code`, `message` and `data`. Tasks, questions and the connection check: [mcp.md](mcp.md).
 
-**REST.** Every ability runs at `/wp-json/wp-abilities/v1/abilities/<name>/run`. The HTTP method follows the annotations: read only abilities take GET, abilities that are destructive and idempotent take DELETE, all others POST. GET and DELETE send the input as query arguments (`?input[post]=12`, lists as `input[upsells][]=4&input[upsells][]=7`), POST sends it as JSON body `{"input": {…}}`. Long texts make long URLs under DELETE; send them over MCP instead. A rejection is an error response with `code`, `message` and `data`; the HTTP status is `data.status`. `GET /wp-json/wp-abilities/v1/abilities?category=leitvia` lists the abilities with their schemas and annotations.
+**REST.** Every ability runs at `/wp-json/wp-abilities/v1/abilities/<name>/run`. Read only abilities take GET, destructive and idempotent ones DELETE, all others POST. GET and DELETE send the input as query arguments (`?input[post]=12`, lists as `input[upsells][]=4&input[upsells][]=7`), POST sends it as JSON body `{"input": {…}}`. Long texts under DELETE go over MCP instead. A rejection is an error response with the HTTP status `data.status`. `GET /wp-json/wp-abilities/v1/abilities?category=leitvia` lists the abilities with schemas and annotations.
 
 ## Read before write
 
@@ -43,11 +43,11 @@ Every write ability requires `base_hash`: the hash of the target as you last rea
 - Global styles (`leitvia/activate-token-set`, `leitvia/set-variation`): `hash` of `leitvia/get-tokens`, empty while the theme has none saved.
 - Targets no read ability returns a hash for (a menu, template part or template whose ID you do not know): send an empty `base_hash`, take `current_hash` from the rejection `leitvia_stale_hash` and repeat the call once with it.
 
-The result of a write carries the new `hash`; use it as `base_hash` of the next change of the same target.
+A write returns the new `hash`: the `base_hash` of your next change of that target.
 
 ## Write results
 
-Most write abilities return the result of the pipeline:
+Most write abilities return:
 
 | Field | Meaning |
 |---|---|
@@ -64,7 +64,7 @@ Most write abilities return the result of the pipeline:
 
 ## Autonomy levels and content kinds
 
-The site owner sets how far agents may go per area. The pipeline takes the level of the area of a write:
+The site owner sets a level per area; the area of a write decides:
 
 | Level | Effect on a write |
 |---|---|
@@ -73,7 +73,7 @@ The site owner sets how far agents may go per area. The pipeline takes the level
 | `draft` | New posts are created as drafts and drafts change directly. Changes that visitors would see (published posts, terms, options) land in a change package. |
 | `autonomous` | Writes go live. A write with warnings among its findings lands in a change package. |
 
-Default levels per area (profile standard; the site owner can change them):
+Default levels (profile standard):
 
 | Area | Default | What it covers |
 |---|---|---|
@@ -84,7 +84,7 @@ Default levels per area (profile standard; the site owner can change them):
 | `admin` | `locked` | Plugins, users and settings. Always locked. |
 | `products` | `draft` | Products, product categories, tags and attributes of the shop. |
 
-Some content kinds lower the level to at most `suggest`, whatever the area allows, unless a person unlocked the kind in the settings. The result lists them in `kinds`.
+Some content kinds lower the level to at most `suggest`, unless a person unlocked the kind in the settings; `kinds` of the result lists them.
 
 | Kind | Covers |
 |---|---|
@@ -99,9 +99,7 @@ Changes of site options land in a change package unless the user may manage opti
 
 ## Mode package
 
-Every write ability takes `package`, a key of the task (up to 64 characters). A write with a key always lands in the change package of that key, even where its level would let it go live; the result returns the package ID, and a person applies it in the inbox of Leitvia Studio. Send the same key on every write of one task, for example `homepage-2026-10`, so the person gets one package. In mode `direct` send no key. Without a key the levels decide, and every write they hold back gets a package of its own. Writes of one task to the same target build on each other (send the hash you read) and are applied in order.
-
-`leitvia/list-packages` lists your packages, `leitvia/get-package` shows the diff per operation.
+Every write ability takes `package`, a key of the task (up to 64 characters). A write with a key always lands in the change package of that key, even where its level would let it go live; a person applies it in the inbox. Send the same key on every write of one task, for example `homepage-2026-10`, so the person gets one package. In mode `direct` send no key. Without a key the levels decide, and every write they hold back gets a package of its own. Writes of one task to the same target build on each other (send the hash you read) and are applied in order.
 
 ## Rejections
 
@@ -133,7 +131,7 @@ Read abilities change nothing.
 | [`leitvia/get-content-model`](abilities/leitvia-get-content-model.md) | Returns the content model declaration: post types, taxonomies, fields, relations and site settings with their definitions, never content. |
 | [`leitvia/get-contract`](abilities/leitvia-get-contract.md) | Returns the site this connection works on and the design contract of the active theme. |
 | [`leitvia/get-package`](abilities/leitvia-get-package.md) | Returns a change package with its operations. |
-| [`leitvia/get-page-outline`](abilities/leitvia-get-page-outline.md) | Returns a post as a compact block tree. |
+| [`leitvia/get-page-outline`](abilities/leitvia-get-page-outline.md) | Returns a post as a compact block tree, or with detail slots as one line per block, the short form for finding and changing texts. |
 | [`leitvia/get-pattern`](abilities/leitvia-get-pattern.md) | Returns one pattern of the theme or of Leitvia Studio with its metadata, its blocks and the first 20 posts and templates that use it. |
 | [`leitvia/get-product`](abilities/leitvia-get-product.md) | Returns one product or variation. |
 | [`leitvia/get-seo`](abilities/leitvia-get-seo.md) | Returns the SEO data of posts, pages, entries and terms from the active SEO plugin or from Leitvia Studio without one. |
@@ -142,7 +140,7 @@ Read abilities change nothing.
 | [`leitvia/get-tokens`](abilities/leitvia-get-tokens.md) | Returns the active design tokens as a DTCG document, the token sets with their status, the active style variations, whether the global styles drifted from the active set, the contrast findings of the current palette and the hash of the global styles, the base_hash of leitvia/activate-token-set and leitvia/set-variation. |
 | [`leitvia/list-blocks`](abilities/leitvia-list-blocks.md) | Returns the block catalog of Leitvia Studio and its add-ons with attribute schema and usage rules, and the registered block styles of every block, core blocks included, by block name; a style is set as the class is-style-\<name>. |
 | [`leitvia/list-building-blocks`](abilities/leitvia-list-building-blocks.md) | Lists the building blocks of add-ons. |
-| [`leitvia/list-content`](abilities/leitvia-list-content.md) | Lists posts, pages and entries of the content model, newest first, with ID, type, status, title, slug, dates, author, excerpt, terms, fields, rows, link, hash, the open package that waits for each, protected for content behind a password and, if hierarchical, parent and path. |
+| [`leitvia/list-content`](abilities/leitvia-list-content.md) | Lists posts, pages and entries of the content model, newest first; to find a post, fields compact gives ID, type, status, title, slug, link and hash only. |
 | [`leitvia/list-fonts`](abilities/leitvia-list-fonts.md) | Returns the fonts this site can use. |
 | [`leitvia/list-media`](abilities/leitvia-list-media.md) | Lists the media library, newest first. |
 | [`leitvia/list-packages`](abilities/leitvia-list-packages.md) | Lists your change packages, newest first, a page at a time. |
@@ -224,7 +222,7 @@ Texts, links, alt text, patterns of sections, trash, media deletion, products an
 | [`leitvia/set-merchandising`](abilities/leitvia-set-merchandising.md) | Sets the featured flag, the upsells, the cross-sells and the sort order of one product. |
 | [`leitvia/set-page-structure`](abilities/leitvia-set-page-structure.md) | Sets what a page is within the site, for breadcrumbs, structured data, llms.txt and the composition check. |
 | [`leitvia/trash-content`](abilities/leitvia-trash-content.md) | Moves a post, page or entry to the trash, restorable with leitvia/rollback or in the admin. |
-| [`leitvia/update-content`](abilities/leitvia-update-content.md) | Updates title, excerpt, slug, date, status, author, terms, fields, rows, featured image, template, parent and the blocks of one post in one operation, blocks found by their ID with the edits of leitvia/update-block; the first edit that fails rejects the call. |
+| [`leitvia/update-content`](abilities/leitvia-update-content.md) | Updates title, excerpt, slug, date, status, author, terms, fields, rows, featured image, template, parent and the blocks of one post in one operation, blocks found by their ID with the edits of leitvia/update-block; one edit that fails rejects the call, and data.errors names up to ten. |
 | [`leitvia/update-product`](abilities/leitvia-update-product.md) | Updates texts, status, images, categories and tags of one product or variation, and its prices, sale dates, stock status, tax and shipping class. |
 | [`leitvia/update-product-attribute`](abilities/leitvia-update-product-attribute.md) | Renames a global product attribute and its values and sorts the values, in one operation. |
 | [`leitvia/update-product-category`](abilities/leitvia-update-product-category.md) | Updates name, description, parent and image of a product category, or name and description of a product tag. |

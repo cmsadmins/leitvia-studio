@@ -24,7 +24,8 @@ defined( 'ABSPATH' ) || exit;
  * extension learns nothing about it, and a run whose connection was revoked fails. A user holds at most MAX_OPEN working
  * tasks, further calls run in the request. An hourly event deletes expired tasks. The lock of a run holds the time it
  * was taken, refreshed with each progress report; a lock older than the time limit of PHP was left by a run that died,
- * and its task fails. No tasks/list, the extension defines none. Tasks never wait
+ * and its task fails. A task that does not start, because its event got lost, is planned again when tasks/get asks for it
+ * and fails after START_SECONDS. No tasks/list, the extension defines none. Tasks never wait
  * for input, questions come before the task as input_required, so tasks/update only acknowledges. tasks/cancel stops a
  * task that has not started; a running ability ends on its own. Progress of the ability goes into statusMessage,
  * since notifications/progress is not part of tasks. While a task runs, Gateway\Mcp::serving() is true, so a run
@@ -53,6 +54,16 @@ final class Tasks {
 	 * Seconds a task is kept.
 	 */
 	public const TTL = HOUR_IN_SECONDS;
+
+	/**
+	 * Seconds after which tasks/get plans the run of a task that has not started once more.
+	 */
+	private const REPLAN_SECONDS = 15;
+
+	/**
+	 * Seconds a task may wait for its start before it fails.
+	 */
+	private const START_SECONDS = 5 * MINUTE_IN_SECONDS;
 
 	private const POLL_MS = 2000;
 
@@ -127,17 +138,26 @@ final class Tasks {
 		if ( ! wp_next_scheduled( self::EXPIRE ) ) {
 			wp_schedule_event( $now + self::TTL, 'hourly', self::EXPIRE );
 		}
-		if ( function_exists( 'as_enqueue_async_action' ) ) {
-			as_enqueue_async_action( self::HOOK, array( $id ), 'leitvia-studio' );
-		} else {
-			wp_schedule_single_event( $now, self::HOOK, array( $id ) );
-			// A request to wp-cron.php of this site only; without it the next visit starts the run. A site with
-			// DISABLE_WP_CRON runs cron itself.
-			if ( ! ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) ) {
-				spawn_cron();
-			}
+		self::plan( $id );
+		// A request to wp-cron.php of this site only; without it the next visit starts the run. A site with
+		// DISABLE_WP_CRON runs cron itself.
+		if ( ! function_exists( 'as_enqueue_async_action' ) && ! ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) ) {
+			spawn_cron();
 		}
 		return array( 'resultType' => 'task' ) + self::view( $id, $task );
+	}
+
+	/**
+	 * Plans the run of a task, unless its run is planned already.
+	 *
+	 * @param string $id Task ID.
+	 */
+	private static function plan( string $id ): void {
+		if ( ! function_exists( 'as_enqueue_async_action' ) ) {
+			wp_schedule_single_event( time(), self::HOOK, array( $id ) );
+		} elseif ( function_exists( 'as_next_scheduled_action' ) && ! as_next_scheduled_action( self::HOOK, array( $id ), 'leitvia-studio' ) ) {
+			as_enqueue_async_action( self::HOOK, array( $id ), 'leitvia-studio' );
+		}
 	}
 
 	/**
@@ -221,7 +241,48 @@ final class Tasks {
 	 */
 	public static function get( array $params, Context $context ): array {
 		[ $id, $task ] = self::owned( $params, $context );
+		if ( 'working' === $task['status'] && empty( $task['started'] ) && time() - (int) $task['updated'] >= self::REPLAN_SECONDS ) {
+			self::restart( $id );
+			$task = self::load( $id ) ?? $task;
+		}
 		return self::view( $id, $task );
+	}
+
+	/**
+	 * Plans a task that has not started once more, or lets it fail after START_SECONDS. The event of a task can get lost
+	 * when two requests write the cron option at the same time.
+	 *
+	 * @param string $id Task ID.
+	 */
+	private static function restart( string $id ): void {
+		// Under the lock of run(), so a runner that takes the task right now keeps its record.
+		if ( ! add_option( self::PREFIX . $id . '_lock', time(), '', false ) ) {
+			return;
+		}
+		try {
+			$task = self::load( $id );
+			if ( null === $task || 'working' !== $task['status'] || ! empty( $task['started'] ) ) {
+				return;
+			}
+			$late = time() - (int) $task['created'] >= self::START_SECONDS;
+			self::finish(
+				$id,
+				$late ? array(
+					'status' => 'failed',
+					'error'  => array(
+						'code'    => -32603,
+						'message' => 'The task never started and changed nothing. Send the same call again.',
+					),
+				) : array()
+			);
+		} finally {
+			delete_option( self::PREFIX . $id . '_lock' );
+		}
+		if ( ! $late ) {
+			self::plan( $id );
+			// Also with DISABLE_WP_CRON: the cron of the site had its chance.
+			spawn_cron();
+		}
 	}
 
 	/**
@@ -377,7 +438,7 @@ final class Tasks {
 		}
 		$age  = self::lock_age( $id );
 		$runs = 'working' === $task['status'] && ! empty( $task['started'] );
-		if ( $runs && null !== $age && $age > self::stale() ) {
+		if ( 'working' === $task['status'] && null !== $age && $age > self::stale() ) {
 			// The run died (fatal error, timeout) before its finally.
 			$task = array(
 				'status'  => 'failed',

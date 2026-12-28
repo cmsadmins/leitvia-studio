@@ -61,7 +61,7 @@ final class Read_Structure {
 		Gateway\Abilities::read(
 			'leitvia/get-page-outline',
 			__( 'Get page outline', 'leitvia-studio' ),
-			__( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text, its links, the image of image and cover blocks, size, hash and children, plus unhandled shortcodes. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and leitvia/get-block for full attributes.', 'leitvia-studio' ),
+			__( 'Returns a post as a compact block tree, or with detail slots as one line per block, the short form for finding and changing texts: per block the ID, name, pattern, the first 80 characters of text, its links, the image of image and cover blocks, size, hash and children, plus unhandled shortcodes. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and leitvia/get-block for full attributes.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -77,6 +77,12 @@ final class Read_Structure {
 					'markup' => array(
 						'type'        => 'boolean',
 						'description' => __( 'true adds content, the whole block markup of the post.', 'leitvia-studio' ),
+					),
+					'detail' => array(
+						'type'        => 'string',
+						'enum'        => array( 'slots', 'full' ),
+						'default'     => 'full',
+						'description' => __( 'slots for one line per block (changing texts), full for the block tree with size and hash per block.', 'leitvia-studio' ),
 					),
 				),
 				'additionalProperties' => false,
@@ -104,6 +110,11 @@ final class Read_Structure {
 						'description' => __( 'Only with language: the ID of the post in each language, itself included, by language slug; leitvia/set-page-structure links and unlinks them.', 'leitvia-studio' ),
 					),
 					'blocks'               => $nodes,
+					'slots'                => array(
+						'type'        => 'array',
+						'items'       => $string,
+						'description' => __( 'Only with detail slots, in place of blocks: one line per block, indented by depth, with ID, name, text, links, image with its attachment ID, pattern and template part.', 'leitvia-studio' ),
+					),
 					'content'              => $string,
 					'shortcodes'           => array(
 						'type'        => 'array',
@@ -129,12 +140,12 @@ final class Read_Structure {
 				),
 			),
 			array( self::class, 'outline' ),
-			details: __( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text (when it is longer with text_truncated true, text_length and text_hash of the whole text, which leitvia/get-block returns), the link targets of the block itself (links, only when it has any), for image and cover blocks the image with attachment ID, alt text and decorative mark, size, hash and children. shortcodes: unhandled shortcodes per block. With Polylang language and translations name the language of the post and its translations. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and get-block for full attributes.', 'leitvia-studio' ) . ' ' . __( 'markup true: content holds the whole post as block markup, one call instead of get-block per block.', 'leitvia-studio' ) . ' ' . __( 'posts in place of post reads several posts in one call, also with markup.', 'leitvia-studio' )
+			details: __( 'Returns a post as a compact block tree: per block the ID, name, pattern, the first 80 characters of text (when it is longer with text_truncated true, text_length and text_hash of the whole text, which leitvia/get-block returns), the link targets of the block itself (links, only when it has any), for image and cover blocks the image with attachment ID, alt text and decorative mark, size, hash and children. shortcodes: unhandled shortcodes per block. With Polylang language and translations name the language of the post and its translations. Blocks without a stable ID have a path ID such as p:0.2.1 until the next save. Use the document hash as base_hash for changes and get-block for full attributes.', 'leitvia-studio' ) . ' ' . __( 'markup true: content holds the whole post as block markup, one call instead of get-block per block.', 'leitvia-studio' ) . ' ' . __( 'posts in place of post reads several posts in one call, also with markup.', 'leitvia-studio' ) . ' ' . __( 'detail slots: slots in place of blocks, one line per block with ID, name, text, links, image, pattern and template part, a fraction of the size; the document hash stays the base_hash, and a text that ends in … is cut.', 'leitvia-studio' )
 		);
 		Gateway\Abilities::read(
 			'leitvia/get-block',
 			__( 'Get block', 'leitvia-studio' ),
-			__( 'Returns one block of a post by its ID or path ID with all attributes, its markup alone and with children, the image attachments, its hash, the IDs of its children and the document hash. Classic content without blocks is one block p:0 named core/freeform.', 'leitvia-studio' ),
+			__( 'Returns one block of a post by its ID or path ID (for several blocks read the whole post once with leitvia/get-page-outline and markup true) with all attributes, its markup alone and with children, the image attachments, its hash, the IDs of its children and the document hash. Classic content without blocks is one block p:0 named core/freeform.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -194,18 +205,19 @@ final class Read_Structure {
 	public static function outline( $input ) {
 		$input  = is_array( $input ) ? $input : array();
 		$markup = ! empty( $input['markup'] );
+		$slots  = 'slots' === ( $input['detail'] ?? 'full' );
 		if ( isset( $input['post'] ) === isset( $input['posts'] ) ) {
 			return Gateway\Block_Edit::invalid( 'posts', __( 'Send one post ID as post or several as posts, not both.', 'leitvia-studio' ) );
 		}
 		if ( isset( $input['post'] ) ) {
-			return Gateway\Outline::page( (int) $input['post'], $markup );
+			return Gateway\Outline::page( (int) $input['post'], $markup, $slots );
 		}
 		$out = array(
 			'items'   => array(),
 			'skipped' => array(),
 		);
 		foreach ( array_slice( array_values( array_unique( array_map( 'intval', (array) $input['posts'] ) ) ), 0, self::MAX_POSTS ) as $id ) {
-			$page = Gateway\Outline::page( $id, $markup );
+			$page = Gateway\Outline::page( $id, $markup, $slots );
 			if ( is_wp_error( $page ) ) {
 				$out['skipped'][] = $id;
 			} else {

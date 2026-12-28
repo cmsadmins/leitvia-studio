@@ -1,6 +1,14 @@
-== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.77 ==
+== Changelog of Leitvia Studio, versions 1.0.0 to 1.3.78 ==
 
 Newer versions are listed in readme.txt.
+
+= 1.3.78 =
+* New: The Pattern Lab approves patterns on their card and all chosen drafts at once; leitvia/audit-site and leitvia/check-composition report patterns that still wait for approval.
+* New: Translations with Polylang through the abilities: pages in a second language carry their language in the markup and in the structured data and stay out of the search of other languages.
+* New: leitvia/import-post takes long posts completely, keeps the anchor of a gallery and loads PDF and Office documents from links (filter leitvia_studio_import_file).
+* New: Mega menu entries with an image or a logo, an icon per menu link, twelve Lucide icons for security and technical topics and the token eyebrowCase.
+* New: The shortcode block in the abilities and checks, a migration mode for sites with pages of other plugins, and a contact form with an optional phone field.
+* Fix: Page links and the approval checkbox on the cards of the Lab are 24 px tall (WCAG 2.5.8); SEO titles are counted as they are output, breadcrumbs name the overview page in the language of the page, and dates follow the language files.
 
 = 1.3.77 =
 * Fix: An agent that may apply its own changes installs a font from the font library again. The font library's own request no longer counts as a write of the agent past the abilities.

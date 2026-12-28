@@ -521,7 +521,7 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The edit unlink takes the links without words out of a text and keeps the others; a text without one is refused. remove
+	 * The edit unlink takes the links without words out of a text and keeps the others; a text without one stays as it is, with a notice. remove
 	 * and repeat work on a block of running text on the top level, not on a section of a pattern; remove never takes the last block.
 	 */
 	public function test_empty_link_and_top_level_block(): void {
@@ -529,7 +529,8 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 		$content = Block_Edit::apply( $text, 'p:0', array( 'unlink' => true ) );
 		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
 		$this->assertStringContainsString( '<p>Listen to <a href="/podcast/">the podcast</a> and <a href="/blog/">the blog</a>.</p>', $content );
-		$this->assertWPError( Block_Edit::apply( $content, 'p:0', array( 'unlink' => true ) ) );
+		$this->assertSame( $content, Block_Edit::apply( $content, 'p:0', array( 'unlink' => true ) ) );
+		$this->assertStringContainsString( 'no link without words', implode( ' ', Block_Edit::notices() ) );
 
 		$image   = '<!-- wp:image --><figure class="wp-block-image"><img src="https://example.org/a.png" alt=""/></figure><!-- /wp:image -->';
 		$section = '<!-- wp:group {"metadata":{"patternName":"leitvia/content-text"},"align":"full"} --><div class="wp-block-group alignfull">' . $text . '</div><!-- /wp:group -->';
@@ -790,7 +791,7 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 
 	/**
 	 * The edit links sets several links in the text of a block that exists, as it does on a new one; a rejected input of an
-	 * ability names every required property it lacks.
+	 * ability names every required property it lacks, and where it sent one the schema does not take.
 	 */
 	public function test_links_on_existing_text_and_all_missing(): void {
 		$markup  = '<!-- wp:paragraph --><p>Imprint and privacy</p><!-- /wp:paragraph -->';
@@ -829,6 +830,29 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 		$this->assertWPError( $error );
 		$this->assertSame( array( 'input[title]', 'input[frame]', 'input[base_hash]', 'input[sections][0][pattern]' ), $error->get_error_data()['missing'] );
 		$this->assertTrue( \LeitviaStudio\Gateway\Abilities::all_missing( true, array(), 'leitvia/compose-page' ) );
+
+		$first = new WP_Error( 'ability_invalid_input', 'first only' );
+		$error = \LeitviaStudio\Gateway\Abilities::all_missing(
+			$first,
+			array(
+				'post'      => 1,
+				'base_hash' => 'x',
+				'depth'     => 2,
+				'blocks'    => array(
+					array( 'block' => 'p:0' ),
+					array(
+						'block'   => 'p:1',
+						'caption' => 'Fine',
+						'picture' => 7,
+					),
+				),
+			),
+			'leitvia/update-content'
+		);
+		$this->assertSame( 'ability_invalid_input', $error->get_error_code() );
+		$this->assertStringStartsWith( 'first only input takes no depth. It takes post, ', $error->get_error_message() );
+		$this->assertStringContainsString( ' input[blocks][1] takes no picture. It takes block, ', $error->get_error_message() );
+		$this->assertSame( $first, \LeitviaStudio\Gateway\Abilities::all_missing( $first, array( 'post' => 0 ), 'leitvia/get-page-outline' ), 'nothing to add' );
 	}
 
 	/**

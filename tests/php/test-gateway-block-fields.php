@@ -1830,7 +1830,7 @@ trailer
 
 	/**
 	 * An empty url ("") without link_text takes the one link out of a heading and keeps its words, such as the head of a mega menu
-	 * column without a page; a new text without the old words still needs link_text, two links stay refused.
+	 * column without a page; a link around the whole text stays around a new one, two links stay refused.
 	 */
 	public function test_empty_url_removes_the_link_of_a_text(): void {
 		$head    = '<!-- wp:heading {"fontSize":"meta"} -->' . "\n" . '<h2 class="wp-block-heading has-meta-font-size"><a href="/services/">Services</a></h2>' . "\n" . '<!-- /wp:heading -->';
@@ -1848,9 +1848,46 @@ trailer
 		$this->assertIsString( $content );
 		$this->assertStringContainsString( '>Exhibitions</h2>', $content );
 		$this->assertStringNotContainsString( '<a', $content );
-		$this->assert_rejected( 'leitvia_invalid_input', Block_Edit::apply( $head, 'p:0', array( 'text' => 'Exhibitions' ) ) );
+		$this->assertStringContainsString( '><a href="/services/">Exhibitions</a></h2>', (string) Block_Edit::apply( $head, 'p:0', array( 'text' => 'Exhibitions' ) ) );
+		$this->assertStringContainsString( '><a href="/services/">All Services</a></h2>', (string) Block_Edit::apply( $head, 'p:0', array( 'text' => 'All Services' ) ) );
+		$moved = (string) Block_Edit::apply(
+			$head,
+			'p:0',
+			array(
+				'text' => 'Exhibitions',
+				'url'  => '/exhibitions/',
+			)
+		);
+		$this->assertMatchesRegularExpression( '#><a href="[^"]*/exhibitions/">Exhibitions</a></h2>#', $moved );
 		$two = '<!-- wp:paragraph -->' . "\n" . '<p><a href="/a/">A</a> and <a href="/b/">B</a></p>' . "\n" . '<!-- /wp:paragraph -->';
 		$this->assertWPError( Block_Edit::apply( $two, 'p:0', array( 'url' => '' ) ) );
+	}
+
+	/**
+	 * A text that is one mailto: or tel: link takes a new address or number only with the new target (url), so the link
+	 * never keeps the old one unnoticed; the same text again passes.
+	 */
+	public function test_mail_and_phone_link_need_the_new_target(): void {
+		foreach ( array(
+			array( 'mailto:old@example.org', 'old@example.org', 'new@example.org', 'mailto:new@example.org' ),
+			array( 'tel:+442079460958', '020 7946 0958', '020 7946 0123', 'tel:+442079460123' ),
+		) as [ $url, $text, $new, $target ] ) {
+			$block = '<!-- wp:paragraph -->' . "\n" . '<p><a href="' . $url . '">' . $text . '</a></p>' . "\n" . '<!-- /wp:paragraph -->';
+			$error = Block_Edit::apply( $block, 'p:0', array( 'text' => $new ) );
+			$this->assert_rejected( 'leitvia_invalid_input', $error );
+			$this->assertSame( array( 'link_text', $text, $url ), array( $error->get_error_data()['reason'], $error->get_error_data()['link_text'], $error->get_error_data()['url'] ) );
+			$this->assertStringContainsString( '<a href="' . $url . '">' . $text . '</a>', (string) Block_Edit::apply( $block, 'p:0', array( 'text' => $text ) ) );
+			$changed = Block_Edit::apply(
+				$block,
+				'p:0',
+				array(
+					'text' => $new,
+					'url'  => $target,
+				)
+			);
+			$this->assertIsString( $changed );
+			$this->assertStringContainsString( '<p><a href="' . $target . '">' . $new . '</a></p>', $changed );
+		}
 	}
 
 	/**

@@ -426,7 +426,7 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 				)
 			)
 		);
-		$this->assertSame( 'link_text', $data['reason'] );
+		$this->assertSame( array( 'link_text', 'old@example.org', 'mailto:old@example.org' ), array( $data['reason'], $data['link_text'], $data['url'] ) );
 
 		$live = $this->assert_ok(
 			self::call(
@@ -1322,6 +1322,60 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'wp-image-' . $image, $markup );
 		$this->assertStringContainsString( 'alt="The oven at night"', $markup );
 		$this->assertStringNotContainsString( 'sample.jpg', $markup );
+	}
+
+	/**
+	 * Carry moves the link of a text with it and never leaves a text on a real sample target of the pattern: linked as a
+	 * whole, in part and without a link, in order per block type and entry by entry.
+	 */
+	public function test_replace_pattern_carries_the_link_of_a_text(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$group = static fn( string $inner ): string => '<!-- wp:group --><div class="wp-block-group">' . $inner . '</div><!-- /wp:group -->';
+		$title = static fn( string $html ): string => '<!-- wp:heading --><h2 class="wp-block-heading">' . $html . '</h2><!-- /wp:heading -->';
+		$renew = function ( string $sample, string $old ): string {
+			$pattern = self::factory()->post->create(
+				array(
+					'post_type'    => 'wp_block',
+					'post_status'  => 'publish',
+					'post_content' => $sample,
+					'meta_input'   => array(
+						'_leitvia_lab_status'  => 'approved',
+						'_leitvia_lab_version' => '1.0.0',
+					),
+				)
+			);
+			$page    = $this->page( $old );
+			$this->assert_ok(
+				self::call(
+					'leitvia/replace-pattern',
+					$page,
+					array(
+						'post'    => $page,
+						'block'   => 'p:0',
+						'pattern' => 'block:' . $pattern,
+					)
+				)
+			);
+			return (string) get_post_field( 'post_content', $page );
+		};
+
+		$sample = $group( self::paragraph( '<a href="/services/">Lead times of every service</a>' ) );
+		$whole  = $renew( $sample, $group( self::paragraph( '<a href="https://example.org/offers/">All our offers</a>' ) ) );
+		$this->assertStringContainsString( '<p><a href="https://example.org/offers/">All our offers</a></p>', $whole );
+		$part = $renew( $sample, $group( self::paragraph( 'See <a href="https://example.org/offers/">our offers</a> first.' ) ) );
+		$this->assertStringContainsString( '<p>See <a href="https://example.org/offers/">our offers</a> first.</p>', $part );
+		$none = $renew( $sample, $group( self::paragraph( 'We plan every job.' ) ) );
+		$this->assertStringContainsString( '<p>We plan every job.</p>', $none );
+		$dead = $renew( $sample, $group( self::paragraph( '<a href="#">Our old overview</a>' ) ) );
+		$this->assertStringContainsString( '<p>Our old overview</p>', $dead );
+
+		$entries = $renew(
+			$group( $group( $title( '<a href="/roofs/">Sample roofs</a>' ) ) . $group( $title( '<a href="/doors/">Sample doors</a>' ) ) ),
+			$group( $group( $title( 'Kitchens' ) ) . $group( $title( '<a href="https://example.org/stairs/">Stairs</a>' ) ) )
+		);
+		$this->assertStringContainsString( '>Kitchens</h2>', $entries );
+		$this->assertStringContainsString( '><a href="https://example.org/stairs/">Stairs</a></h2>', $entries );
+		$this->assertStringNotContainsString( '/roofs/', $entries );
 	}
 
 	/**
@@ -3014,6 +3068,45 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 		$this->assertSame( array( 1, 'p:9' ), array( $failed['edit'] ?? null, $failed['target']['block'] ?? null ), 'names the edit' );
 		$this->assertStringContainsString( '<p>Intro</p>', get_post_field( 'post_content', $page ), 'nothing changed' );
 
+		// The rejection stays that of the first failure; errors adds those after it, without a second edit of a failed
+		// block and only up to the next change of structure.
+		$failed = $this->assert_rejected(
+			'leitvia_not_found',
+			$edit(
+				array(
+					array(
+						'block' => 'p:9',
+						'text'  => 'Nowhere',
+					),
+					array(
+						'block' => 'p:1',
+						'text'  => 'Changed',
+					),
+					array(
+						'block' => 'p:9',
+						'url'   => '/again/',
+					),
+					array(
+						'block'    => 'p:1',
+						'text'     => 'Changed',
+						'position' => 'before',
+					),
+					array(
+						'block'  => 'p:1',
+						'remove' => true,
+					),
+					array(
+						'block' => 'p:8',
+						'text'  => 'Not looked at',
+					),
+				)
+			)
+		);
+		$this->assertSame( array( 0, 'p:9' ), array( $failed['edit'], $failed['target']['block'] ) );
+		$this->assertSame( array( array( 0, 'p:9' ), array( 3, 'p:1' ) ), array_map( static fn( array $error ): array => array( $error['edit'], $error['block'] ), $failed['errors'] ) );
+		$this->assertStringContainsString( 'position goes with insert or move only', $failed['errors'][1]['message'] );
+		$this->assertStringContainsString( '<p>Intro</p>', get_post_field( 'post_content', $page ), 'nothing changed' );
+
 		$section = $this->page( '<!-- wp:group {"metadata":{"patternName":"leitvia/content-text"},"align":"full","layout":{"type":"constrained"}} --><div class="wp-block-group alignfull">' . self::paragraph( 'Text' ) . '</div><!-- /wp:group -->' );
 		$insert  = array(
 			'post'   => $section,
@@ -3040,6 +3133,32 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'leitvia/remove-section', $removed['next_ability'] ?? null );
+		$this->assertSame(
+			array(
+				'ability' => 'leitvia/remove-section',
+				'input'   => array(
+					'post'  => $section,
+					'block' => 'p:0',
+				),
+			),
+			$removed['next_call'] ?? null
+		);
+		$replaced = $this->assert_rejected(
+			'leitvia_invalid_input',
+			self::call(
+				'leitvia/update-block',
+				$section,
+				array(
+					'post'    => $section,
+					'block'   => 'p:0',
+					'replace' => array(
+						'block' => 'core/paragraph',
+						'text'  => 'In place of the section',
+					),
+				)
+			)
+		);
+		$this->assertArrayNotHasKey( 'next_call', $replaced, 'a replace never ends in a removal alone' );
 	}
 
 	/**

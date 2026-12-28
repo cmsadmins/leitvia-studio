@@ -149,9 +149,11 @@ final class Bearer {
 			$need = OAuth::APPROVE;
 		}
 		if ( ! in_array( $need, self::scopes(), true ) ) {
+			// All scopes the client needs from now on: a new sign-in may replace those it has.
+			$scopes = implode( ' ', array_merge( self::scopes(), array( $need ) ) );
 			return array(
 				'error'   => new Protocol_Error( self::SCOPE_ERROR, sprintf( 'The token lacks the scope %s.', $need ), 403, array( 'scope' => $need ) ),
-				'headers' => array( 'WWW-Authenticate' => 'Bearer error="insufficient_scope", scope="' . $need . '", resource_metadata="' . OAuth::metadata_url() . '"' ),
+				'headers' => array( 'WWW-Authenticate' => 'Bearer error="insufficient_scope", scope="' . $scopes . '", resource_metadata="' . OAuth::metadata_url() . '"' ),
 			);
 		}
 		$wait = '' === $tool ? 0 : self::wait( $tool, $reads );

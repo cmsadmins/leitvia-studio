@@ -64,6 +64,11 @@ final class Build {
 	public const MAX_STATUS_PATTERNS = 50;
 
 	/**
+	 * Most failed edits a rejection of edit() lists.
+	 */
+	private const MAX_ERRORS = 10;
+
+	/**
 	 * Keys of a block edit that Block_Edit::apply() takes.
 	 */
 	private const CHANGES = array( 'attributes', 'text', 'link_text', 'url', 'add_link', 'links', 'unlink', 'emphasis', 'strike', 'nowrap', 'strong', 'code', 'mark', 'replace_text', 'caption', 'anchor', 'columns', 'image', 'video', 'table', 'bind' );
@@ -644,7 +649,7 @@ final class Build {
 					'type'        => 'string',
 					'minLength'   => 1,
 					'maxLength'   => 500,
-					'description' => __( 'Part of text that stays linked when the text holds a link, such as the mail address in a contact line; with url it links that part of a text without a link. Without it the link stays around its old text, and a text without that is refused unless the link only points to #.', 'leitvia-studio' ),
+					'description' => __( 'Part of text that stays linked when the text holds a link, such as the mail address in a contact line; with url it links that part of a text without a link. Without it a link around the whole text stays around the whole new text, a mailto: or tel: link only when url goes with it, any other link around its old words, and a text without them is refused unless the link only points to #.', 'leitvia-studio' ),
 				),
 				'url'          => array(
 					'type'        => 'string',
@@ -1679,7 +1684,10 @@ final class Build {
 	}
 
 	/**
-	 * Markup with block edits applied in order.
+	 * Markup with block edits applied in order. One edit that fails rejects them all: the first failure is the rejection,
+	 * with the index of its edit, and data.errors lists it with those of the edits after it. A failed edit changes
+	 * nothing, further edits of its block are skipped, and the look ahead ends at a change of structure, which moves
+	 * path IDs, or at MAX_ERRORS.
 	 *
 	 * @param string               $content Markup.
 	 * @param array<mixed>         $edits   Edits with block and the changes.
@@ -1689,8 +1697,17 @@ final class Build {
 	public static function edit( string $content, array $edits, array $target ) {
 		$anchors = array();
 		$notices = array();
+		$first   = null;
+		$errors  = array();
 		foreach ( array_values( $edits ) as $index => $edit ) {
-			$block   = (string) ( $edit['block'] ?? '' );
+			$block     = (string) ( $edit['block'] ?? '' );
+			$structure = array_filter( array_intersect_key( (array) $edit, array_flip( array( 'remove', 'repeat', 'insert', 'move', 'replace', 'wrap', 'unwrap' ) ) ) );
+			if ( $first && $structure ) {
+				break;
+			}
+			if ( in_array( $block, array_column( $errors, 'block' ), true ) ) {
+				continue;
+			}
 			$anchors = array_merge( $anchors, Block_Edit::anchors( (array) $edit ), Block_Edit::anchors( (array) ( $edit['insert'] ?? array() ) ), Block_Edit::anchors( (array) ( $edit['replace'] ?? array() ) ) );
 			$change  = array_intersect_key( (array) $edit, array_flip( self::CHANGES ) );
 			// New cells in a pattern section: the caption of the pattern is sample text about its sample table (source,
@@ -1698,33 +1715,54 @@ final class Build {
 			if ( ( isset( $target['pattern'] ) || isset( $target['block'] ) ) && isset( $change['table'] ) && ! array_key_exists( 'caption', $change ) && ! isset( $change['table']['caption'] ) ) {
 				$change['caption'] = '';
 			}
-			$structure = array_filter( array_intersect_key( (array) $edit, array_flip( array( 'remove', 'repeat', 'insert', 'move', 'replace', 'wrap', 'unwrap' ) ) ) );
 			if ( $structure && ( $change || count( $structure ) > 1 ) ) {
 				return Block_Edit::invalid( 'structure', __( 'An edit with remove, repeat, insert, move, replace, wrap or unwrap changes nothing else. Send them and text changes as edits of their own.', 'leitvia-studio' ), $target + array( 'block' => $block ) );
 			}
 			if ( isset( $edit['insert']['position'] ) || isset( $edit['replace']['position'] ) ) {
 				return Block_Edit::invalid( 'structure', __( 'position stands next to insert, not inside it: {"block": "<ID>", "insert": {"block": "core/paragraph", "text": "…"}, "position": "before"}. A list takes its entries as inner, one core/list-item with text each.', 'leitvia-studio' ), $target + array( 'block' => $block ) );
 			}
-			if ( isset( $edit['position'] ) && ! isset( $structure['insert'] ) && ! isset( $structure['move'] ) ) {
-				return Block_Edit::invalid( 'structure', __( 'position goes with insert or move only.', 'leitvia-studio' ), $target + array( 'block' => $block ) );
-			}
 			// replace is an insert right after the block and its removal, so both rules apply.
 			// Anchors count on the result of all edits (below), so one moves from a block to another in any order.
-			$content = match ( true ) {
+			$changed = match ( true ) {
+				isset( $edit['position'] ) && ! isset( $structure['insert'] ) && ! isset( $structure['move'] ) => Block_Edit::invalid( 'structure', __( 'position goes with insert or move only.', 'leitvia-studio' ), $target + array( 'block' => $block ) ),
 				isset( $structure['replace'] ) => Block_Edit::structure( $content, $block, array( 'insert' => $structure['replace'] ), $target, false ),
 				(bool) $structure              => Block_Edit::structure( $content, $block, $structure + array_intersect_key( (array) $edit, array( 'position' => true ) ), $target, false ),
 				default                        => Block_Edit::apply( $content, $block, $change, $target, false ),
 			};
-			$content = isset( $structure['replace'] ) && ! is_wp_error( $content ) ? Block_Edit::structure( $content, $block, array( 'remove' => true ), $target, false ) : $content;
+			$changed = isset( $structure['replace'] ) && ! is_wp_error( $changed ) ? Block_Edit::structure(
+				$changed,
+				$block,
+				array(
+					'remove'  => true,
+					'replace' => true,
+				),
+				$target,
+				false
+			) : $changed;
 			// Each edit starts its own notices; the answer names those of all, such as the ID of a group of wrap.
 			$notices = array_merge( $notices, Block_Edit::notices() );
 			Block_Edit::notices( $notices );
-			if ( is_wp_error( $content ) ) {
-				// The edits of one call are one write: the first that fails stops all of them, and the rejection names it.
-				$data = (array) $content->get_error_data();
-				$content->add_data( array( 'edit' => $index ) + $data );
-				return $content;
+			if ( ! is_wp_error( $changed ) ) {
+				$content = $changed;
+				continue;
 			}
+			// The edits of one call are one write: the first that fails stops all of them, and the rejection names it.
+			if ( ! $first ) {
+				$first = $changed;
+				$first->add_data( array( 'edit' => $index ) + (array) $first->get_error_data() );
+			}
+			$errors[] = array(
+				'edit'    => $index,
+				'block'   => $block,
+				'message' => $changed->get_error_message(),
+			);
+			if ( $structure || count( $errors ) >= self::MAX_ERRORS ) {
+				break;
+			}
+		}
+		if ( $first ) {
+			$first->add_data( array( 'errors' => $errors ) + (array) $first->get_error_data() );
+			return $first;
 		}
 		return $anchors ? Block_Edit::unique_anchors( $content, $anchors, $target ) : $content;
 	}

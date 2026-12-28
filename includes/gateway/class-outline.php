@@ -26,14 +26,16 @@ final class Outline {
 	 *
 	 * @param int  $post_id Post ID.
 	 * @param bool $markup  Whether content holds the whole block markup.
+	 * @param bool $slots   Whether slots with one line per block (lines()) takes the place of the block tree.
 	 * @return array<string, mixed>|\WP_Error
 	 */
-	public static function page( int $post_id, bool $markup = false ) {
+	public static function page( int $post_id, bool $markup = false, bool $slots = false ) {
 		$post = self::post( $post_id );
 		if ( is_wp_error( $post ) ) {
 			return $post;
 		}
 		$shortcodes = Content_Checks::unknown_shortcodes( $post->post_content );
+		$blocks     = self::markup( $post->post_content );
 		return array(
 			'id'       => $post->ID,
 			'type'     => $post->post_type,
@@ -42,9 +44,7 @@ final class Outline {
 			'status'   => $post->post_status,
 			'template' => (string) get_page_template_slug( $post ),
 			'kind'     => (string) get_post_meta( $post->ID, '_leitvia_page_kind', true ),
-		) + ( post_type_supports( $post->post_type, 'thumbnail' ) ? array( 'featured_image_place' => (string) get_post_meta( $post->ID, Abilities\Setup::FEATURED_IMAGE_META, true ) ) : array() ) + \LeitviaStudio\Model\Languages::read( $post->ID ) + array(
-			'blocks' => self::tree( Block_Ids::blocks( parse_blocks( $post->post_content ) ), 'p:' ),
-		) + ( $shortcodes ? array( 'shortcodes' => $shortcodes ) : array() ) + ( $markup ? array( 'content' => $post->post_content ) : array() );
+		) + ( post_type_supports( $post->post_type, 'thumbnail' ) ? array( 'featured_image_place' => (string) get_post_meta( $post->ID, Abilities\Setup::FEATURED_IMAGE_META, true ) ) : array() ) + \LeitviaStudio\Model\Languages::read( $post->ID ) + ( $slots ? array( 'slots' => self::lines( $blocks ) ) : array( 'blocks' => $blocks ) ) + ( $shortcodes ? array( 'shortcodes' => $shortcodes ) : array() ) + ( $markup ? array( 'content' => $post->post_content ) : array() );
 	}
 
 	/**
@@ -121,7 +121,8 @@ final class Outline {
 
 	/**
 	 * The outline of markup as one line per block, indented by depth: ID, block name without core/, text, links and
-	 * image. Holds what an agent needs to fill a pattern by path ID at a fraction of the tokens of markup and outline.
+	 * image, and where the block has them the ID of the image, the pattern and the template part. Holds what an agent
+	 * needs to fill a pattern or change a page by block ID at a fraction of the tokens of markup and outline.
 	 *
 	 * @param list<array<string, mixed>> $nodes Nodes of markup() or page().
 	 * @param int                        $depth Depth of the nodes.
@@ -138,7 +139,14 @@ final class Outline {
 				$line .= ' -> ' . implode( ' ', $node['links'] );
 			}
 			if ( ! empty( $node['image'] ) ) {
-				$line .= ' [img' . ( $node['image']['decorative'] ? ' decorative' : ' alt=' . (string) $node['image']['alt'] ) . ']';
+				$line .= ' [img' . ( $node['image']['id'] ? ' ' . $node['image']['id'] : '' ) . ( $node['image']['decorative'] ? ' decorative' : ' alt=' . (string) $node['image']['alt'] ) . ']';
+			}
+			// pattern:<slug>, block:<ID> of a Lab pattern, part:<theme>//<slug>.
+			if ( ! empty( $node['pattern'] ) ) {
+				$line .= ' [' . $node['pattern'] . ']';
+			}
+			if ( ! empty( $node['ref'] ) ) {
+				$line .= ' [part:' . $node['ref'] . ']';
 			}
 			$lines[] = $line;
 			array_push( $lines, ...self::lines( $node['children'], $depth + 1 ) );
@@ -194,11 +202,13 @@ final class Outline {
 		$nodes = array();
 		foreach ( $blocks as $index => $block ) {
 			// A shortcode block keeps its shortcode, so an agent sees which one it is; other blocks show the text the
-			// page shows, with a bound price ([leitvia_price] of an add-on) resolved.
+			// page shows, with a bound price ([leitvia_price] of an add-on) resolved. A menu entry keeps its words in the
+			// attribute label, not in its markup.
 			$here       = $path . $index;
 			$serialized = serialize_block( $block );
 			$attrs      = (array) $block['attrs'];
-			$text       = self::plain( (string) $block['innerHTML'], 'core/shortcode' !== $block['blockName'] );
+			$html       = in_array( $block['blockName'], array( 'core/navigation-link', 'core/navigation-submenu', 'core/home-link' ), true ) ? ( $attrs['label'] ?? '' ) : $block['innerHTML'];
+			$text       = self::plain( (string) $html, 'core/shortcode' !== $block['blockName'] );
 			$node       = array(
 				'id'        => self::key( $block, $here ),
 				'id_stable' => '' !== Block_Ids::id( $block ),

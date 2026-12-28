@@ -1,6 +1,6 @@
 # MCP server leitvia
 
-Generated from Leitvia Studio 1.3.82. Do not edit. Hashes, autonomy and rejections: [agent handbook](README.md).
+Generated from Leitvia Studio 1.3.83. Do not edit. Hashes, autonomy and rejections: [agent handbook](README.md).
 
 The MCP server `leitvia` is part of Leitvia Studio. It answers at `POST <address of the site>/wp-json/leitvia-studio/v1/mcp` over streamable HTTP and speaks the revisions `2026-07-28` and `2025-11-25` of MCP. Its tools are the abilities of the [handbook](README.md#abilities), with the same checks, autonomy levels and change packages as over REST.
 
@@ -39,7 +39,7 @@ Only under 2026-07-28. `subscriptions/listen` takes `params.notifications` with 
 
 ## Questions
 
-Only under 2026-07-28, for a client that declares form elicitation. Before a call runs, the server may answer `resultType` `input_required` with `inputRequests` and a `requestState`: `choose` when a required argument is missing and has a closed list of values, `confirm` before a destructive tool that deletes, removes, rejects or rolls back (`delete-`, `remove-`, `reject-`, `rollback`) and would change the site, that is without a package key and without a dry run. Repeat the call with `inputResponses` and the same `requestState`; the state lasts 10 minutes and works once. A no, decline or cancel ends the call with `leitvia_cancelled`. A yes is no approval: what would land in a change package still does.
+Only under 2026-07-28, for a client that declares form elicitation. Before a call runs, the server may answer `resultType` `input_required` with `inputRequests` and a `requestState`: `choose` when a required argument is missing and has a closed list of values, `confirm` before a destructive tool that deletes, removes, rejects or rolls back (`delete-`, `remove-`, `reject-`, `rollback`) and would change the site, that is without a package key and without a dry run. Repeat the call with `inputResponses` and the same `requestState`; the state lasts 10 minutes and works once. A no or decline ends the call with `leitvia_cancelled`; a cancel or timeout with `leitvia_unanswered`: ask the person, then repeat the call. A yes is no approval: what would land in a change package still does.
 
 ## Tasks
 

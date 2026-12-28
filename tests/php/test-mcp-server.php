@@ -954,17 +954,23 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 
 	/**
 	 * Abilities of another plugin marked for MCP stay off and are only counted; once a person switched the plugin on they are
-	 * tools with the rights of their plugin, and each call that ran is in the audit log. One not marked never appears.
+	 * tools with the rights of their plugin, and each call that ran is in the audit log. One not marked never appears; the
+	 * mark is mcp.public, else public. A read takes no more items than its schema allows instead of refusing the call.
 	 */
 	public function test_tools_of_other_plugins(): void {
 		global $wp_current_filter, $wpdb;
-		$ability             = static fn( array $mcp, callable $may, bool $reads ): array => array(
+		$ability             = static fn( array $mcp, callable $may, bool $reads, array $meta = array() ): array => array(
 			'label'               => 'Parts',
 			'description'         => 'Parts of the shop.',
 			'category'            => 'leitvia',
 			'input_schema'        => array(
 				'type'       => 'object',
-				'properties' => array( 'per_page' => array( 'type' => 'integer' ) ),
+				'properties' => array(
+					'per_page' => array(
+						'type'    => 'integer',
+						'maximum' => 50,
+					),
+				),
 			),
 			'execute_callback'    => static fn( $input ) => array( 'count' => (int) ( $input['per_page'] ?? 0 ) ),
 			'permission_callback' => $may,
@@ -972,12 +978,14 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 				'show_in_rest' => true,
 				'mcp'          => $mcp,
 				'annotations'  => array( 'readonly' => $reads ),
-			),
+			) + $meta,
 		);
 		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Core registers abilities during the action only.
 		wp_register_ability( 'parts-shop/list', $ability( array( 'public' => true ), '__return_true', true ) );
 		wp_register_ability( 'parts-shop/write', $ability( array( 'public' => true ), '__return_false', false ) );
 		wp_register_ability( 'parts-shop/hidden', $ability( array(), '__return_true', true ) );
+		wp_register_ability( 'parts-shop/open', $ability( array(), '__return_true', false, array( 'public' => true ) ) );
+		wp_register_ability( 'parts-shop/closed', $ability( array( 'public' => false ), '__return_true', true, array( 'public' => true ) ) );
 		array_pop( $wp_current_filter );
 
 		$context = new Context( Server::LATEST, true );
@@ -989,7 +997,7 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 			$context
 		);
 		$listed  = Tools::list( $context );
-		$this->assertSame( 2, $listed['_meta'][ Tools::CLOSED ]['parts-shop'] );
+		$this->assertSame( 3, $listed['_meta'][ Tools::CLOSED ]['parts-shop'] );
 		$this->assertNotContains( 'parts-shop-list', array_column( $listed['tools'], 'name' ) );
 		try {
 			$call( 'parts-shop-list' );
@@ -1005,11 +1013,15 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 		$this->assertContains( 'parts-shop-list', $names );
 		$this->assertContains( 'parts-shop-write', $names );
 		$this->assertNotContains( 'parts-shop-hidden', $names );
+		$this->assertContains( 'parts-shop-open', $names, 'public counts where mcp says nothing' );
+		$this->assertNotContains( 'parts-shop-closed', $names, 'mcp.public false wins' );
 		// limit means per_page where the ability knows only that.
 		$this->assertSame( array( 'count' => 7 ), $call( 'parts-shop-list', array( 'limit' => 7 ) )['structuredContent'] );
+		$this->assertSame( array( 'count' => 50 ), $call( 'parts-shop-list', array( 'limit' => 80 ) )['structuredContent'] );
+		$this->assertTrue( $call( 'parts-shop-open', array( 'per_page' => 80 ) )['isError'], 'a write stays strict' );
 		$this->assertTrue( $call( 'parts-shop-write' )['isError'] );
-		$this->assertSame( array( 'parts-shop/list' ), $wpdb->get_col( $wpdb->prepare( 'SELECT ability FROM %i WHERE ability LIKE %s ORDER BY id', \LeitviaStudio\Gateway\Store::table( 'audit' ), 'parts-shop/%' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads the log the test wrote.
-		foreach ( array( 'list', 'write', 'hidden' ) as $name ) {
+		$this->assertSame( array( 'parts-shop/list', 'parts-shop/list', 'parts-shop/open' ), $wpdb->get_col( $wpdb->prepare( 'SELECT ability FROM %i WHERE ability LIKE %s ORDER BY id', \LeitviaStudio\Gateway\Store::table( 'audit' ), 'parts-shop/%' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads the log the test wrote.
+		foreach ( array( 'list', 'write', 'hidden', 'open', 'closed' ) as $name ) {
 			wp_unregister_ability( 'parts-shop/' . $name );
 		}
 	}

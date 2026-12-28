@@ -512,7 +512,9 @@ class Test_Gateway_Read_Design extends WP_UnitTestCase {
 		remove_filter( 'allowed_block_types_all', $filter );
 		$this->assertSame( array( $name ), wp_list_pluck( $page['blocks'], 'name' ) );
 		$this->assertCount( count( $all['blocks'] ), $post['blocks'] );
-		$this->assertSame( 'leitvia_invalid_input', wp_get_ability( 'leitvia/list-blocks' )->execute( array( 'post_type' => 'user_request' ) )->get_error_code() );
+		$refused = wp_get_ability( 'leitvia/list-blocks' )->execute( array( 'post_type' => 'user_request' ) );
+		$this->assertSame( 'leitvia_invalid_input', $refused->get_error_code() );
+		$this->assertContains( 'page', $refused->get_error_data()['allowed'] );
 	}
 
 	/**

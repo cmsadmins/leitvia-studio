@@ -674,7 +674,7 @@ final class Block_Edit {
 		// place of the shortcode of the same plugin.
 		$plugin = $type && $type->is_dynamic() && ! preg_match( '#^(core|leitvia(?:-[a-z]+)?)/#', $name );
 		if ( ! $type || ( $listed && ! $entry && ! isset( self::CORE_INSERTS[ $name ] ) && ! $plugin ) ) {
-			return self::invalid( 'block', __( 'This block is not in the block catalog. Use a block of leitvia/list-blocks, or a pattern.', 'leitvia-studio' ), $target, 'leitvia/list-blocks' );
+			return self::invalid( 'block', __( 'This block is not in the block catalog. Use a block of leitvia/list-blocks, or a pattern.', 'leitvia-studio' ), $target, 'leitvia/list-blocks', array( 'name' => $name ) );
 		}
 		$allowed = $registry->get_registered( $parent_name )->allowed_blocks ?? null;
 		if ( ( $type->parent && ! in_array( $parent_name, (array) $type->parent, true ) ) || ( is_array( $allowed ) && ! in_array( $name, $allowed, true ) ) ) {
@@ -827,7 +827,8 @@ final class Block_Edit {
 	 * @param string               $id      leitviaId or path ID.
 	 * @param array<string, mixed> $change  remove (true), repeat (number of copies), insert (a block for build()),
 	 *                                      move (ID of a sibling), wrap (count and className) or unwrap (true), insert
-	 *                                      and move with position (after or before).
+	 *                                      and move with position (after or before), remove with replace (true) when a
+	 *                                      new block takes the place.
 	 * @param array<string, mixed> $target  Target for rejections.
 	 * @param bool                 $unique  Whether a new anchor must be unique in the content, see apply().
 	 * @return string|\WP_Error
@@ -865,8 +866,18 @@ final class Block_Edit {
 			}
 		}
 		if ( false === $dot ) {
+			// The call that removes the section, ready to send; not for a replace, which must not end in a removal alone.
+			$call = $page && ! empty( $change['remove'] ) && empty( $change['replace'] ) ? array(
+				'next_call' => array(
+					'ability' => 'leitvia/remove-section',
+					'input'   => array(
+						'post'  => $target['post'],
+						'block' => $id,
+					),
+				),
+			) : array();
 			return $page
-				? self::invalid( 'structure', __( 'This block is a section of a pattern: remove it with leitvia/remove-section, add a section with leitvia/insert-section or swap its pattern with leitvia/replace-pattern. A single block goes in next to it with insert.', 'leitvia-studio' ), $target, 'leitvia/remove-section' )
+				? self::invalid( 'structure', __( 'This block is a section of a pattern: remove it with leitvia/remove-section, add a section with leitvia/insert-section or swap its pattern with leitvia/replace-pattern. A single block goes in next to it with insert.', 'leitvia-studio' ), $target, 'leitvia/remove-section', $call )
 				: self::invalid( 'structure', __( 'The outer block of a pattern stays. Leave a section out, or list it twice, in sections.', 'leitvia-studio' ), $target );
 		}
 		$index = (int) substr( $path, $dot + 1 );
@@ -1431,7 +1442,7 @@ final class Block_Edit {
 			}
 		}
 		if ( ! empty( $change['unlink'] ) ) {
-			$block = self::unlink( $block, $target, $rebuild );
+			$block = self::unlink( $block, $rebuild );
 			if ( is_wp_error( $block ) ) {
 				return $block;
 			}
@@ -1604,8 +1615,9 @@ final class Block_Edit {
 
 	/**
 	 * Block with new text in its element of TEXT_BLOCKS, found in any part of its own markup (the citation of a quote
-	 * follows its inner blocks). One link in the element stays: around link_text, else around its old text when the
-	 * new text still contains it; url changes where it points. Text that would drop the link is refused.
+	 * follows its inner blocks). One link in the element stays: around link_text, else around the whole text when it was
+	 * (see inner() for mailto: and tel:), else around its old text when the new text still contains it; url changes where
+	 * it points. Text that would drop the link is refused.
 	 *
 	 * @param array<string, mixed> $block   Parsed block.
 	 * @param array<string, mixed> $change  text, link_text and url.
@@ -1681,14 +1693,14 @@ final class Block_Edit {
 
 	/**
 	 * Block without the empty links of its text: a link without words and without an image, as older content keeps
-	 * them, is a target nobody can name. Every other link and all formatting stay.
+	 * them, is a target nobody can name. Every other link and all formatting stay; a text without such a link stays as it
+	 * is, with a notice.
 	 *
 	 * @param array<string, mixed> $block   Parsed block.
-	 * @param array<string, mixed> $target  Target.
 	 * @param \WP_Error            $rebuild Rejection for static markup.
 	 * @return array<string, mixed>|\WP_Error
 	 */
-	private static function unlink( array $block, array $target, \WP_Error $rebuild ) {
+	private static function unlink( array $block, \WP_Error $rebuild ) {
 		$found = 'core/button' === $block['blockName'] ? null : self::element( $block, self::TEXT_BLOCKS[ (string) $block['blockName'] ] ?? null );
 		if ( ! $found ) {
 			return $rebuild;
@@ -1697,7 +1709,8 @@ final class Block_Edit {
 		$html                     = (string) $block['innerContent'][ $key ];
 		$inner                    = (string) preg_replace( '#<a\b[^>]*>(?:\s|&nbsp;|<br\s*/?>)*</a>#i', '', substr( $html, $start, $length ), -1, $count );
 		if ( ! $count ) {
-			return self::invalid( 'unlink', __( 'The text has no link without words. To take the one link of a text out and keep its words, send url "".', 'leitvia-studio' ), $target, 'leitvia/get-block' );
+			self::$notices[] = __( 'The text has no link without words. To take the one link of a text out and keep its words, send url "".', 'leitvia-studio' );
+			return $block;
 		}
 		$block['innerContent'][ $key ] = substr_replace( $html, $inner, $start, $length );
 		return $block;
@@ -2432,9 +2445,10 @@ final class Block_Edit {
 	}
 
 	/**
-	 * New content of a text element: the escaped text, with its one link around the linked part; the opening tag of the
-	 * link stays as it was, only href changes with url; url "" without link_text removes the link. Plain text may replace
-	 * a sample link without an address or to "#".
+	 * New content of a text element: the escaped text, with its one link around the linked part, or around the whole text
+	 * when the old one was linked as a whole (mailto: and tel: only with url); the opening tag of the link stays as it
+	 * was, only href changes with url; url "" without link_text removes the link. Plain text may replace a sample link
+	 * without an address or to "#".
 	 *
 	 * @param string               $inner   Old content of the element.
 	 * @param array<string, mixed> $change  text, link_text and url.
@@ -2493,16 +2507,25 @@ final class Block_Edit {
 		if ( '' === $open ) {
 			return $rebuild;
 		}
-		$label = (string) ( $change['link_text'] ?? $old );
-		$at    = '' !== $label ? strpos( $text, $label ) : false;
-		$href  = new \WP_HTML_Tag_Processor( $open );
+		$href = new \WP_HTML_Tag_Processor( $open );
 		$href->next_tag();
+		$address = trim( (string) $href->get_attribute( 'href' ) );
+		$sample  = ! isset( $change['link_text'] ) && ! isset( $change['url'] ) && in_array( $address, array( '', '#' ), true );
+		// A link around the whole old text stays around the whole new one. A new mail address or phone number in the text
+		// needs the new target too, so such a link asks for url.
+		$whole = ! $sample && ( isset( $change['url'] ) || ! preg_match( '/^(mailto|tel):/i', $address ) ) && '' !== trim( $old ) && trim( $old ) === trim( $plain( $inner ) );
+		$label = (string) ( $change['link_text'] ?? ( $whole ? trim( $text ) : $old ) );
+		$at    = '' !== $label ? strpos( $text, $label ) : false;
 		// A sample link without an address (or to "#") leads nowhere; plain text may replace it.
-		if ( false === $at && ! isset( $change['link_text'] ) && ! isset( $change['url'] ) && in_array( trim( (string) $href->get_attribute( 'href' ) ), array( '', '#' ), true ) ) {
+		if ( false === $at && $sample ) {
 			return $esc( $text );
 		}
 		if ( false === $at ) {
-			return self::invalid( 'link_text', __( 'The text has a link that the new text would drop. Send link_text, the part of the text that stays linked, and url for where it points.', 'leitvia-studio' ), $target );
+			$link = array(
+				'link_text' => $old,
+				'url'       => (string) $href->get_attribute( 'href' ),
+			);
+			return self::invalid( 'link_text', __( 'The text has a link that the new text would drop. Send link_text, the part of the text that stays linked, and url for where it points.', 'leitvia-studio' ), $target, '', $link );
 		}
 		if ( isset( $change['url'] ) ) {
 			$url = self::url( (string) $change['url'] );
@@ -4996,9 +5019,10 @@ final class Block_Edit {
 	 * @param string               $message      Message with the fix.
 	 * @param array<string, mixed> $target       Target.
 	 * @param string               $next_ability Next ability.
+	 * @param array<string, mixed> $extra        Further data that helps to fix the call, such as the allowed values.
 	 */
-	public static function invalid( string $reason, string $message, array $target = array(), string $next_ability = '' ): \WP_Error {
-		return Rejection::make( 'leitvia_invalid_input', $message, 422, $reason, $target, $next_ability );
+	public static function invalid( string $reason, string $message, array $target = array(), string $next_ability = '', array $extra = array() ): \WP_Error {
+		return Rejection::make( 'leitvia_invalid_input', $message, 422, $reason, $target, $next_ability, 'once', $extra );
 	}
 
 	/**
@@ -5069,14 +5093,21 @@ final class Block_Edit {
 	}
 
 	/**
-	 * One sentence per object in a value that has properties its schema does not take.
+	 * One sentence per object in a value, through objects and lists, that has properties its schema does not take.
 	 *
 	 * @param mixed                $value  Value sent.
 	 * @param array<string, mixed> $schema Schema of the value.
 	 * @param string               $path   Path of the value.
 	 * @return list<string>
 	 */
-	private static function extra_properties( $value, array $schema, string $path ): array {
+	public static function extra_properties( $value, array $schema, string $path ): array {
+		if ( is_array( $value ) && array_is_list( $value ) && is_array( $schema['items'] ?? null ) ) {
+			$found = array();
+			foreach ( $value as $index => $item ) {
+				$found = array_merge( $found, self::extra_properties( $item, $schema['items'], $path . '[' . $index . ']' ) );
+			}
+			return $found;
+		}
 		$properties = (array) ( $schema['properties'] ?? array() );
 		if ( ! is_array( $value ) || ! $properties ) {
 			return array();

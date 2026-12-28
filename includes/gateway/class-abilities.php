@@ -26,8 +26,9 @@ final class Abilities {
 
 	/**
 	 * A rejected input of a Leitvia ability names every required property it lacks, not only the first one the schema
-	 * check of core stops at, so an agent fixes a call (a section, an insert, a frame) in one round. Filter
-	 * wp_ability_validate_input; other results stay as they are.
+	 * check of core stops at, and where it sent a property the schema does not take, with the ones it takes, so an agent
+	 * fixes a call (a section, an insert, a frame) in one round. Filter wp_ability_validate_input; other results stay as
+	 * they are.
 	 *
 	 * @param true|\WP_Error $valid Result of the schema check.
 	 * @param mixed          $input Input.
@@ -36,16 +37,19 @@ final class Abilities {
 	 */
 	public static function all_missing( $valid, $input, $name ) {
 		$ability = is_wp_error( $valid ) && str_starts_with( (string) $name, 'leitvia' ) && function_exists( 'wp_get_ability' ) ? wp_get_ability( (string) $name ) : null;
-		$missing = $ability ? self::missing( $input, (array) $ability->get_input_schema(), 'input' ) : array();
-		if ( count( $missing ) < 2 ) {
+		if ( ! $ability ) {
 			return $valid;
 		}
-		return new \WP_Error(
-			'ability_invalid_input',
+		$missing = self::missing( $input, (array) $ability->get_input_schema(), 'input' );
+		$extra   = array_slice( Block_Edit::extra_properties( $input, (array) $ability->get_input_schema(), 'input' ), 0, 3 );
+		if ( count( $missing ) < 2 && ! $extra ) {
+			return $valid;
+		}
+		$message = count( $missing ) < 2
+			? $valid->get_error_message()
 			/* translators: 1: ability name, 2: list of properties such as input[sections][0][pattern] */
-			sprintf( __( 'Ability "%1$s" has invalid input. These required properties are missing: %2$s.', 'leitvia-studio' ), $name, implode( ', ', $missing ) ),
-			array( 'missing' => $missing )
-		);
+			: sprintf( __( 'Ability "%1$s" has invalid input. These required properties are missing: %2$s.', 'leitvia-studio' ), $name, implode( ', ', $missing ) );
+		return new \WP_Error( 'ability_invalid_input', implode( ' ', array_merge( array( $message ), $extra ) ), count( $missing ) < 2 ? $valid->get_error_data() : array( 'missing' => $missing ) );
 	}
 
 	/**
