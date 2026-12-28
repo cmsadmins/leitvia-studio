@@ -1,6 +1,6 @@
 # Leitvia agent handbook
 
-Generated from Leitvia Studio 1.3.83. Do not edit.
+Generated from Leitvia Studio 1.3.84. Do not edit.
 
 The 85 abilities of a WordPress site with Leitvia Studio. Read this file before the first call, with Leitvia Pro also [pro.md](links.md#pro).
 

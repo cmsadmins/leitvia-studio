@@ -332,10 +332,10 @@ final class Consent {
 
 	/**
 	 * Puts every iframe, video and audio element from another host outside a <template> behind the placeholder, as
-	 * filter_embed() does for core/embed, with the HTML API. A video or audio element counts as foreign when its src or
-	 * the src of one of its source elements is; core/video and core/audio with a file of another host so wait as well,
-	 * poster included. Runs on render_block_core/html and on the_content at priority 12 for blocks, classic content,
-	 * classic blocks and what autoembed made of a bare URL: after wpautop (10), which would break the markup of the
+	 * filter_embed() does for core/embed, with the HTML API. A video or audio element counts as foreign when its src,
+	 * its poster or the src of one of its source elements is, and then waits as a whole. Runs on render_block_core/html,
+	 * core/video and core/audio, so in templates as well, and on the_content at priority 12 for classic content, classic
+	 * blocks and what autoembed made of a bare URL: after wpautop (10), which would break the markup of the
 	 * placeholder. Elements of the own site and without src stay; a paragraph around nothing but the element (wpautop)
 	 * goes with it.
 	 *
@@ -372,8 +372,9 @@ final class Consent {
 			}
 			if ( in_array( $tag, array( 'VIDEO', 'AUDIO' ), true ) ) {
 				if ( ! $tags->is_tag_closer() ) {
-					$src   = $tags->get_attribute( 'src' );
-					$media = array( $tag, is_string( $src ) ? self::service_for( $src ) : '', is_string( $src ) ? $src : '', $tags->span()[0] );
+					$urls  = array_filter( array( $tags->get_attribute( 'src' ), $tags->get_attribute( 'poster' ) ), 'is_string' );
+					$src   = current( array_filter( $urls, static fn( string $url ): bool => '' !== self::service_for( $url ) ) );
+					$media = array( $tag, false === $src ? '' : self::service_for( $src ), (string) $src, $tags->span()[0] );
 				} elseif ( $media && $media[0] === $tag ) {
 					[ $start, $length ] = $tags->span();
 					if ( '' !== $media[1] ) {

@@ -201,6 +201,19 @@ class Test_Blocks extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A figure with a figcaption allows no role region: a comparison table with a source line renders without it and
+	 * keeps its name, one without a source line stays a region.
+	 */
+	public function test_comparison_table_with_source_is_no_region(): void {
+		$block = '<!-- wp:leitvia/comparison-table --><figure class="wp-block-leitvia-comparison-table" tabindex="0" role="region" aria-label="Plans"><table><caption>Plans</caption><tbody><tr><td>A</td></tr></tbody></table>%s</figure><!-- /wp:leitvia/comparison-table -->';
+		$html  = do_blocks( sprintf( $block, '<figcaption class="wp-block-leitvia-comparison-table__source">Source: Test</figcaption>' ) );
+		$this->assertStringNotContainsString( 'role=', $html );
+		$this->assertStringContainsString( 'tabindex="0"', $html );
+		$this->assertStringContainsString( 'aria-label="Plans"', $html );
+		$this->assertStringContainsString( 'role="region"', do_blocks( sprintf( $block, '' ) ) );
+	}
+
+	/**
 	 * A duplicated pricing block keeps the saved group name; each rendered block gets its own radio group anyway.
 	 */
 	public function test_duplicated_pricing_blocks_get_own_groups(): void {

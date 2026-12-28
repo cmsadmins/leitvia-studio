@@ -69,6 +69,12 @@
 		.wp-block-leitvia-marquee__viewport:focus-within .wp-block-leitvia-marquee__track {
 			animation-play-state: paused;
 		}
+
+		// Holding is not enough for the keyboard: the focused link may stand to the left of the band, where nothing can
+		// scroll. Only :focus-visible, so a click on a moving link does not lose its target.
+		.wp-block-leitvia-marquee__viewport:has(:focus-visible) .wp-block-leitvia-marquee__track {
+			animation: none;
+		}
 	}
 }
 
@@ -186,11 +192,12 @@
 		color: var(--leitvia-marquee-mark);
 	}
 
-	&.is-running .wp-block-leitvia-marquee__viewport {
+	// No fade while a link has the focus ring, which may stand at the edge.
+	&.is-running .wp-block-leitvia-marquee__viewport:not(:has(:focus-visible)) {
 		mask-image: linear-gradient(to right, transparent, #000 1.5em);
 	}
 
-	&.is-running .wp-block-leitvia-marquee__viewport:dir(rtl) {
+	&.is-running .wp-block-leitvia-marquee__viewport:not(:has(:focus-visible)):dir(rtl) {
 		mask-image: linear-gradient(to left, transparent, #000 1.5em);
 	}
 
@@ -225,7 +232,7 @@
 .wp-block-leitvia-marquee:has(> .wp-block-leitvia-marquee__viewport > .wp-block-leitvia-marquee__track > .wp-block-image) {
 	@include leitvia-marquee-symbol;
 
-	&.is-running .wp-block-leitvia-marquee__viewport {
+	&.is-running .wp-block-leitvia-marquee__viewport:not(:has(:focus-visible)) {
 		mask-image: linear-gradient(to right, transparent, #000 var(--wp--preset--spacing--m, 1.5rem), #000 calc(100% - var(--wp--preset--spacing--m, 1.5rem)), transparent);
 	}
 }

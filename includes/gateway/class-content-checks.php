@@ -264,8 +264,9 @@ final class Content_Checks {
 
 	/**
 	 * Check leitvia/alt-text: every image of an image, cover, media and text or gallery block has alt text that is not
-	 * the file name, or an empty alt marked as decorative with metadata.leitviaDecorative. Images in classic content
-	 * (freeform) count as decorative with role presentation or none, or aria-hidden true.
+	 * the file name, or an empty alt marked as decorative, see decorative(). Images in classic content (freeform) count
+	 * as decorative with role presentation or none, or aria-hidden true. An empty alt without the mark is a warning, and an
+	 * error where an agent writes an image block into content (unmarked()).
 	 *
 	 * @param string               $content Block markup.
 	 * @param array<string, mixed> $context Context.
@@ -281,7 +282,7 @@ final class Content_Checks {
 			if ( ! $classic && ! in_array( $block['blockName'], self::IMAGE_BLOCKS, true ) ) {
 				continue;
 			}
-			$decorative = true === ( $block['attrs']['metadata']['leitviaDecorative'] ?? null );
+			$decorative = self::decorative( $block );
 			$tags       = new \WP_HTML_Tag_Processor( self::html( $block ) );
 			while ( $tags->next_tag( array( 'tag_name' => 'img' ) ) ) {
 				$alt  = $tags->get_attribute( 'alt' );
@@ -292,7 +293,7 @@ final class Content_Checks {
 				} elseif ( '' === $alt || true === $alt ) {
 					$marked = $decorative || ( $classic && ( in_array( strtolower( trim( (string) $tags->get_attribute( 'role' ) ) ), array( 'presentation', 'none' ), true ) || 'true' === $tags->get_attribute( 'aria-hidden' ) ) );
 					if ( ! $marked ) {
-						$findings[] = self::finding( 'leitvia/alt-text', 'warning', $id, __( 'The image has an empty alt but is not marked as decorative.', 'leitvia-studio' ), $classic ? __( 'Describe what the image shows, or set role="presentation" if it only decorates.', 'leitvia-studio' ) : __( 'Describe what the image shows, or set metadata.leitviaDecorative to true if it only decorates.', 'leitvia-studio' ) );
+						$findings[] = self::finding( 'leitvia/alt-text', self::unmarked( $block, $context ), $id, __( 'The image has an empty alt but is not marked as decorative.', 'leitvia-studio' ), $classic ? __( 'Describe what the image shows, or set role="presentation" if it only decorates.', 'leitvia-studio' ) : __( 'Describe what the image shows, or set metadata.leitviaDecorative to true if it only decorates.', 'leitvia-studio' ) );
 					}
 				} elseif ( self::is_file_name( mb_strtolower( $alt ), $file ) ) {
 					$findings[] = self::finding( 'leitvia/alt-text', 'error', $id, __( 'The alt text is a file name.', 'leitvia-studio' ), __( 'Describe what the image shows in a short sentence.', 'leitvia-studio' ) );
@@ -300,6 +301,32 @@ final class Content_Checks {
 			}
 		}
 		return $findings;
+	}
+
+	/**
+	 * Whether an image block is marked decorative: metadata.leitviaDecorative, or the switch of the editor
+	 * (isDecorative of core/image since WordPress 7.1).
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 */
+	public static function decorative( array $block ): bool {
+		return true === ( $block['attrs']['metadata']['leitviaDecorative'] ?? null ) || true === ( $block['attrs']['isDecorative'] ?? null );
+	}
+
+	/**
+	 * Severity of an empty alt without the decorative mark: error for an image block an agent writes into content, which
+	 * knows whether the image says something and can mark it; warning in the audit, in templates, for an import and the
+	 * posts it brought, where old content comes with an empty alt, and for an alt a binding fills.
+	 *
+	 * @param array<string, mixed> $block   Parsed block.
+	 * @param array<string, mixed> $context Context.
+	 */
+	private static function unmarked( array $block, array $context ): string {
+		$post = (int) ( $context['post'] ?? 0 );
+		return 'core/image' === $block['blockName'] && Gateway::is_agent() && self::content_type( $context )
+			&& ! in_array( $context['ability'] ?? '', array( 'leitvia/audit-site', Abilities\Import::NAME ), true )
+			&& ( ! $post || '' === (string) get_post_meta( $post, Abilities\Import::SOURCE_META, true ) )
+			&& '' === Block_Edit::binding( $block, 'alt' ) ? 'error' : 'warning';
 	}
 
 	/**
@@ -1348,7 +1375,7 @@ final class Content_Checks {
 	/**
 	 * Check leitvia/content-tokens: Token_Lint per block (no hex, px, !important, digit presets or presets the theme does
 	 * not have). A raw px value gets its size in rem in the message: the check takes rem, for a width without a preset.
-	 * An unknown preset gets the roles of its type. In leitvia/audit-site raw px and hex values in older content, blocks
+	 * An unknown preset gets the roles of its type. In leitvia/audit-site raw px and color values in older content, blocks
 	 * of a post outside a section of a pattern (metadata.patternName), are a warning: they show as written and wait for
 	 * a revision; in patterns, Lab patterns included, and for every write they stay an error.
 	 *
@@ -1375,7 +1402,7 @@ final class Content_Checks {
 					/* translators: 1: preset reference without quotes, such as textColor:vivid-red, 2: comma-separated role slugs. */
 					$message = sprintf( __( 'The theme has no preset "%1$s", so it renders nothing. Use one of the roles: %2$s.', 'leitvia-studio' ), str_replace( '"', '', $lint['match'] ), Token_Lint::roles_for( $lint['match'] ) );
 				}
-				$severity   = $legacy && ! $pattern && in_array( $lint['rule'], array( 'no-px', 'no-hex' ), true ) ? 'warning' : 'error';
+				$severity   = $legacy && ! $pattern && in_array( $lint['rule'], array( 'no-px', 'no-hex', 'no-raw-color' ), true ) ? 'warning' : 'error';
 				$findings[] = self::finding( 'leitvia/content-tokens', $severity, $id, $message, 'no-unknown-preset' === $lint['rule'] ? __( 'Use the presets from leitvia/get-tokens; leitvia/fix-presets removes those of an earlier theme from whole posts.', 'leitvia-studio' ) : __( 'Use the presets from leitvia/get-tokens.', 'leitvia-studio' ) );
 			}
 		}
@@ -1383,11 +1410,14 @@ final class Content_Checks {
 	}
 
 	/**
-	 * Check leitvia/content-contrast: a block with textColor uses a pair of the contract with its ground, or the two
-	 * roles reach 4.5:1 in the active palette. The ground is its own backgroundColor, else that of the nearest block
-	 * around it; a block with the style Inverse (is-style-inverse) stands on the inverse background of the active styles.
-	 * On ink, accent and inverse bands the theme draws accent and ink-muted text in the band text color, so these two
-	 * count there only on a ground of their own.
+	 * Check leitvia/content-contrast: the text colors of a block (textColor, its link color and the marks in its text, see
+	 * text_colors()) use a pair of the contract with their ground, or the two roles reach 4.5:1 in the active palette.
+	 * Text on an image, a video or a gradient is not measured. The ground is its own backgroundColor, else that of the
+	 * nearest block around it; a block with the style Inverse (is-style-inverse) stands on the inverse background of the
+	 * active styles. On ink, accent and inverse bands the theme draws accent and ink-muted text in the band text color, so
+	 * these two count there only on a ground of their own, and on ink and inverse it mixes marks in a status role with it
+	 * (core--paragraph.css). A link color is a rule of core the theme leaves alone, so it counts there unless the text of
+	 * the block is redrawn, which takes its links along.
 	 *
 	 * @param string               $content Block markup.
 	 * @param array<string, mixed> $context Context.
@@ -1404,30 +1434,97 @@ final class Content_Checks {
 		}
 		$palette = null;
 		$soft    = null;
-		foreach ( self::grounds( parse_blocks( $content ), 'p:', null, false ) as [ $block, $id, $bg, $band ] ) {
-			$fg  = $block['attrs']['textColor'] ?? null;
-			$own = isset( $block['attrs']['backgroundColor'] );
-			if ( ! is_string( $fg ) || ! is_string( $bg ) || isset( $pairs[ $fg . '|' . $bg ] ) || ( $band && ! $own && in_array( $fg, array( 'accent', 'ink-muted' ), true ) ) ) {
-				continue;
-			}
-			$palette ??= (array) wp_get_global_settings( array( 'color', 'palette', 'theme' ) );
-			// accent-soft and on-accent-soft without a preset render as their fallback role (Block_Edit::SOFT_COLORS).
-			$soft ??= array_diff_key( array_intersect_key( array_column( (array) ( leitvia_studio_contract()->data()['optionalRoles']['color'] ?? array() ), 'fallback', 'slug' ), array_flip( Block_Edit::SOFT_COLORS ) ), array_flip( array_column( $palette, 'slug' ) ) );
-			$fg     = $soft[ $fg ] ?? $fg;
-			$bg     = $soft[ $bg ] ?? $bg;
-			if ( isset( $pairs[ $fg . '|' . $bg ] ) ) {
-				continue;
-			}
-			$pair = array(
-				'fg'  => $fg,
-				'bg'  => $bg,
-				'min' => 4.5,
-			);
-			foreach ( Contrast::findings( $palette, array( $pair ) ) as $failure ) {
-				$findings[] = self::finding( 'leitvia/content-contrast', $failure['severity'], $id, $failure['message'], __( 'Use a text and background pair from the contract (leitvia/get-contract).', 'leitvia-studio' ) );
+		foreach ( self::grounds( parse_blocks( $content ), 'p:', null, false ) as [ $block, $id, $ground, $band ] ) {
+			foreach ( self::text_colors( $block, $ground, $band ) as [ $fg, $bg, $redrawn ] ) {
+				if ( ! is_string( $bg ) || isset( $pairs[ $fg . '|' . $bg ] ) || in_array( $fg, $redrawn, true ) ) {
+					continue;
+				}
+				$palette ??= (array) wp_get_global_settings( array( 'color', 'palette', 'theme' ) );
+				// accent-soft and on-accent-soft without a preset render as their fallback role (Block_Edit::SOFT_COLORS).
+				$soft ??= array_diff_key( array_intersect_key( array_column( (array) ( leitvia_studio_contract()->data()['optionalRoles']['color'] ?? array() ), 'fallback', 'slug' ), array_flip( Block_Edit::SOFT_COLORS ) ), array_flip( array_column( $palette, 'slug' ) ) );
+				$fg     = $soft[ $fg ] ?? $fg;
+				$bg     = $soft[ $bg ] ?? $bg;
+				if ( isset( $pairs[ $fg . '|' . $bg ] ) ) {
+					continue;
+				}
+				$pair = array(
+					'fg'  => $fg,
+					'bg'  => $bg,
+					'min' => 4.5,
+				);
+				foreach ( Contrast::findings( $palette, array( $pair ) ) as $failure ) {
+					$findings[] = self::finding( 'leitvia/content-contrast', $failure['severity'], $id, $failure['message'], __( 'Use a text and background pair from the contract (leitvia/get-contract).', 'leitvia-studio' ) );
+				}
 			}
 		}
 		return $findings;
+	}
+
+	/**
+	 * Text colors of a block as color roles for contrast(), each with its ground and the roles the theme redraws there:
+	 * the textColor or the preset in style.color.text; the color of its links (style.elements.link), when it shows a link
+	 * (shows_link()) or renders on the server; and the colors of the marks in its own text. Presets that are no role of the contract render
+	 * nothing and are a finding of leitvia/content-tokens.
+	 *
+	 * @param array<string, mixed> $block  Parsed block.
+	 * @param string|null          $ground Background role the block stands on, its own included.
+	 * @param bool                 $band   Whether a dark band lies around the block.
+	 * @return list<array{0: string, 1: string|null, 2: list<string>}>
+	 */
+	private static function text_colors( array $block, ?string $ground, bool $band ): array {
+		$roles = leitvia_studio_contract()->preset_roles()['color'] ?? array();
+		$role  = static fn( $value ): string => is_string( $value ) && preg_match( '/^(?:var:preset\|color\||var\(--wp--preset--color--)([a-z0-9-]+)\)?$/', $value, $match ) && in_array( $match[1], $roles, true ) ? $match[1] : '';
+		$style = (array) ( $block['attrs']['style'] ?? array() );
+		$text  = $block['attrs']['textColor'] ?? null;
+		// Only the class of textColor is redrawn, not a preset in style.
+		$bands  = is_string( $text ) && $band && ! isset( $block['attrs']['backgroundColor'] ) ? array( 'accent', 'ink-muted' ) : array();
+		$text   = is_string( $text ) ? $text : $role( $style['color']['text'] ?? '' );
+		$link   = $role( $style['elements']['link']['color']['text'] ?? '' );
+		$html   = self::html( $block );
+		$colors = array( array( $text, $ground, $bands ) );
+		// The editor writes a link color beside each text color, mostly the same; without a link it colors nothing.
+		if ( '' !== $link && $link !== $text && ( '' === trim( $html ) || self::shows_link( $block ) ) ) {
+			$colors[] = array( $link, $ground, in_array( $text, $bands, true ) ? $bands : array() );
+		}
+		// A mark stands inside the block, so the block itself is its band as well.
+		$dark    = $band || in_array( $ground, array( 'ink', 'accent' ), true ) || in_array( 'is-style-inverse', explode( ' ', (string) ( $block['attrs']['className'] ?? '' ) ), true );
+		$redrawn = $dark ? array_merge( array( 'accent', 'ink-muted' ), 'accent' === $ground ? array() : Block_Edit::STATUS_COLORS ) : array();
+		$tags    = str_contains( $html, 'has-inline-color' ) ? new \WP_HTML_Tag_Processor( $html ) : null;
+		while ( $tags && $tags->next_tag( array( 'class_name' => 'has-inline-color' ) ) ) {
+			preg_match_all( '/(?<!\S)has-(?!inline-color)([a-z0-9-]+?)(-background)?-color(?!\S)/', (string) $tags->get_attribute( 'class' ), $found, PREG_SET_ORDER );
+			$mark = array(
+				'fg' => '',
+				'bg' => $ground,
+			);
+			foreach ( $found as $match ) {
+				if ( in_array( $match[1], $roles, true ) ) {
+					$mark[ isset( $match[2] ) ? 'bg' : 'fg' ] = $match[1];
+				}
+			}
+			$colors[] = array( $mark['fg'], $mark['bg'], $redrawn );
+		}
+		return array_values( array_filter( $colors, static fn( array $color ): bool => '' !== $color[0] ) );
+	}
+
+	/**
+	 * Whether a link in the block stands on its ground and takes its link color: one in its own text or in a block inside
+	 * without a ground or a link color of its own. Buttons have their own colors.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 */
+	private static function shows_link( array $block ): bool {
+		if ( preg_match( '/<a\s(?![^>]*wp-element-button)/', self::html( $block ) ) ) {
+			return true;
+		}
+		foreach ( (array) $block['innerBlocks'] as $inner ) {
+			$attrs = (array) $inner['attrs'];
+			$style = (array) ( $attrs['style'] ?? array() );
+			$own   = isset( $attrs['backgroundColor'] ) || isset( $attrs['gradient'] ) || isset( $style['color']['background'] ) || isset( $style['color']['gradient'] ) || isset( $style['elements']['link'] ) || 'core/cover' === $inner['blockName'] || str_contains( (string) ( $attrs['className'] ?? '' ), 'is-style-inverse' );
+			if ( ! $own && self::shows_link( $inner ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

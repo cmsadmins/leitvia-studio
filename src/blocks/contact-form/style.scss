@@ -38,6 +38,11 @@
 	textarea {
 		display: block;
 		resize: vertical;
+		// Grows with the message. rows (class-contact-form.php) has no effect then, so the least height is its six lines
+		// with padding and border.
+		field-sizing: content;
+		min-block-size: calc(6lh + 2 * var(--wp--preset--spacing--xs, 0.5rem) + 2px);
+		max-block-size: 60vh;
 	}
 
 	// The open list of a choice is drawn by the browser on its own ground, so its options keep the system colors

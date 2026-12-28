@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.83
+Stable tag: 1.3.84
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,15 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.84 =
+* New: leitvia/audit-site reads the rendered HTML of every published page and of header, footer and mega menu, whatever block, shortcode or plugin prints it: images without alt, links and buttons without a name, form fields without a label, and text in another language than the page names. The report of a site can show new findings after the update.
+* New: The map has buttons below it that move the view, so nobody has to drag it, and a background video of a cover has a pause button. When the page scrolls, the map goes under a sticky header.
+* Fix: Videos and audio from another site wait for the consent of the visitor in templates, header and footer too. A background video of a cover from YouTube, Vimeo or another site is left out, its color stays.
+* Fix: The checks and tools know the switch "Mark as decorative" of WordPress 7.1, and an image that gets an alt text loses that mark.
+* Change: Colors set as rgb(), hsl() or by name count as raw colors in the checks, as hex values do.
+* Fix: A link in the marquee reached with the keyboard stays in view, and screen readers hear the first image of the lightbox and the first results of the settings search.
+* Change: Message fields of forms grow with the text, and name fields turn off autocorrection.
+
 = 1.3.83 =
 * New: leitvia/get-page-outline with detail slots returns one line per block, and leitvia/list-content with fields compact only what finds a post: the short forms for changing texts.
 * New: A call with several block edits names up to ten failed edits at once in data.errors, and a call with a property a tool does not take names the ones it takes.
@@ -324,10 +333,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * Fix: An image edit with the same image keeps its file, and an author without an account no longer links to the archive of the user who wrote the post.
 * Fix: On phones the button of the product comparison no longer covers the row above, and From and To of a number filter stay in one row.
 * Fix: The summary of form errors starts at the left edge of the form.
-
-= 1.3.79 =
-* New: The dry run of leitvia/import-post runs every check of the real import, so an empty report means the import goes through.
-* New: leitvia/audit-site reports a theme other than Leitvia, sample content of WordPress, pages rendered past the theme and own form handlers; links to posts not imported yet wait for the import, and links as /?p= become permalinks.
-* New: Calls for many posts at once: leitvia/update-seo with items, leitvia/repair-links for the whole site, and leitvia/get-page-outline with the whole markup of a post.
-* New: leitvia/set-organization sets the news schema and the news categories, so a blog needs no schema type per post.
-* Fix: Next to Rank Math the types without their own schema keep WebSite, WebPage and Organization, and replace_text without a replacement closes the gap in lists.

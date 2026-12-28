@@ -47,7 +47,7 @@ Sort the findings by area. `check` holds the name of the check with the prefix `
 | `button-color` | buttons with fixed colors | `leitvia/fix-button-colors` (many posts, one package), `leitvia/update-block` (one button) |
 | `cover-color` | covers with a fixed overlay color | `leitvia/fix-cover-colors` (many posts, one package, contrast of the texts checked), `leitvia/update-block` with `overlayColor` (one cover) |
 | teasers without a call to action (query loops of cards without `core/read-more`; lists of titles stay) | post teasers | `leitvia/add-read-more` (many posts, one package; `block` per item for one loop), `insert` of `leitvia/update-block` (one loop) |
-| `headings`, `page-structure`, `motion` | structure, motion | skill `leitvia-a11y` |
+| `headings`, `page-structure`, `motion`, `image-alt`, `link-name`, `button-name`, `field-label`, `page-language` | structure, motion, names in the rendered HTML, language | skill `leitvia-a11y` |
 | `content-tokens`, `token-drift`, `content-contrast` | design | skill `leitvia-design` or a person |
 | `composition` | page composition | skill `leitvia-page` |
 | `query-context` | query filter or Load more without a working query | `leitvia/update-block` on the `core/query` block (own `queryId`, `inherit` false) |

@@ -296,11 +296,12 @@ final class Contact_Form {
 				$preset  = preg_match( '/^[a-z][a-z0-9_-]{0,39}$/', $param ) ? sprintf( ' data-preset="%s"', esc_attr( $param ) ) : '';
 				$control = sprintf( '<select%s%s>%s</select>', str_replace( ' maxlength="' . self::MAX['topic'] . '"', '', $attrs ), $preset, $options );
 			} else {
-				// Type and autocomplete: email and tel for their fields, the name field is text with autocomplete name.
+				// Type and autocomplete: email and tel for their fields, the name field is text with autocomplete name and
+				// without the correction of phones, which turns names into words.
 				$auto    = 'phone' === $name ? 'tel' : $name;
 				$control = 'message' === $name
 					? sprintf( '<textarea rows="6"%s>%s</textarea>', $attrs, self::no_shortcode( esc_textarea( $value ) ) )
-					: sprintf( '<input type="%s" autocomplete="%s" value="%s"%s>', 'name' === $name ? 'text' : $auto, $auto, self::no_shortcode( esc_attr( $value ) ), $attrs );
+					: sprintf( '<input type="%s" autocomplete="%s"%s value="%s"%s>', 'name' === $name ? 'text' : $auto, $auto, 'name' === $name ? ' autocorrect="off"' : '', self::no_shortcode( esc_attr( $value ) ), $attrs );
 			}
 			$html .= sprintf(
 				'<div class="wp-block-leitvia-contact-form__field"><label for="%1$s">%2$s</label>%3$s%4$s</div>',

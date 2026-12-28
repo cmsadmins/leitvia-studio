@@ -36,7 +36,7 @@ ob_start();
 			<div class="wp-block-group">
 				<!-- wp:group {"className":"leitvia-mega-menu-media","style":{"spacing":{"blockGap":"var:preset|spacing|s"}},"backgroundColor":"accent-soft","layout":{"type":"flex","flexWrap":"nowrap"}} -->
 				<div class="wp-block-group leitvia-mega-menu-media has-accent-soft-background-color has-background">
-					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none"} -->
+					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none","metadata":{"leitviaDecorative":true}} -->
 					<figure class="wp-block-image size-thumbnail"><img src="<?php echo esc_url( plugins_url( 'assets/images/landscape.webp', LEITVIA_STUDIO_FILE ) ); ?>" alt="" style="aspect-ratio:1;object-fit:cover"/></figure>
 					<!-- /wp:image -->
 					<!-- wp:group {"style":{"spacing":{"blockGap":"0"}},"layout":{"type":"flex","orientation":"vertical"}} -->
@@ -53,7 +53,7 @@ ob_start();
 				<!-- /wp:group -->
 				<!-- wp:group {"className":"leitvia-mega-menu-media","style":{"spacing":{"blockGap":"var:preset|spacing|s"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
 				<div class="wp-block-group leitvia-mega-menu-media">
-					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none"} -->
+					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none","metadata":{"leitviaDecorative":true}} -->
 					<figure class="wp-block-image size-thumbnail"><img src="<?php echo esc_url( plugins_url( 'assets/images/landscape.webp', LEITVIA_STUDIO_FILE ) ); ?>" alt="" style="aspect-ratio:1;object-fit:cover"/></figure>
 					<!-- /wp:image -->
 					<!-- wp:group {"style":{"spacing":{"blockGap":"0"}},"layout":{"type":"flex","orientation":"vertical"}} -->
@@ -70,7 +70,7 @@ ob_start();
 				<!-- /wp:group -->
 				<!-- wp:group {"className":"leitvia-mega-menu-media","style":{"spacing":{"blockGap":"var:preset|spacing|s"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
 				<div class="wp-block-group leitvia-mega-menu-media">
-					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none"} -->
+					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none","metadata":{"leitviaDecorative":true}} -->
 					<figure class="wp-block-image size-thumbnail"><img src="<?php echo esc_url( plugins_url( 'assets/images/landscape.webp', LEITVIA_STUDIO_FILE ) ); ?>" alt="" style="aspect-ratio:1;object-fit:cover"/></figure>
 					<!-- /wp:image -->
 					<!-- wp:group {"style":{"spacing":{"blockGap":"0"}},"layout":{"type":"flex","orientation":"vertical"}} -->
@@ -87,7 +87,7 @@ ob_start();
 				<!-- /wp:group -->
 				<!-- wp:group {"className":"leitvia-mega-menu-media","style":{"spacing":{"blockGap":"var:preset|spacing|s"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
 				<div class="wp-block-group leitvia-mega-menu-media">
-					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none"} -->
+					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none","metadata":{"leitviaDecorative":true}} -->
 					<figure class="wp-block-image size-thumbnail"><img src="<?php echo esc_url( plugins_url( 'assets/images/landscape.webp', LEITVIA_STUDIO_FILE ) ); ?>" alt="" style="aspect-ratio:1;object-fit:cover"/></figure>
 					<!-- /wp:image -->
 					<!-- wp:group {"style":{"spacing":{"blockGap":"0"}},"layout":{"type":"flex","orientation":"vertical"}} -->
@@ -104,7 +104,7 @@ ob_start();
 				<!-- /wp:group -->
 				<!-- wp:group {"className":"leitvia-mega-menu-media","style":{"spacing":{"blockGap":"var:preset|spacing|s"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
 				<div class="wp-block-group leitvia-mega-menu-media">
-					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none"} -->
+					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none","metadata":{"leitviaDecorative":true}} -->
 					<figure class="wp-block-image size-thumbnail"><img src="<?php echo esc_url( plugins_url( 'assets/images/landscape.webp', LEITVIA_STUDIO_FILE ) ); ?>" alt="" style="aspect-ratio:1;object-fit:cover"/></figure>
 					<!-- /wp:image -->
 					<!-- wp:group {"style":{"spacing":{"blockGap":"0"}},"layout":{"type":"flex","orientation":"vertical"}} -->
@@ -121,7 +121,7 @@ ob_start();
 				<!-- /wp:group -->
 				<!-- wp:group {"className":"leitvia-mega-menu-media","style":{"spacing":{"blockGap":"var:preset|spacing|s"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
 				<div class="wp-block-group leitvia-mega-menu-media">
-					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none"} -->
+					<!-- wp:image {"aspectRatio":"1","scale":"cover","sizeSlug":"thumbnail","linkDestination":"none","metadata":{"leitviaDecorative":true}} -->
 					<figure class="wp-block-image size-thumbnail"><img src="<?php echo esc_url( plugins_url( 'assets/images/landscape.webp', LEITVIA_STUDIO_FILE ) ); ?>" alt="" style="aspect-ratio:1;object-fit:cover"/></figure>
 					<!-- /wp:image -->
 					<!-- wp:group {"style":{"spacing":{"blockGap":"0"}},"layout":{"type":"flex","orientation":"vertical"}} -->

@@ -1275,10 +1275,11 @@ final class Maintain {
 			'target' => $target,
 			'record' => true,
 			'change' => static function ( array $state ) use ( $src, $alt, $own, $target ) {
+				$shows = static fn( \WP_HTML_Tag_Processor $tags ): bool => $own( (string) $tags->get_attribute( 'src' ) ) === $own( $src );
 				$tags  = new \WP_HTML_Tag_Processor( (string) $state['post_content'] );
 				$found = 0;
 				while ( $tags->next_tag( array( 'tag_name' => 'img' ) ) ) {
-					if ( $own( (string) $tags->get_attribute( 'src' ) ) === $own( $src ) ) {
+					if ( $shows( $tags ) ) {
 						$tags->set_attribute( 'alt', $alt );
 						++$found;
 					}
@@ -1286,7 +1287,24 @@ final class Maintain {
 				if ( ! $found ) {
 					return Rejection::make( 'leitvia_invalid_input', __( 'No image of the post has this address. Read the post for the src as it stands in the content.', 'leitvia-studio' ), 422, 'nothing_to_fix', $target, 'leitvia/get-page-outline', 'never' );
 				}
-				return array( 'post_content' => $tags->get_updated_html() ) + $state;
+				// An image block marked decorative loses the mark, or its image stays silent with the new text.
+				$content = $tags->get_updated_html();
+				$walk    = static function ( array $blocks ) use ( &$walk, $shows ): array {
+					foreach ( $blocks as &$block ) {
+						$block['innerBlocks'] = $walk( (array) $block['innerBlocks'] );
+						if ( 'core/image' === $block['blockName'] && Content_Checks::decorative( $block ) ) {
+							$html = (string) $block['innerContent'][0];
+							$tags = new \WP_HTML_Tag_Processor( $html );
+							if ( $tags->next_tag( array( 'tag_name' => 'img' ) ) && $shows( $tags ) ) {
+								[ $block, $html ]         = Block_Edit::described( $block, $html );
+								$block['innerContent'][0] = $html;
+							}
+						}
+					}
+					return $blocks;
+				};
+				$content = str_contains( $content, 'ecorative":true' ) ? serialize_blocks( $walk( parse_blocks( $content ) ) ) : $content;
+				return array( 'post_content' => $content ) + $state;
 			},
 		);
 	}

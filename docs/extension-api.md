@@ -378,7 +378,7 @@ registerLabPanel( 'my-addon/notes', NotesPanel );
 
 ## Bars fixed to the bottom
 
-Elements of Studio fixed to the bottom edge, such as the chapter button of the table of contents (`display: companion`), keep the distance `--leitvia-bottom-offset` (default `0px`) from it. An add-on that fixes its own bar to the bottom sets the variable on `html` to the height of its bar while the bar shows, for example `html:has(.my-addon-bar.is-visible) { --leitvia-bottom-offset: 4rem; }`.
+Elements of Studio fixed to the bottom edge, such as the chapter button of the table of contents (`display: companion`), keep the distance `--leitvia-bottom-offset` (default `0px`) from it. An add-on that fixes its own bar to the bottom sets the variable on `html` to the height of its bar while the bar shows, for example `html:has(.my-addon-bar.is-visible) { --leitvia-bottom-offset: 4rem; }`. The action bar of the theme (pattern `leitvia/cta-action-bar`, below 48rem) sets the variable too and names its own height in `--leitvia-action-bar`: put your bar above it with `bottom: var(--leitvia-action-bar, 0px)` and add that height to your value.
 
 ## Icons
 

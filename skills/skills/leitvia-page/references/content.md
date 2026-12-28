@@ -61,4 +61,5 @@ Read it before you write the edits of step 4.
 - The video block of all three is empty: fill it with a `video` edit, `{"video": {"id": <attachment>, "poster": <image ID>}, "caption": "..."}`, in compose-page or `leitvia/update-block`. It sets `src`, poster, `controls` and `preload` `none`. Never `autoplay` or `loop`. Exception: a silent real product loop up to 60 s may take `className` `is-style-loop` (muted loop with pause button, no autoplay with reduced motion), transcript as usual.
 - Another video in the same place: the same `video` edit with the new ID; set `tracks` anew when the words changed. A new cut of the same video: `replace` in `leitvia/add-media`.
 - A video without speech still needs its content as text (WCAG 1.2.1) in caption and transcript.
+- A cover with a background video gets a pause button by itself. The video must be in the media library: one of another host is left out, and the cover shows its color.
 - Wider than the text: `align` `wide` or `full` on the `core/video` with `leitvia/update-block`, `null` back to the text width. Also on any block whose `supports.align` has it.

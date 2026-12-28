@@ -4807,7 +4807,8 @@ final class Block_Edit {
 
 	/**
 	 * Block and its own markup with a new image from the media library: attachment ID, URL, alt text and the class
-	 * wp-image-<ID> as the editor saves them; metadata.leitviaDecorative marks an image with empty alt on purpose.
+	 * wp-image-<ID> as the editor saves them; metadata.leitviaDecorative marks an image with empty alt on purpose. An alt
+	 * text takes the decorative mark of the editor away, see described().
 	 *
 	 * @param array<string, mixed> $block  Parsed block.
 	 * @param string               $html   Own markup before the inner blocks.
@@ -4858,6 +4859,27 @@ final class Block_Edit {
 		unset( $attrs['metadata'] );
 		$attrs         += $meta ? array( 'metadata' => $meta ) : array();
 		$block['attrs'] = $attrs;
+		return $decorative ? array( $block, $tags->get_updated_html() ) : self::described( $block, $tags->get_updated_html() );
+	}
+
+	/**
+	 * An image block and its own markup without the marks of a decorative image, for one that has an alt text now:
+	 * metadata.leitviaDecorative, and isDecorative of the editor with the role none it saves on the img, which would
+	 * keep the image from screen readers whatever the alt text says.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 * @param string               $html  Own markup of the block or its part before the inner blocks.
+	 * @return array{0: array<string, mixed>, 1: string}
+	 */
+	public static function described( array $block, string $html ): array {
+		unset( $block['attrs']['isDecorative'], $block['attrs']['metadata']['leitviaDecorative'] );
+		if ( array() === ( $block['attrs']['metadata'] ?? null ) ) {
+			unset( $block['attrs']['metadata'] );
+		}
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		if ( $tags->next_tag( array( 'tag_name' => 'img' ) ) && in_array( $tags->get_attribute( 'role' ), array( 'none', 'presentation' ), true ) ) {
+			$tags->remove_attribute( 'role' );
+		}
 		return array( $block, $tags->get_updated_html() );
 	}
 

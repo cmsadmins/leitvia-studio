@@ -28,7 +28,21 @@ final class Token_Lint {
 		'no-px'           => '/\b\d+(?:\.\d+)?px\b/',
 		'no-important'    => '/!\s*important/i',
 		'no-digit-preset' => '/--wp--preset--[a-z-]+--\d+-?[a-z]/i',
+		// Not a color derived from a role (oklch(from var(…)), nor the fully transparent one the editor writes on a mark.
+		'no-raw-color'    => '/\b(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab)\((?!\s*from\s+(?:var|color-mix)\()(?!(?:[^(),]*,){3}\s*0(?:\.0+)?%?\s*\)|[^()\/]*\/\s*0(?:\.0+)?%?\s*\))[^()"]*\)?/i',
 	);
+
+	/**
+	 * Where a plain word is a color: style.color and style.border of block attributes, style attributes and style
+	 * elements. Same expression as COLOR_SCOPE in lint-rules.mjs.
+	 */
+	private const COLOR_SCOPE = '/"(?:color|border)":\{[^{}]*\}|\sstyle=(?:"[^"]*"|\'[^\']*\')|<style\b[^>]*>[\s\S]*?<\/style>/i';
+
+	/**
+	 * A color by its name there, such as lightgray or white; reported as no-raw-color. Same expression as COLOR_NAME in
+	 * lint-rules.mjs.
+	 */
+	private const COLOR_NAME = '/(?:"(?:text|background|color)":"|(?<![\w-])(?:color|background(?=\s*:\s*[a-z]+\s*[;"\'}])|(?:background|outline|border(?:-(?:top|right|bottom|left))?)-color|fill|stroke)\s*:\s*)(?!(?:transparent|currentcolor|inherit|initial|unset|revert|none|var)\b)([a-z]{3,})(?![\w(:-])/i';
 
 	/**
 	 * Readable text and addresses are no style context: text nodes, the values of alt, title, aria-label and placeholder,
@@ -71,6 +85,16 @@ final class Token_Lint {
 				$findings[] = array(
 					'rule'  => $rule,
 					'match' => $match,
+				);
+			}
+		}
+		preg_match_all( self::COLOR_SCOPE, $content, $scopes );
+		foreach ( $scopes[0] as $scope ) {
+			preg_match_all( self::COLOR_NAME, $scope, $names );
+			foreach ( $names[1] as $name ) {
+				$findings[] = array(
+					'rule'  => 'no-raw-color',
+					'match' => $name,
 				);
 			}
 		}

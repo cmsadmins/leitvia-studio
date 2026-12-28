@@ -44,6 +44,8 @@ Each page loads once with reduced motion, scrolls through once (lazy images, emb
 | `words`, `links` | | With an old page: words (with how many are missing) and link destinations of the old page that the new one lacks. Text of closed details blocks and hidden tab panels (product tabs) counts on both pages, and so do all parts of a post split into parts (the links of its page numbers). A link of the old page to an address of the old site that redirects counts by its destination. `old` when the old page or one of its parts did not answer 200 or not at all; the new page is still checked. |
 | `parts` | | A part of the new page (post split into parts) that did not load; its text is not in the comparison. |
 
+`byHand` of a page, beside `findings`, lists text whose contrast axe could not measure (`color-contrast` as incomplete, mostly text on a photo or a gradient): one line per text with the width and its selector. It is no finding and does not change the exit code: look at each place and measure the text against the brightest and the darkest spot behind it (4.5:1, large text 3:1). A text that misses it needs another image or a pattern with the text beside the image. What you did not measure goes into the report as a test for a person.
+
 Why 1920: some faults show only on wide screens, for example a block with full width inside a column that takes the padding of the window and squeezes its text. At 1440 they are hard to see.
 
 ## What to do with a finding

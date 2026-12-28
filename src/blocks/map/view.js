@@ -12,8 +12,9 @@ async function draw( canvas ) {
 		/* webpackChunkName: "blocks/map/leaflet" */ './leaflet'
 	);
 	const [ lat, lng, zoom ] = JSON.parse( canvas.dataset.view );
-	// Translated labels of the zoom buttons and the close button of a popup (Map::render()), English without them.
-	const [ zoomIn, zoomOut, close ] = JSON.parse(
+	// Translated labels of the zoom buttons, the close button of a popup and the buttons that move the view
+	// (Map::render()), English without them.
+	const [ zoomIn, zoomOut, close, ...moves ] = JSON.parse(
 		canvas.dataset.labels || '[]'
 	);
 	// The attribution stands below the map, as a line of text, not as a control in its corner: there markers that
@@ -33,8 +34,31 @@ async function draw( canvas ) {
 	// The attribution is the fixed markup of Map::render(), as Leaflet would insert it.
 	canvas.insertAdjacentHTML(
 		'afterend',
-		`<p class="wp-block-leitvia-map__attribution">${ canvas.dataset.attribution }</p>`
+		`<div class="wp-block-leitvia-map__foot"><p class="wp-block-leitvia-map__attribution">${ canvas.dataset.attribution }</p><div class="wp-block-leitvia-map__pan"></div></div>`
 	);
+	// Four buttons move the view by half its size, so nobody has to drag (WCAG 2.5.7). They stand below the map for the
+	// same reason as the attribution.
+	const pan = canvas.nextElementSibling.lastElementChild;
+	[
+		[ '\u2190', 'Move the view left', -0.5, 0 ],
+		[ '\u2191', 'Move the view up', 0, -0.5 ],
+		[ '\u2193', 'Move the view down', 0, 0.5 ],
+		[ '\u2192', 'Move the view right', 0.5, 0 ],
+	].forEach( ( [ arrow, label, x, y ], i ) => {
+		const button = document.createElement( 'button' );
+		button.type = 'button';
+		button.textContent = arrow;
+		button.title = moves[ i ] || label;
+		button.setAttribute( 'aria-label', button.title );
+		button.addEventListener( 'click', () =>
+			map.panBy( map.getSize().scaleBy( L.point( x, y ) ), {
+				animate: ! window.matchMedia(
+					'(prefers-reduced-motion: reduce)'
+				).matches,
+			} )
+		);
+		pan.append( button );
+	} );
 	const places = JSON.parse( canvas.dataset.markers );
 	const markers = [];
 	for ( const place of places ) {

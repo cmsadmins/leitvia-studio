@@ -622,16 +622,13 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Text colors as rgba(), rgb(), hsl() and preset variables in a block style pass the pipeline unchanged; other
-	 * parentheses in a style stay refused, and the color filter is gone after the check.
+	 * Text colors as rgba(), rgb(), hsl() or by name are refused like hex values, preset variables pass. Content that has
+	 * such colors already keeps them unchanged when a write adds something else; other parentheses in a style stay refused,
+	 * and the color filter is gone after the check.
 	 */
 	public function test_create_with_css_colors(): void {
-		$content = '';
-		$colors  = array( 'rgba(0, 0, 0, 0.87)', 'rgb(17 17 17)', 'hsl(0 0% 10%)', 'var(--wp--preset--color--contrast)' );
-		foreach ( $colors as $color ) {
-			$content .= '<!-- wp:paragraph {"style":{"color":{"text":"' . $color . '"}}} --><p class="has-text-color" style="color:' . $color . '">Muted text</p><!-- /wp:paragraph -->';
-		}
-		$result = self::call(
+		$block  = static fn( string $color ): string => '<!-- wp:paragraph {"style":{"color":{"text":"' . $color . '"}}} --><p class="has-text-color" style="color:' . $color . '">Muted text</p><!-- /wp:paragraph -->';
+		$create = static fn( string $content ) => self::call(
 			'leitvia/create-content',
 			array(
 				'post_type' => 'post',
@@ -640,11 +637,32 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 				'status'    => 'publish',
 			)
 		);
-		$this->assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
-		// The pipeline adds a leitviaId to each block; the styles stay as written, a core preset alias becomes its role.
-		$saved = get_post( $result['target']['post'] )->post_content;
+		$colors = array( 'rgba(0, 0, 0, 0.87)', 'rgb(17 17 17)', 'hsl(0 0% 10%)', 'tomato' );
 		foreach ( $colors as $color ) {
-			$this->assertStringContainsString( 'style="color:' . str_replace( '--contrast)', '--ink)', $color ) . '"', $saved );
+			$data = $this->assert_rejected( 'leitvia_check_failed', $create( $block( $color ) ) );
+			$this->assertContains( 'leitvia/content-tokens', array_column( $data['findings'], 'check' ), $color );
+		}
+		$result = $create( $block( 'var(--wp--preset--color--contrast)' ) );
+		$this->assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		$this->assertStringContainsString( 'style="color:var(--wp--preset--color--ink)"', get_post( $result['target']['post'] )->post_content, 'a core preset alias becomes its role' );
+
+		$old = implode( '', array_map( $block, $colors ) );
+		// Saved by a person who may write any HTML: KSES would take rgb() out of the style attribute.
+		kses_remove_filters();
+		$post = self::factory()->post->create( array( 'post_content' => $old ) );
+		kses_init();
+		$result = self::call(
+			'leitvia/update-content',
+			array(
+				'post'      => $post,
+				'base_hash' => Hashes::document( $post ),
+				'content'   => $old . '<!-- wp:paragraph --><p>One more line.</p><!-- /wp:paragraph -->',
+			)
+		);
+		$this->assertIsArray( $result, $result instanceof WP_Error ? $result->get_error_message() : '' );
+		$saved = get_post( $post )->post_content;
+		foreach ( $colors as $color ) {
+			$this->assertStringContainsString( 'style="color:' . $color . '"', $saved );
 		}
 		$this->assertFalse( has_filter( 'safecss_filter_attr_allow_css' ) );
 		$this->assert_rejected(

@@ -16,6 +16,8 @@ $heights: (
 }
 
 .wp-block-leitvia-map__canvas {
+	// Leaflet stacks its layers up to 1000: they stay inside the map instead of covering a sticky header.
+	isolation: isolate;
 	inline-size: 100%;
 	border: 1px solid var(--wp--preset--color--stroke, currentcolor);
 
@@ -25,9 +27,45 @@ $heights: (
 	}
 }
 
+.wp-block-leitvia-map__foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--wp--preset--spacing--xxs, 0.25rem);
+	margin-block-start: var(--wp--preset--spacing--xxs, 0.25rem);
+}
+
 .wp-block-leitvia-map__attribution {
-	margin-block: var(--wp--preset--spacing--xxs, 0.25rem) 0;
+	margin-block: 0;
 	font-size: var(--wp--preset--font-size--meta, 0.875rem);
+}
+
+// The arrows stand as on a compass, also in right-to-left text, in the color of the band the map stands on.
+.wp-block-leitvia-map__pan {
+	display: flex;
+	direction: ltr;
+
+	button {
+		inline-size: 2.25rem;
+		block-size: 2.25rem;
+		padding: 0;
+		border: 1px solid currentcolor;
+		background: transparent;
+		color: inherit;
+		font: 700 1.125rem/1 sans-serif;
+		cursor: pointer;
+
+		& + button {
+			margin-inline-start: -1px;
+		}
+
+		// Inside the button: the neighbours would cover a ring around it.
+		&:focus-visible {
+			outline: 0.125rem solid currentcolor;
+			outline-offset: -0.25rem;
+		}
+	}
 }
 
 .wp-block-leitvia-map__marker {

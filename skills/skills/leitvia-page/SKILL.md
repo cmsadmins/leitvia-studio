@@ -77,7 +77,7 @@ A post or an entry of a post type of the content model is no page: `leitvia/comp
 ## Verification
 
 - `leitvia/check-composition` with `post`: the score matches the outline. `leitvia/get-page-outline` only when status, template or sections are in doubt.
-- `leitvia/audit-site` for published pages: pass the ID before the page as `after` and `limit: 1`, or page through with `next`. The page needs no findings.
+- `leitvia/audit-site` for published pages: pass the ID before the page as `after` and `limit: 1`, or page through with `next`. The page needs no findings: solve every `leitvia/alt-text` too, also a warning (write the alt, or `decorative` on an image without meaning).
 - When the page is live, run the [page check](../leitvia-a11y/references/page-check.md) on its URL: 1920 to 320 px, axe, other hosts.
 - Before a site goes to a person, the skill `leitvia-audit` checks every block, every page and the site as a whole.
 

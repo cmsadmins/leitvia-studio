@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 
 $leitvia_studio_tiles = array(
 	array( '2x2', __( 'One system for every page', 'leitvia-studio' ), __( 'Type, color and space come from one set of tokens, so a new page looks right before anyone adjusts it. Change a token once and every page follows.', 'leitvia-studio' ), array( __( 'Colors checked for contrast in pairs', 'leitvia-studio' ), __( 'Type sizes that scale with the screen', 'leitvia-studio' ), __( 'Spacing in steps, never random values', 'leitvia-studio' ) ) ),
-	array( '2x1', __( 'Accessible from the start', 'leitvia-studio' ), __( 'Every pattern works with a keyboard and a screen reader and keeps its contrast in every style.', 'leitvia-studio' ) ),
+	array( '2x1', __( 'Works with the keyboard', 'leitvia-studio' ), __( 'Menus, forms and sliders need no mouse, and the text stays readable in every style.', 'leitvia-studio' ) ),
 	array( '1x1', __( 'Fast on slow phones', 'leitvia-studio' ), __( 'No theme scripts and small styles per block.', 'leitvia-studio' ) ),
 	array( '1x1', __( 'Private by default', 'leitvia-studio' ), __( 'Nothing loads from other hosts without consent.', 'leitvia-studio' ) ),
 	array( '2x1', __( 'Content stays yours', 'leitvia-studio' ), __( 'Blocks save plain HTML. Switch the plugin off and every text, image and link is still there.', 'leitvia-studio' ) ),

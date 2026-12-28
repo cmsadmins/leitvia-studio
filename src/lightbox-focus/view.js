@@ -29,7 +29,8 @@ document.addEventListener(
 // is that figure's figcaption; in a gallery the container of the image carries its position (number() in
 // class-lightbox-focus.php). Core swaps the image in place for previous and next, so the source is found again by the
 // address of the shown image. A line in the overlay with role="status" speaks the change; without a caption or
-// position it stays empty and hidden.
+// position it stays empty. Screen readers announce only what changes in a region they already know, and core hides the
+// closed overlay from them: so the text comes a moment after the overlay opened, and closing empties the line.
 const INFO = 'leitvia-lightbox-info';
 
 function sourceOf( overlay ) {
@@ -46,6 +47,8 @@ function sourceOf( overlay ) {
 	);
 }
 
+let timer;
+
 function describe( overlay ) {
 	let info = overlay.querySelector( `.${ INFO }` );
 	if ( ! info ) {
@@ -54,19 +57,29 @@ function describe( overlay ) {
 		info.setAttribute( 'role', 'status' );
 		overlay.append( info );
 	}
-	const source = sourceOf( overlay );
-	const caption = (
-		source?.closest( 'figure' )?.querySelector( 'figcaption' )
-			?.textContent ?? ''
-	).trim();
-	const position = source?.dataset?.leitviaCounter;
-	info.textContent = [ position, caption ].filter( Boolean ).join( ', ' );
-	info.hidden = ! info.textContent;
+	clearTimeout( timer );
+	if ( ! overlay.classList.contains( 'active' ) ) {
+		info.textContent = '';
+		return;
+	}
+	timer = setTimeout( () => {
+		const source = sourceOf( overlay );
+		const caption = (
+			source?.closest( 'figure' )?.querySelector( 'figcaption' )
+				?.textContent ?? ''
+		).trim();
+		const position = source?.dataset?.leitviaCounter;
+		const text = [ position, caption ].filter( Boolean ).join( ', ' );
+		// The same text again would be spoken again.
+		if ( info.textContent !== text ) {
+			info.textContent = text;
+		}
+	}, 100 );
 }
 
 new window.MutationObserver( ( records ) => {
 	for ( const { target } of records ) {
-		const overlay = target.closest?.( '.wp-lightbox-overlay.active' );
+		const overlay = target.closest?.( '.wp-lightbox-overlay' );
 		if ( overlay ) {
 			describe( overlay );
 		}

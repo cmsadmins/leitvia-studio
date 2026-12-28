@@ -1,6 +1,7 @@
 /*
  * Video loop (class-video-loop.php): the pause button sits in the top end corner of the video, in the colours of
- * the page so it keeps its contrast on any frame of the film.
+ * the page so it keeps its contrast on any frame of the film. On a cover it sits in the bottom end corner, clear of a
+ * header that overlays the cover, above overlay and content; the cover keeps a strip free for it.
  */
 .wp-block-video.is-style-loop {
 	position: relative;
@@ -21,6 +22,13 @@
 	font: inherit;
 	font-size: var(--wp--preset--font-size--meta, 0.875rem);
 	cursor: pointer;
+}
+.wp-block-cover:has(> .leitvia-video-loop__toggle) {
+	padding-block-end: calc(2.75rem + 2 * var(--wp--preset--spacing--xs, 0.5rem));
+}
+.wp-block-cover > .leitvia-video-loop__toggle {
+	inset-block: auto var(--wp--preset--spacing--xs, 0.5rem);
+	z-index: 2;
 }
 .leitvia-video-loop__toggle[hidden] {
 	display: none;

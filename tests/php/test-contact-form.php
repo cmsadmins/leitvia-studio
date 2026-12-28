@@ -113,6 +113,8 @@ class Test_Contact_Form extends WP_UnitTestCase {
 		}
 		$this->assertSame( 3, substr_count( $html, ' required data-error' ) );
 		$this->assertStringContainsString( 'autocomplete="email"', $html );
+		$this->assertStringContainsString( '<input type="text" autocomplete="name" autocorrect="off" ', $html );
+		$this->assertSame( 1, substr_count( $html, 'autocorrect' ), 'only the name' );
 		$this->assertStringContainsString( 'wp-block-leitvia-form-errors__summary', $html );
 		$this->assertStringNotContainsString( 'owner@example.com', $html );
 		$this->assertStringNotContainsString( 'Secret subject', $html );

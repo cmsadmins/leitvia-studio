@@ -133,9 +133,48 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( array( 'warning:p:0' ), $found( $old ) );
+		$this->assertSame( array( 'warning:p:0' ), $found( '<!-- wp:paragraph --><p style="color:rgb(255 0 0);background-color:tomato">Old</p><!-- /wp:paragraph -->' ), 'color functions and names' );
 		$this->assertSame( array( 'error:p:0' ), $found( $old, 'wp_block' ), 'Lab pattern' );
 		$this->assertSame( array( 'error:p:0.0' ), $found( '<!-- wp:group {"metadata":{"patternName":"leitvia/content-text"}} --><div class="wp-block-group">' . $old . '</div><!-- /wp:group -->' ), 'section of a pattern' );
 		$this->assertSame( array( 'error' ), array_values( array_unique( array_column( Content_Checks::tokens( $old, array( 'post_type' => 'page' ) ), 'severity' ) ) ), 'a write' );
+	}
+
+	/**
+	 * Contrast of the colors the attribute textColor does not name: the links of a block (style.elements.link), a preset
+	 * in style.color.text and marks. On a dark band the theme draws accent, ink-muted and marks in a status role itself.
+	 */
+	public function test_contrast_of_links_and_marks(): void {
+		$found = static fn( string $ground, string $content ): array => self::run_check( 'leitvia/content-contrast', '<!-- wp:group ' . $ground . ' --><div class="wp-block-group">' . $content . '</div><!-- /wp:group -->' );
+		$link  = static fn( string $role, string $text ): string => '<!-- wp:paragraph {"style":{"elements":{"link":{"color":{"text":"var:preset|color|' . $role . '"}}}}} --><p class="has-link-color">' . $text . '</p><!-- /wp:paragraph -->';
+		$mark  = static fn( string $role ): string => '<!-- wp:paragraph --><p>Open <mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-' . $role . '-color">today</mark></p><!-- /wp:paragraph -->';
+		$light = '{"backgroundColor":"surface"}';
+		$dark  = '{"backgroundColor":"ink"}';
+		$this->assertSame( array( 'error p:0.0' ), $found( $light, $link( 'surface-alt', '<a href="/a/">Read on</a>' ) ) );
+		$this->assertSame( array(), $found( $light, $link( 'surface-alt', 'No link' ) ), 'without a link the color shows nowhere' );
+		$this->assertSame( array( 'error p:0.0' ), $found( $dark, $link( 'accent', '<a href="/a/">Read on</a>' ) ) );
+		$this->assertSame( array(), $found( $dark, '<!-- wp:paragraph {"textColor":"ink-muted","style":{"elements":{"link":{"color":{"text":"var:preset|color|accent"}}}}} --><p class="has-ink-muted-color has-text-color has-link-color"><a href="/a/">Read on</a></p><!-- /wp:paragraph -->' ), 'the theme redraws the links with the text' );
+		$this->assertSame( array(), self::run_check( 'leitvia/content-contrast', '<!-- wp:group {"backgroundColor":"surface","style":{"elements":{"link":{"color":{"text":"var:preset|color|surface-alt"}}}}} --><div class="wp-block-group"><!-- wp:group {"backgroundColor":"ink"} --><div class="wp-block-group"><!-- wp:paragraph --><p><a href="/a/">Read on</a></p><!-- /wp:paragraph --></div><!-- /wp:group --></div><!-- /wp:group -->' ), 'the only link stands on another ground' );
+		$this->assertSame( array( 'error p:0.0' ), $found( $light, '<!-- wp:paragraph {"style":{"color":{"text":"var:preset|color|surface-alt"}}} --><p class="has-text-color" style="color:var(--wp--preset--color--surface-alt)">Pale</p><!-- /wp:paragraph -->' ) );
+		$this->assertSame( array( 'error p:0.0' ), $found( $light, $mark( 'surface-alt' ) . $mark( 'ink-muted' ) ) );
+		$this->assertSame( array( 'error p:0.2' ), $found( $dark, $mark( 'accent' ) . $mark( 'success' ) . $mark( 'ink' ) ) );
+	}
+
+	/**
+	 * An empty alt without the decorative mark: an error for an image block an agent writes into content, a warning in
+	 * the audit, in a template, for an imported post, for a person and for an alt a binding fills. The mark of Leitvia
+	 * and that of core (isDecorative) both count.
+	 */
+	public function test_empty_alt_of_an_agent(): void {
+		$image  = static fn( string $attrs = '{}' ): string => '<!-- wp:image ' . $attrs . ' --><figure class="wp-block-image"><img src="/a.jpg" alt=""/></figure><!-- /wp:image -->';
+		$import = self::factory()->post->create( array( 'meta_input' => array( \LeitviaStudio\Gateway\Abilities\Import::SOURCE_META => 'https://example.org/old/' ) ) );
+		$this->assertSame( array( 'error p:0' ), self::run_check( 'leitvia/alt-text', $image() ) );
+		$this->assertSame( array(), self::run_check( 'leitvia/alt-text', $image( '{"isDecorative":true}' ) . $image( '{"metadata":{"leitviaDecorative":true}}' ) ) );
+		$this->assertSame( array( 'warning p:0' ), self::run_check( 'leitvia/alt-text', $image( '{"metadata":{"bindings":{"alt":{"source":"leitvia/setting","args":{"key":"company_name"}}}}}' ) ) );
+		foreach ( array( array( 'ability' => 'leitvia/audit-site' ), array( 'ability' => \LeitviaStudio\Gateway\Abilities\Import::NAME ), array( 'post' => $import ), array( 'post_type' => 'wp_template' ) ) as $context ) {
+			$this->assertSame( array( 'warning p:0' ), self::run_check( 'leitvia/alt-text', $image(), $context ), (string) wp_json_encode( $context ) );
+		}
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( array( 'warning p:0' ), self::run_check( 'leitvia/alt-text', $image() ), 'a person' );
 	}
 
 	/**
@@ -942,7 +981,7 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 	/**
 	 * Images of the media library without alt text that published content uses, as featured image or in its markup,
 	 * come as one warning with their IDs; images with alt text, unused ones, those of drafts and those marked decorative
-	 * (metadata.leitviaDecorative) wherever they stand do not. An image decorative in one place and not in another counts.
+	 * (metadata.leitviaDecorative, isDecorative) wherever they stand do not. An image decorative in one place and not in another counts.
 	 */
 	public function test_audit_site_media_without_alt(): void {
 		$image  = static fn( string $file ): int => self::factory()->attachment->create_object(
@@ -959,7 +998,7 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$mark   = $image( 'ornament.jpg' );
 		$mixed  = $image( 'mixed.jpg' );
 		$block  = static fn( int $id, bool $decorative ): string => '<!-- wp:image {"id":' . $id . ( $decorative ? ',"metadata":{"leitviaDecorative":true}' : '' ) . '} --><figure class="wp-block-image"><img src="z.jpg" alt="" class="wp-image-' . $id . '"/></figure><!-- /wp:image -->';
-		self::factory()->post->create( array( 'post_content' => $block( $mark, true ) . $block( $mixed, true ) ) );
+		self::factory()->post->create( array( 'post_content' => $block( $mark, true ) . $block( $mixed, true ) . '<!-- wp:image {"id":' . $mark . ',"isDecorative":true} --><figure class="wp-block-image"><img src="z.jpg" alt="" class="wp-image-' . $mark . '" role="none"/></figure><!-- /wp:image -->' ) );
 		self::factory()->post->create( array( 'post_content' => '<!-- wp:group --><div class="wp-block-group">' . $block( $mark, true ) . $block( $mixed, false ) . '</div><!-- /wp:group -->' ) );
 		update_post_meta( $named, '_wp_attachment_image_alt', 'A red city bike' );
 		$post = self::factory()->post->create( array( 'post_content' => '<!-- wp:image {"id":' . $inline . '} --><figure class="wp-block-image"><img src="x.jpg" alt="" class="wp-image-' . $inline . '"/></figure><!-- /wp:image --><!-- wp:image {"id":' . $named . '} --><figure class="wp-block-image"><img src="y.jpg" alt="" class="wp-image-' . $named . '"/></figure><!-- /wp:image -->' ) );
@@ -1204,6 +1243,85 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		$this->assertCount( 2, $footers );
 		$this->assertStringContainsString( 'links that lead nowhere (empty href or # without target): Up.', $footers[0]['message'] );
 		$this->assertStringContainsString( 'menu links without a target (no address or # alone): Help.', $footers[1]['message'] );
+	}
+
+	/**
+	 * The audit reads the rendered page for what has no name for a screen reader: what the content holds is an error, what
+	 * a shortcode prints a warning, on a page visitors do not see a note. An image of the library that is printed without
+	 * alt text is a note. What leitvia/alt-text reports is not named twice, see test_classic_content().
+	 */
+	public function test_audit_finds_what_has_no_name_on_the_rendered_page(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$photo = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		add_shortcode( 'leitvia_test_form', static fn(): string => '<form class="old-form"><input name="mail" placeholder="Mail"><label>Name <input name="name"></label><button class="old-form__send"></button></form><img src="/seal.png"><a class="old-icon" href="/shop/"></a>' . wp_get_attachment_image( $photo ) );
+		kses_remove_filters();
+		$post = self::factory()->post->create(
+			array(
+				'post_name'    => 'old-form',
+				'post_content' => "<!-- wp:shortcode -->\n[leitvia_test_form]\n<!-- /wp:shortcode --><!-- wp:html --><p><img src=\"/own.jpg\"><input name=\"coupon\"></p><!-- /wp:html -->",
+			)
+		);
+		kses_init();
+		$audit = static function () use ( $post ): array {
+			$found = Read_Audit::audit( $post - 1, 1 )['items'][0]['findings'];
+			$found = array_filter( $found, static fn( array $f ): bool => in_array( $f['check'], array( 'leitvia/image-alt', 'leitvia/link-name', 'leitvia/button-name', 'leitvia/field-label', 'leitvia/media-alt' ), true ) );
+			return array_column( array_map( static fn( array $f ): array => array( $f['check'] . ' ' . $f['severity'], $f['message'] ), $found ), 1, 0 );
+		};
+		$found = $audit();
+		$this->assertEqualsCanonicalizing( array( 'leitvia/field-label warning', 'leitvia/field-label error', 'leitvia/button-name warning', 'leitvia/image-alt warning', 'leitvia/image-alt error', 'leitvia/link-name warning', 'leitvia/media-alt notice' ), array_keys( $found ) );
+		$this->assertStringContainsString( ': mail .old-form.', $found['leitvia/field-label warning'] );
+		$this->assertStringContainsString( ': coupon', $found['leitvia/field-label error'] );
+		$this->assertStringContainsString( 'seal.png', $found['leitvia/image-alt warning'] );
+		$this->assertStringContainsString( 'own.jpg', $found['leitvia/image-alt error'] );
+		$this->assertStringContainsString( '/shop/ .old-icon', $found['leitvia/link-name warning'] );
+		$this->assertStringContainsString( (string) $photo, $found['leitvia/media-alt notice'] );
+
+		update_post_meta( $photo, '_wp_attachment_image_alt', 'A smiling mechanic' );
+		update_option( \LeitviaStudio\Admin\Settings::OPTION, array( 'redirects' => array( array( 'from' => '/old-form', 'to' => '/contact/', 'status' => 301 ) ) ) + (array) get_option( \LeitviaStudio\Admin\Settings::OPTION, array() ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- One row.
+		$hidden = array_keys( $audit() );
+		remove_shortcode( 'leitvia_test_form' );
+		$this->assertNotContains( 'leitvia/media-alt notice', $hidden );
+		$this->assertContains( 'leitvia/button-name notice', $hidden );
+		$this->assertSame( array(), preg_grep( '/ (?:error|warning)$/', $hidden ) );
+	}
+
+	/**
+	 * A page whose text reads as another language than the site names is a warning, unless the page or a section names its
+	 * own language.
+	 */
+	public function test_audit_page_language(): void {
+		$text   = '<!-- wp:paragraph --><p>' . str_repeat( 'Wir sind für Sie da und die Werkstatt ist mit der S-Bahn gut zu erreichen. ', 8 ) . '</p><!-- /wp:paragraph -->';
+		$found  = static function ( string $content ): array {
+			$post = self::factory()->post->create( array( 'post_content' => $content ) );
+			return array_values( wp_list_filter( Read_Audit::audit( $post - 1, 1 )['items'][0]['findings'] ?? array(), array( 'check' => 'leitvia/page-language' ) ) );
+		};
+		$german = $found( $text );
+		$this->assertCount( 1, $german );
+		$this->assertSame( 'warning', $german[0]['severity'] );
+		$this->assertStringContainsString( 'names the language en, but the text reads as de', $german[0]['message'] );
+		$this->assertSame( array(), $found( '<!-- wp:html --><div lang="de">' . str_repeat( 'Wir sind für Sie da und die Werkstatt ist mit der S-Bahn gut zu erreichen. ', 8 ) . '</div><!-- /wp:html -->' ) );
+		$this->assertSame( array(), $found( '<!-- wp:paragraph --><p>Wir sind für Sie da.</p><!-- /wp:paragraph -->' ), 'too short to tell' );
+	}
+
+	/**
+	 * A template part with a link without a name or a color pair that misses the contrast is a finding of the site that
+	 * names the part.
+	 */
+	public function test_audit_checks_the_template_parts(): void {
+		$footer = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_template_part',
+				'post_name'    => 'footer',
+				'post_title'   => 'Footer',
+				'post_content' => '<!-- wp:html --><a class="icon" href="https://example.org/feed/"><i class="fa"></i></a><!-- /wp:html --><!-- wp:group {"backgroundColor":"surface","textColor":"surface-alt"} --><div class="wp-block-group has-surface-alt-color has-surface-background-color has-text-color has-background"><!-- wp:paragraph --><p>Open today</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+			)
+		);
+		wp_set_object_terms( $footer, get_stylesheet(), 'wp_theme' );
+		wp_set_object_terms( $footer, 'footer', 'wp_template_part_area' );
+		$found = array_values( array_filter( Read_Audit::site(), static fn( array $finding ): bool => str_contains( $finding['message'], 'Template part: footer.' ) ) );
+		$this->assertSame( array( 'leitvia/link-name', 'leitvia/content-contrast' ), array_column( $found, 'check' ) );
+		$this->assertSame( array( 'error', 'error' ), array_column( $found, 'severity' ) );
+		$this->assertStringContainsString( 'https://example.org/feed/ .icon', $found[0]['message'] );
 	}
 
 	/**

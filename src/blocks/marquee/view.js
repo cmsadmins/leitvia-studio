@@ -37,6 +37,23 @@ const { state } = store( 'leitvia/marquee', {
 				el.removeAttribute( 'id' )
 			);
 			track.after( copy );
+			// A link reached by keyboard: the style sheet puts the band back at its start (:has(:focus-visible)), so the
+			// link can scroll into view wherever the band stood (WCAG 2.4.7, 2.4.11). Left again, the band runs from the
+			// start, unscrolled.
+			const viewport = track.parentElement;
+			viewport.addEventListener( 'focusin', ( { target } ) => {
+				if ( target.matches( ':focus-visible' ) ) {
+					target.scrollIntoView( {
+						block: 'nearest',
+						inline: 'center',
+					} );
+				}
+			} );
+			viewport.addEventListener( 'focusout', ( { relatedTarget } ) => {
+				if ( ! viewport.contains( relatedTarget ) ) {
+					viewport.scrollLeft = 0;
+				}
+			} );
 			getContext().running = true;
 		},
 	},

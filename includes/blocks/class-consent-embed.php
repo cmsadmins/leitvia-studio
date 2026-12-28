@@ -98,6 +98,56 @@ final class Consent_Embed {
 	}
 
 	/**
+	 * Leaves out the background video of a cover that comes from another host (YouTube, Vimeo or a file): the cover
+	 * keeps its overlay color and its content. A placeholder has no place there, its button would lie below the overlay
+	 * and the content. Without the video the page shows through the overlay, so on a cover with light text (core marks
+	 * the others is-light) the overlay turns opaque; white on half a black over a white page misses 4.5:1. Runs on
+	 * render_block_core/cover, so in templates and template parts as well.
+	 *
+	 * @param string $content Rendered block.
+	 */
+	public static function filter_cover( string $content ): string {
+		if ( ! str_contains( $content, 'wp-block-cover__video-background' ) || ! leitvia_studio_setting( 'consent_embeds' ) ) {
+			return $content;
+		}
+		$html = (string) preg_replace_callback(
+			'#<(video|figure|div)\b[^>]*\bwp-block-cover__video-background\b.*?</\1>#is',
+			static function ( array $found ): string {
+				$tags = new \WP_HTML_Tag_Processor( $found[0] );
+				while ( $tags->next_tag() ) {
+					foreach ( array( 'src', 'poster' ) as $name ) {
+						$url = $tags->get_attribute( $name );
+						if ( is_string( $url ) && '' !== Consent::service_for( $url ) ) {
+							return '';
+						}
+					}
+				}
+				return $found[0];
+			},
+			$content
+		);
+		if ( $html === $content ) {
+			return $content;
+		}
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		if ( ! $tags->next_tag( array( 'class_name' => 'wp-block-cover' ) ) || $tags->has_class( 'is-light' ) ) {
+			return $html;
+		}
+		while ( $tags->next_tag() && ! $tags->has_class( 'wp-block-cover__inner-container' ) ) {
+			if ( $tags->has_class( 'wp-block-cover__background' ) ) {
+				foreach ( iterator_to_array( $tags->class_list(), false ) as $name ) {
+					if ( str_starts_with( $name, 'has-background-dim-' ) ) {
+						$tags->remove_class( $name );
+					}
+				}
+				$tags->add_class( 'has-background-dim-100' );
+				break;
+			}
+		}
+		return $tags->get_updated_html();
+	}
+
+	/**
 	 * The player of a YouTube page address (watch, short link, Shorts), which shows nothing in an iframe; any other
 	 * address as it is.
 	 *

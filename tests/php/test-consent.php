@@ -218,7 +218,8 @@ class Test_Consent extends WP_UnitTestCase {
 		$audio  = '<!-- wp:audio --><figure class="wp-block-audio"><audio controls src="https://cdn.example.net/talk.mp3"></audio></figure><!-- /wp:audio -->';
 		$source = '<p>Listen:</p><audio controls><source src="https://cdn.example.net/talk.ogg" type="audio/ogg"></audio>';
 		$own    = '<video controls src="' . esc_url( home_url( '/wp-content/uploads/own.mp4' ) ) . '"></video>';
-		foreach ( array( $video, $audio, $source ) as $markup ) {
+		$still  = '<video controls poster="https://media.example.com/still.jpg" src="' . esc_url( home_url( '/wp-content/uploads/own.mp4' ) ) . '"></video>';
+		foreach ( array( $video, $audio, $source, $still ) as $markup ) {
 			$html  = apply_filters( 'the_content', $markup );
 			$outer = self::outside_templates( $html );
 			$this->assertStringContainsString( '<template data-leitvia-consent=', $html, $markup );
@@ -231,6 +232,48 @@ class Test_Consent extends WP_UnitTestCase {
 
 		add_filter( 'leitvia_studio_own_hosts', static fn(): array => array( 'media.example.com' ) );
 		$this->assertStringNotContainsString( 'leitvia-consent', apply_filters( 'the_content', $video ) );
+	}
+
+	/**
+	 * Templates never pass the_content: a video or audio block with a file of another host waits there as well, the
+	 * pause button of a loop with it.
+	 */
+	public function test_videos_and_audio_in_templates(): void {
+		$video = '<!-- wp:video {"className":"is-style-loop"} --><figure class="wp-block-video is-style-loop"><video src="https://media.example.com/clip.mp4"></video></figure><!-- /wp:video -->';
+		$audio = '<!-- wp:audio --><figure class="wp-block-audio"><audio controls src="https://cdn.example.net/talk.mp3"></audio></figure><!-- /wp:audio -->';
+		foreach ( array( $video, $audio ) as $markup ) {
+			$html  = do_blocks( $markup );
+			$outer = self::outside_templates( $html );
+			$this->assertSame( 1, substr_count( $html, '<template' ), $markup );
+			$this->assertDoesNotMatchRegularExpression( '#<(video|audio)\b|leitvia-video-loop#', $outer, $markup );
+			$this->assertSame( 1, substr_count( apply_filters( 'the_content', $markup ), '<template' ), 'wrapped once' );
+		}
+	}
+
+	/**
+	 * A cover with a background video of another host renders without the video, in templates and in content: no
+	 * request, no placeholder below the overlay, the content stays. A video of the own site stays, and with the setting
+	 * off so does everything.
+	 */
+	public function test_cover_background_of_other_hosts(): void {
+		$embed = '<!-- wp:cover {"url":"https://www.youtube.com/watch?v=abcdefghijk","backgroundType":"embed-video","dimRatio":50} --><div class="wp-block-cover"><figure class="wp-block-cover__video-background wp-block-cover__embed-background wp-block-embed"><div class="wp-block-embed__wrapper">https://www.youtube.com/watch?v=abcdefghijk</div></figure><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Text on the cover</p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->';
+		$file  = '<!-- wp:cover {"url":"%1$s","backgroundType":"video","dimRatio":50} --><div class="wp-block-cover"><video class="wp-block-cover__video-background intrinsic-ignore" autoplay muted loop playsinline src="%1$s"></video><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Text on the cover</p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->';
+		foreach ( array( $embed, sprintf( $file, 'https://media.example.com/clip.mp4' ) ) as $markup ) {
+			foreach ( array( do_blocks( $markup ), apply_filters( 'the_content', $markup ) ) as $html ) {
+				$this->assertDoesNotMatchRegularExpression( '#<(iframe|video|figure|button|template)\b#', $html, $markup );
+				$this->assertMatchesRegularExpression( '#<span[^>]*\bwp-block-cover__background has-background-dim has-background-dim-100"#', $html, 'light text needs the whole overlay' );
+				$this->assertStringContainsString( 'Text on the cover', $html );
+			}
+		}
+		// Another strength of the overlay goes with it; a cover for dark text keeps its overlay.
+		$dim = str_replace( 'has-background-dim"', 'has-background-dim-20 has-background-dim"', sprintf( $file, 'https://media.example.com/clip.mp4' ) );
+		$this->assertStringNotContainsString( 'has-background-dim-20', do_blocks( $dim ) );
+		$this->assertStringContainsString( 'has-background-dim-20', do_blocks( str_replace( '<div class="wp-block-cover">', '<div class="wp-block-cover is-light">', $dim ) ) );
+		$this->assertStringContainsString( '<video', do_blocks( sprintf( $file, home_url( '/clip.mp4' ) ) ) );
+
+		update_option( 'leitvia_studio_settings', array( 'consent_embeds' => false ) );
+		$this->assertStringContainsString( '<iframe', do_blocks( $embed ) );
+		$this->assertStringContainsString( '<video', do_blocks( sprintf( $file, 'https://media.example.com/clip.mp4' ) ) );
 	}
 
 	/**

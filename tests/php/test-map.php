@@ -218,6 +218,6 @@ class Test_Map extends WP_UnitTestCase {
 		remove_filter( 'gettext', $german, 10 );
 		$this->assertStringNotContainsString( 'tile.openstreetmap.org', self::live( $html ) );
 		$this->assertStringContainsString( 'data-view="[48.1,11.5,14]"', $html );
-		$this->assertStringContainsString( 'data-labels="[&quot;Hineinzoomen&quot;,&quot;Zoom out&quot;,&quot;Close popup&quot;]"', $html );
+		$this->assertStringContainsString( 'data-labels="[&quot;Hineinzoomen&quot;,&quot;Zoom out&quot;,&quot;Close popup&quot;,&quot;Move the view left&quot;,&quot;Move the view up&quot;,&quot;Move the view down&quot;,&quot;Move the view right&quot;]"', $html );
 	}
 }

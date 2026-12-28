@@ -12,6 +12,7 @@
 	color: var(--wp--preset--color--surface, #fff);
 	text-align: center;
 }
-.leitvia-lightbox-info[hidden] {
-	display: none;
+/* Empty it stays in the page, not hidden: a region that appears with its text is not announced. */
+.leitvia-lightbox-info:empty {
+	padding: 0;
 }

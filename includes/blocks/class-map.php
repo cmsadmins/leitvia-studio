@@ -152,8 +152,8 @@ final class Map {
 			esc_attr( (string) wp_json_encode( array( $lat, $lng, $zoom ) ) ),
 			esc_attr( (string) wp_json_encode( $markers ) ),
 			$fit ? ' data-fit="' . $fit . '"' : '',
-			// Leaflet's own control labels are English; view.js gives them these.
-			esc_attr( (string) wp_json_encode( array( __( 'Zoom in', 'leitvia-studio' ), __( 'Zoom out', 'leitvia-studio' ), __( 'Close popup', 'leitvia-studio' ) ) ) )
+			// Leaflet's own control labels are English; view.js gives them these, and the last four to its buttons that move the view.
+			esc_attr( (string) wp_json_encode( array( __( 'Zoom in', 'leitvia-studio' ), __( 'Zoom out', 'leitvia-studio' ), __( 'Close popup', 'leitvia-studio' ), __( 'Move the view left', 'leitvia-studio' ), __( 'Move the view up', 'leitvia-studio' ), __( 'Move the view down', 'leitvia-studio' ), __( 'Move the view right', 'leitvia-studio' ) ) ) )
 		);
 		$service = Consent::service_for( $tiles );
 		$map     = '' === $service ? $canvas : Consent::placeholder( $service, $canvas, self::link( $lat, $lng, $zoom ) );

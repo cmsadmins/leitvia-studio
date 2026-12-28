@@ -20,7 +20,7 @@ return array(
 			'type'     => 'boolean',
 			'default'  => Settings::DEFAULTS['consent_embeds'],
 			'label'    => __( 'Ask visitors before loading embedded content from other sites', 'leitvia-studio' ),
-			'help'     => __( 'Videos and posts from sites such as YouTube load only after the visitor agrees.', 'leitvia-studio' ),
+			'help'     => __( 'Videos and posts from sites such as YouTube load only after the visitor agrees. A video from another site as the background of a cover is left out.', 'leitvia-studio' ),
 			'level'    => 'basic',
 			'wizard'   => 'pages',
 			'sanitize' => Settings::sanitizer( 'consent_embeds' ),

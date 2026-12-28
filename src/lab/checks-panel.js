@@ -16,6 +16,10 @@ const RULES = {
 		'A colour is set as a hex code instead of a colour of the design system.',
 		'leitvia-studio'
 	),
+	'no-raw-color': __(
+		'A colour is set by its value or name instead of a colour of the design system.',
+		'leitvia-studio'
+	),
 	'no-px': __(
 		'A size is set in pixels instead of a size of the design system.',
 		'leitvia-studio'

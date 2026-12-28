@@ -10,6 +10,9 @@ async function more( block, link ) {
 	if ( new URL( link.href ).origin !== window.location.origin ) {
 		throw new Error( 'other origin' );
 	}
+	// Empty before each load: the same count twice in a row would stay silent.
+	const status = block.querySelector( '[role="status"]' );
+	status.textContent = '';
 	const response = await window.fetch( link.href );
 	if ( ! list || ! response.ok ) {
 		throw new Error( response.statusText );
@@ -32,7 +35,6 @@ async function more( block, link ) {
 	);
 	list.append( ...added );
 	added[ 0 ]?.focus();
-	const status = block.querySelector( '[role="status"]' );
 	status.textContent = status.dataset.loaded.replace(
 		'%d',
 		String( added.length )

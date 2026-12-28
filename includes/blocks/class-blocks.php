@@ -274,6 +274,20 @@ final class Blocks {
 	}
 
 	/**
+	 * Takes role="region" off a comparison table with a source line: a figure with a figcaption allows no other role
+	 * (ARIA in HTML). Its aria-label names it all the same. Runs on render_block_leitvia/comparison-table.
+	 *
+	 * @param string $content Block HTML.
+	 */
+	public static function figure_role( string $content ): string {
+		$tags = new \WP_HTML_Tag_Processor( $content );
+		if ( str_contains( $content, '<figcaption' ) && $tags->next_tag( array( 'tag_name' => 'figure' ) ) ) {
+			$tags->remove_attribute( 'role' );
+		}
+		return $tags->get_updated_html();
+	}
+
+	/**
 	 * Gives a group saved as ul or ol role="list": a grid or flex layout hides the bullets, and Safari then drops the list
 	 * semantics, as the icon list notes in its save.js. Runs on render_block_core/group.
 	 *

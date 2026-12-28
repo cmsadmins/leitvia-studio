@@ -143,12 +143,13 @@ class Test_Gateway_Outline extends WP_UnitTestCase {
 
 	/**
 	 * Image and cover blocks name their image: attachment ID from the attributes, else from wp-image-<id>, alt text or
-	 * null without alt attribute, and the decorative mark. A cover without an image and other blocks have no key image.
+	 * null without alt attribute, and the decorative mark of Leitvia or of core (isDecorative). A cover without an image and other blocks have no key image.
 	 */
 	public function test_outline_images(): void {
 		$loaf    = self::factory()->attachment->create_object( 'loaf.png', 0, array( 'post_mime_type' => 'image/png' ) );
 		$content = '<!-- wp:image {"id":' . $loaf . '} --><figure class="wp-block-image"><img src="/loaf.png" alt="A loaf" class="wp-image-' . $loaf . '"/></figure><!-- /wp:image -->'
 			. '<!-- wp:image {"metadata":{"leitviaDecorative":true}} --><figure class="wp-block-image"><img src="/a.png" alt="" class="wp-image-' . $loaf . '"/></figure><!-- /wp:image -->'
+			. '<!-- wp:image {"isDecorative":true} --><figure class="wp-block-image"><img src="/a.png" alt="" class="wp-image-' . $loaf . '" role="none"/></figure><!-- /wp:image -->'
 			. '<!-- wp:image --><figure class="wp-block-image"><img src="https://elsewhere.example/b.png"/></figure><!-- /wp:image -->'
 			. '<!-- wp:cover {"url":"/loaf.png","id":' . $loaf . '} --><div class="wp-block-cover"><img class="wp-block-cover__image-background wp-image-' . $loaf . '" alt="Bakery" src="/loaf.png" data-object-fit="cover"/><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->'
 			. '<!-- wp:cover {"customOverlayColor":"#000"} --><div class="wp-block-cover"><span aria-hidden="true" class="wp-block-cover__background"></span><div class="wp-block-cover__inner-container"></div></div><!-- /wp:cover -->'
@@ -161,6 +162,11 @@ class Test_Gateway_Outline extends WP_UnitTestCase {
 					'id'         => $loaf,
 					'alt'        => 'A loaf',
 					'decorative' => false,
+				),
+				array(
+					'id'         => $loaf,
+					'alt'        => '',
+					'decorative' => true,
 				),
 				array(
 					'id'         => $loaf,

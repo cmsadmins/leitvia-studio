@@ -298,7 +298,7 @@ final class Outline {
 
 	/**
 	 * The image of an image or cover block: attachment ID (0 for an image outside the media library), alt text (null
-	 * when the img has no alt attribute) and the decorative mark metadata.leitviaDecorative; null for other blocks and
+	 * when the img has no alt attribute) and the decorative mark (Content_Checks::decorative()); null for other blocks and
 	 * for a cover without an image.
 	 *
 	 * @param array<string, mixed> $block Parsed block.
@@ -317,7 +317,7 @@ final class Outline {
 		return array(
 			'id'         => $id ? $id : (int) ( self::attachments( (string) $block['innerHTML'] )[0]['id'] ?? 0 ),
 			'alt'        => null === $alt ? null : ( is_string( $alt ) ? $alt : '' ),
-			'decorative' => true === ( $block['attrs']['metadata']['leitviaDecorative'] ?? null ),
+			'decorative' => Content_Checks::decorative( $block ),
 		);
 	}
 

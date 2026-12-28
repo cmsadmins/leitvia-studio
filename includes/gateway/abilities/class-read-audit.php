@@ -18,7 +18,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Ability leitvia/audit-site: the content checks over published content, page by page, plus classic content,
- * deprecated patterns, token drift, internal links without a target, links of the rendered page that lead nowhere,
+ * deprecated patterns, token drift, internal links without a target, links of the rendered page that lead nowhere, what
+ * a screen reader finds no name or label for on the rendered page (unnamed()) and a page language its text does not have,
  * pages that look like legal texts without a page kind, placeholders left on legal pages, uneven motion (motion()) and
  * buttons with fixed colors (button_colors()). The first page adds findings about the whole site under site: a site
  * closed to search engines, change packages left open for more than a day, a missing imprint, contact or editorial page, and recent news without a large image or
@@ -37,6 +38,11 @@ final class Read_Audit {
 	 * Seconds one page of the audit may take before it ends early with the cursor.
 	 */
 	public const TIME_BUDGET = 10;
+
+	/**
+	 * Places a finding of unnamed() lists at most.
+	 */
+	public const PLACES_LISTED = 5;
 
 	/**
 	 * Slugs that look like a legal text, with the page kind they should carry.
@@ -169,7 +175,7 @@ final class Read_Audit {
 			false,
 			null,
 			true,
-			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ) . ' ' . __( 'Also links by post ID (leitvia/query-link), Custom HTML pages and templates (leitvia/custom-render) with forms (leitvia/own-form), links of an imported post waiting for the import (a notice), and on the site leitvia/theme-missing and leitvia/sample-content.', 'leitvia-studio' ) . ' ' . __( 'Also FAQ data in the content that names questions the page does not show (leitvia/faq-schema, an error), and three or more headings ending with a question mark outside an FAQ (leitvia/faq-headings, a notice: the block style faq of a group makes them an FAQ).', 'leitvia-studio' )
+			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ) . ' ' . __( 'Also links by post ID (leitvia/query-link), Custom HTML pages and templates (leitvia/custom-render) with forms (leitvia/own-form), links of an imported post waiting for the import (a notice), and on the site leitvia/theme-missing and leitvia/sample-content.', 'leitvia-studio' ) . ' ' . __( 'Also what a screen reader finds no name for in the rendered HTML of each page and of the header, footer and mega menu parts, whatever block, shortcode or plugin prints it: images without alt (leitvia/image-alt), links (leitvia/link-name) and buttons (leitvia/button-name) without a name, form fields without a label (leitvia/field-label), an error where the content holds them, else a warning; images of the library a block shows without alt text (a notice); and text in another language than the page names (leitvia/page-language). Not measured: contrast of text on images, videos and gradients, and what a script adds in the browser; look at those on the page.', 'leitvia-studio' ) . ' ' . __( 'Also FAQ data in the content that names questions the page does not show (leitvia/faq-schema, an error), and three or more headings ending with a question mark outside an FAQ (leitvia/faq-headings, a notice: the block style faq of a group makes them an FAQ).', 'leitvia-studio' )
 		);
 	}
 
@@ -317,6 +323,7 @@ final class Read_Audit {
 				$rating ? 'error' : 'warning'
 			);
 		}
+		$page  = self::rendered( $post );
 		$shown = null;
 		foreach ( self::foreign_schema( $post->post_content, $rendered ) as $block => $schema ) {
 			if ( ! $schema['questions'] ) {
@@ -324,8 +331,7 @@ final class Read_Audit {
 			}
 			// The text a visitor reads, scripts left out: the page as rendered, else the content.
 			if ( null === $shown ) {
-				$shown = is_post_publicly_viewable( $post ) ? Gateway\Content_Checks::render_post( $post ) : '';
-				$shown = self::plain( '' !== $shown ? $shown : do_blocks( $post->post_content ) );
+				$shown = self::plain( '' !== $page['html'] ? $page['html'] : do_blocks( $post->post_content ) );
 			}
 			$only = array_values( array_filter( $schema['questions'], static fn( string $question ): bool => '' !== self::plain( $question ) && ! str_contains( $shown, self::plain( $question ) ) ) );
 			if ( $only ) {
@@ -393,8 +399,10 @@ final class Read_Audit {
 		}
 		array_push( $findings, ...self::own_build( $post->post_content ) );
 		// Links of the blocks of the content are leitvia/anchors and leitvia/link-text; here what renders around them.
-		$links  = array_filter( self::empty_links( $post ), static fn( array $link ): bool => 'content' !== $link['in'] );
-		$hidden = $links ? self::hidden( $post ) : '';
+		$links  = array_filter( self::empty_links( $post, $page ), static fn( array $link ): bool => 'content' !== $link['in'] );
+		$html   = new Gateway\Rendered_A11y( $page['html'] );
+		$silent = array_merge( self::unnamed( $html, $post->post_content, array_column( wp_list_filter( $findings, array( 'severity' => 'error' ) ), 'check' ) ), self::silent_images( $page['images'] ), self::language( $html, $post ) );
+		$hidden = $links || $silent ? self::hidden( $post ) : '';
 		foreach ( $links as $link ) {
 			$output  = 'output' === $link['in'];
 			$message = match ( true ) {
@@ -416,6 +424,9 @@ final class Read_Audit {
 				$fix      = __( 'A note, no error: the page is kept but not shown. Ask the person whether it may go to the trash (leitvia/trash-content).', 'leitvia-studio' );
 			}
 			$findings[] = self::finding( 'leitvia/empty-link', $message, $fix, $output || '' !== $hidden ? 'notice' : 'error' );
+		}
+		foreach ( $silent as $finding ) {
+			$findings[] = array_merge( $finding, '' !== $hidden ? array( 'severity' => 'notice' ) : array() );
 		}
 		$news = \LeitviaStudio\Seo\Related_News::untopical( $post->ID, $post->post_content );
 		if ( $news ) {
@@ -496,7 +507,8 @@ final class Read_Audit {
 	/**
 	 * Findings about the whole site. Error: closed to search engines (blog_public 0) on a production site; local,
 	 * development and staging sites and the Playground are left alone. Error: a header or footer template part with
-	 * links that lead nowhere (Content_Checks::empty_links()), such as the placeholder links of a footer pattern.
+	 * links that lead nowhere (Content_Checks::empty_links()), such as the placeholder links of a footer pattern, and what
+	 * a screen reader finds no name for in the parts (unnamed()) or a color pair in them that misses the contrast.
 	 * Warning: Gravity Forms with a captcha of another host (Consent\Gravity_Forms::captchas()). Warning: images of the
 	 * media library without alt text that published content uses (images_without_alt()). Warning: an author whose slug
 	 * is the login (Model\Author_Name::exposes_login()), which has no author archive then. Warning: no published
@@ -543,6 +555,11 @@ final class Read_Audit {
 			if ( $found['menu'] ) {
 				/* translators: 1: slug of the template part, 2: labels of the menu links. */
 				$findings[] = self::finding( 'leitvia/empty-link', sprintf( __( 'The template part %1$s has menu links without a target (no address or # alone): %2$s.', 'leitvia-studio' ), $part, implode( ', ', $found['menu'] ) ), __( 'Give each menu link its url with leitvia/update-template-part (edits at the path IDs of the links), or remove it.', 'leitvia-studio' ), 'error' );
+			}
+			foreach ( $found['checks'] as $finding ) {
+				/* translators: %s: slug of the template part. */
+				$finding['message'] .= ' ' . sprintf( __( 'Template part: %s.', 'leitvia-studio' ), $part );
+				$findings[]          = $finding;
 			}
 		}
 		array_push( $findings, ...self::mega_menus(), ...self::waiting_patterns() );
@@ -629,8 +646,9 @@ final class Read_Audit {
 
 	/**
 	 * IDs of images of the media library without alt text that published content of the types agents read uses: as
-	 * featured image or in its markup (the class wp-image-<ID> of core image blocks), by ID. A block marked decorative
-	 * (metadata.leitviaDecorative) is no use, so an image placed only as decoration is no finding.
+	 * featured image or in its markup (the class wp-image-<ID> of core image blocks), by ID. Images a block prints from its
+	 * attributes come with the page that shows them, see silent_images(). A block marked decorative
+	 * (Content_Checks::decorative()) is no use, so an image placed only as decoration is no finding.
 	 * ponytail: reads the markup of every published post that holds wp-image-; on sites with tens of thousands of posts
 	 * that is slow, then keep a usage index instead.
 	 *
@@ -651,7 +669,7 @@ final class Read_Audit {
 		);
 		foreach ( $markup as $content ) {
 			preg_match_all( '/\bwp-image-(\d+)\b/', (string) $content, $matches );
-			// An image block marked decorative (metadata.leitviaDecorative) has an empty alt on purpose: a use there is none.
+			// An image block marked decorative has an empty alt on purpose: a use there is none.
 			$uses = array_count_values( $matches[1] );
 			foreach ( self::decorative_images( parse_blocks( (string) $content ) ) as $id ) {
 				$uses[ $id ] = ( $uses[ $id ] ?? 0 ) - 1;
@@ -672,7 +690,7 @@ final class Read_Audit {
 	}
 
 	/**
-	 * Media IDs of the image blocks marked decorative (metadata.leitviaDecorative), once per block, inner blocks included.
+	 * Media IDs of the image blocks marked decorative (Content_Checks::decorative()), once per block, inner blocks included.
 	 *
 	 * @param array<mixed> $blocks Parsed blocks.
 	 * @return list<string>
@@ -680,7 +698,7 @@ final class Read_Audit {
 	private static function decorative_images( array $blocks ): array {
 		$ids = array();
 		foreach ( $blocks as $block ) {
-			if ( true === ( $block['attrs']['metadata']['leitviaDecorative'] ?? null ) && preg_match( '/\bwp-image-(\d+)\b/', implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) ), $match ) ) {
+			if ( Gateway\Content_Checks::decorative( $block ) && preg_match( '/\bwp-image-(\d+)\b/', implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) ), $match ) ) {
 				$ids[] = $match[1];
 			}
 			array_push( $ids, ...self::decorative_images( (array) $block['innerBlocks'] ) );
@@ -709,12 +727,13 @@ final class Read_Audit {
 
 	/**
 	 * Texts of the links that lead nowhere per header and footer template part, by slug (links), and apart from them
-	 * the labels of menu links without a target (menu); parts without either are left out. Navigation blocks are not
+	 * the labels of menu links without a target (menu) and the findings of unnamed() and of the contrast check on the
+	 * part (checks); parts without any are left out. Navigation blocks are not
 	 * rendered, as in Content_Checks::render_post(); the links a navigation holds itself (no menu of its own, such as
 	 * the text links of the app header) count when they have no address or only "#", a sample link of a pattern,
 	 * which core renders as a link without href.
 	 *
-	 * @return array<string, array{links: list<string>, menu: list<string>}>
+	 * @return array<string, array{links: list<string>, menu: list<string>, checks: list<array<string, mixed>>}>
 	 */
 	private static function part_links(): array {
 		$menu  = array();
@@ -738,12 +757,16 @@ final class Read_Audit {
 					 */
 					$menu = array();
 					// verify-ignore: readonly -- renders the part in memory for its links; render callbacks write at most caches.
-					$links = Gateway\Content_Checks::empty_links( do_blocks( (string) $part->content ) );
+					$html  = do_blocks( (string) $part->content );
+					$links = Gateway\Content_Checks::empty_links( $html );
 					$texts = array_values( array_unique( array_map( static fn( array $link ): string => '' !== $link['text'] ? $link['text'] : '"' . $link['href'] . '"', $links ) ) );
-					if ( $texts || $menu ) {
+					// The color pairs are in the block markup, so only a part someone changed has them, not one that names a pattern.
+					$checks = array_merge( self::unnamed( new Gateway\Rendered_A11y( $html ), (string) $part->content ), Gateway\Content_Checks::contrast( (string) $part->content, array( 'post_type' => 'wp_template_part' ) ) );
+					if ( $texts || $menu || $checks ) {
 						$parts[ (string) $part->slug ] = array(
-							'links' => $texts,
-							'menu'  => array_values( array_unique( $menu ) ),
+							'links'  => $texts,
+							'menu'   => array_values( array_unique( $menu ) ),
+							'checks' => $checks,
 						);
 					}
 				}
@@ -988,30 +1011,168 @@ final class Read_Audit {
 	 * the page is dead in the content alone too, since the content has fewer ids. A post visitors cannot see, or one
 	 * without a template, has the links of its content only.
 	 *
-	 * @param \WP_Post $post Post.
+	 * @param \WP_Post                                                     $post Post.
+	 * @param array{html: string, content: string, images: list<int>}|null $page Its rendered(), null to render it here.
 	 * @return list<array{href: string, text: string, source: string, in: string}>
 	 */
-	public static function empty_links( \WP_Post $post ): array {
+	public static function empty_links( \WP_Post $post, ?array $page = null ): array {
 		// The page shows texts of the content through wptexturize(), so curly quotes count as the same text.
-		// verify-ignore: readonly -- render_post() renders the page in memory with do_blocks() for its links, no HTTP request; render callbacks write at most caches.
 		$key     = static fn( array $link ): string => $link['href'] . '|' . wptexturize( $link['text'] );
 		$content = Gateway\Content_Checks::empty_links( $post->post_content );
-		$shown   = '';
+		$page  ??= self::rendered( $post );
+		$html    = $page['html'];
+		$shown   = $page['content'];
+		$known   = array_flip( array_map( $key, $content ) );
+		$output  = array_flip( array_map( $key, '' !== $shown ? Gateway\Content_Checks::empty_links( $shown ) : array() ) );
+		$links   = array();
+		foreach ( '' !== $html ? Gateway\Content_Checks::empty_links( $html ) : $content as $link ) {
+			$links[ $key( $link ) ] ??= $link + array( 'in' => isset( $known[ $key( $link ) ] ) ? 'content' : ( isset( $output[ $key( $link ) ] ) ? 'output' : 'page' ) );
+		}
+		return array_values( $links );
+	}
+
+	/**
+	 * A post rendered once for all checks of its page: the page as visitors see it (html, '' for a post they cannot see
+	 * or one without a template), what its content prints in there (content), and the IDs of the images of the media
+	 * library blocks print with an empty alt since the library has no text for them (images; featured images are
+	 * findings of site()).
+	 *
+	 * @param \WP_Post $post Post.
+	 * @return array{html: string, content: string, images: list<int>}
+	 */
+	private static function rendered( \WP_Post $post ): array {
+		$shown  = '';
+		$images = array();
 		// First on the rendered content, before filters of plugins that print next to it (a note of a legal plugin).
 		$grab = static function ( $out ) use ( &$shown ) {
 			$shown .= (string) $out;
 			return $out;
 		};
+		$look = static function ( $attr, $image ) use ( &$images ) {
+			$attrs = (array) $attr + array(
+				'alt'   => '',
+				'class' => '',
+			);
+			if ( '' === trim( (string) $attrs['alt'] ) && ! str_contains( (string) $attrs['class'], 'wp-post-image' ) && ! isset( $attrs['role'] ) && ! isset( $attrs['aria-hidden'] ) && $image instanceof \WP_Post && '' === trim( (string) get_post_meta( $image->ID, '_wp_attachment_image_alt', true ) ) ) {
+				$images[ $image->ID ] = $image->ID;
+			}
+			return $attr;
+		};
 		add_filter( 'render_block_core/post-content', $grab, PHP_INT_MIN );
+		add_filter( 'wp_get_attachment_image_attributes', $look, PHP_INT_MAX, 2 );
+		// verify-ignore: readonly -- render_post() renders the page in memory with do_blocks(), no HTTP request; render callbacks write at most caches.
 		$html = is_post_publicly_viewable( $post ) ? Gateway\Content_Checks::render_post( $post ) : '';
 		remove_filter( 'render_block_core/post-content', $grab, PHP_INT_MIN );
-		$known  = array_flip( array_map( $key, $content ) );
-		$output = array_flip( array_map( $key, '' !== $shown ? Gateway\Content_Checks::empty_links( $shown ) : array() ) );
-		$links  = array();
-		foreach ( '' !== $html ? Gateway\Content_Checks::empty_links( $html ) : $content as $link ) {
-			$links[ $key( $link ) ] ??= $link + array( 'in' => isset( $known[ $key( $link ) ] ) ? 'content' : ( isset( $output[ $key( $link ) ] ) ? 'output' : 'page' ) );
+		remove_filter( 'wp_get_attachment_image_attributes', $look, PHP_INT_MAX );
+		return array(
+			'html'    => $html,
+			'content' => $shown,
+			'images'  => array_values( $images ),
+		);
+	}
+
+	/**
+	 * Findings of what a screen reader has no name for in rendered HTML (Rendered_A11y::unnamed()), one per kind, apart
+	 * for what the saved markup holds, which an agent can mend (error), and what a template, a shortcode or a plugin
+	 * prints, which it often cannot (warning). What leitvia/alt-text or leitvia/link-text report as an error of the saved
+	 * markup already is left out.
+	 *
+	 * @param Gateway\Rendered_A11y $html   Rendered HTML.
+	 * @param string                $saved  Block markup it comes from.
+	 * @param string[]              $errors Checks that found an error in the saved markup.
+	 * @return list<array<string, string>>
+	 */
+	private static function unnamed( Gateway\Rendered_A11y $html, string $saved, array $errors = array() ): array {
+		$key    = static fn( array $place ): string => $place['kind'] . '|' . $place['what'];
+		$places = array();
+		$found  = $html->unnamed();
+		$own    = $found ? array_flip( array_map( $key, ( new Gateway\Rendered_A11y( $saved ) )->unnamed() ) ) : array();
+		foreach ( $found as $place ) {
+			$severity = isset( $own[ $key( $place ) ] ) ? 'error' : 'warning';
+			if ( 'warning' === $severity || ! in_array( array( 'image' => 'leitvia/alt-text', 'link' => 'leitvia/link-text' )[ $place['kind'] ] ?? '', $errors, true ) ) { // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Two pairs.
+				$places[ $place['kind'] ][ $severity ][] = trim( $place['what'] . ( '' !== $place['source'] ? ' .' . $place['source'] : '' ) );
+			}
 		}
-		return array_values( $links );
+		$findings = array();
+		foreach ( $places as $kind => $by_severity ) {
+			foreach ( $by_severity as $severity => $all ) {
+				$count = count( $all );
+				$names = array_values( array_unique( array_filter( $all ) ) );
+				$list  = $names ? implode( ', ', array_slice( $names, 0, self::PLACES_LISTED ) ) . ( count( $names ) > self::PLACES_LISTED ? ' …' : '' ) : '-';
+
+				$findings[] = match ( $kind ) {
+					'image'  => self::finding(
+						'leitvia/image-alt',
+						/* translators: 1: number of images, 2: their files with the class of the element around them. */
+						sprintf( _n( '%1$d image has no alt attribute in the rendered HTML, so a screen reader may read out its file name: %2$s.', '%1$d images have no alt attribute in the rendered HTML, so a screen reader may read out their file names: %2$s.', $count, 'leitvia-studio' ), $count, $list ),
+						__( 'An image of the content gets its alt text with leitvia/set-alt-text (post, src with the address of the image, alt). Any other comes from a template, a shortcode or a plugin: give the image an alt text in the media library (leitvia/set-alt-text with image), or ask a person about the setting of the plugin.', 'leitvia-studio' ),
+						$severity
+					),
+					'link'   => self::finding(
+						'leitvia/link-name',
+						/* translators: 1: number of links, 2: their addresses with the class of the element. */
+						sprintf( _n( '%1$d link has no name in the rendered HTML, so a screen reader only says "link": %2$s.', '%1$d links have no name in the rendered HTML, so a screen reader only says "link": %2$s.', $count, 'leitvia-studio' ), $count, $list ),
+						__( 'Give the link a text, or its image an alt text that names the target. An icon link of a plugin needs an aria-label: look for its label in the block or in the settings of the plugin, or ask a person.', 'leitvia-studio' ),
+						$severity
+					),
+					'button' => self::finding(
+						'leitvia/button-name',
+						/* translators: 1: number of buttons, 2: their names or the class of the element. */
+						sprintf( _n( '%1$d button has no name in the rendered HTML, so a screen reader only says "button": %2$s.', '%1$d buttons have no name in the rendered HTML, so a screen reader only says "button": %2$s.', $count, 'leitvia-studio' ), $count, $list ),
+						__( 'Give the button a text that says what it does, or its image an alt text. An icon button of a plugin needs an aria-label: look for its label in the block or in the settings of the plugin, or ask a person.', 'leitvia-studio' ),
+						$severity
+					),
+					default  => self::finding(
+						'leitvia/field-label',
+						/* translators: 1: number of form fields, 2: their names with the class of the element. */
+						sprintf( _n( '%1$d form field has no label in the rendered HTML: %2$s. A placeholder is no label, it goes as soon as someone types.', '%1$d form fields have no label in the rendered HTML: %2$s. A placeholder is no label, it goes as soon as someone types.', $count, 'leitvia-studio' ), $count, $list ),
+						__( 'Give each field a visible label in the settings of the form. When the plugin has none for it, ask a person, or use a form block of the site such as leitvia/contact-form.', 'leitvia-studio' ),
+						$severity
+					),
+				};
+			}
+		}
+		return $findings;
+	}
+
+	/**
+	 * Notice about images of the media library that blocks of the page print from their attributes (a gallery, a recipe)
+	 * with an empty alt, since the library has no text for them; none of them may need one.
+	 *
+	 * @param int[] $images Media IDs, see rendered().
+	 * @return list<array<string, string>>
+	 */
+	private static function silent_images( array $images ): array {
+		return ! $images ? array() : array(
+			self::finding(
+				'leitvia/media-alt',
+				/* translators: 1: number of images, 2: their media IDs, separated by commas. */
+				sprintf( _n( 'Blocks of the page show %1$d image of the media library that has no alt text there, so screen readers skip it: %2$s.', 'Blocks of the page show %1$d images of the media library that have no alt text there, so screen readers skip them: %2$s.', count( $images ), 'leitvia-studio' ), count( $images ), implode( ', ', array_slice( $images, 0, self::MEDIA_LISTED ) ) . ( count( $images ) > self::MEDIA_LISTED ? ' …' : '' ) ),
+				__( 'Look at each image with leitvia/list-media (include with the IDs). One that says something gets an alt text with leitvia/set-alt-text; leave it empty when the image only decorates or the text beside it says the same.', 'leitvia-studio' ),
+				'notice'
+			),
+		);
+	}
+
+	/**
+	 * Warning when the text of a page reads as another language than its HTML names (Rendered_A11y::languages()): the
+	 * one of the page (leitvia/set-page-structure), of Polylang or of the site; a lang on a section counts for its text.
+	 *
+	 * @param Gateway\Rendered_A11y $html Rendered page.
+	 * @param \WP_Post              $post Post.
+	 * @return list<array<string, string>>
+	 */
+	private static function language( Gateway\Rendered_A11y $html, \WP_Post $post ): array {
+		$findings = array();
+		foreach ( $html->languages( \LeitviaStudio\News\Schema::locale( $post ) ) as $named => $seen ) {
+			$findings[] = self::finding(
+				'leitvia/page-language',
+				/* translators: 1: language code the HTML names, such as en, 2: language code of the text, such as de. */
+				sprintf( __( 'The HTML names the language %1$s, but the text reads as %2$s. Screen readers pronounce it wrong, and translation tools and search engines take it for the wrong language.', 'leitvia-studio' ), $named, $seen ),
+				__( 'Check the language of the text. When all pages have it, a person sets the site language under Settings, General; one page gets its own with language of leitvia/set-page-structure, a part of a page with leitviaLang on its group.', 'leitvia-studio' )
+			);
+		}
+		return $findings;
 	}
 
 	/**

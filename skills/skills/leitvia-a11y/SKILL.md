@@ -46,7 +46,9 @@ Ask which pages to check when the person did not say it; default is every publis
 | `page-structure` | 1.3.1 | not exactly one h1 per page, missing header, main or footer |
 | `alt-text` | 1.1.1 | images without alt, alt that is a file name, empty alt without the decorative mark |
 | `link-text` | 2.4.4 | empty links, links to `#`, link texts such as "click here", "read more", "hier" (a warning in a legal text: page `kind` imprint, privacy, terms, withdrawal) |
-| `content-contrast` | 1.4.3 | text role of a block on its ground (own, nearest around it, inverse for `is-style-inverse`) that is no pair of the contract and misses 4.5:1 |
+| `content-contrast` | 1.4.3 | text role of a block on its ground (own, nearest around it, inverse for `is-style-inverse`) that is no pair of the contract and misses 4.5:1; text on images, videos and gradients is not measured |
+| `image-alt`, `link-name`, `button-name`, `field-label` | 1.1.1, 2.4.4, 4.1.2, 3.3.2 | rendered HTML, plugin output included: images without alt, links, buttons and form fields without a name (error: in the content, warning: from a template, shortcode or plugin) |
+| `page-language` | 3.1.1 | text in another language than the page names |
 
 - `leitvia/get-tokens`: `contrast` lists the pairs of the active palette that miss their minimum. Hand the palette to the skill `leitvia-design`; do not change colors in content.
 - Public pages: run the [page check](references/page-check.md) over the scope, then check what the audit does not see, because it comes from the template or a plugin: `<html lang>` matches the language of the page (a page whose text is in another language than the site, such as a German legal text on an English site, gets `language` of `leitvia/set-page-structure`, a BCP 47 tag such as `de`: its main region then carries that `lang`; a page in two languages keeps the language of the site and marks the other part with `leitviaLang` on its group, so the search of the site language still finds it), `<title>` names the page, exactly one `h1`, every `img` has `alt`, every link and button has a name, the skip link is the first focusable element.

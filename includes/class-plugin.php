@@ -287,6 +287,7 @@ final class Plugin {
 		add_filter( 'wp_kses_allowed_html', array( Blocks\Blocks::class, 'allow_inputs' ), 10, 2 );
 		add_filter( 'render_block_leitvia/pricing', array( Blocks\Blocks::class, 'unique_pricing_group' ) );
 		add_filter( 'render_block_leitvia/spotlight', array( Blocks\Blocks::class, 'spotlight_group' ) );
+		add_filter( 'render_block_leitvia/comparison-table', array( Blocks\Blocks::class, 'figure_role' ) );
 		add_filter( 'render_block_leitvia/faq', array( Blocks\Faq::class, 'render' ), 10, 2 );
 		add_filter( 'render_block_core/group', array( Blocks\Faq::class, 'section' ), 10, 2 );
 		add_action( 'init', array( Blocks\Faq::class, 'register_style' ) );
@@ -314,6 +315,10 @@ final class Plugin {
 		add_filter( 'render_block_core/embed', array( Consent\Consent::class, 'filter_embed' ), 10, 2 );
 		add_filter( 'render_block', array( Consent\Consent::class, 'filter_legacy_embed' ), 10, 2 );
 		add_filter( 'render_block_core/html', array( Consent\Consent::class, 'filter_iframes' ) );
+		// Also in templates, which never pass the_content; before the button of Video_Loop, which waits with the video.
+		add_filter( 'render_block_core/video', array( Consent\Consent::class, 'filter_iframes' ), 9 );
+		add_filter( 'render_block_core/audio', array( Consent\Consent::class, 'filter_iframes' ) );
+		add_filter( 'render_block_core/cover', array( Blocks\Consent_Embed::class, 'filter_cover' ), 9 );
 		add_filter( 'the_content', array( Consent\Consent::class, 'filter_iframes' ), 12 );
 		add_filter( 'render_block_leitvia/consent-settings', array( Consent\Consent::class, 'filter_settings_block' ) );
 		add_filter( 'leitvia_consent_link', array( Consent\Consent_Link::class, 'attributes' ) );
@@ -337,6 +342,7 @@ final class Plugin {
 		add_filter( 'render_block_core/search', array( Blocks\Search_Shortcut::class, 'render' ), 10, 2 );
 		add_action( 'init', array( Blocks\Video_Loop::class, 'register_module' ) );
 		add_filter( 'render_block_core/video', array( Blocks\Video_Loop::class, 'render' ) );
+		add_filter( 'render_block_core/cover', array( Blocks\Video_Loop::class, 'render_cover' ) );
 		add_filter( 'render_block_core/group', array( Blocks\Blocks::class, 'list_group' ), 10, 2 );
 		add_filter( 'render_block_data', array( Blocks\Social_Profiles::class, 'fill' ) );
 		// After plugins that swap the ref of a menu per language (priority 10).

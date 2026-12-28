@@ -830,6 +830,31 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An image block marked decorative, by Leitvia or in the editor (isDecorative with role none), loses the mark with
+	 * its new alt text, or a screen reader would still skip it.
+	 */
+	public function test_set_alt_text_ends_the_decorative_mark(): void {
+		$image   = static fn( string $attrs, string $role = '' ): string => '<!-- wp:image ' . $attrs . ' --><figure class="wp-block-image"><img src="/wp-content/uploads/2019/05/team.jpg" alt=""' . $role . '/></figure><!-- /wp:image -->';
+		$post    = $this->page( '<!-- wp:group --><div class="wp-block-group">' . $image( '{"isDecorative":true}', ' role="none"' ) . '</div><!-- /wp:group -->' . $image( '{"metadata":{"leitviaDecorative":true}}' ) );
+		$result  = $this->assert_ok(
+			self::call(
+				'leitvia/set-alt-text',
+				$post,
+				array(
+					'post' => $post,
+					'src'  => '/wp-content/uploads/2019/05/team.jpg',
+					'alt'  => 'The team at the workbench',
+				)
+			)
+		);
+		$content = get_post_field( 'post_content', $post );
+		$this->assertSame( 2, substr_count( $content, 'alt="The team at the workbench"' ) );
+		$this->assertStringNotContainsString( 'ecorative', $content );
+		$this->assertStringNotContainsString( 'role=', $content );
+		$this->roll_back( $result );
+	}
+
+	/**
 	 * Alt text on the attachment (hash, snapshot and rollback include it, the MIME type stays) and on the image block
 	 * that shows it; file names fail the alt text check, another image's block is refused.
 	 */

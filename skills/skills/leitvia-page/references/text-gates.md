@@ -12,6 +12,7 @@ Every text you write for a page, a post, a title, an excerpt, a menu or an alt t
 - No sentences that say nothing: no summary of what the section just said, no outlook, no closing line. Vary the sentence length; not three sentences in a row that start the same way.
 - No negation that only sets up the point ("not X, but Y", "more than just X", "not only, but also"): say Y. No groups of three for effect: three adjectives, three short sentences or a list of exactly three because it sounds complete. Count what there is.
 - No source without a name ("experts say", "studies show", "many customers"), no praise and no round figure without the person, the place or the year behind it.
+- No promise that a site or a page is accessible or conforms to WCAG, BITV or the European Accessibility Act ("already accessible", "von Anfang an barrierefrei", "WCAG compliant"). Say what was checked and how: "tested with the keyboard", "checked against WCAG 2.2 AA".
 - Say a point once: a paragraph or the list after it, not both.
 - Headings are statements: no h1 as label, colon, benefit; no tautology ("workflows for work processes").
 - One name per thing over the site: services, groups, spellings of companies and roles, the main call to action, date formats.
