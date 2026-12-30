@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.84
+Stable tag: 1.3.85
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,10 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.85 =
+* New: The checks report marks readers take for machine-written text (leitvia/ai-tells): dashes as punctuation, arrows, emojis, stock phrases and missing umlauts. A write shows them as a warning that holds nothing back, leitvia/audit-site once per page. Legal texts and code are left out.
+* Change: The instructions of the MCP server ask an agent to follow these rules in every text and layout it makes, and to tell the person which marks it found and what it suggests.
+
 = 1.3.84 =
 * New: leitvia/audit-site reads the rendered HTML of every published page and of header, footer and mega menu, whatever block, shortcode or plugin prints it: images without alt, links and buttons without a name, form fields without a label, and text in another language than the page names. The report of a site can show new findings after the update.
 * New: The map has buttons below it that move the view, so nobody has to drag it, and a background video of a cover has a pause button. When the page scrolls, the map goes under a sticky header.
@@ -317,19 +321,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * New: leitvia/import-post runs as a task, reports how many images are loaded and stops loading after about 25 seconds, so a slow source no longer ends in a timeout. The same call goes on where it stopped.
 * Change: A block edit with wrong attributes names all of them at once with what the block takes, and core/post-title takes its level.
 * Change: The argument limit works as per_page where a tool knows only that, and the other way round.
-
-= 1.3.80 =
-* New: The Pattern Lab withdraws approvals, moves unused patterns to the trash, restores or deletes them, for many at once, and filters by use. Agents propose the same with leitvia/set-pattern-status.
-* New: Categories get addresses without a base (leitvia/set-permalinks), and leitvia/update-term creates terms with slug and parent.
-* New: leitvia/import-post keeps the old post ID when it is free, takes videos, rel attributes and buttons, updates alt texts and warns about IDs close to the next one.
-* New: leitvia/update-content takes every block edit of leitvia/update-block. New text keeps bold words and inline code (strong, code), emphasis takes a list, and replace_text finds up to 2000 characters and deletes words across links.
-* New: The block style FAQ of a group turns its headings into questions and prints FAQPage; leitvia/audit-site compares FAQ data with the page.
-* New: The inbox says that a change is being applied and disables its buttons meanwhile; leitvia/get-package says so in busy. Large packages open faster, and code shows as text with before and after.
-* New: leitvia/repair-links without post reports the whole site, and leitvia/localize-media turns absolute addresses of this site into paths without host.
-* New: A search field built by an agent takes buttonPosition, query with post_type and leitviaShortcut.
-* Change: A vague link text in a legal page is a warning, so a legal text is imported word for word.
-* Change: The panel of the mega menu opens below the whole header.
-* Fix: Agents of a user who may edit it read and write a page behind a password; lists mark it with protected, and the password never shows.
-* Fix: An image edit with the same image keeps its file, and an author without an account no longer links to the archive of the user who wrote the post.
-* Fix: On phones the button of the product comparison no longer covers the row above, and From and To of a number filter stay in one row.
-* Fix: The summary of form errors starts at the left edge of the form.

@@ -802,6 +802,10 @@ class Test_Mcp_Server extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'ttlMs', Dispatcher::handle( 'resources/list', array(), new Context( '2025-11-25', false ) ) );
 		$this->assertSame( 'private', Dispatcher::handle( 'resources/templates/list', array(), new Context( '2026-07-28', true ) )['cacheScope'] );
 		$this->assertStringContainsString( 'leitvia-get-contract', Server::instructions() );
+		$this->assertStringContainsString( 'Anti-AI rules', Server::instructions() );
+		$this->assertStringContainsString( 'tell the person', Server::instructions() );
+		// Claude Code cuts instructions after 2 KB.
+		$this->assertLessThan( 2048, strlen( Server::instructions() ) );
 		$this->assertStringNotContainsString( 'leitvia://inbox', Server::instructions() );
 		Packages::add(
 			'',

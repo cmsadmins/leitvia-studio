@@ -455,8 +455,8 @@ final class Pipeline {
 			$package > 0            => 'live',
 			$follows > 0 || $strict => 'package',
 			// Sample text and placeholders left from a pattern or kit are reported but hold nothing back: recipe pages carry
-			// them on purpose until the person replaces them.
-			default                 => self::mode( $op, $level, $before, $after, (bool) array_filter( $findings, static fn( array $finding ): bool => ! in_array( $finding['check'] ?? '', array( 'leitvia/sample-text', 'leitvia/placeholders', 'leitvia/foreign-media', 'leitvia/hidden-section' ), true ) && ! in_array( $finding['code'] ?? '', Content_Checks::NOTE_CODES, true ) ) ),
+			// them on purpose until the person replaces them. So are marks of machine-written text: the agent tells the person.
+			default                 => self::mode( $op, $level, $before, $after, (bool) array_filter( $findings, static fn( array $finding ): bool => ! in_array( $finding['check'] ?? '', array( 'leitvia/sample-text', 'leitvia/placeholders', 'leitvia/foreign-media', 'leitvia/hidden-section', 'leitvia/ai-tells' ), true ) && ! in_array( $finding['code'] ?? '', Content_Checks::NOTE_CODES, true ) ) ),
 		};
 		// The warnings of a token set come after the mode: they are reported but hold nothing back, since the set has to
 		// exist before a person uploads its fonts and activates it again.
@@ -1365,6 +1365,8 @@ final class Pipeline {
 			'ability'   => $op->ability,
 			// The bindings check reads a content model that waits in this package, see Content_Checks::bindings().
 			'package'   => $op->package,
+			// Title and excerpt for leitvia/ai-tells.
+			'texts'     => array( $after['post_title'] ?? '', $after['post_excerpt'] ?? '' ),
 		);
 		if ( isset( $after['meta_input']['_wp_page_template'] ) ) {
 			$context['template'] = (string) $after['meta_input']['_wp_page_template'];

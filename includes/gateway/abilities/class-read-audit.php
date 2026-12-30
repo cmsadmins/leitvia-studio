@@ -175,7 +175,7 @@ final class Read_Audit {
 			false,
 			null,
 			true,
-			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ) . ' ' . __( 'Also links by post ID (leitvia/query-link), Custom HTML pages and templates (leitvia/custom-render) with forms (leitvia/own-form), links of an imported post waiting for the import (a notice), and on the site leitvia/theme-missing and leitvia/sample-content.', 'leitvia-studio' ) . ' ' . __( 'Also what a screen reader finds no name for in the rendered HTML of each page and of the header, footer and mega menu parts, whatever block, shortcode or plugin prints it: images without alt (leitvia/image-alt), links (leitvia/link-name) and buttons (leitvia/button-name) without a name, form fields without a label (leitvia/field-label), an error where the content holds them, else a warning; images of the library a block shows without alt text (a notice); and text in another language than the page names (leitvia/page-language). Not measured: contrast of text on images, videos and gradients, and what a script adds in the browser; look at those on the page.', 'leitvia-studio' ) . ' ' . __( 'Also FAQ data in the content that names questions the page does not show (leitvia/faq-schema, an error), and three or more headings ending with a question mark outside an FAQ (leitvia/faq-headings, a notice: the block style faq of a group makes them an FAQ).', 'leitvia-studio' )
+			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ) . ' ' . __( 'Also links by post ID (leitvia/query-link), Custom HTML pages and templates (leitvia/custom-render) with forms (leitvia/own-form), links of an imported post waiting for the import (a notice), and on the site leitvia/theme-missing and leitvia/sample-content.', 'leitvia-studio' ) . ' ' . __( 'Also what a screen reader finds no name for in the rendered HTML of each page and of the header, footer and mega menu parts, whatever block, shortcode or plugin prints it: images without alt (leitvia/image-alt), links (leitvia/link-name) and buttons (leitvia/button-name) without a name, form fields without a label (leitvia/field-label), an error where the content holds them, else a warning; images of the library a block shows without alt text (a notice); and text in another language than the page names (leitvia/page-language). Not measured: contrast of text on images, videos and gradients, and what a script adds in the browser; look at those on the page.', 'leitvia-studio' ) . ' ' . __( 'Also FAQ data in the content that names questions the page does not show (leitvia/faq-schema, an error), and three or more headings ending with a question mark outside an FAQ (leitvia/faq-headings, a notice: the block style faq of a group makes them an FAQ).', 'leitvia-studio' ) . ' ' . __( 'Also marks of machine-written text (leitvia/ai-tells, one notice per page, none on legal texts): always tell the person.', 'leitvia-studio' )
 		);
 	}
 
@@ -257,6 +257,7 @@ final class Read_Audit {
 				'post_type' => $post->post_type,
 				'ability'   => 'leitvia/audit-site',
 				'kind'      => $kind,
+				'texts'     => array( $post->post_title, $post->post_excerpt ),
 			)
 		);
 		foreach ( Status::refs( $post->post_content ) as $ref ) {
@@ -439,7 +440,8 @@ final class Read_Audit {
 			$findings[] = self::finding( 'leitvia/privacy-page', __( 'The contact form promises a note on data use with a link, but the site has no published privacy policy page, so the link is missing.', 'leitvia-studio' ), __( 'Publish the page, then ask for leitvia/set-privacy-page; a person applies it.', 'leitvia-studio' ) );
 		}
 		// Legal texts are pages; a docs or glossary entry with the slug imprint explains the term.
-		$legal = 'page' === $post->post_type ? ( self::LEGAL_SLUGS[ $post->post_name ] ?? '' ) : '';
+		$legal    = 'page' === $post->post_type ? ( self::LEGAL_SLUGS[ $post->post_name ] ?? '' ) : '';
+		$findings = self::ai_tells( $findings, '' !== $legal );
 		if ( in_array( '' !== $kind ? $kind : $legal, self::LEGAL_SLUGS, true ) ) {
 			foreach ( self::placeholders( $post->post_content ) as $placeholder ) {
 				/* translators: %s: placeholder in square brackets, or a sentence that says it is a placeholder. */
@@ -459,6 +461,27 @@ final class Read_Audit {
 			'kind'     => $kind,
 			'findings' => $findings,
 		);
+	}
+
+	/**
+	 * The findings with one notice for the page in place of a leitvia/ai-tells per block, so a long text does not push the
+	 * other findings out of a report; none on a legal text.
+	 *
+	 * @param list<array<string, mixed>> $findings Findings of the page.
+	 * @param bool                       $legal    Whether the slug names a legal text.
+	 * @return list<array<string, mixed>>
+	 */
+	private static function ai_tells( array $findings, bool $legal ): array {
+		$tells = array_values( wp_list_filter( $findings, array( 'check' => 'leitvia/ai-tells' ) ) );
+		$rest  = array_values( wp_list_filter( $findings, array( 'check' => 'leitvia/ai-tells' ), 'NOT' ) );
+		if ( ! $tells || $legal ) {
+			return $rest;
+		}
+		$blocks = array_filter( array_column( $tells, 'block' ) );
+		/* translators: 1: number of blocks, 2: what the first of them says. */
+		$message = sprintf( _n( '%1$d text of this page carries marks readers take for machine-written. %2$s', '%1$d texts of this page carry marks readers take for machine-written. The first: %2$s', count( $tells ), 'leitvia-studio' ), count( $tells ), $tells[0]['message'] );
+		$rest[]  = self::finding( 'leitvia/ai-tells', $message, Gateway\Ai_Tells::fix(), 'notice' ) + array( 'blocks' => array_slice( array_values( $blocks ), 0, 20 ) );
+		return $rest;
 	}
 
 	/**

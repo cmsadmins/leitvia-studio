@@ -86,7 +86,8 @@ final class Server {
 			return __( 'The active theme has no valid Leitvia design contract yet. A person activates the Leitvia theme or repairs its contract file, or the repair tool of the host does. Until then leitvia-get-contract answers leitvia_no_contract. A classic site moves with the skill leitvia-migrate.', 'leitvia-studio' );
 		}
 		/* translators: %s: short product name */
-		$start = sprintf( __( 'Read the design contract with leitvia-get-contract and the outline of a page with leitvia-get-page-outline before you change it. Every write runs through the %s pipeline with autonomy levels, checks and rollback; what may not go live waits as a package in the Inbox.', 'leitvia-studio' ), leitvia_studio_brand_short() );
+		$start = sprintf( __( 'Read the design contract with leitvia-get-contract and the outline of a page with leitvia-get-page-outline before you change it. Every write runs through the %s pipeline with autonomy levels, checks and rollback; what may not go live waits as a package in the Inbox.', 'leitvia-studio' ), leitvia_studio_brand_short() )
+			. ' ' . __( 'Anti-AI rules for every text and layout you make: no dashes as punctuation, no arrows or emojis, no stock phrases, no claim without a named source, no two sections of the same build in a row (skill leitvia-page, references/text-gates.md). In every answer about texts or pages, tell the person which marks of machine-made text or design you found (findings leitvia/ai-tells) and what you suggest. Existing texts and the design change only on their word.', 'leitvia-studio' );
 		$open  = Packages::count_open( current_user_can( 'manage_options' ) ? 0 : get_current_user_id() );
 		if ( 0 === $open ) {
 			return $start;

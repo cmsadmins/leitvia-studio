@@ -71,6 +71,7 @@ final class Content_Checks {
 		'leitvia/repeated-icons'   => array( 'content', 'repeated_icons' ),
 		'leitvia/sample-text'      => array( 'content', 'sample_text' ),
 		'leitvia/placeholders'     => array( 'content', 'placeholders' ),
+		'leitvia/ai-tells'         => array( 'content', 'ai_tells' ),
 	);
 
 	/**
@@ -108,6 +109,7 @@ final class Content_Checks {
 			'leitvia/repeated-icons'   => __( 'The same icon twice in a section', 'leitvia-studio' ),
 			'leitvia/sample-text'      => __( 'Sample text of a pattern left on the page', 'leitvia-studio' ),
 			'leitvia/placeholders'     => __( 'Placeholders in square brackets', 'leitvia-studio' ),
+			'leitvia/ai-tells'         => __( 'Marks of machine-written text', 'leitvia-studio' ),
 		);
 		foreach ( self::CHECKS as $name => [ $scope, $method ] ) {
 			$studio->registry( 'checks' )->register(
@@ -649,6 +651,39 @@ final class Content_Checks {
 					sprintf( __( 'A placeholder is still on the page: %s.', 'leitvia-studio' ), '[' . implode( '], [', array_unique( $matches[1] ) ) . ']' ),
 					__( 'Write the real value: a placeholder from a site setting with leitvia/update-site-values, any other with leitvia/update-block.', 'leitvia-studio' )
 				);
+			}
+		}
+		return $findings;
+	}
+
+	/**
+	 * Check leitvia/ai-tells: text and alt texts of a block, and title and excerpt from the context (texts), carry marks
+	 * readers take for machine-written, see Ai_Tells. Code is skipped, so are legal texts, whose wording is not the
+	 * business of an agent. A warning per block that holds nothing back (Pipeline::write()): the words may be meant.
+	 *
+	 * @param string               $content Block markup.
+	 * @param array<string, mixed> $context Context.
+	 * @return list<array<string, mixed>>
+	 */
+	public static function ai_tells( string $content, array $context ): array {
+		if ( ! self::applies( $context ) || in_array( (string) ( $context['kind'] ?? '' ), Autonomy::LEGAL_PAGES, true ) ) {
+			return array();
+		}
+		$texts = array( '' => implode( "\n", array_filter( (array) ( $context['texts'] ?? array() ), 'is_string' ) ) );
+		foreach ( self::walk( $content ) as [ $block, $id ] ) {
+			if ( in_array( $block['blockName'], array( 'core/code', 'core/preformatted', 'core/shortcode', 'core/html' ), true ) ) {
+				continue;
+			}
+			$html = (string) preg_replace( array( '#<(code|pre|kbd|script|style)\b[^>]*>.*?</\1>#is', '/<img\b[^>]*?\balt="([^"]*)"[^>]*>/i' ), array( ' ', "\n$1\n" ), self::html( $block ) );
+			// Cells and lines stay apart, so a cell that holds only a hyphen joins no sentence.
+			$texts[ $id ] = html_entity_decode( wp_strip_all_tags( (string) preg_replace( '#<(?:br|/?(?:p|li|t[dhr]|d[dt]|h[1-6]|figcaption|cite))\b[^>]*>#i', "\n", $html ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		}
+		$findings = array();
+		foreach ( $texts as $id => $text ) {
+			$marks = Ai_Tells::marks( $text );
+			if ( $marks ) {
+				/* translators: %s: quoted places in the text. */
+				$findings[] = self::finding( 'leitvia/ai-tells', 'warning', (string) $id, sprintf( __( 'The text reads as machine-written here: %s.', 'leitvia-studio' ), Ai_Tells::shown( $marks ) ), Ai_Tells::fix() );
 			}
 		}
 		return $findings;

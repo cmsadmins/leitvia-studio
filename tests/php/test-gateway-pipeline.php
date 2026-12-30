@@ -691,6 +691,25 @@ class Test_Gateway_Pipeline extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Marks of machine-written text come with the write, in the title as in the content, and hold nothing back; a write
+	 * that leaves them as they were does not name them again.
+	 */
+	public function test_ai_tells_go_live(): void {
+		$page  = $this->page();
+		$write = static fn( string $title, string $text ): Closure => self::set(
+			array(
+				'post_title'   => $title,
+				'post_content' => '<!-- wp:paragraph --><p>' . $text . '</p><!-- /wp:paragraph -->',
+			)
+		);
+		$first = Pipeline::run( self::op( array( 'post' => $page ), $write( "Bread \u{2013} fresh", "Open daily \u{2013} even on Sundays" ), 'corrections' ) );
+		$this->assertSame( 'live', $first['mode'] );
+		$this->assertSame( array( 'leitvia/ai-tells', 'leitvia/ai-tells' ), array_column( $first['findings'], 'check' ) );
+		$second = Pipeline::run( self::op( array( 'post' => $page ), $write( "Bread \u{2013} fresh", 'Open daily, even on Sundays' ), 'corrections' ) );
+		$this->assertSame( array( 'live', array() ), array( $second['mode'], $second['findings'] ) );
+	}
+
+	/**
 	 * 6. An error finding the write brings rejects with the findings; a warning turns autonomous into a package and
 	 * passes elsewhere.
 	 */

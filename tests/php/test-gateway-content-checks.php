@@ -298,7 +298,7 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 	public function test_registry(): void {
 		$checks = leitvia_studio()->registry( 'checks' );
 		$this->assertSame(
-			array( 'leitvia/headings', 'leitvia/alt-text', 'leitvia/link-text', 'leitvia/block-validity', 'leitvia/unregistered', 'leitvia/shortcodes', 'leitvia/image-height', 'leitvia/anchors', 'leitvia/content-tokens', 'leitvia/content-contrast', 'leitvia/query-context', 'leitvia/bindings', 'leitvia/template-parts', 'leitvia/repeated-icons', 'leitvia/sample-text', 'leitvia/placeholders' ),
+			array( 'leitvia/headings', 'leitvia/alt-text', 'leitvia/link-text', 'leitvia/block-validity', 'leitvia/unregistered', 'leitvia/shortcodes', 'leitvia/image-height', 'leitvia/anchors', 'leitvia/content-tokens', 'leitvia/content-contrast', 'leitvia/query-context', 'leitvia/bindings', 'leitvia/template-parts', 'leitvia/repeated-icons', 'leitvia/sample-text', 'leitvia/placeholders', 'leitvia/ai-tells' ),
 			array_keys( $checks->all( array( 'scope' => 'content' ) ) )
 		);
 		$this->assertSame( array( 'leitvia/page-structure', 'leitvia/composition' ), array_keys( $checks->all( array( 'scope' => 'page' ) ) ) );
@@ -1709,5 +1709,76 @@ class Test_Gateway_Content_Checks extends WP_UnitTestCase {
 		remove_shortcode( 'plans_table' );
 		$this->assertSame( array( 'leitvia_anchor_of_plugin' ), array_column( $found, 'code' ) );
 		$this->assertContains( 'leitvia_anchor_of_plugin', Content_Checks::NOTE_CODES );
+	}
+
+	/**
+	 * The anti-AI rules of the skill leitvia-page: each kind of mark is found with the words around it, everyday text
+	 * and code are not, and the fix tells the agent to tell the person.
+	 */
+	public function test_ai_tells(): void {
+		$context = array( 'post_type' => 'page' );
+		$found   = static fn( string $html, array $more = array() ): array => Content_Checks::ai_tells( "<!-- wp:paragraph -->\n<p>$html</p>\n<!-- /wp:paragraph -->", $more + $context );
+		foreach ( array(
+			'dash'       => "Open daily \u{2013} even on Sundays",
+			'entity'     => 'Open daily &mdash; even on Sundays',
+			'hyphen'     => 'Open daily - even on Sundays',
+			'middle dot' => "Haar \u{B7} Munich",
+			'arrow'      => "Read the prices \u{2192}",
+			'emoji'      => "Fresh bread \u{1F35E} every day",
+			'phrase'     => 'We leverage our ovens',
+			'German'     => 'Eine ganzheitliche Beratung',
+			'umlaut'     => 'Brot fuer jeden Tag',
+			'promise'    => 'Our site is fully accessible',
+			'alt'        => "<img src=\"a.webp\" alt=\"Bakery \u{2013} front\"/>",
+		) as $kind => $html ) {
+			$this->assertSame( array( 'leitvia/ai-tells warning p:0' ), array_map( static fn( array $f ): string => $f['check'] . ' ' . $f['severity'] . ' ' . $f['block'], $found( $html ) ), $kind );
+		}
+		foreach ( array(
+			'plain'    => "Open daily, even on Sundays. Block-based, 10 to 20 loaves, 4.90 \u{20AC}.",
+			'code'     => "Type <code>a -> b \u{2013} c</code> here",
+			'word'     => "The colour of the col\u{B7}legi in Bahnhofstrasse 3",
+			'denial'   => 'No tool makes a site fully accessible? It is not fully accessible.',
+			'question' => 'Is this site fully accessible?',
+			'cells'    => "\u{2713}",
+		) as $kind => $html ) {
+			$this->assertSame( array(), $found( $html ), $kind );
+		}
+		$one = $found( "Bread \u{2013} cake \u{2013} rolls \u{2013} tea \u{2013} coffee" )[0];
+		$this->assertStringContainsString( 'and 1 more', $one['message'] );
+		$this->assertStringContainsString( 'Tell the person', $one['fix'] );
+		// Title and excerpt count for the page; a legal text keeps its wording.
+		$this->assertSame( array( '' ), array_column( $found( 'Plain.', array( 'texts' => array( "Bread \u{2013} fresh", '' ) ) ), 'block' ) );
+		$this->assertSame( array(), $found( "Visitors \u{2013} you", array( 'kind' => 'privacy' ) ) );
+	}
+
+	/**
+	 * A write with such marks goes live all the same and names them; audit-site gives one notice per page, none for a
+	 * legal page.
+	 */
+	public function test_ai_tells_hold_nothing_back(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$text = "<!-- wp:paragraph -->\n<p>Open daily \u{2013} even on Sundays</p>\n<!-- /wp:paragraph -->";
+		$page = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_title'   => 'Bakery',
+				'post_excerpt' => 'Bread from Haar.',
+				'post_content' => $text . "\n\n" . $text,
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_name'    => 'impressum',
+				'post_title'   => 'Impressum',
+				'post_content' => $text,
+			)
+		);
+		$items = array_column( wp_get_ability( 'leitvia/audit-site' )->execute( array( 'after' => $page - 1 ) )['items'], null, 'slug' );
+		$tells = array_values( wp_list_filter( $items['bakery']['findings'], array( 'check' => 'leitvia/ai-tells' ) ) );
+		$this->assertCount( 1, $tells );
+		$this->assertSame( array( 'notice', 2 ), array( $tells[0]['severity'], count( $tells[0]['blocks'] ) ) );
+		$this->assertStringStartsWith( '2 texts of this page', $tells[0]['message'] );
+		$this->assertSame( array(), wp_list_filter( $items['impressum']['findings'], array( 'check' => 'leitvia/ai-tells' ) ) );
 	}
 }

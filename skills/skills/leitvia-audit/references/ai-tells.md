@@ -45,6 +45,7 @@ The figures are settings of this list, not measured limits. Where a brand guide 
 | D13 | Lines between everything | A divider between all sections or all entries | Space separates; a line at most twice a page (P15) |
 | D14 | Arrows and signs in links | Link texts that end in an arrow or a sign typed as text | The link style of the theme |
 | D15 | An entry left over | One card alone in the last row of a grid, or a grid of three with two entries | Column count to match the entries (B8) |
+| D16 | The default look of AI | Cream ground, high-contrast serif and a terracotta accent; or near-black with one neon accent; and no brand behind it | Tell the person and offer a direction of their own; it changes only on their word |
 
 ## Image and motion
 
