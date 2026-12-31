@@ -432,6 +432,17 @@ add_filter(
 
 The template `single` of the theme Leitvia asks plugins for block markup through `leitvia_post_aside` (top of the sidebar beside the post), `leitvia_post_aside_end` (end of the sidebar) and `leitvia_post_end` (end of the post, above the author box). Studio adds the table of contents at the top of the sidebar and a card for the service the post is about (`leitvia/set-page-structure` with `hub` on a post): in the sidebar on large screens (class `leitvia-wide-only`) and at the end of the post on small ones (`leitvia-narrow-only`). An add-on appends its own markup and returns the string it got plus its blocks.
 
+The theme also prints a label before the title of a post, in lists and at the top of its page, such as Advertisement for a paid one. It asks `leitvia_post_label` for it: the label so far (`''` by default) and the post ID. The answer is plain text, escaped by the theme and never a link; `''` prints nothing. Studio answers with the terms of the post in the taxonomies of the content model that have `postLabel`, and keeps a label another plugin gave. The filter runs for every post of a list, so answer from terms or meta, which WordPress loads with the list, and not with a query of your own. An add-on that prints titles of posts itself asks the filter too:
+
+```php
+add_filter(
+	'leitvia_post_label',
+	static fn( string $label, int $post_id ): string => '' === $label && get_post_meta( $post_id, 'my_addon_sponsor', true ) ? __( 'Advertisement', 'my-addon' ) : $label,
+	10,
+	2
+);
+```
+
 ## Date and time format
 
 Once per site language (the option `WPLANG`) Studio sets the date and time format of that language, `j. F Y` and `H:i` for German, the translation of WordPress for languages it does not list, and leaves a format alone that differs from the English default and from the value Studio set last. The filter `leitvia_studio_date_formats` changes the formats of a locale or returns `null` to leave the site as it is:
@@ -563,7 +574,7 @@ The change callback of the operation sets the value under `meta_input`, for exam
 
 ## Query keys of add-ons
 
-`leitvia/update-block` changes the `query` of a `core/query` only with the keys of core and `taxQuery`. An add-on whose query loop reads keys of its own from the query attribute (in `query_loop_block_query_vars`) names them with `leitvia_studio_query_attribute_keys` as JSON schema; update-block, the edits of compose-page and insert-pattern and `leitvia/list-blocks` then take them. Keys of core and `taxQuery` stay as Studio defines them:
+`leitvia/update-block` changes the `query` of a `core/query` only with the keys of core and `taxQuery`. An add-on whose query loop reads keys of its own from the query attribute (in `query_loop_block_query_vars`) names them with `leitvia_studio_query_attribute_keys` as JSON schema; update-block, the edits of compose-page and insert-pattern and `leitvia/list-blocks` then take them. The filter starts with `leitviaChildTerms`, which the theme Leitvia reads: with `true` the terms of `taxQuery` take their child terms along. So add your keys to the array you get and return it whole. Keys of core and `taxQuery` stay as Studio defines them:
 
 ```php
 add_filter(

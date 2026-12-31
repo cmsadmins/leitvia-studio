@@ -252,6 +252,267 @@ class Test_Gateway_Import extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The time of the last change on the old site stays with the post, local and GMT: published at once, published
+	 * later from a draft, and after a second import. New words in the draft take the time of the site.
+	 */
+	public function test_import_keeps_the_time_of_the_last_change(): void {
+		update_option( 'timezone_string', 'Europe/Berlin' );
+		$import = fn( string $slug, array $extra = array() ) => $this->import_id(
+			$extra + array(
+				'source'   => 'https://old.example/' . $slug . '/',
+				'title'    => 'Changed ' . $slug,
+				'date'     => '2019-03-01T10:00:00',
+				'modified' => '2021-07-04T18:30:00',
+			)
+		);
+		$times  = static function ( string $slug ): array {
+			$post = get_post( Import::find( 'https://old.example/' . $slug . '/' ) );
+			return array( $post->post_status, $post->post_date, $post->post_modified, $post->post_modified_gmt );
+		};
+		$kept   = array( 'publish', '2019-03-01 10:00:00', '2021-07-04 18:30:00', '2021-07-04 16:30:00' );
+
+		$result = $import( 'live', array( 'status' => 'publish' ) );
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame(
+			array(
+				'requested' => '2021-07-04 18:30:00',
+				'kept'      => true,
+				'reason'    => '',
+			),
+			$result['report']['modified']
+		);
+		$this->assertSame( $kept, $times( 'live' ) );
+
+		$again = $import( 'live', array( 'modified' => '2022-01-01' ) );
+		$this->assertIsArray( $again, is_wp_error( $again ) ? $again->get_error_message() : '' );
+		$this->assertSame( array( false, 'update' ), array( $again['report']['modified']['kept'], $again['report']['modified']['reason'] ) );
+		$this->assertSame( $kept, $times( 'live' ), 'a second import leaves the time alone' );
+
+		$this->assertIsArray( $import( 'later' ) );
+		$this->assertSame( array( 'draft' ) + $kept, $times( 'later' ) );
+		$later = Import::find( 'https://old.example/later/' );
+		wp_update_post(
+			array(
+				'ID'          => $later,
+				'post_status' => 'publish',
+			)
+		);
+		$this->assertSame( $kept, $times( 'later' ), 'a person publishes the draft' );
+
+		$this->assertIsArray( $import( 'agent' ) );
+		$agent = Import::find( 'https://old.example/agent/' );
+		$done  = wp_get_ability( 'leitvia/update-content' )->execute(
+			array(
+				'post'      => $agent,
+				'status'    => 'publish',
+				'date'      => '2019-03-01T10:00:00',
+				'base_hash' => \LeitviaStudio\Gateway\Hashes::document( $agent ),
+			)
+		);
+		$this->assertIsArray( $done, is_wp_error( $done ) ? $done->get_error_message() : '' );
+		$this->assertSame( $kept, $times( 'agent' ), 'an agent publishes the draft with its date' );
+
+		$this->assertIsArray( $import( 'edited' ) );
+		$edited = array(
+			'ID'           => Import::find( 'https://old.example/edited/' ),
+			'post_content' => '<!-- wp:paragraph --><p>New words</p><!-- /wp:paragraph -->',
+		);
+		wp_update_post( $edited );
+		$this->assertGreaterThan( '2026-01-01', $times( 'edited' )[2] );
+		wp_update_post( array( 'post_status' => 'publish' ) + $edited );
+		$this->assertGreaterThan( '2026-01-01', $times( 'edited' )[2], 'the old time does not come back' );
+	}
+
+	/**
+	 * The time of the last change waits in a change package too and is there once a person applies it.
+	 */
+	public function test_time_of_the_last_change_survives_package(): void {
+		$result = $this->import_id(
+			array(
+				'source'    => 'https://old.example/legal/',
+				'post_type' => 'page',
+				'title'     => 'Imprint',
+				'kind'      => 'imprint',
+				'status'    => 'publish',
+				'date'      => '2018-05-25',
+				'modified'  => '2020-02-29 08:15',
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame( 'package', $result['mode'] );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$applied = \LeitviaStudio\Gateway\Packages::apply( (int) $result['package'] );
+		$this->assertSame( array(), $applied['errors'], wp_json_encode( $applied ) );
+		$post = get_post( Import::find( 'https://old.example/legal/' ) );
+		$this->assertSame( array( 'publish', '2018-05-25 00:00:00', '2020-02-29 08:15:00' ), array( $post->post_status, $post->post_date, $post->post_modified ) );
+	}
+
+	/**
+	 * A time before the date of the post, or without a date to compare, is not kept and the report says so, also in the
+	 * dry run; a day that does not exist and a time in the future are refused.
+	 */
+	public function test_time_of_the_last_change_has_limits(): void {
+		$input  = array(
+			'source'   => 'https://old.example/planned/',
+			'title'    => 'Planned',
+			'date'     => '2021-05-01T09:00:00',
+			'modified' => '2021-04-28T12:00:00',
+		);
+		$before = array(
+			'requested' => '2021-04-28 12:00:00',
+			'kept'      => false,
+			'reason'    => 'before_date',
+		);
+		$dry    = $this->import_id( array( 'dry_run' => true ) + $input );
+		$this->assertSame( $before, $dry['report']['modified'] );
+		$this->assertSame( $before, $this->import_id( $input )['report']['modified'] );
+		$post = get_post( Import::find( 'https://old.example/planned/' ) );
+		$this->assertSame( '2021-05-01 09:00:00', $post->post_modified );
+		$this->assertFalse( metadata_exists( 'post', $post->ID, Import::MODIFIED_META ) );
+		$this->assertSame( $before, $this->import_id( array( 'source' => 'https://old.example/undated/' ) + array_diff_key( $input, array( 'date' => true ) ) )['report']['modified'] );
+
+		foreach ( array( '2021-02-31', gmdate( 'Y-m-d', time() + 2 * DAY_IN_SECONDS ) ) as $wrong ) {
+			foreach ( array( true, false ) as $dry ) {
+				$refused = $this->import_id(
+					array(
+						'source'   => 'https://old.example/wrong/',
+						'modified' => $wrong,
+						'dry_run'  => $dry,
+					) + $input
+				);
+				$this->assertWPError( $refused, $wrong );
+				$this->assertSame( array( 'leitvia_invalid_input', 'modified' ), array( $refused->get_error_code(), $refused->get_error_data()['reason'] ) );
+			}
+		}
+		$this->assertSame( 0, Import::find( 'https://old.example/wrong/' ) );
+	}
+
+	/**
+	 * The input comment_status opens or closes the comments of an imported post; without it, without modified and without a
+	 * caption everything is as before: closed, changed at its date, no new meta and no new part of the report.
+	 */
+	public function test_comments_and_defaults_of_an_import(): void {
+		$url    = 'https://old.example/wp-content/uploads/plain.png';
+		$import = function ( string $slug, array $extra = array() ) use ( $url ): array {
+			$result = $this->import_id(
+				$extra + array(
+					'source'         => 'https://old.example/' . $slug . '/',
+					'title'          => 'Comments ' . $slug,
+					'date'           => '2020-01-02',
+					'featured_image' => array(
+						'url' => $url,
+						'alt' => 'The hall seen from the street',
+					),
+				)
+			);
+			$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+			return array( get_post( Import::find( 'https://old.example/' . $slug . '/' ) ), $result );
+		};
+		$this->assertSame( 'open', $import( 'open', array( 'comment_status' => 'open' ) )[0]->comment_status );
+		$this->assertSame( 'closed', $import( 'closed', array( 'comment_status' => 'closed' ) )[0]->comment_status );
+		$this->assertSame( 'closed', $import( 'open', array( 'comment_status' => 'closed' ) )[0]->comment_status, 'a second import' );
+
+		[ $post, $result ] = $import( 'default' );
+		$this->assertSame( array( 'closed', '2020-01-02 00:00:00' ), array( $post->comment_status, $post->post_modified ) );
+		$this->assertFalse( metadata_exists( 'post', $post->ID, Import::MODIFIED_META ) );
+		$this->assertSame( '', get_post( Import::find( $url, 'attachment' ) )->post_excerpt );
+		$this->assertSame( array(), array_intersect( array( 'modified', 'caption_kept' ), array_keys( $result['report'] ) ) );
+	}
+
+	/**
+	 * The caption of a featured image this import loads goes to the media library with simple links only. An image that
+	 * was there before keeps what it has, with a caption or without one, and the report names the text, in the dry run too.
+	 */
+	public function test_caption_of_the_featured_image(): void {
+		$url    = 'https://old.example/wp-content/uploads/credit.png';
+		$import = fn( string $slug, string $caption, array $extra = array() ) => $this->import_id(
+			$extra + array(
+				'source'         => 'https://old.example/' . $slug . '/',
+				'title'          => 'Caption ' . $slug,
+				'featured_image' => array(
+					'url'     => $url,
+					'alt'     => 'The hall seen from the street',
+					'caption' => $caption,
+				),
+			)
+		);
+		$first  = $import( 'first', ' Photo: <a href="https://old.example/press/" onclick="x()" class="y">Press</a>, <em>May</em> <script>alert(1)</script><span>2020</span> ' );
+		$this->assertIsArray( $first, is_wp_error( $first ) ? $first->get_error_message() : '' );
+		$id     = Import::find( $url, 'attachment' );
+		$stored = 'Photo: <a href="/press/">Press</a>, <em>May</em> 2020';
+		$this->assertSame( $stored, get_post( $id )->post_excerpt );
+		$this->assertArrayNotHasKey( 'caption_kept', $first['report'] );
+
+		$second = $import( 'second', 'Photo: somebody else' );
+		$this->assertSame( $stored, get_post( $id )->post_excerpt, 'the caption that is there stays' );
+		$this->assertSame(
+			array(
+				array(
+					'id'      => $id,
+					'caption' => 'Photo: somebody else',
+				),
+			),
+			$second['report']['caption_kept']
+		);
+
+		wp_update_post(
+			array(
+				'ID'           => $id,
+				'post_excerpt' => '',
+			)
+		);
+		foreach ( array( true, false ) as $dry ) {
+			$reused = $import( 'third', 'Photo: later', array( 'dry_run' => $dry ) );
+			$this->assertSame( array( $id ), array_column( $reused['report']['caption_kept'], 'id' ) );
+			$this->assertSame( '', get_post( $id )->post_excerpt, 'an image that was there stays as it is' );
+		}
+	}
+
+	/**
+	 * In the standard profile an import never changes what published posts show: neither an import that ends as a draft
+	 * nor one that is refused writes the caption of an image that was there. An image the refused import loaded itself
+	 * has it, no post shows that one yet.
+	 */
+	public function test_caption_of_an_image_in_use_stays(): void {
+		update_option( Gateway::OPTION, Gateway::DEFAULTS );
+		$old    = 'https://old.example/wp-content/uploads/in-use.png';
+		$new    = 'https://old.example/wp-content/uploads/new.png';
+		$import = fn( string $slug, string $url, array $extra = array() ) => $this->import_id(
+			$extra + array(
+				'source'         => 'https://old.example/' . $slug . '/',
+				'title'          => 'In use ' . $slug,
+				'featured_image' => array(
+					'url'     => $url,
+					'alt'     => 'The hall seen from the street',
+					'caption' => 'Photo: Press',
+				),
+			)
+		);
+		$image  = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		update_post_meta( $image, Import::SOURCE_META, $old );
+		set_post_thumbnail( self::factory()->post->create(), $image );
+
+		$draft = $import( 'draft', $old );
+		$this->assertSame( 'draft', $draft['mode'] );
+		$this->assertSame(
+			array(
+				array(
+					'id'      => $image,
+					'caption' => 'Photo: Press',
+				),
+			),
+			$draft['report']['caption_kept']
+		);
+		$this->assertSame( '', get_post( $image )->post_excerpt );
+
+		$wrong = array( 'date' => '2021-02-31' );
+		$this->assertWPError( $import( 'refused', $old, $wrong ) );
+		$this->assertSame( '', get_post( $image )->post_excerpt );
+		$this->assertWPError( $import( 'refused', $new, $wrong ) );
+		$this->assertSame( 'Photo: Press', get_post( Import::find( $new, 'attachment' ) )->post_excerpt );
+	}
+
+	/**
 	 * A legal text comes in word for word: a vague link text in it is a warning, not a rejection.
 	 */
 	public function test_legal_text_keeps_vague_link_text(): void {
@@ -1369,5 +1630,198 @@ class Test_Gateway_Import extends WP_UnitTestCase {
 		);
 		remove_filter( 'query', $max );
 		$this->assertArrayNotHasKey( 'warning', $none['report']['id'] ?? array(), wp_json_encode( $none ) );
+	}
+
+	/**
+	 * Converts HTML as the dry run does and checks that the markup is well formed.
+	 *
+	 * @param string $html HTML of the source.
+	 * @return array{0: string, 1: list<string>, 2: list<array<string, string>>} Markup, names of the blocks at the top level without core/, report.unmapped.
+	 */
+	private function converted( string $html ): array {
+		$import = new Import( self::SOURCE, array( 'old.example' ), false, array(), true );
+		$blocks = $import->convert( $html );
+		$this->assertSame( $blocks, serialize_blocks( parse_blocks( $blocks ) ), 'well formed block markup' );
+		$names = array_values( array_filter( array_column( parse_blocks( $blocks ), 'blockName' ) ) );
+		return array( $blocks, array_map( static fn( string $name ): string => substr( $name, 5 ), $names ), $import->report()['unmapped'] );
+	}
+
+	/**
+	 * An img element of the old site.
+	 *
+	 * @param string $name File name without extension.
+	 */
+	private static function img( string $name ): string {
+		return '<img src="https://old.example/wp-content/uploads/' . $name . '.png" alt="The ' . $name . '">';
+	}
+
+	/**
+	 * A heading holds no media: images and films in it follow it, and its words stay apart.
+	 */
+	public function test_media_in_a_heading_follow_it(): void {
+		$film                          = '<iframe src="https://www.youtube.com/embed/abcdef12345"></iframe>';
+		[ $blocks, $names, $unmapped ] = $this->converted( '<h2>Our<a href="https://partner.example/">' . self::img( 'hall' ) . '</a>hall ' . $film . '</h2><p>Text.</p><h3>' . self::img( 'door' ) . '</h3>' );
+		$this->assertSame( array( 'heading', 'image', 'embed', 'paragraph', 'image' ), $names );
+		$this->assertStringContainsString( '<h2 class="wp-block-heading">Our hall</h2>', $blocks );
+		$this->assertStringContainsString( 'hall.png', $blocks );
+		$this->assertStringContainsString( 'door.png', $blocks );
+		$this->assertSame( array(), $unmapped );
+	}
+
+	/**
+	 * Films stay at their place in a paragraph, a list, a table and on their own, each once; a frame of another service
+	 * becomes a link, and what no block takes is in report.unmapped with its address.
+	 */
+	public function test_frames_outside_a_figure(): void {
+		$film                          = static fn( int $n ): string => '<iframe width="560" height="315" src="https://www.youtube.com/embed/abcdef1234' . $n . '" allowfullscreen></iframe>';
+		[ $blocks, $names, $unmapped ] = $this->converted( '<p>Before' . $film( 1 ) . 'after.</p>' . $film( 2 ) . '<p>' . $film( 3 ) . '</p><p>Low <strong>and' . $film( 4 ) . 'high</strong></p>' );
+		$this->assertSame( array( 'paragraph', 'embed', 'paragraph', 'embed', 'embed', 'paragraph', 'embed', 'paragraph' ), $names );
+		$this->assertStringContainsString( '<p>Before</p>', $blocks );
+		$this->assertStringContainsString( '<p>after.</p>', $blocks );
+		$this->assertStringContainsString( '<p>Low <strong>and</strong></p>', $blocks );
+		$this->assertStringContainsString( '<p><strong>high</strong></p>', $blocks );
+		$this->assertStringNotContainsString( '<iframe', $blocks );
+		$this->assertSame( array(), $unmapped );
+
+		[ $blocks, $names ] = $this->converted( '<ol><li>One ' . $film( 1 ) . '</li><li>Two<ul><li>Deep ' . $film( 2 ) . '</li></ul></li></ol><table><tr><td>Cell ' . $film( 3 ) . '<table><tr><td>Inner ' . $film( 4 ) . '</td></tr></table></td></tr></table>' );
+		$this->assertSame( array( 'list', 'embed', 'list', 'embed', 'table', 'embed', 'embed' ), $names );
+		foreach ( range( 1, 4 ) as $n ) {
+			$this->assertSame( 1, substr_count( $blocks, '"url":"https://www.youtube.com/watch?v=abcdef1234' . $n ), 'film ' . $n );
+		}
+
+		[ $blocks, $names, $unmapped ] = $this->converted( '<p>The way <iframe src="https://maps.example/embed?x=1"></iframe></p><p>Listen <audio src="https://old.example/a.mp3"></audio> now</p><div id="player"><object><param name="movie" value="https://films.example/v/1"></object></div>' );
+		$this->assertSame( array( 'paragraph', 'paragraph', 'paragraph' ), $names );
+		$this->assertStringContainsString( '<p><a href="https://maps.example/embed?x=1">', $blocks, 'behind a link, as every other frame' );
+		$this->assertStringContainsString( '<p>Listen now</p>', $blocks, 'what stays out does not split the text' );
+		$this->assertSame( array( 'iframe', 'audio', 'object', 'div' ), array_column( $unmapped, 'name' ), wp_json_encode( $unmapped ) );
+		$this->assertStringContainsString( 'https://old.example/a.mp3', $unmapped[1]['text'] );
+		$this->assertStringContainsString( 'https://films.example/v/1', $unmapped[2]['text'] );
+
+		[ , $names, $unmapped ] = $this->converted( '<figure>' . self::img( 'still' ) . $film( 5 ) . '</figure>' );
+		$this->assertSame( array( 'image' ), $names );
+		$this->assertSame( array( 'https://www.youtube.com/embed/abcdef12345' ), array_column( $unmapped, 'text' ), 'a second medium of a figure is named' );
+	}
+
+	/**
+	 * A list right in a list, as old HTML writes it, belongs to the item before it; without one it stands on its own. Text
+	 * and paragraphs between the items become items.
+	 */
+	public function test_lists_right_in_a_list(): void {
+		[ $blocks, $names, $unmapped ] = $this->converted( '<ul><li>Bread</li><ul><li>Rye</li><ol><li>Sour</li></ol></ul><li>Rolls</li></ul>' );
+		$this->assertSame( array( 'list' ), $names );
+		$list = parse_blocks( $blocks )[0];
+		$this->assertCount( 2, $list['innerBlocks'], 'Bread and Rolls' );
+		$inner = $list['innerBlocks'][0]['innerBlocks'][0];
+		$this->assertSame( array( 'core/list', 'core/list' ), array( $inner['blockName'], $inner['innerBlocks'][0]['innerBlocks'][0]['blockName'] ) );
+		$this->assertStringContainsString( '<li>Rye<!-- wp:list {"ordered":true} --><ol class="wp-block-list"><!-- wp:list-item --><li>Sour</li>', $blocks );
+		$this->assertSame( array(), $unmapped );
+
+		[ $blocks, $names ] = $this->converted( '<ul><ul><li>First</li></ul><li>Second<ul><ul><li>Third</li></ul></ul></li></ul>' );
+		$this->assertSame( array( 'list', 'list' ), $names );
+		$this->assertStringContainsString( '<li>First</li>', $blocks );
+		$this->assertStringContainsString( '<li>Third</li>', $blocks );
+		$this->assertStringNotContainsString( '<li><', $blocks, 'no empty bullet' );
+
+		[ $blocks, $names ] = $this->converted( '<ol><li>One ' . self::img( 'one' ) . '</li><ul><li>Tip ' . self::img( 'tip' ) . '</li></ul><p>Loose</p><li>Two</li></ol>' );
+		$this->assertSame( array( 'list', 'image', 'list', 'image', 'list' ), $names );
+		$this->assertStringContainsString( '<!-- wp:list {"ordered":true,"start":2} -->', $blocks );
+		$this->assertStringContainsString( '<li>Loose</li>', $blocks );
+	}
+
+	/**
+	 * The caption of a table stays, from the table itself and from its figure, with images in the cells too, and so does
+	 * the caption of a film.
+	 */
+	public function test_captions_of_tables_and_films(): void {
+		$rows = '<tr><td>Mon</td><td>9-17</td></tr>';
+		$end  = '</table><figcaption class="wp-element-caption">%s</figcaption></figure><!-- /wp:table -->';
+		$this->assertStringContainsString( sprintf( $end, 'Our <strong>hours</strong>' ), $this->converted( '<table><caption>Our <strong>hours</strong></caption>' . $rows . '</table>' )[0] );
+		$this->assertStringContainsString( sprintf( $end, 'Hours' ), $this->converted( '<figure class="wp-block-table"><table>' . $rows . '</table><figcaption>Hours</figcaption></figure>' )[0] );
+		$this->assertStringContainsString( sprintf( $end, 'Inside Outside' ), $this->converted( '<figure class="wp-block-table"><table><caption>Inside</caption>' . $rows . '</table><figcaption>Outside</figcaption></figure>' )[0] );
+
+		[ $blocks, $names ] = $this->converted( '<figure class="wp-block-table"><table><tr><td>Oak ' . self::img( 'oak' ) . '</td><td>Elm ' . self::img( 'elm' ) . '</td></tr></table><figcaption>Woods</figcaption></figure>' );
+		$this->assertSame( array( 'table', 'image', 'image' ), $names, 'images in the cells make it no image and no gallery' );
+		$this->assertStringContainsString( '<td>Oak</td><td>Elm</td>', $blocks );
+		$this->assertStringContainsString( sprintf( $end, 'Woods' ), $blocks );
+		$this->assertSame( array( 'image', 'image' ), $this->converted( '<table><tr><td>' . self::img( 'oak' ) . '</td><td>' . self::img( 'elm' ) . '</td></tr></table>' )[1], 'no empty table is left of a grid of images' );
+
+		$film = '<figure class="wp-block-embed"><div><iframe src="%s"></iframe></div><figcaption>The film</figcaption></figure>';
+		$this->assertStringContainsString( '</div><figcaption class="wp-element-caption">The film</figcaption></figure><!-- /wp:embed -->', $this->converted( sprintf( $film, 'https://player.vimeo.com/video/123456' ) )[0] );
+		$this->assertStringContainsString( '<p>The film</p>', $this->converted( sprintf( $film, 'https://films.example/1' ) )[0] );
+	}
+
+	/**
+	 * A classic caption (.wp-caption-text, the shortcode caption) goes to the image right before it in every form themes
+	 * and plugins write it; with text in between or without an image it stays text.
+	 */
+	public function test_captions_of_classic_images(): void {
+		$img     = self::img( 'hall' );
+		$caption = 'Our <em>hall</em>';
+		$linked  = '<a href="https://partner.example/">' . $img . '</a>';
+		foreach ( array(
+			'<div id="attachment_5" class="wp-caption alignnone" style="width: 310px">' . $img . '<p id="caption-attachment-5" class="wp-caption-text">' . $caption . '</p></div>',
+			'<div class="wp-caption">' . $linked . '<p class="wp-caption-text">' . $caption . '</p></div>',
+			'<p>' . $linked . '<br><span class="wp-caption-text">' . $caption . '</span></p>',
+			'<p><span class="wp-caption">' . $img . '<span class="wp-caption-text">' . $caption . '</span></span></p>',
+			'<p>' . $img . '</p><p class="wp-caption-text">' . $caption . '</p>',
+			'<figure class="wp-caption">' . $img . '<figcaption class="wp-caption-text">' . $caption . '</figcaption></figure>',
+			'<div class="gallery"><dl class="gallery-item"><dt>' . $linked . '</dt><dd class="wp-caption-text gallery-caption">' . $caption . '</dd></dl></div>',
+			'[caption id="attachment_5" align="alignnone" width="310"]' . $linked . ' ' . $caption . '[/caption]',
+			'[caption id="attachment_5" caption="Our &lt;em&gt;hall&lt;/em&gt;"]' . $img . '[/caption]',
+		) as $html ) {
+			[ $blocks, $names ] = $this->converted( $html );
+			$this->assertSame( array( 'image' ), $names, $html );
+			$this->assertStringContainsString( '<figcaption class="wp-element-caption">' . $caption . '</figcaption></figure><!-- /wp:image -->', $blocks, $html );
+		}
+
+		[ $blocks, $names ] = $this->converted( '<p>Look: ' . $img . '<span class="wp-caption-text">First</span> and go on. ' . self::img( 'door' ) . '</p><p>Text</p><p class="wp-caption-text">Alone</p>' );
+		$this->assertSame( array( 'paragraph', 'image', 'paragraph', 'image', 'paragraph', 'paragraph' ), $names );
+		$this->assertStringContainsString( 'First</figcaption>', $blocks );
+		$this->assertStringContainsString( '<p>Alone</p>', $blocks );
+		$this->assertSame( array( 'list', 'image' ), $this->converted( '<ul><li>Item <div class="wp-caption">' . $img . '<p class="wp-caption-text">' . $caption . '</p></div></li></ul>' )[1] );
+		$this->assertContains( '#caption-attachment-5', array_column( $this->converted( '<p>' . $img . '</p><p id="caption-attachment-5" class="wp-caption-text">Hall</p>' )[2], 'text' ), 'its anchor stays in the report' );
+
+		// An image that does not load takes no words along: the report names its caption, in a figure and a gallery too.
+		$import = new Import( self::SOURCE, array( 'old.example' ), false );
+		$other  = '<img src="https://cdn.example/%d.png" alt="Hall">';
+		$this->assertSame( '', $import->convert( '<p>' . sprintf( $other, 1 ) . '</p><p class="wp-caption-text">One</p><figure>' . sprintf( $other, 2 ) . sprintf( $other, 3 ) . '<figcaption>Two</figcaption></figure><figure>' . sprintf( $other, 4 ) . '<figcaption>Three</figcaption></figure><figure><video src="https://cdn.example/5.mp4"></video><figcaption>Four</figcaption></figure>' ) );
+		$this->assertSame( array( 'One', 'Two', 'Three', 'Four' ), array_column( array_values( wp_list_filter( $import->report()['unmapped'], array( 'name' => 'figcaption' ) ) ), 'text' ) );
+	}
+
+	/**
+	 * Images in the middle of a paragraph keep their place between the words; one that does not load leaves a space.
+	 */
+	public function test_images_in_the_middle_of_a_paragraph(): void {
+		[ $blocks, $names, $unmapped ] = $this->converted( '<p>' . self::img( 'first' ) . 'Press the<a href="https://old.example/about/">green' . self::img( 'knob' ) . 'knob</a> and wait.<br>' . self::img( 'last' ) . '&nbsp;</p>' );
+		$this->assertSame( array( 'image', 'paragraph', 'image', 'paragraph', 'image' ), $names );
+		$this->assertStringContainsString( '<p>Press the<a href="/about/">green</a></p>', $blocks );
+		$this->assertStringContainsString( '<p><a href="/about/">knob</a> and wait.</p>', $blocks );
+		$this->assertLessThan( strpos( $blocks, 'knob.png' ), strpos( $blocks, 'first.png' ) );
+		$this->assertLessThan( strpos( $blocks, 'last.png' ), strpos( $blocks, 'knob.png' ) );
+		$this->assertSame( array(), $unmapped );
+		$this->assertStringContainsString( '<p>One two</p>', $this->converted( '<p>One<img>two</p>' )[0] );
+		$this->assertSame( array( 'paragraph' ), $this->converted( '<p>One <a name="part"></a><acronym>two</acronym> three</p>' )[1], 'only media split a paragraph' );
+	}
+
+	/**
+	 * The whole import of old HTML with media in every text: every image is placed once, nothing is lost in silence, and
+	 * the write passes the checks.
+	 */
+	public function test_import_of_old_html_loses_nothing(): void {
+		$result = wp_get_ability( Import::NAME )->execute(
+			array(
+				'source'    => 'https://old.example/guides/old/',
+				'post_type' => 'post',
+				'title'     => 'Old guide',
+				'content'   => '<p>Start' . self::img( 'a' ) . 'here.</p><h2>Part ' . self::img( 'b' ) . '</h2><p>Text.</p><ul><li>One</li><ul><li>Deep ' . self::img( 'c' ) . '</li></ul></ul>'
+					. '<table><caption>Hours ' . self::img( 'd' ) . '</caption><tr><td>Mon ' . self::img( 'e' ) . '</td></tr></table><figure>' . self::img( 'f' ) . '<figcaption>Note ' . self::img( 'g' ) . '</figcaption></figure>'
+					. '<div class="wp-caption">' . self::img( 'h' ) . '<p class="wp-caption-text">Classic</p></div>',
+				'status'    => 'publish',
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() . wp_json_encode( $result->get_error_data() ) : '' );
+		$this->assertSame( array( 8, 8 ), array_values( $result['report']['images'] ) );
+		$this->assertSame( array(), $result['report']['unmapped'] );
+		$this->assertCount( 8, array_unique( $this->requests ) );
 	}
 }

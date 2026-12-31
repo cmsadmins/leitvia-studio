@@ -283,7 +283,7 @@ final class Schema {
 
 	/**
 	 * CollectionPage of the posts page, a category or tag archive or a date archive: title, address, language and the
-	 * posts of the main query in their order.
+	 * posts of the main query in their order, after the lead post the theme shows above the list of a category.
 	 *
 	 * @param WP_Term|null                          $term    Category or tag of the archive, null for the posts page.
 	 * @param array{name: string, url: string}|null $archive Name and address of a date archive (date_archive()).
@@ -292,8 +292,14 @@ final class Schema {
 	public static function collection_page( ?WP_Term $term, ?array $archive = null ): array {
 		global $wp_query;
 		$page  = (int) get_option( 'page_for_posts' );
+		$posts = array_values( (array) ( $wp_query->posts ?? array() ) );
+		// The theme takes the lead post out of the main query and shows it on the first page only.
+		$lead = function_exists( 'Leitvia\category_lead' ) && ! is_paged() ? \Leitvia\category_lead() : 0;
+		if ( $lead ) {
+			array_unshift( $posts, $lead );
+		}
 		$items = array();
-		foreach ( array_values( (array) ( $wp_query->posts ?? array() ) ) as $index => $post ) {
+		foreach ( $posts as $index => $post ) {
 			$items[] = array(
 				'@type'    => 'ListItem',
 				'position' => $index + 1,
@@ -713,16 +719,28 @@ final class Schema {
 	 * The biography of an author is the description of the profile of the same name (Organization::people()), where it
 	 * has one: core/post-author-biography and the author box show the text of leitvia/set-organization in place of the
 	 * field of the user account, which no ability writes. The name is the one the byline shows, so an author without
-	 * an account gets the text of its own profile. Screens of the admin keep the stored one. Runs on
-	 * get_the_author_description.
+	 * an account gets the text of its own profile and without one none: the biography of the account that wrote the post
+	 * belongs to someone else. Screens of the admin keep the stored one. Runs on get_the_author_description.
 	 *
 	 * @param mixed $text    Biography of the account.
 	 * @param mixed $user_id User ID asked for, false for the author of the current post.
 	 * @return mixed
 	 */
 	public static function author_description( $text, $user_id = false ) {
-		$profile = is_admin() ? null : Organization::profile( (string) get_the_author_meta( 'display_name', $user_id ) );
-		return $profile && '' !== $profile['description'] ? $profile['description'] : $text;
+		if ( is_admin() ) {
+			return $text;
+		}
+		$profile = Organization::profile( (string) get_the_author_meta( 'display_name', $user_id ) );
+		if ( $profile && '' !== $profile['description'] ) {
+			return $profile['description'];
+		}
+		// An author archive is about the account itself, whatever name its latest post carries.
+		$post = is_author() ? null : get_post();
+		if ( ! $post || ( $user_id && (int) $user_id !== (int) $post->post_author ) ) {
+			return $text;
+		}
+		$own = trim( (string) get_post_meta( $post->ID, self::AUTHOR_NAME_META, true ) );
+		return '' === $own || \LeitviaStudio\Model\Author_Name::of( (int) $post->post_author ) === $own ? $text : '';
 	}
 
 	/**

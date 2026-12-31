@@ -1,6 +1,6 @@
 # Rejections
 
-Generated from Leitvia Studio 1.3.85. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
+Generated from Leitvia Studio 1.3.86. Do not edit. What a retry rule means: [agent handbook](README.md#rejections).
 
 Every rejection of Leitvia Studio with its retry rule and next ability. Messages with `%s` or `%d` get a value at run time; codes with several rows come from several places.
 
@@ -94,6 +94,7 @@ Leitvia uses one code per kind of failure, not one per field as in the error voc
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/add-building-block` | This site has no products yet. Add the building block Products from leitvia/list-building-blocks with leitvia/add-building-block first; with WooCommerce use its products. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/add-building-block` | This site has no reviews yet. Add the building block Reviews from leitvia/list-building-blocks with leitvia/add-building-block first. |
 | `leitvia_invalid_input` | 422 | `never` | none | With legal request, legal_note needs a way of contact (an email address, a phone number or a link), at most 500 characters. |
+| `leitvia_invalid_input` | 422 | `never` | none | modified must be a valid date and time of the site that is not in the future. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/list-content` | order may only hold documentation pages directly below parent, published or drafts. Take the IDs from leitvia/list-content with post_type docs; a page that waits in a change package gets its ID once a person applies the package. |
 | `leitvia_invalid_input` | 422 | `never` | `leitvia/list-content` | page must be a published page, or 0 for none. |
 | `leitvia_invalid_input` | 422 | `never` | none | source must be the http or https address of the old site. |

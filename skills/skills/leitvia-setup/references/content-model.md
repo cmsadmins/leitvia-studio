@@ -108,7 +108,20 @@ A price field is `{"type": "number", "label": "Price", "format": "money", "unit"
 
 ### taxonomies
 
-Key: 2 to 32 characters, same characters as post types. Required: `label`, `singularLabel`, `postTypes` (post types of the model, or `post`). Optional: `public`, `hierarchical`, `slug`, `description`. A name no term has yet creates the term with the entry in create-content and update-content, in a change package when it is applied; hierarchical terms land at the top level and need a user who may manage them. A term on its own, with its slug and its parent, comes from `leitvia/update-term` (`create: true`, `taxonomy`, `name`, `slug`, `parent` as ID or slug), parents first; the same ability moves a term with `term` and `parent` or gives it another `slug`. Create the terms before the entries that name them when their slugs or parents matter, as on a moved site.
+Key: 2 to 32 characters, same characters as post types. Required: `label`, `singularLabel`, `postTypes` (post types of the model, or `post`). Optional: `public`, `hierarchical`, `slug`, `description`, `postLabel`. A name no term has yet creates the term with the entry in create-content and update-content, in a change package when it is applied; hierarchical terms land at the top level and need a user who may manage them. A term on its own, with its slug and its parent, comes from `leitvia/update-term` (`create: true`, `taxonomy`, `name`, `slug`, `parent` as ID or slug), parents first; the same ability moves a term with `term` and `parent` or gives it another `slug`. Create the terms before the entries that name them when their slugs or parents matter, as on a moved site.
+
+`postLabel: true` marks posts, such as paid ones: the theme shows their terms as plain text, never as a link, before the title in lists and at the top of the post. The taxonomy needs no address, so `public` stays false:
+
+```json
+{
+	"version": 1,
+	"taxonomies": {
+		"disclosure": { "label": "Labels", "singularLabel": "Label", "public": false, "postLabel": true, "postTypes": [ "post" ] }
+	}
+}
+```
+
+A post takes the label with `"terms": {"disclosure": ["Advertisement"]}`.
 
 ### relations
 

@@ -307,6 +307,32 @@ class Test_Gateway_Pipeline extends WP_UnitTestCase {
 		);
 		$result  = json_decode( wp_unslash( Pipeline::filter_global_styles( $content( $custom + $bad ) ) ), true );
 		$this->assertSame( $custom, $result['settings']['custom'] );
+
+		$shadow = static fn( string $value ): string => wp_slash(
+			(string) wp_json_encode(
+				array(
+					'version'                     => WP_Theme_JSON::LATEST_SCHEMA,
+					'isGlobalStylesUserThemeJSON' => true,
+					'settings'                    => array(
+						'shadow' => array(
+							'presets' => array(
+								'theme' => array(
+									array(
+										'slug'   => 'subtle',
+										'name'   => 'Subtle',
+										'shadow' => $value,
+									),
+								),
+							),
+						),
+					),
+				)
+			)
+		);
+		$kept   = static fn( string $value ) => json_decode( wp_unslash( Pipeline::filter_global_styles( $shadow( $value ) ) ), true )['settings']['shadow']['presets']['theme'][0]['shadow'] ?? null;
+		$this->assertSame( '0 1px 2px rgb(0 0 0 / 0.06)', $kept( '0 1px 2px rgb(0 0 0 / 0.06)' ) );
+		$this->assertNull( $kept( '0 1px 2px expression(alert(1))' ) );
+		$this->assertFalse( has_filter( 'safecss_filter_attr_allow_css' ) );
 		kses_remove_filters();
 	}
 

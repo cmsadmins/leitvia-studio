@@ -192,21 +192,46 @@ final class Mega_Menu {
 				'type'        => 'string',
 				'description' => 'Word on the menu button in place of the word Menu of core, with hasIcon false; edit text of leitvia/update-block.',
 			);
+			$args['attributes']['leitviaMenuIcon'] = array(
+				'type'        => 'string',
+				'enum'        => array( 'menu-search' ),
+				'description' => 'Icon on the menu button in place of the lines of core: menu-search shows lines and a magnifier, for a menu that opens with a search field. Not with hasIcon false.',
+			);
 		}
 		return $args;
 	}
 
 	/**
+	 * Lines and a magnifier in one icon of 24 px, in the stroke width of the menu icon of core. The group turns off the
+	 * fill the stylesheet of core gives the svg.
+	 */
+	private const MENU_SEARCH = '<svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 5.75h17M2 12h5M2 18.25h5"></path><circle cx="14" cy="14" r="4.5"></circle><path d="m17.2 17.2 3.6 3.6"></path></g></svg>';
+
+	/**
 	 * Puts the word of the attribute leitviaMenuText on the menu button of a navigation that shows a word (hasIcon
 	 * false) in place of the word Menu of core, such as MENU in a header of grid cells. The button names the menu by its
-	 * text, so the word is its name for screen readers too. Runs on render_block_core/navigation.
+	 * text, so the word is its name for screen readers too. A button with an icon takes the one of leitviaMenuIcon and
+	 * a name that says search. Runs on render_block_core/navigation.
 	 *
 	 * @param string               $content Rendered navigation.
 	 * @param array<string, mixed> $block   Parsed block.
 	 */
 	public static function menu_text( string $content, array $block ): string {
+		if ( false !== ( $block['attrs']['hasIcon'] ?? true ) ) {
+			return 'menu-search' !== ( $block['attrs']['leitviaMenuIcon'] ?? '' ) ? $content : (string) preg_replace_callback(
+				'#(<button\b[^>]*\bwp-block-navigation__responsive-container-open\b[^>]*>)<svg\b.*?</svg>#s',
+				static function ( array $m ): string {
+					$tags = new \WP_HTML_Tag_Processor( $m[1] );
+					$tags->next_tag();
+					$tags->set_attribute( 'aria-label', __( 'Open menu and search', 'leitvia-studio' ) );
+					return $tags->get_updated_html() . self::MENU_SEARCH;
+				},
+				$content,
+				1
+			);
+		}
 		$text = trim( (string) ( $block['attrs']['leitviaMenuText'] ?? '' ) );
-		if ( '' === $text || false !== ( $block['attrs']['hasIcon'] ?? true ) ) {
+		if ( '' === $text ) {
 			return $content;
 		}
 		return (string) preg_replace_callback(

@@ -55,18 +55,22 @@ addFilter(
 			: settings
 );
 
-// The word on the menu button of a navigation (Mega_Menu::menu_text() on the server, edit text of update-block): kept
-// when the editor saves the block.
+// The word and the icon on the menu button of a navigation (Mega_Menu::menu_text() on the server, edit text and the
+// attribute leitviaMenuIcon of update-block): kept when the editor saves the block.
 addFilter(
 	'blocks.registerBlockType',
 	'leitvia-studio/menu-text',
 	( settings, name ) =>
-		'core/navigation' === name && ! settings.attributes?.leitviaMenuText
+		'core/navigation' === name
 			? {
 					...settings,
 					attributes: {
 						...settings.attributes,
 						leitviaMenuText: { type: 'string' },
+						leitviaMenuIcon: {
+							type: 'string',
+							enum: [ 'menu-search' ],
+						},
 					},
 				}
 			: settings

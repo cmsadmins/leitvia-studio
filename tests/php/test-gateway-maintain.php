@@ -1044,6 +1044,187 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Caption of an image in the media library: text with a, em and strong; left out it stays, "" deletes it, a rollback
+	 * brings it back, and the alt text stays when only the caption is sent. It belongs to no block and no src.
+	 */
+	public function test_set_caption(): void {
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+		$image = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		$set   = static fn( array $input ) => self::call( 'leitvia/set-alt-text', $image, array( 'image' => $image ) + $input );
+		$text  = static fn(): array => array( get_post( $image )->post_excerpt, (string) get_post_meta( $image, '_wp_attachment_image_alt', true ) );
+
+		$first  = $this->assert_ok(
+			$set(
+				array(
+					'alt'     => 'Portrait of the author',
+					'caption' => 'Photo: <a href="https://example.org/" onclick="x()">Studio</a>, <strong>2020</strong><img src="x">',
+				)
+			)
+		);
+		$stored = 'Photo: <a href="https://example.org/">Studio</a>, <strong>2020</strong>';
+		$this->assertSame( array( $stored, 'Portrait of the author' ), $text() );
+		$this->assert_ok( $set( array( 'alt' => 'The author at a desk' ) ) );
+		$this->assertSame( array( $stored, 'The author at a desk' ), $text(), 'without caption it stays' );
+		$gone = $this->assert_ok( $set( array( 'caption' => '' ) ) );
+		$this->assertSame( array( '', 'The author at a desk' ), $text(), 'an empty caption deletes it' );
+		$this->roll_back( $gone );
+		$this->assertSame( array( $stored, 'The author at a desk' ), $text() );
+
+		$page = $this->page( '<!-- wp:image {"id":' . $image . '} --><figure class="wp-block-image"><img src="/a.png" alt="Old" class="wp-image-' . $image . '"/></figure><!-- /wp:image -->' );
+		$this->assertSame(
+			'caption',
+			$this->assert_rejected(
+				'leitvia_invalid_input',
+				self::call(
+					'leitvia/set-alt-text',
+					$page,
+					array(
+						'image'   => $image,
+						'alt'     => 'Portrait',
+						'caption' => 'Photo',
+						'post'    => $page,
+						'block'   => 'p:0',
+					)
+				)
+			)['reason']
+		);
+		$this->assertSame(
+			'src',
+			$this->assert_rejected(
+				'leitvia_invalid_input',
+				self::call(
+					'leitvia/set-alt-text',
+					$page,
+					array(
+						'src'     => '/a.png',
+						'alt'     => 'Portrait',
+						'caption' => 'Photo',
+						'post'    => $page,
+					)
+				)
+			)['reason']
+		);
+		$this->assertSame( 'alt_text', $this->assert_rejected( 'leitvia_invalid_input', $set( array() ) )['reason'], 'neither alt nor caption' );
+	}
+
+	/**
+	 * Captions of many images in one call, without alt texts: they wait in the package with the key and land together;
+	 * a caption beside items, an item with neither text and one without the right to edit the image are refused.
+	 */
+	public function test_set_caption_list(): void {
+		$images = array_map( static fn(): int => self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 ), range( 1, 2 ) );
+		$items  = array_map(
+			static fn( int $id ): array => array(
+				'image'     => $id,
+				'caption'   => 'Photo number ' . $id,
+				'base_hash' => Hashes::document( $id ),
+			),
+			$images
+		);
+		$queued = $this->assert_ok( self::alt_texts( $items, 'captions' ) );
+		$this->assertSame( 'package', $queued['mode'] );
+		$this->assertSame( '', get_post( $images[0] )->post_excerpt );
+		$agent = get_current_user_id();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( array(), Packages::apply( (int) $queued['package'] )['errors'] );
+		$this->assertSame( array( 'Photo number ' . $images[0], 'Photo number ' . $images[1] ), array( get_post( $images[0] )->post_excerpt, get_post( $images[1] )->post_excerpt ) );
+		wp_set_current_user( $agent );
+		update_option( Gateway::OPTION, array( 'profile' => 'full' ) + Gateway::DEFAULTS );
+
+		$this->assertSame(
+			'items',
+			$this->assert_rejected(
+				'leitvia_invalid_input',
+				self::call(
+					'leitvia/set-alt-text',
+					$images[0],
+					array(
+						'items'   => $items,
+						'caption' => 'Photo',
+					)
+				)
+			)['reason']
+		);
+		$mixed = self::alt_texts(
+			array(
+				array(
+					'image'     => $images[0],
+					'base_hash' => Hashes::document( $images[0] ),
+				),
+				array(
+					'image'     => $images[1],
+					'caption'   => 'Photo: archive',
+					'base_hash' => Hashes::document( $images[1] ),
+				),
+			)
+		);
+		$this->assertSame( 'leitvia_invalid_input', $this->assert_ok( $mixed )['items'][0]['code'] );
+		$this->assertSame( 'Photo: archive', get_post( $images[1] )->post_excerpt );
+
+		$deny = static fn( array $caps, string $cap, int $user, array $args ): array => 'edit_post' === $cap && (int) ( $args[0] ?? 0 ) === $images[1] ? array( 'do_not_allow' ) : $caps;
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		$this->assertWPError(
+			self::call(
+				'leitvia/set-alt-text',
+				$images[1],
+				array(
+					'image'   => $images[1],
+					'caption' => 'Photo: nobody',
+				)
+			)
+		);
+		remove_filter( 'map_meta_cap', $deny, 10 );
+		$this->assertSame( 'Photo: archive', get_post( $images[1] )->post_excerpt );
+	}
+
+	/**
+	 * In the standard profile an alt text goes live as a correction, while a caption is visible text and waits for a
+	 * person like the excerpt of a published post: alone, with an alt text and as one item of many. A person applies it.
+	 */
+	public function test_caption_waits_for_a_person_in_the_standard_profile(): void {
+		$images = array_map( static fn(): int => self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 ), range( 1, 2 ) );
+		$set    = static fn( array $input ) => self::call( 'leitvia/set-alt-text', $images[0], array( 'image' => $images[0] ) + $input );
+		$text   = static fn( int $id ): array => array( get_post( $id )->post_excerpt, (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) );
+		set_post_thumbnail( $this->page( '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->' ), $images[0] );
+
+		$this->assertSame( 'live', $this->assert_ok( $set( array( 'alt' => 'Portrait of the author' ) ) )['mode'] );
+		$queued = $this->assert_ok(
+			$set(
+				array(
+					'alt'     => 'The author at a desk',
+					'caption' => 'Photo: <a href="https://example.org/">Studio</a>',
+				)
+			)
+		);
+		$this->assertSame( 'package', $queued['mode'] );
+		$this->assertSame( array( '', 'Portrait of the author' ), $text( $images[0] ), 'nothing is written yet' );
+
+		$many = $this->assert_ok(
+			self::alt_texts(
+				array(
+					array(
+						'image'     => $images[1],
+						'alt'       => 'A hall seen from the street',
+						'base_hash' => Hashes::document( $images[1] ),
+					),
+					array(
+						'image'     => $images[0],
+						'caption'   => 'Photo: archive',
+						'base_hash' => Hashes::document( $images[0] ),
+					),
+				)
+			)
+		);
+		$this->assertSame( array( 'live', 'package' ), array_column( $many['items'], 'mode' ) );
+		$this->assertSame( array( '', 'Portrait of the author' ), $text( $images[0] ) );
+		$this->assertSame( array( '', 'A hall seen from the street' ), $text( $images[1] ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( array(), Packages::apply( (int) $queued['package'] )['errors'] );
+		$this->assertSame( array( 'Photo: <a href="https://example.org/">Studio</a>', 'The author at a desk' ), $text( $images[0] ) );
+	}
+
+	/**
 	 * Runs set-alt-text with a list of items.
 	 *
 	 * @param list<array<string, mixed>> $items   Items.
@@ -2514,7 +2695,11 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	 * with the block and the source.
 	 */
 	public function test_audit_reports_structured_data_in_the_content(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $admin ); // In a network only a super admin may save a script.
+		}
+		wp_set_current_user( $admin );
 		$post = $this->page(
 			'<!-- wp:html --><script type="application/ld+json" class="old-rating">{"@context":"https://schema.org","@type":"LocalBusiness","name":"Shop","aggregateRating":{"@type":"AggregateRating","ratingValue":"5"}}</script><!-- /wp:html -->'
 			. self::paragraph( 'Text' )
@@ -2535,7 +2720,11 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 	 * group with the block style faq they are not.
 	 */
 	public function test_audit_compares_faq_data_with_the_page(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $admin ); // In a network only a super admin may save a script.
+		}
+		wp_set_current_user( $admin );
 		$heading = static fn( string $text ): string => '<!-- wp:heading {"level":3} --><h3 class="wp-block-heading">' . $text . '</h3><!-- /wp:heading -->';
 		$schema  = '<!-- wp:html --><script type="application/ld+json">{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Does it cost &amp; more?"},{"@type":"Question","name":"Is it gone?"}]}</script><!-- /wp:html -->';
 		$loose   = $heading( 'Does it cost &amp; more?' ) . self::paragraph( 'No.' ) . $heading( 'Why?' ) . self::paragraph( 'A.' ) . $heading( 'How?' ) . self::paragraph( 'B.' );
@@ -3279,6 +3468,44 @@ class Test_Gateway_Maintain extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'old_site', $data['reason'] );
+	}
+
+	/**
+	 * Saved templates and parts that replace a file of the theme and differ from it are one notice. An unchanged copy,
+	 * header and footer, a part the theme ships empty and a template of its own are none.
+	 */
+	public function test_audit_names_saved_templates_that_replace_a_file(): void {
+		$found = static fn(): array => array_values( wp_list_filter( \LeitviaStudio\Gateway\Abilities\Read_Audit::site(), array( 'check' => 'leitvia/template-override' ) ) );
+		$save  = static function ( string $type, string $slug, string $content, string $area = 'uncategorized' ): void {
+			$id = self::factory()->post->create(
+				array(
+					'post_type'    => $type,
+					'post_name'    => $slug,
+					'post_title'   => 'Own ' . $slug,
+					'post_content' => wp_slash( $content ),
+				)
+			);
+			wp_set_object_terms( $id, get_stylesheet(), 'wp_theme' );
+			if ( 'wp_template_part' === $type ) {
+				wp_set_object_terms( $id, $area, 'wp_template_part_area' );
+			}
+		};
+		$own   = '<!-- wp:paragraph --><p>Our own text</p><!-- /wp:paragraph -->';
+		$save( 'wp_template', 'single', (string) get_block_file_template( get_stylesheet() . '//single' )->content );
+		$save( 'wp_template', 'page-own-landing', $own );
+		$save( 'wp_template_part', 'header', $own, 'header' );
+		$save( 'wp_template_part', 'footer', $own, 'footer' );
+		$save( 'wp_template_part', 'post-after-content', $own );
+		$this->assertSame( array(), $found() );
+
+		$save( 'wp_template', '404', $own );
+		$save( 'wp_template_part', 'sidebar', $own );
+		$findings = $found();
+		$this->assertCount( 1, $findings );
+		$this->assertSame( 'notice', $findings[0]['severity'] );
+		$this->assertStringContainsString( ': "Own 404" (404), "Own sidebar" (sidebar).', $findings[0]['message'] );
+		$this->assertStringContainsString( 'Reset', $findings[0]['fix'] );
+		$this->assertStringContainsString( 'leitvia/set-post-details', $findings[0]['fix'] );
 	}
 
 	/**

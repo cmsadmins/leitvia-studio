@@ -44,6 +44,23 @@ class Test_Compiler extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without unfiltered_html, as the administrator of a site in a network or an agent, everything of the set is stored:
+	 * core alone would drop the shadows, whose colors are rgb(), and settings.custom.
+	 */
+	public function test_activate_keeps_the_whole_set_without_unfiltered_html(): void {
+		$set  = self::set_with_accent( '#123456' );
+		$want = Compiler::styles( $set, array() );
+		kses_init_filters();
+		$this->assertTrue( Compiler::activate( $set ) );
+		$this->assertSame( 9, has_filter( 'content_save_pre', 'wp_filter_global_styles_post' ) );
+		$this->assertFalse( has_filter( 'safecss_filter_attr_allow_css' ) );
+		kses_remove_filters();
+		$data = json_decode( WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( wp_get_theme() )['post_content'], true );
+		$this->assertStringContainsString( 'rgb(', $want['settings']['shadow']['presets']['theme'][0]['shadow'] );
+		$this->assertEquals( $want['settings'], $data['settings'] );
+	}
+
+	/**
 	 * Activation replaces only the preset lists and keeps other user styles.
 	 */
 	public function test_activate_writes_presets_and_keeps_user_styles(): void {

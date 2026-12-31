@@ -198,6 +198,9 @@ final class Registrar {
 			if ( $object ) {
 				self::$taxonomies[ $key ] = $object;
 			}
+			if ( ! empty( $taxonomy['postLabel'] ) ) {
+				add_filter( 'leitvia_post_label', array( self::class, 'post_label' ), 10, 2 );
+			}
 		}
 
 		// Relations are forward only: a list of post IDs on the "from" type.
@@ -245,6 +248,26 @@ final class Registrar {
 				)
 			);
 		}
+	}
+
+	/**
+	 * Label of a post for the theme Leitvia, which prints it before the title in lists and on the page of the post: the
+	 * names of its terms in the taxonomies with postLabel, such as Advertisement for a paid post. A label another plugin
+	 * gave stays. Runs on leitvia_post_label.
+	 *
+	 * @param mixed $label   Label so far.
+	 * @param mixed $post_id Post ID.
+	 */
+	public static function post_label( $label, $post_id ): string {
+		if ( '' !== (string) $label ) {
+			return (string) $label;
+		}
+		$names = array();
+		foreach ( (array) ( Model::current()['taxonomies'] ?? array() ) as $key => $taxonomy ) {
+			$terms = ! empty( $taxonomy['postLabel'] ) && self::owns_taxonomy( (string) $key ) ? get_the_terms( (int) $post_id, (string) $key ) : false;
+			$names = array_merge( $names, is_array( $terms ) ? wp_list_pluck( $terms, 'name' ) : array() );
+		}
+		return implode( ', ', $names );
 	}
 
 	/**

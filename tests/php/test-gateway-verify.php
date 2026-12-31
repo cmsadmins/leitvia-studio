@@ -237,6 +237,62 @@ class Test_Gateway_Verify extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With a persistent object cache the report of the other request is read from the store, not from the memory of
+	 * this request, which still holds the pending token.
+	 */
+	public function test_report_is_read_past_the_memory_of_an_object_cache(): void {
+		global $wp_object_cache;
+		$memory   = $wp_object_cache;
+		$external = wp_using_ext_object_cache( true );
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Stands in for the drop-in, restored below.
+		$wp_object_cache = new class() extends WP_Object_Cache {
+			/**
+			 * What other requests wrote, by key.
+			 *
+			 * @var array<string, mixed>
+			 */
+			public array $store = array();
+
+			/**
+			 * Reads the store when forced, like the Redis drop-ins.
+			 *
+			 * @param int|string $key   Key.
+			 * @param string     $group Group.
+			 * @param bool       $force Whether to read past the memory.
+			 * @param bool|null  $found Whether the key was found.
+			 */
+			public function get( $key, $group = 'default', $force = false, &$found = null ) {
+				$found = $force && isset( $this->store[ $key ] );
+				return $found ? $this->store[ $key ] : parent::get( $key, $group, $force, $found );
+			}
+		};
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args ) use ( $wp_object_cache ) {
+				$wp_object_cache->store[ 'leitvia_verify_' . $args['headers'][ Verify::HEADER ] ] = array();
+				return array(
+					'headers'  => array(),
+					'body'     => self::GOOD,
+					'response' => array(
+						'code'    => 200,
+						'message' => '',
+					),
+					'cookies'  => array(),
+				);
+			},
+			1,
+			2
+		);
+		try {
+			$report = Verify::check( home_url( '/sample/' ) );
+		} finally {
+			$wp_object_cache = $memory; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores it.
+			wp_using_ext_object_cache( $external );
+		}
+		$this->assertSame( 'ok', $report['status'], (string) wp_json_encode( $report ) );
+	}
+
+	/**
 	 * Another host ends the check without a request.
 	 */
 	public function test_foreign_host_is_not_requested(): void {

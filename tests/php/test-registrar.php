@@ -128,6 +128,43 @@ class Test_Registrar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A taxonomy with postLabel names the label of a post in the theme by its terms, also without a public archive; a
+	 * label another plugin gave stays, and without postLabel nothing answers.
+	 */
+	public function test_post_label(): void {
+		$declare = static function ( array $change ) {
+			$model                             = get_option( Model::OPTION );
+			$model['taxonomies']['disclosure'] = $change + array(
+				'label'         => 'Disclosures',
+				'singularLabel' => 'Disclosure',
+				'public'        => false,
+				'postTypes'     => array( 'post' ),
+			);
+			update_option( Model::OPTION, $model );
+			Model::forget();
+			Registrar::register();
+			return Model::validate( $model );
+		};
+		$this->assertWPError( $declare( array( 'postLabel' => 'yes' ) ) );
+		$this->assertTrue( $declare( array() ) );
+		$paid = self::factory()->post->create();
+		$free = self::factory()->post->create();
+		wp_set_object_terms( $paid, array( 'Advertisement', 'Partner & friends' ), 'disclosure' );
+		wp_set_object_terms( $paid, array( 'Sponsored topic' ), 'post_tag' );
+		$this->assertFalse( has_filter( 'leitvia_post_label' ), 'off by default' );
+
+		$this->assertTrue( $declare( array( 'postLabel' => true ) ) );
+		$this->assertFalse( get_taxonomy( 'disclosure' )->publicly_queryable );
+		$this->assertSame( 'Advertisement, Partner &amp; friends', apply_filters( 'leitvia_post_label', '', $paid ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Filter of the theme.
+		$this->assertSame( '', apply_filters( 'leitvia_post_label', '', $free ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Filter of the theme.
+		$this->assertSame( 'Given', apply_filters( 'leitvia_post_label', 'Given', $paid ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Filter of the theme.
+
+		$this->assertTrue( $declare( array( 'postLabel' => false ) ) );
+		$this->assertSame( '', apply_filters( 'leitvia_post_label', '', $paid ), 'switched off in the same request' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Filter of the theme.
+		unregister_taxonomy( 'disclosure' );
+	}
+
+	/**
 	 * A type without single pages stays public for lists and bindings, with no address, archive or single template.
 	 */
 	public function test_type_without_single_pages(): void {

@@ -78,7 +78,7 @@ final class Catalog {
 			),
 		),
 		'core/query'               => array(
-			'extension' => 'Studio merges query into the settings of the block on leitvia/update-block, so perPage alone keeps the rest; the core default inherits the main query, where perPage has no effect. namespace names the variation a query belongs to, such as my-plugin/events; edits of query or queryId need none, the block keeps it.',
+			'extension' => 'Studio merges query into the settings of the block on leitvia/update-block, so perPage alone keeps the rest; the core default inherits the main query, where perPage has no effect. leitviaChildTerms true in query takes the child terms of the terms in taxQuery along, such as the subcategories of a category. namespace names the variation a query belongs to, such as my-plugin/events; edits of query or queryId need none, the block keeps it. The namespace leitvia/topic of the theme Leitvia makes a row on a category page: of the terms in its taxQuery it lists only the posts of that category and its subcategories, without the lead post of the page.',
 			'usage'     => array(
 				'useWhen'   => 'Lists of posts or entries that stay current on their own, such as the latest news on the front page.',
 				'avoidWhen' => 'A fixed selection of content; link the pages or compose a pattern instead.',
@@ -98,7 +98,7 @@ final class Catalog {
 			'attributes' => array(
 				'className'       => array(
 					'type'        => 'string',
-					'description' => 'A block style of core/group as is-style-<name>, and leitvia-grid-lines for lines between the cells of a grid, which stays when the block style changes (leitvia-grid-lines is-style-unframed).',
+					'description' => 'A block style of core/group as is-style-<name>, and leitvia-grid-lines for lines between the cells of a grid, which stays when the block style changes (leitvia-grid-lines is-style-unframed). leitvia-hide-empty leaves the group out with its heading while no query loop in it finds a post, for a row that can run empty.',
 				),
 				'layout'          => array(
 					'type'                 => 'object',

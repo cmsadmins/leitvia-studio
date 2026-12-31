@@ -444,6 +444,10 @@
 								"pattern": "^[a-z][a-z0-9_]{1,19}$"
 							}
 						},
+						"postLabel": {
+							"type": "boolean",
+							"description": "The theme Leitvia shows the terms of a post as plain text before its title in lists and at the top of its page, such as Advertisement for a paid post, never as a link. public false is enough. Off by default."
+						},
 						"showInAbilities": {
 							"type": "boolean"
 						}

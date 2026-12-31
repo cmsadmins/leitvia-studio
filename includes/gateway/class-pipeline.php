@@ -1467,6 +1467,8 @@ final class Pipeline {
 			return 'draft';
 		}
 		$public = in_array( $before['post_status'] ?? '', self::PUBLIC_STATUSES, true ) || in_array( $after['post_status'], self::PUBLIC_STATUSES, true );
+		// An attachment has no draft (status inherit), and its caption shows under every published post with the image.
+		$public = $public || ( 'attachment' === $after['post_type'] && (string) ( $before['post_excerpt'] ?? '' ) !== (string) ( $after['post_excerpt'] ?? '' ) );
 		return $public ? 'package' : 'draft';
 	}
 
@@ -1943,16 +1945,52 @@ final class Pipeline {
 	}
 
 	/**
-	 * Core's filter of global styles for users without unfiltered_html, which also drops settings.custom: the font
-	 * weights and the icon line width of a token set, the inverse colors of a dark variation. Those come back when they
-	 * are plain values, which core prints as CSS custom properties.
+	 * Saves global styles with filter_global_styles() in place of the filter of core.
+	 *
+	 * @param int          $id   Post of the global styles.
+	 * @param array<mixed> $data Theme.json data.
+	 * @return int|\WP_Error
+	 */
+	public static function save_global_styles( int $id, array $data ) {
+		$styles = has_filter( 'content_save_pre', 'wp_filter_global_styles_post' );
+		if ( false !== $styles ) {
+			remove_filter( 'content_save_pre', 'wp_filter_global_styles_post', $styles );
+			add_filter( 'content_save_pre', array( self::class, 'filter_global_styles' ), $styles );
+		}
+		try {
+			return wp_update_post(
+				wp_slash(
+					array(
+						'ID'           => $id,
+						'post_content' => (string) wp_json_encode( $data ),
+					)
+				),
+				true
+			);
+		} finally {
+			if ( false !== $styles ) {
+				remove_filter( 'content_save_pre', array( self::class, 'filter_global_styles' ), $styles );
+				add_filter( 'content_save_pre', 'wp_filter_global_styles_post', $styles );
+			}
+		}
+	}
+
+	/**
+	 * Core's filter of global styles for users without unfiltered_html, which also drops shadows with rgb() colors, see
+	 * allow_colors(), and settings.custom: the font weights and the icon line width of a token set, the inverse colors of
+	 * a dark variation. Those come back when they are plain values, which core prints as CSS custom properties.
 	 *
 	 * @param string $content Slashed content.
 	 */
 	public static function filter_global_styles( $content ): string {
+		$colors = has_filter( 'safecss_filter_attr_allow_css', array( self::class, 'allow_colors' ) );
+		add_filter( 'safecss_filter_attr_allow_css', array( self::class, 'allow_colors' ), 10, 2 );
 		$filtered = wp_filter_global_styles_post( $content );
-		$custom   = json_decode( wp_unslash( (string) $content ), true )['settings']['custom'] ?? null;
-		$data     = json_decode( wp_unslash( (string) $filtered ), true );
+		if ( false === $colors ) {
+			remove_filter( 'safecss_filter_attr_allow_css', array( self::class, 'allow_colors' ), 10 );
+		}
+		$custom = json_decode( wp_unslash( (string) $content ), true )['settings']['custom'] ?? null;
+		$data   = json_decode( wp_unslash( (string) $filtered ), true );
 		if ( ! is_array( $custom ) || ! is_array( $data ) || empty( $data['isGlobalStylesUserThemeJSON'] ) ) {
 			return $filtered;
 		}
@@ -2057,7 +2095,7 @@ final class Pipeline {
 		$plain = static function ( array $state ) use ( $strip ): array {
 			// Theme.json content compares as data: core re-encodes it on save for users without unfiltered_html (key order,
 			// escaped slashes), which every site admin of a multisite network is. It also drops what it holds insecure
-			// (shadow presets, block style variations), so both sides go through that filter before they compare.
+			// (block style variations), so both sides go through that filter before they compare.
 			$json = self::json( $state ) && is_string( $state['post_content'] ?? null ) ? $state['post_content'] : null;
 			if ( null !== $json && false !== has_filter( 'content_save_pre', 'wp_filter_global_styles_post' ) ) {
 				$json = wp_unslash( self::filter_global_styles( wp_slash( $json ) ) );

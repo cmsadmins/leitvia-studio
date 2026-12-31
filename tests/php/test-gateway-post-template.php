@@ -7,6 +7,7 @@
  */
 
 use LeitviaStudio\Gateway\Abilities\Build;
+use LeitviaStudio\Gateway\Abilities\Setup;
 use LeitviaStudio\Gateway\Gateway;
 use LeitviaStudio\Gateway\Hashes;
 use LeitviaStudio\Gateway\Packages;
@@ -166,8 +167,15 @@ class Test_Gateway_Post_Template extends WP_UnitTestCase {
 				'related_heading'     => 'More from this category',
 				'updated_label'       => 'As of %s',
 			),
-			$details
+			array_diff_key( $details, Leitvia\POST_DETAIL_CHOICES, array_flip( array( 'contents_heading', 'category_lead' ) ) )
 		);
+		// The theme and Studio list the same choices, and without a setting every one is the look of before.
+		$this->assertSame( Leitvia\POST_DETAIL_CHOICES['byline'], Setup::POST_DETAILS_CHOICES['byline'] );
+		foreach ( Leitvia\POST_DETAIL_CHOICES as $key => $choices ) {
+			$this->assertEqualsCanonicalizing( $choices, Setup::POST_DETAILS_CHOICES[ $key ], $key );
+			$this->assertSame( $choices[0], $details[ $key ], $key );
+		}
+		$this->assertSame( '', $details['contents_heading'] . $details['category_lead'] );
 
 		$image = Leitvia\post_image_ratio( parse_blocks( '<!-- wp:post-featured-image {"aspectRatio":"16/9","align":"wide","className":"leitvia-post-image"} /-->' )[0] );
 		$this->assertSame( '3/2', $image['attrs']['aspectRatio'] );
@@ -211,6 +219,9 @@ class Test_Gateway_Post_Template extends WP_UnitTestCase {
 		$this->assertSame( '', trim( $pattern( 'hidden-page-post-author' ) ) );
 		wp_set_current_user( $this->agent );
 		$this->assertWPError( self::call( 'leitvia/set-post-details', array( 'author' => 'maybe' ) ) );
+		$this->assertWPError( self::call( 'leitvia/set-post-details', array( 'category_lead' => 'category:no-such-term' ) ) );
+		self::factory()->category->create( array( 'slug' => 'tests' ) );
+		$this->assertIsArray( self::call( 'leitvia/set-post-details', array( 'category_lead' => 'category:tests' ) ) );
 	}
 
 	/**

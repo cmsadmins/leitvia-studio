@@ -23,7 +23,7 @@ defined( 'ABSPATH' ) || exit;
  * pages that look like legal texts without a page kind, placeholders left on legal pages, uneven motion (motion()) and
  * buttons with fixed colors (button_colors()). The first page adds findings about the whole site under site: a site
  * closed to search engines, change packages left open for more than a day, a missing imprint, contact or editorial page, and recent news without a large image or
- * whose author has no biography.
+ * whose author has no biography, and saved templates that replace a file of the theme (replaces_file()).
  */
 final class Read_Audit {
 
@@ -175,7 +175,7 @@ final class Read_Audit {
 			false,
 			null,
 			true,
-			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ) . ' ' . __( 'Also links by post ID (leitvia/query-link), Custom HTML pages and templates (leitvia/custom-render) with forms (leitvia/own-form), links of an imported post waiting for the import (a notice), and on the site leitvia/theme-missing and leitvia/sample-content.', 'leitvia-studio' ) . ' ' . __( 'Also what a screen reader finds no name for in the rendered HTML of each page and of the header, footer and mega menu parts, whatever block, shortcode or plugin prints it: images without alt (leitvia/image-alt), links (leitvia/link-name) and buttons (leitvia/button-name) without a name, form fields without a label (leitvia/field-label), an error where the content holds them, else a warning; images of the library a block shows without alt text (a notice); and text in another language than the page names (leitvia/page-language). Not measured: contrast of text on images, videos and gradients, and what a script adds in the browser; look at those on the page.', 'leitvia-studio' ) . ' ' . __( 'Also FAQ data in the content that names questions the page does not show (leitvia/faq-schema, an error), and three or more headings ending with a question mark outside an FAQ (leitvia/faq-headings, a notice: the block style faq of a group makes them an FAQ).', 'leitvia-studio' ) . ' ' . __( 'Also marks of machine-written text (leitvia/ai-tells, one notice per page, none on legal texts): always tell the person.', 'leitvia-studio' )
+			details: __( 'Runs the content checks (headings, alt text, link text, #anchor links, block validity, unregistered blocks, tokens, contrast, one h1 and landmarks) over published content, at most 20 posts per call in ID order. Also reports structured data of its own in the content beside the graph of Studio (leitvia/foreign-schema, with the types and the block; a Review or AggregateRating the site gives itself is an error), media of other hosts per block (leitvia/foreign-media: images, an error, as they load before consent; video, audio and iframes a warning while the consent placeholder holds them back), classic content without blocks, deprecated patterns, preset slugs missing from the active tokens, internal links that lead to no page or to the old address of a renamed post, links that lead nowhere (empty href, # without target) on the rendered page outside content and template parts, with their class (a notice when a plugin or shortcode in the content prints them or the page is not shown at its address), pages that look like legal texts without a page kind, placeholders left on legal pages (square brackets such as [Organization name] and sentences that say they are a placeholder), a page with the pattern Related news but no topic of its news (leitvia/related-news: it shows the posts with the page as hub, posts in a category or tag with the slug of the page, else the latest posts of the site), and uneven motion (leitvia/motion): leitviaMotion other than the site setting, fade and rise on one page, more than one kind of striking effect, more than 3 striking or 6 animated blocks. The first page (after 0) also returns site: an error when the site is closed to search engines outside a local or staging site, a warning when Gravity Forms loads a captcha from another host (a captcha add-on or a reCAPTCHA field), a warning for open or partly applied change packages older than a day (leitvia/stale-package), an error per header or footer part with such links and one with its menu links without a target, a warning with the IDs of images of the media library without alt text that published content uses (in its markup or as featured image), warnings for a missing imprint, contact or editorial page while there are posts, and for the latest 20 news posts without a featured image of at least 1200 px width or whose author has no biography, and for authors whose archive slug is their login. Pass next as after for the following page; next is null at the end.', 'leitvia-studio' ) . ' ' . __( 'Also links by post ID (leitvia/query-link), Custom HTML pages and templates (leitvia/custom-render) with forms (leitvia/own-form), links of an imported post waiting for the import (a notice), and on the site leitvia/theme-missing and leitvia/sample-content.', 'leitvia-studio' ) . ' ' . __( 'Also what a screen reader finds no name for in the rendered HTML of each page and of the header, footer and mega menu parts, whatever block, shortcode or plugin prints it: images without alt (leitvia/image-alt), links (leitvia/link-name) and buttons (leitvia/button-name) without a name, form fields without a label (leitvia/field-label), an error where the content holds them, else a warning; images of the library a block shows without alt text (a notice); and text in another language than the page names (leitvia/page-language). Not measured: contrast of text on images, videos and gradients, and what a script adds in the browser; look at those on the page.', 'leitvia-studio' ) . ' ' . __( 'Also FAQ data in the content that names questions the page does not show (leitvia/faq-schema, an error), and three or more headings ending with a question mark outside an FAQ (leitvia/faq-headings, a notice: the block style faq of a group makes them an FAQ).', 'leitvia-studio' ) . ' ' . __( 'Also marks of machine-written text (leitvia/ai-tells, one notice per page, none on legal texts): always tell the person.', 'leitvia-studio' ) . ' ' . __( 'On the site also one notice with the saved templates and template parts that replace a file of the theme and differ from it (leitvia/template-override); header, footer and the empty parts of the theme are there to be filled and do not count.', 'leitvia-studio' )
 		);
 	}
 
@@ -528,6 +528,19 @@ final class Read_Audit {
 	}
 
 	/**
+	 * Whether a saved template or template part replaces a file of the active theme or its parent and differs from it.
+	 * Header, footer and the parts the theme ships empty are there to be filled.
+	 *
+	 * @param \WP_Block_Template               $template Template or template part.
+	 * @param 'wp_template'|'wp_template_part' $type     Its type.
+	 */
+	private static function replaces_file( \WP_Block_Template $template, string $type ): bool {
+		$file = 'custom' === $template->source && $template->has_theme_file ? get_block_file_template( $template->id, $type ) : null;
+		return $file && '' !== trim( (string) $file->content ) && ! in_array( $file->area, array( 'header', 'footer' ), true )
+			&& array() !== Gateway\Diff::states( array( 'post_content' => (string) $file->content ), array( 'post_content' => (string) $template->content ) );
+	}
+
+	/**
 	 * Findings about the whole site. Error: closed to search engines (blog_public 0) on a production site; local,
 	 * development and staging sites and the Playground are left alone. Error: a header or footer template part with
 	 * links that lead nowhere (Content_Checks::empty_links()), such as the placeholder links of a footer pattern, and what
@@ -536,7 +549,8 @@ final class Read_Audit {
 	 * media library without alt text that published content uses (images_without_alt()). Warning: an author whose slug
 	 * is the login (Model\Author_Name::exposes_login()), which has no author archive then. Warning: no published
 	 * imprint, contact or editorial page (by page kind or slug) while there are published posts; one of the latest news
-	 * posts without a featured image of at least 1200 px width; an author of those without a biography.
+	 * posts without a featured image of at least 1200 px width; an author of those without a biography. Notice: saved
+	 * templates and template parts that replace a file of the theme (replaces_file()).
 	 *
 	 * @return list<array<string, mixed>>
 	 */
@@ -560,10 +574,18 @@ final class Read_Audit {
 			/* translators: %s: titles and IDs of posts and pages, separated by commas. */
 			$findings[] = self::finding( 'leitvia/sample-content', sprintf( __( 'The sample content of WordPress is published: %s. Visitors and search engines see it.', 'leitvia-studio' ), implode( ', ', $samples ) ), __( 'Ask the person, then move it to the trash with leitvia/trash-content.', 'leitvia-studio' ), 'error' );
 		}
+		$replaced = array();
 		foreach ( array( 'wp_template', 'wp_template_part' ) as $type ) {
 			foreach ( get_block_templates( array(), $type ) as $template ) {
 				array_push( $findings, ...self::own_build( (string) $template->content, (string) $template->slug ) );
+				if ( self::replaces_file( $template, $type ) ) {
+					$replaced[] = sprintf( '"%s" (%s)', $template->title, $template->slug );
+				}
 			}
+		}
+		if ( $replaced ) {
+			/* translators: %s: titles and slugs of templates and template parts, separated by commas. */
+			$findings[] = self::finding( 'leitvia/template-override', sprintf( __( 'These saved templates and template parts replace a file of the theme and differ from it: %s. Updates of the theme do not reach them.', 'leitvia-studio' ), implode( ', ', $replaced ) ), __( 'Ask the person whether each is still wanted. To get the version of the theme back, a person opens it in the Site Editor (Appearance, Editor) and chooses Reset. Many wishes need no template of their own: leitvia/set-post-details sets the details posts show, and the empty template parts of the theme, such as post-after-content, take blocks with leitvia/update-template-part.', 'leitvia-studio' ), 'notice' );
 		}
 		$captchas = \LeitviaStudio\Consent\Gravity_Forms::captchas();
 		if ( $captchas ) {

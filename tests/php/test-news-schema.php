@@ -349,6 +349,49 @@ class Test_News_Schema extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The lead post of a category page (category_lead of the theme) stands above the list and not in the main query: it
+	 * leads the ItemList of the first page, also as the only post, and stays out of the second page.
+	 */
+	public function test_collection_page_with_a_lead_post(): void {
+		switch_theme( 'leitvia' );
+		if ( ! function_exists( 'Leitvia\category_lead' ) ) {
+			require_once get_theme_file_path( 'functions.php' );
+		}
+		add_action( 'pre_get_posts', 'Leitvia\category_lead_query' );
+		add_filter( 'leitvia_post_details', static fn( array $details ): array => array( 'category_lead' => 'post_tag:large' ) + $details );
+		update_option( 'posts_per_page', 2 );
+		$garden = self::factory()->category->create( array( 'name' => 'Garden' ) );
+		$lead   = self::factory()->post->create(
+			array(
+				'post_category' => array( $garden ),
+				'post_date'     => '2026-03-01 10:00:00',
+				'tags_input'    => array( 'large' ),
+			)
+		);
+		$list   = function ( string $url ): array {
+			$this->go_to( $url );
+			$items = $this->node( 'CollectionPage' )['mainEntity']['itemListElement'];
+			$this->assertSame( $items ? range( 1, count( $items ) ) : array(), array_column( $items, 'position' ) );
+			return array_column( $items, 'url' );
+		};
+		$this->assertSame( array( get_permalink( $lead ) ), $list( get_category_link( $garden ) ), 'the only post' );
+
+		$posts = array();
+		foreach ( array( '04', '03', '02' ) as $day ) {
+			$posts[] = get_permalink(
+				self::factory()->post->create(
+					array(
+						'post_category' => array( $garden ),
+						'post_date'     => "2026-03-$day 10:00:00",
+					)
+				)
+			);
+		}
+		$this->assertSame( array( get_permalink( $lead ), $posts[0], $posts[1] ), $list( get_category_link( $garden ) ) );
+		$this->assertSame( array( $posts[2] ), $list( add_query_arg( 'paged', 2, get_category_link( $garden ) ) ) );
+	}
+
+	/**
 	 * The breadcrumbs a page shows are its BreadcrumbList: the same items in the same order, the current page with its
 	 * own address, no soft hyphens. Without them a page has the trail of its parents (Seo\Cluster). On a post they
 	 * replace the computed trail, and the next request starts without them.
@@ -381,6 +424,15 @@ class Test_News_Schema extends WP_UnitTestCase {
 		$this->assertNotSame( $computed, $this->node( 'BreadcrumbList' ) );
 		$this->go_to( get_permalink( $this->post ) );
 		$this->assertSame( $computed, $this->node( 'BreadcrumbList' ) );
+	}
+
+	/**
+	 * A post that shows no date of its last update (leitvia/set-post-details updated) keeps dateModified.
+	 */
+	public function test_hidden_update_date_keeps_date_modified(): void {
+		update_option( \LeitviaStudio\Gateway\Abilities\Setup::POST_DETAILS_OPTION, array( 'updated' => 'hidden' ) );
+		$this->go_to( get_permalink( $this->post ) );
+		$this->assertSame( '2026-10-01T11:00:00+02:00', $this->node( 'NewsArticle' )['dateModified'] );
 	}
 
 	/**
@@ -549,7 +601,8 @@ class Test_News_Schema extends WP_UnitTestCase {
 
 	/**
 	 * The author box shows the description of the profile of the same name, also for an author without an account; an
-	 * author without a profile keeps the biography of the account.
+	 * author without a profile keeps the biography of the account. A name without an account and without a profile gets
+	 * none, never the biography of the account that wrote the post, whose own archive keeps it.
 	 */
 	public function test_author_biography_of_a_profile(): void {
 		update_user_meta( $this->author, 'description', 'Text of the account.' );
@@ -579,6 +632,15 @@ class Test_News_Schema extends WP_UnitTestCase {
 		update_post_meta( $post, Schema::AUTHOR_NAME_META, 'Robin Example' );
 		$this->assertStringContainsString( 'Text of the guest.', do_blocks( $box ) );
 		update_post_meta( $post, Schema::AUTHOR_NAME_META, 'Nobody Known' );
+		$this->assertSame( '', do_blocks( $box ) );
+		delete_option( 'leitvia_studio_settings' );
+		$this->assertSame( '', do_blocks( $box ) );
+		update_post_meta( $post, Schema::AUTHOR_NAME_META, 'Mara Lindqvist' );
+		$this->assertStringContainsString( 'Text of the account.', do_blocks( $box ), 'the name of the account itself' );
+
+		update_post_meta( $post, Schema::AUTHOR_NAME_META, 'Nobody Known' );
+		$this->go_to( add_query_arg( 'author', $this->author, home_url( '/' ) ) );
+		$this->assertTrue( is_author() );
 		$this->assertStringContainsString( 'Text of the account.', do_blocks( $box ) );
 	}
 

@@ -7,8 +7,16 @@ Details for `leitvia-page`. Read it when the briefing asks for a blog, a journal
 The blog needs no pattern of yours. The theme templates show:
 
 - **Overview** (`home`): the h1 and lead of the blog, the sticky post as a wide band marked "Featured" on the first page, then ten posts per page with date, linked title, excerpt and a "Continue reading" link, and numbered pages with previous and next links. With a posts page set, the h1 is the title of that page, the lead its excerpt, and its featured image and content follow above the posts.
-- **Category archives** (`category`): the hub of a topic, title, the description of the category as intro in the size `lead`, a grid of posts with images and the optional part `category-offer` before the footer (see Topic hubs below). **Tag and date archives** (`archive`): title, the description of the term, a grid of posts with images. **Author pages** (`author`): name, the biographical info of the profile, the posts.
+- **Category archives** (`category`): the hub of a topic, title, the description of the category as intro in the size `lead`, a grid of posts with images and the optional parts `category-intro` above the list and `category-offer` before the footer (see Topic hubs below). **Tag and date archives** (`archive`): title, the description of the term, a grid of posts with images. **Author pages** (`author`): name, the biographical info of the profile, the posts. **Search** (`search`): a list with date, title and excerpt.
 - **Post page** (`single`): category, title, excerpt as lead (only one or two sentences that the text does not repeat), byline with author, dates and reading time, featured image (left out when the text starts with the same image, as imported posts often do; the same on pages), then the text in reading width with a sidebar beside it from 64rem (sticky): "On this page" from the h2 and h3 of the post, author, published and updated date, category and, when the post has a hub, a card for that service. Below 64rem the sidebar stands above the text and the card moves to the end. Tables and images with `align` `wide` take the width of the text column. Then tags, an author box, previous and next post, up to three related posts from the same categories, and comments only while they are open or exist.
+
+## Cards, search and category pages
+
+`leitvia/set-post-details` shapes the lists of the theme too, so none of this needs a changed template. A person applies it:
+
+- **Post card** of overview, archives and related posts: `card_excerpt`, `card_date` and `card_read_more` `hidden` leave that part out. The title stays the link of the whole card.
+- **Search:** `search_results` `cards` shows the post cards with their images in place of the list.
+- **Category pages:** `category_chips` `children` shows only the subcategories of the category on screen, and none where there are none. `category_lead` names a term as `taxonomy:slug`, such as `post_tag:test`: its newest post in the category or below opens the first page as a large card and leaves the list below.
 
 ## Set up a journal
 
@@ -33,9 +41,13 @@ The query of both lists the posts of the term in its `taxQuery`, such as `"taxQu
   "attributes": { "query": { "taxQuery": { "category": [ 12 ] } } } }
 ```
 
-`taxQuery` replaces the filters of the query as a whole, other keys of the query stay; `{}` or `null` removes them. The newer format of core works too: `{"include":{"category":[12]},"exclude":{"post_tag":[34]}}`. When the topic has no term yet, name it in your report instead of creating one. Rename the heading to the topic, such as "News from the harbour".
+`taxQuery` replaces the filters of the query as a whole, other keys of the query stay; `{}` or `null` removes them. The newer format of core works too: `{"include":{"category":[12]},"exclude":{"post_tag":[34]}}`. `"leitviaChildTerms": true` in `query` takes the child terms along, so the row of a category lists the posts of its subcategories too. A row that can run empty gets `className` `leitvia-hide-empty` on its outer group, and `remove` takes its `core/query-no-results` out: without posts the row then leaves with its heading. When the topic has no term yet, name it in your report instead of creating one. Rename the heading to the topic, such as "News from the harbour".
 
 **Portals with pages per place or topic:** when pages, not only posts, belong to a tag (a city portal with a page per district), `leitvia/set-permalinks` with `page_tags` `true` gives pages the tags of posts; it waits in a change package. A tag archive then lists posts and pages, and the query of a teaser pattern still lists only posts. Off by default; turn it on only when the person wants pages in tag archives.
+
+## Paid posts
+
+A post a partner paid for says so before its title in lists of posts and at the top of its page: a taxonomy with `postLabel` in the content model ([example](../../leitvia-setup/references/content-model.md#taxonomies)) and its term, such as `Advertisement`, in `terms` of the post. Never write the label into the title. It does not show in the feed or in the links to the previous and next post. Links to the partner keep `rel` `sponsored`.
 
 ## News section
 
@@ -52,10 +64,12 @@ A blog with news for Google News and AI answers needs a few things more; `leitvi
 
 ## Topic hubs
 
-A category that stands for a topic the person offers work on (a talk, a workshop, a service) becomes its hub: the category archive with the description as intro, the posts, and an offer at the end.
+A category that stands for a topic the person offers work on (a talk, a workshop, a service) becomes its hub: the category archive with the description as intro, a lead post and rows of the topic where you want them, the posts, and an offer at the end.
 
 1. Write the description of the category with `leitvia/update-term`: two to four sentences on the topic, what the person does in it and for whom, headings from h2 down.
 2. An offer under every topic hub (the same card or call to action for all): `leitvia/update-template-part` with `part` `category-offer` and as `content` the markup of a closing pattern from `leitvia/get-pattern`, such as `leitvia/cta-banner`. Empty, the part renders nothing.
 3. An offer of its own for one topic: `leitvia/update-template` with `template` `category-<slug>` (the slug of the category) and `content`: the markup of `category` from `leitvia/get-template` with the offer section in place of the part `category-offer`, `base_hash` empty for the first write. Link its button to the contact page with `?topic=<subject>` ([contact form](contact-form.md)). Keep the `core/pattern` blocks of the template as they are.
+4. A lead post and chips of the subcategories: `category_lead` and `category_chips` of `leitvia/set-post-details`, see above.
+5. Rows above the list, such as the guides or the tests of the topic: the part `category-intro`, one for all categories, shown on their first page only. One row is the markup of `leitvia/teaser-posts-row` (`leitvia/get-pattern` with `detail` `full`) with three changes: `leitvia-hide-empty` as `className` of the outer group and in the class of its element, `"namespace":"leitvia/topic"` on the `core/query` with the term of the row in `taxQuery`, and no `core/query-no-results`. The query then lists only posts with that term from the category on screen and its subcategories, without the lead post; a category without such posts shows no row. Send all rows as `content` of one `leitvia/update-template-part`.
 
 Check the result on the public URLs: the overview, one category archive, one author page and one post, each with one h1.

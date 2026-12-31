@@ -346,9 +346,9 @@ class Test_Avatars extends WP_UnitTestCase {
 		$this->assertIsArray( $pattern );
 		$this->assertSame( 'Author card with profile picture', $pattern['title'] );
 		$this->assertSame( array( 'about' ), $pattern['categories'] );
-		foreach ( array( 'wp:avatar', 'wp:post-author-name', 'wp:post-author-biography' ) as $block ) {
-			$this->assertStringContainsString( $block, $pattern['content'] );
-		}
+		// Heading, round picture beside the linked name, biography below both.
+		$this->assertMatchesRegularExpression( '#About the author</h2>.*wp:avatar \{[^>]*"isLink":true,"className":"leitvia-author-photo"[^>]*border-radius\|pill.*wp:post-author-name \{"isLink":true.*</div>\s*<!-- /wp:group -->\s*<!-- wp:post-author-biography#s', $pattern['content'] );
+		$this->assertSame( $pattern['content'], serialize_blocks( parse_blocks( $pattern['content'] ) ) );
 		$this->assertStringNotContainsString( '#', $pattern['content'] );
 	}
 

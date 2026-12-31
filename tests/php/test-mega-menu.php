@@ -89,6 +89,32 @@ class Test_Mega_Menu extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The attribute leitviaMenuIcon with menu-search puts lines and a magnifier on the menu button and says so in its
+	 * name; the rest of the navigation stays. Without it, with another value or with a word on the button nothing changes.
+	 */
+	public function test_menu_button_with_lines_and_magnifier(): void {
+		$menu    = static fn( string $attrs ): string => (string) preg_replace( '/modal-\d+|aria-label="[^"]* \d+"/', '', do_blocks( '<!-- wp:navigation {"overlayMenu":"always"' . $attrs . '} --><!-- wp:navigation-link {"label":"Contact","url":"/contact/"} /--><!-- /wp:navigation -->' ) );
+		$button  = '#<button [^>]*wp-block-navigation__responsive-container-open[^>]*>.*?</button>#s';
+		$default = $menu( '' );
+		$this->assertStringContainsString( 'aria-label="Open menu"', $default );
+		$this->assertSame( $default, $menu( ',"leitviaMenuIcon":"lines"' ) );
+
+		$search = $menu( ',"leitviaMenuIcon":"menu-search"' );
+		$this->assertSame( 1, preg_match( $button, $search, $found ) );
+		$this->assertStringContainsString( 'aria-label="Open menu and search"', $found[0] );
+		$this->assertStringNotContainsString( 'aria-label="Open menu"', $found[0] );
+		$this->assertStringContainsString( 'data-wp-on--click="actions.openMenuOnClick"', $found[0] );
+		$this->assertSame( 1, substr_count( $found[0], '<svg' ) );
+		$this->assertMatchesRegularExpression( '#<svg width="24" height="24"[^>]*viewBox="0 0 24 24" aria-hidden="true" focusable="false">.*stroke="currentColor".*<circle#', $found[0] );
+		$this->assertSame( preg_replace( $button, '', $default, 1 ), preg_replace( $button, '', $search, 1 ), 'only the button changes' );
+
+		$word = $menu( ',"hasIcon":false,"leitviaMenuText":"MENU","leitviaMenuIcon":"menu-search"' );
+		$this->assertMatchesRegularExpression( '#responsive-container-open[^>]*>MENU</button>#', $word );
+		$this->assertStringNotContainsString( 'Open menu and search', $word );
+		$this->assertArrayHasKey( 'leitviaMenuIcon', WP_Block_Type_Registry::get_instance()->get_registered( 'core/navigation' )->attributes );
+	}
+
+	/**
 	 * An edit sets the icon of a link of a menu that holds its links itself, such as the app header (update-template-part
 	 * with edits): a name of the set is taken and drawn, an unknown one refused, null takes it away. The menu takes the
 	 * overlay part as its open menu.

@@ -346,4 +346,274 @@ class Test_Theme_Blog extends WP_UnitTestCase {
 			$this->assertSame( array( 'page', 'frame' ), array( $entry['area'], $entry['composition']['role'] ), $name );
 		}
 	}
+
+	/**
+	 * Content of a file pattern read again, with values of post_details() a plugin sets through its filter.
+	 *
+	 * @param string                $slug    Pattern slug.
+	 * @param array<string, string> $details Values by key.
+	 */
+	private static function content_with( string $slug, array $details = array() ): string {
+		$set = static fn( array $values ): array => $details + $values;
+		add_filter( 'leitvia_post_details', $set );
+		unregister_block_pattern( $slug );
+		_register_theme_block_patterns();
+		$content = self::content( $slug );
+		remove_filter( 'leitvia_post_details', $set );
+		return $content;
+	}
+
+	/**
+	 * Excerpt, date and the hint of the post card, in archives and related posts: all three by default, in the markup
+	 * from before the setting; each one set to hidden goes, and nothing else. The title keeps the link of the card.
+	 */
+	public function test_parts_of_the_post_card(): void {
+		$parts = array(
+			'card_excerpt'   => array( '<!-- wp:post-excerpt {"excerptLength":25} /-->' ),
+			'card_date'      => array( '<!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}},"textColor":"ink-muted","fontSize":"meta"} /-->' ),
+			'card_read_more' => array(
+				'<!-- wp:paragraph {"className":"leitvia-card-cta","style":{"typography":{"fontWeight":"600","textDecoration":"underline"}},"textColor":"accent"} -->',
+				'<p class="leitvia-card-cta has-accent-color has-text-color" style="font-weight:600;text-decoration:underline">Continue reading</p>',
+				'<!-- /wp:paragraph -->',
+			),
+		);
+		foreach ( array(
+			'leitvia/hidden-page-post-card'     => array( "\n\t\t", '<!-- wp:post-title {"isLink":true} /-->' ),
+			'leitvia/hidden-page-related-posts' => array( "\n\t\t\t\t", '<!-- wp:post-title {"level":3,"isLink":true} /-->' ),
+		) as $slug => list( $break, $title ) ) {
+			$default = self::content_with( $slug );
+			$lines   = array_map( static fn( array $part ): string => $break . implode( $break, $part ), $parts );
+			$this->assertStringContainsString( $break . $title . implode( '', $lines ) . substr( $break, 0, -1 ) . '</div>', $default, $slug );
+			foreach ( $lines as $key => $part ) {
+				$this->assertSame( str_replace( $part, '', $default ), self::content_with( $slug, array( $key => 'hidden' ) ), "$slug $key" );
+			}
+			$bare = self::content_with( $slug, array_fill_keys( array_keys( $parts ), 'hidden' ) );
+			$this->assertSame( str_replace( $lines, '', $default ), $bare, $slug );
+			$this->assertStringContainsString( $title, $bare );
+			$this->assertSame( serialize_blocks( parse_blocks( $bare ) ), $bare, "$slug stays valid block markup" );
+			self::content_with( $slug );
+		}
+	}
+
+	/**
+	 * The search lists its results as before by default, to the byte; with cards it shows the post card of the archives
+	 * in their grid, a result without an image as a card of text.
+	 */
+	public function test_search_results(): void {
+		$slug     = 'leitvia/hidden-page-search-results';
+		$category = self::factory()->category->create( array( 'name' => 'Workshop' ) );
+		$image    = self::factory()->attachment->create_upload_object( dirname( __DIR__ ) . '/fixtures/avatar.png', 0 );
+		$with     = self::factory()->post->create(
+			array(
+				'post_title'    => 'Letterpress on Fridays',
+				'post_category' => array( $category ),
+			)
+		);
+		set_post_thumbnail( $with, $image );
+		self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'Letterpress room',
+			)
+		);
+		// The template before the setting.
+		$before   = <<<'HTML'
+	<!-- wp:query {"query":{"inherit":true},"layout":{"type":"default"}} -->
+	<div class="wp-block-query">
+		<!-- wp:post-template -->
+			<!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /-->
+			<!-- wp:post-title {"isLink":true} /-->
+			<!-- wp:post-excerpt /-->
+			<!-- wp:pattern {"slug":"leitvia/hidden-page-read-more"} /-->
+		<!-- /wp:post-template -->
+		<!-- wp:query-pagination {"paginationArrow":"arrow"} -->
+			<!-- wp:query-pagination-previous /-->
+			<!-- wp:query-pagination-numbers /-->
+			<!-- wp:query-pagination-next /-->
+		<!-- /wp:query-pagination -->
+		<!-- wp:query-no-results -->
+			<!-- wp:pattern {"slug":"leitvia/hidden-page-no-results"} /-->
+		<!-- /wp:query-no-results -->
+	</div>
+	<!-- /wp:query -->
+HTML;
+		$template = (string) preg_replace( '#<!-- wp:template-part .*? /-->#', '', (string) file_get_contents( get_theme_file_path( 'templates/search.html' ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Template of the theme.
+		$tag      = "\t" . '<!-- wp:pattern {"slug":"' . $slug . '"} /-->';
+		$this->assertStringContainsString( $tag, $template );
+		$render = function ( string $markup, string $search = 'Letterpress' ): string {
+			$this->go_to( home_url( '/?s=' . $search ) );
+			return self::without_counters( do_blocks( $markup ) );
+		};
+
+		self::content_with( $slug );
+		$list = $render( $template );
+		$this->assertStringContainsString( 'Letterpress on Fridays', $list );
+		$this->assertSame( $render( str_replace( $tag, $before, $template ) ), $list );
+		$this->assertSame( $render( str_replace( $tag, $before, $template ), 'nothing-has-this' ), $render( $template, 'nothing-has-this' ) );
+		update_option( 'posts_per_page', 1 );
+		$this->assertStringContainsString( 'wp-block-query-pagination', $render( $template ) );
+		$this->assertSame( $render( str_replace( $tag, $before, $template ) ), $render( $template ) );
+		update_option( 'posts_per_page', 10 );
+
+		self::content_with( $slug, array( 'search_results' => 'cards' ) );
+		$cards = $render( $template );
+		self::content_with( $slug );
+		$this->assertStringContainsString( '<div class="wp-block-query alignwide', $cards );
+		$this->assertMatchesRegularExpression( '#<ul class="columns-3 [^"]*leitvia-post-grid[^"]*wp-block-post-template#', $cards );
+		$this->assertSame( 2, substr_count( $cards, 'wp-block-group leitvia-post-card' ) );
+		$items = array_slice( explode( '<li class="wp-block-post', $cards ), 1 );
+		$this->assertCount( 2, $items );
+		foreach ( $items as $item ) {
+			$this->assertSame( str_contains( $item, 'Letterpress on Fridays' ) ? 1 : 0, substr_count( $item, '<img' ), 'only the result with an image has one' );
+			$this->assertSame( str_contains( $item, 'Letterpress on Fridays' ) ? 1 : 0, substr_count( $item, '<figure' ), 'no empty frame' );
+			$this->assertMatchesRegularExpression( '#<h2 class="wp-block-post-title"><a href="[^"]+"#', $item );
+		}
+		$this->assertStringContainsString( 'Workshop</a>', $cards );
+	}
+
+	/**
+	 * Rendered HTML without the running numbers core counts up with every block of a request.
+	 *
+	 * @param string $html Rendered HTML.
+	 */
+	private static function without_counters( string $html ): string {
+		return (string) preg_replace( '#(wp-elements-|wp-block-search__input-)\d+#', '$1', $html );
+	}
+
+	/**
+	 * Attaches the filters of the post label, which the test case drops between tests.
+	 */
+	private static function attach_label(): void {
+		add_filter( 'render_block_data', 'Leitvia\post_template_enter' );
+		add_filter( 'render_block_core/post-template', 'Leitvia\post_template_leave' );
+		add_filter( 'render_block_core/post-terms', 'Leitvia\post_label_before', 12, 3 );
+		add_filter( 'render_block_core/post-title', 'Leitvia\post_label_before', 9, 3 );
+		add_filter( 'post_link', 'Leitvia\latest_posts_link', PHP_INT_MAX, 2 );
+		add_filter( 'render_block_core/latest-posts', 'Leitvia\latest_posts_label' );
+	}
+
+	/**
+	 * In a list the label of a post stands as plain text before the heading with its title, only at that post and not
+	 * in the admin. Without a label the markup stays as it was.
+	 */
+	public function test_label_in_lists(): void {
+		$paid = self::factory()->post->create(
+			array(
+				'post_title' => 'A paid story',
+				'post_date'  => '2026-01-01 10:00:00',
+			)
+		);
+		self::factory()->post->create( array( 'post_title' => 'A story of our own' ) );
+		$markup = '<!-- wp:pattern {"slug":"leitvia/teaser-posts-grid"} /-->';
+		$latest = '<!-- wp:latest-posts /-->';
+		$render = static fn(): array => array( self::without_counters( do_blocks( $markup ) ), do_blocks( $latest ) );
+		$plain  = $render();
+		self::attach_label();
+		$this->assertSame( $plain, $render(), 'no label, no change' );
+
+		add_filter( 'leitvia_post_label', static fn( string $label, int $post ): string => $post === $paid ? 'Ad <b>& partner</b>' : $label, 10, 2 );
+		$class = 'class="has-ink-muted-color has-text-color has-meta-font-size">Ad &lt;b&gt;&amp; partner&lt;/b&gt;</';
+		$html  = $render()[0];
+		$this->assertSame( 1, substr_count( $html, 'Ad &lt;b&gt;' ) );
+		$this->assertMatchesRegularExpression( '#<p ' . preg_quote( $class, '#' ) . 'p><h3 [^>]*wp-block-post-title[^>]*><a [^>]*>A paid story</a></h3>#', $html );
+		$this->assertSame( $plain[0], str_replace( '<p ' . $class . 'p>', '', $html ) );
+
+		foreach ( array( '', '/%postname%/' ) as $structure ) {
+			$this->set_permalink_structure( $structure );
+			$html = do_blocks( $latest );
+			$this->assertSame( 1, substr_count( $html, 'Ad &lt;b&gt;' ), $structure );
+			$this->assertMatchesRegularExpression( '#<li><div ' . preg_quote( $class, '#' ) . 'div><a class="wp-block-latest-posts__post-title" [^>]*>A paid story</a>#', $html );
+		}
+		$this->set_permalink_structure( '' );
+
+		set_current_screen( 'edit-post' );
+		$this->assertStringNotContainsString( 'Ad &lt;b&gt;', implode( '', $render() ), 'not in the admin' );
+		set_current_screen( 'front' );
+	}
+
+	/**
+	 * The labels of the block Latest Posts add no query, however many posts it lists, also with parameters in the links.
+	 */
+	public function test_label_of_latest_posts_needs_no_query(): void {
+		self::factory()->post->create_many( 12 );
+		$this->set_permalink_structure( '/%postname%/' );
+		add_filter( 'post_link', static fn( string $url ): string => add_query_arg( 'b', 2, add_query_arg( 'a', 1, $url ) ) );
+		self::attach_label();
+		$queries = static function ( int $posts ): array {
+			wp_cache_flush();
+			wp_load_alloptions();
+			$before = get_num_queries();
+			$html   = do_blocks( '<!-- wp:latest-posts {"postsToShow":' . $posts . '} /-->' );
+			return array( get_num_queries() - $before, substr_count( $html, '>Advertisement</div><a class="wp-block-latest-posts__post-title"' ) );
+		};
+		$queries( 3 ); // Once for what core looks up in the first render only.
+		$three  = $queries( 3 );
+		$twelve = $queries( 12 );
+		add_filter( 'leitvia_post_label', static fn(): string => 'Advertisement' );
+		$this->assertSame( array( array( $three[0], 3 ), array( $twelve[0], 12 ) ), array( $queries( 3 ), $queries( 12 ) ) );
+		$this->assertSame( array( $three[0], 0, 0 ), array( $twelve[0], $three[1], $twelve[1] ) );
+	}
+
+	/**
+	 * On its own page the label of a post stands once: before the category line, without one before the title, wherever
+	 * the title stands, and again when the template renders a second time. Titles of other posts stay without.
+	 */
+	public function test_label_on_the_page_of_the_post(): void {
+		self::attach_label();
+		add_filter( 'leitvia_post_label', static fn(): string => 'Advertisement' );
+		$label = '<p class="has-ink-muted-color has-text-color has-meta-font-size">Advertisement</p>';
+		$terms = '<!-- wp:post-terms {"term":"category","className":"leitvia-primary-term"} /-->';
+		$title = '<!-- wp:post-title {"level":1} /-->';
+		$post  = static fn( array $categories ): int => self::factory()->post->create( array( 'post_category' => $categories ) );
+		$news  = self::factory()->category->create( array( 'name' => 'News' ) );
+		$open  = function ( int $id, string $markup ): string {
+			$this->go_to( get_permalink( $id ) );
+			return do_blocks( $markup );
+		};
+
+		$id = $post( array( $news ) );
+		foreach ( array( 'first', 'second' ) as $run ) {
+			$html = $open( $id, $terms . $title . '<!-- wp:post-terms {"term":"category"} /-->' );
+			$this->assertStringStartsWith( $label . '<div class="taxonomy-category leitvia-primary-term', $html, $run );
+			$this->assertSame( 1, substr_count( $html, $label ), $run );
+		}
+
+		$html = $open( $post( array( $news ) ), $title . $terms . '<!-- wp:post-title {"level":2} /-->' );
+		$this->assertStringStartsWith( $label . '<h1 class="wp-block-post-title', $html, 'the category below the title' );
+		$this->assertSame( 1, substr_count( $html, $label ) );
+
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$html = $open( $page, $terms . $title );
+		$this->assertSame( 1, substr_count( $html, $label ) );
+		$this->assertStringContainsString( $label . '<h1 class="wp-block-post-title', $html, 'no category line' );
+
+		// The template of the theme: once at the top, before the category in the header of the article.
+		$template = (string) preg_replace( '#<!-- wp:template-part .*? /-->#', '', (string) file_get_contents( get_theme_file_path( 'templates/single.html' ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Template of the theme.
+		$single   = $post( array( self::factory()->category->create() ) );
+		$html     = $open( $single, $template );
+		$this->assertSame( 1, substr_count( $html, $label ), 'no related posts, one label' );
+		$this->assertMatchesRegularExpression( '#<header [^>]*>\s*' . preg_quote( $label, '#' ) . '<div [^>]*leitvia-primary-term#', $html );
+
+		$this->go_to( get_permalink( $single ) );
+		$other = new WP_Block(
+			parse_blocks( $title )[0],
+			array(
+				'postId'   => $id,
+				'postType' => 'post',
+			)
+		);
+		$this->assertStringNotContainsString( $label, $other->render(), 'the title of another post' );
+		$this->go_to( home_url( '/' ) );
+		$this->assertStringNotContainsString(
+			$label,
+			( new WP_Block(
+				parse_blocks( $title )[0],
+				array(
+					'postId'   => $id,
+					'postType' => 'post',
+				)
+			) )->render(),
+			'not on its page'
+		);
+	}
 }

@@ -93,6 +93,7 @@ class Test_Packages_Preview extends WP_UnitTestCase {
 				self::entry( 'p:4', 'added', '', 'Three', 'core/paragraph', 3 ),
 				self::entry( 'h:0', 'changed', 'Old heading', 'New heading', 'core/heading' ),
 				self::entry( 'field:meta_input.' . Content::AI_META, 'added', '', '1' ),
+				self::entry( 'field:meta_input.' . \LeitviaStudio\Gateway\Abilities\Import::MODIFIED_META, 'added', '', '2020-01-02 10:00:00' ),
 				self::entry( 'field:meta_input.my_key', 'added', '', 'x' ),
 				self::entry( 'field:value.postTypes.service', 'changed', 'a', 'b' ),
 				self::entry( 'field:rows', 'changed', 'a', 'b' ),
@@ -106,6 +107,7 @@ class Test_Packages_Preview extends WP_UnitTestCase {
 		$this->assertSame( 'Paragraph 3', $labels['p:4'], 'the number is the place on the page' );
 		$this->assertSame( 'Heading 1', $labels['h:0'] );
 		$this->assertSame( 'Written by AI', $labels[ 'field:meta_input.' . Content::AI_META ] );
+		$this->assertSame( 'Last change on the old site', $labels['field:meta_input._leitvia_import_modified'] );
 		$this->assertSame( 'my_key', $labels['field:meta_input.my_key'] );
 		$this->assertSame( 'Setting: postTypes / service', $labels['field:value.postTypes.service'] );
 		$this->assertSame( 'Table rows', $labels['field:rows'] );

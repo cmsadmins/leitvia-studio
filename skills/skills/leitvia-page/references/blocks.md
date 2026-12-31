@@ -124,7 +124,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 
 ## Patterns of the theme
 
-143 patterns. Area, role, tone and density come from the design contract (`contract.patterns`); compose pages from them with `leitvia/compose-page` ([composition](composition.md)).
+145 patterns. Area, role, tone and density come from the design contract (`contract.patterns`); compose pages from them with `leitvia/compose-page` ([composition](composition.md)).
 
 | Pattern | Title | Categories | Area | Role | Tone | Density |
 |---|---|---|---|---|---|---|
@@ -221,6 +221,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `leitvia/hidden-page-author-no-results` | Author without posts | text | page | frame | surface | regular |
 | `leitvia/hidden-page-blog-heading` | Blog heading | text | page | frame | surface | regular |
 | `leitvia/hidden-page-category-chips` | Category chips | posts | page | frame | surface | regular |
+| `leitvia/hidden-page-category-lead` | Category lead | posts | page | frame | surface | regular |
 | `leitvia/hidden-page-checkout-footer` | Checkout footer | footer | page | frame | surface | regular |
 | `leitvia/hidden-page-checkout-header` | Checkout header | header | page | frame | surface | regular |
 | `leitvia/hidden-page-docs-sidebar` | Documentation sidebar | text | page | frame | surface | regular |
@@ -236,6 +237,7 @@ Use it to map a design to Leitvia before a site is connected, for example in a d
 | `leitvia/hidden-page-product-details` | Product details | text | page | frame | surface | regular |
 | `leitvia/hidden-page-read-more` | Continue reading link | posts | page | frame | surface | regular |
 | `leitvia/hidden-page-related-posts` | Related posts | posts | page | frame | surface | regular |
+| `leitvia/hidden-page-search-results` | Search results | posts | page | frame | surface | regular |
 | `leitvia/hidden-page-shop-filters` | Shop filters | text | page | frame | surface | regular |
 | `leitvia/hidden-page-sidebar` | Sidebar | text | page | frame | surface | regular |
 | `leitvia/navigation-overlay-dark` | Dark menu | navigation | navigation | frame | ink | regular |

@@ -6,6 +6,8 @@
  */
 
 use LeitviaStudio\Blocks\Table_Of_Contents;
+use LeitviaStudio\Gateway\Abilities\Setup;
+use LeitviaStudio\News\Aside;
 
 /**
  * Renders posts through core/post-content, like a template does, so the heading filter sees the content render.
@@ -362,6 +364,91 @@ class Test_Table_Of_Contents extends WP_UnitTestCase {
 		$short = $this->render_post( "<!-- wp:leitvia/table-of-contents /-->\n" . $headings( Table_Of_Contents::COLLAPSE_FROM - 1 ) );
 		$this->assertStringNotContainsString( '<details', $short );
 		$this->assertStringContainsString( '<h2 id="leitvia-toc-title" class="wp-block-leitvia-table-of-contents__title">On this page</h2><ol>', $short );
+	}
+
+	/**
+	 * Saves choices of leitvia/set-post-details with the theme Leitvia active.
+	 *
+	 * @param array<string, string> $details Values by key.
+	 */
+	private static function details( array $details ): void {
+		switch_theme( 'leitvia' );
+		require_once get_theme_file_path( 'inc/post-details.php' );
+		update_option( Setup::POST_DETAILS_OPTION, $details );
+	}
+
+	/**
+	 * (11) Beside the text of a post contents collapsed renders the title and the list twice, closed for small screens
+	 * and open for the column, for a short list and a long one: one name on the nav, no id twice. The stylesheet shows
+	 * one of the two, with the breakpoint of the post columns of the theme.
+	 */
+	public function test_collapsed_beside_the_text(): void {
+		self::details( array( 'contents' => 'collapsed' ) );
+		$title = '<h2 class="wp-block-leitvia-table-of-contents__title">On this page</h2>';
+		foreach ( array( 2, Table_Of_Contents::COLLAPSE_FROM + 1 ) as $count ) {
+			$this->render_post( implode( '', array_map( static fn( int $i ): string => self::heading( 2, 'Clause ' . $i ), range( 1, $count ) ) ) );
+			Table_Of_Contents::forget();
+			$html = do_blocks( Aside::top( '' ) . '<!-- wp:post-content /-->' );
+			$list = '<ol>' . implode( '', array_map( static fn( int $i ): string => "<li><a href=\"#clause-$i\">Clause $i</a></li>", range( 1, $count ) ) ) . '</ol>';
+			$this->assertMatchesRegularExpression( '#<nav [^>]*class="[^"]*\bleitvia-toc-collapsed\b[^"]*"#', $html );
+			$this->assertStringContainsString( '<details class="wp-block-leitvia-table-of-contents__details"><summary>' . $title . ' <span class="wp-block-leitvia-table-of-contents__total">' . $count . ' sections</span></summary>' . $list . '</details>' . $title . $list . '</nav>', $html );
+			$this->assertSame( 1, preg_match_all( '#<nav [^>]*aria-label="On this page"#', $html ) );
+			$this->assertStringNotContainsString( 'leitvia-toc-title', $html, 'no id to repeat, no second name' );
+			$this->assertStringContainsString( '<h2 id="clause-2" class="wp-block-heading">', $html );
+		}
+
+		$css = (string) file_get_contents( dirname( LEITVIA_STUDIO_FILE ) . '/build/blocks/table-of-contents/style-index.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local build file.
+		$this->assertMatchesRegularExpression( '#@media\s*\(width\s*>=\s*64rem\)\s*\{\.leitvia-toc-collapsed>details\{display:none\}\}#', $css );
+		$this->assertMatchesRegularExpression( '#@media\s*\(width\s*<\s*64rem\)\s*\{\.leitvia-toc-collapsed>details\s*~\s*:is\(h2,\s*ol\)\{display:none\}\}#', $css );
+	}
+
+	/**
+	 * (11) By default the block beside the text is the one before, byte for byte, and a table of contents set in the
+	 * text ignores collapsed.
+	 */
+	public function test_auto_and_the_text_stay_as_before(): void {
+		$content = "<!-- wp:leitvia/table-of-contents /-->\n" . self::heading( 2, 'Start' ) . self::heading( 2, 'Use' );
+		$before  = $this->render_post( $content );
+		$this->assertMatchesRegularExpression( '#<nav [^>]*><h2 id="leitvia-toc-title" class="wp-block-leitvia-table-of-contents__title">On this page</h2><ol>#', $before );
+		self::details( array() );
+		$this->assertSame( '<!-- wp:leitvia/table-of-contents /-->', Aside::top( '' ) );
+		self::details( array( 'contents' => 'auto' ) );
+		$this->assertSame( '<!-- wp:leitvia/table-of-contents /-->', Aside::top( '' ) );
+		self::details( array( 'contents' => 'collapsed' ) );
+		$this->assertSame( $before, $this->render_post( $content ) );
+	}
+
+	/**
+	 * (12) contents_heading names every table of contents, escaped: in the flow, in the closed line, in the dialog of the
+	 * companion and in the preview of the editor.
+	 */
+	public function test_name_of_the_site(): void {
+		self::details( array( 'contents_heading' => 'In "short" <b>' ) );
+		$name     = 'In &quot;short&quot; &lt;b&gt;';
+		$headings = self::heading( 2, 'Start' ) . self::heading( 2, 'Use' );
+		$html     = $this->render_post( '<!-- wp:leitvia/table-of-contents {"display":"companion"} /-->' . "\n" . $headings );
+		$this->assertStringContainsString( '<h2 id="leitvia-toc-title" class="wp-block-leitvia-table-of-contents__title">' . $name . '</h2>', $html );
+		$this->assertMatchesRegularExpression( '#<h2 id="leitvia-toc-dialog-\d+" class="wp-block-leitvia-table-of-contents__title">' . $name . '</h2>#', $html );
+		$this->assertStringNotContainsString( 'On this page', $html );
+
+		self::details(
+			array(
+				'contents'         => 'collapsed',
+				'contents_heading' => 'In "short" <b>',
+			)
+		);
+		$this->render_post( $headings );
+		Table_Of_Contents::forget();
+		$html = do_blocks( Aside::top( '' ) . '<!-- wp:post-content /-->' );
+		$this->assertStringContainsString( 'aria-label="' . $name . '"', $html );
+		$this->assertStringContainsString( '<summary><h2 class="wp-block-leitvia-table-of-contents__title">' . $name . '</h2>', $html );
+
+		$this->assertSame( 10, has_action( 'enqueue_block_editor_assets', array( Table_Of_Contents::class, 'editor_data' ) ) );
+		$handle = generate_block_asset_handle( Table_Of_Contents::BLOCK, 'editorScript' );
+		wp_register_script( $handle, false, array(), '1', true ); // Test_Consent_Scripts empties the registry; does nothing when the script is there.
+		Table_Of_Contents::editor_data();
+		$data = implode( '', (array) wp_scripts()->get_inline_script_data( $handle, 'before' ) );
+		$this->assertStringContainsString( 'window.leitviaStudioContentsHeading = "In \"short\" \u003Cb\u003E";', $data );
 	}
 
 	/**

@@ -70,6 +70,20 @@
 	}
 }
 
+// Beside the text of a post with contents collapsed (News\Aside::top()): the title and the list render twice as well,
+// one closed line while the columns of the theme stack, title and open list beside the text from 64rem on.
+.leitvia-toc-collapsed > details {
+	@media (width >= 64rem) {
+		display: none;
+	}
+
+	@media (width < 64rem) {
+		~ :is(h2, ol) {
+			display: none;
+		}
+	}
+}
+
 .wp-block-leitvia-table-of-contents__total {
 	font-size: var(--wp--preset--font-size--meta, 0.875rem);
 	color: var(--wp--preset--color--ink-muted, inherit);

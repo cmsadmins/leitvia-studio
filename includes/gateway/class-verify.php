@@ -247,9 +247,9 @@ final class Verify {
 		$url = add_query_arg( self::ARG, $token, $url );
 		// The one remote request of Studio: the own front end, host checked above (scripts/check-standards.mjs).
 		$response = wp_safe_remote_get( $url, self::request_args( $token ) );
-		// The other request wrote the transient; without an object cache this request still holds 'pending' in memory.
+		// The other request wrote the transient, this one still holds 'pending' in memory: read past it.
 		wp_cache_delete( '_transient_' . self::TRANSIENT . $token, 'options' );
-		$messages = get_transient( self::TRANSIENT . $token );
+		$messages = wp_using_ext_object_cache() ? wp_cache_get( self::TRANSIENT . $token, 'transient', true ) : get_transient( self::TRANSIENT . $token );
 		delete_transient( self::TRANSIENT . $token );
 		if ( is_wp_error( $response ) ) {
 			return self::report( 'unverifiable', 'leitvia_verify_unreachable', $url );

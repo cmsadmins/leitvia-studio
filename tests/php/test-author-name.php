@@ -152,6 +152,35 @@ class Test_Author_Name extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A display name like the slug is public where the login is another one: the name shows and the author page is open.
+	 * It stays hidden where the slug is the login, and a name that is the login stays hidden with any slug.
+	 */
+	public function test_name_like_a_slug_of_its_own(): void {
+		update_option( 'blogname', 'Example Works' );
+		$create = static fn( string $login, string $slug, string $name ): int => self::factory()->user->create(
+			array(
+				'user_login'    => $login,
+				'user_nicename' => $slug,
+				'display_name'  => $name,
+				'role'          => 'author',
+			)
+		);
+		$open   = $create( 'k7-desk', 'newsdesk', 'Newsdesk' );
+		$this->assertFalse( Author_Name::closed( get_userdata( $open ) ) );
+		$this->assertSame( 'Newsdesk', get_the_author_meta( 'display_name', $open ) );
+		self::factory()->post->create( array( 'post_author' => $open ) );
+		$this->go_to( get_author_posts_url( $open ) );
+		Author_Name::close_archive();
+		$this->assertTrue( is_author() );
+		$this->assertFalse( is_404() );
+
+		foreach ( array( $create( 'Desk.Login', 'desk-login', 'desk-login' ), $create( 'k8-desk', 'evening-desk', 'k8-desk' ) ) as $hidden ) {
+			$this->assertTrue( Author_Name::hides( get_userdata( $hidden ) ) );
+			$this->assertSame( 'Example Works', Author_Name::of( $hidden ) );
+		}
+	}
+
+	/**
 	 * An author with published pages only, as the admin of a fresh kit site, has no author archive to reach: no finding.
 	 */
 	public function test_pages_only_raise_no_author_login(): void {

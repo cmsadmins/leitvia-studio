@@ -1518,6 +1518,50 @@ trailer
 	}
 
 	/**
+	 * Rows of a category page through leitvia/update-block: leitviaChildTerms in the query as a boolean, the namespace
+	 * leitvia/topic of the theme, and leitvia-hide-empty on the group around them, which stays when the block style
+	 * changes.
+	 */
+	public function test_update_block_topic_rows(): void {
+		$query = '<!-- wp:query {"queryId":3,"query":{"perPage":3,"postType":"post","inherit":false,"taxQuery":{"category":[9]}}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --></div><!-- /wp:query -->';
+		$page  = self::page( $query );
+
+		$content = self::edit(
+			$page,
+			array(
+				'attributes' => array(
+					'query'     => array( 'leitviaChildTerms' => true ),
+					'namespace' => 'leitvia/topic',
+				),
+			)
+		);
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$attrs = parse_blocks( $content )[0]['attrs'];
+		$this->assertTrue( $attrs['query']['leitviaChildTerms'] );
+		$this->assertSame( array( 'category' => array( 9 ) ), $attrs['query']['taxQuery'] );
+		$this->assertSame( 'leitvia/topic', $attrs['namespace'] );
+		$this->assert_rejected( 'leitvia_invalid_input', self::edit( $page, array( 'attributes' => array( 'query' => array( 'leitviaChildTerms' => 'all' ) ) ) ) );
+
+		$group   = self::page( '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group">' . $query . '</div><!-- /wp:group -->' );
+		$content = self::edit( $group, array( 'attributes' => array( 'className' => 'leitvia-hide-empty' ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame( 'leitvia-hide-empty', parse_blocks( $content )[0]['attrs']['className'] );
+		$this->assertStringContainsString( '<div class="wp-block-group leitvia-hide-empty">', $content );
+		register_block_style(
+			'core/group',
+			array(
+				'name'  => 'row-test',
+				'label' => 'Row',
+			)
+		);
+		$content = self::edit( $group, array( 'attributes' => array( 'className' => 'is-style-row-test' ) ) );
+		unregister_block_style( 'core/group', 'row-test' );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame( 'leitvia-hide-empty is-style-row-test', parse_blocks( $content )[0]['attrs']['className'] );
+		$this->assert_rejected( 'leitvia_invalid_input', self::edit( $group, array( 'attributes' => array( 'className' => 'leitvia-hide-never' ) ) ) );
+	}
+
+	/**
 	 * Status of update-content at suggest waits in a package like any change; applied by a person the draft is public
 	 * with today's date. Future needs a future date.
 	 */

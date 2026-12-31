@@ -18,6 +18,10 @@ export default function Edit( {
 				l === level ? on : levels.includes( l )
 			),
 		} );
+	// The name of the site (contents_heading of leitvia/set-post-details), from Table_Of_Contents::editor_data().
+	const heading =
+		window.leitviaStudioContentsHeading ||
+		__( 'On this page', 'leitvia-studio' );
 	return (
 		<>
 			<InspectorControls>
@@ -83,12 +87,9 @@ export default function Edit( {
 					/>
 				</PanelBody>
 			</InspectorControls>
-			<nav
-				{ ...useBlockProps() }
-				aria-label={ __( 'On this page', 'leitvia-studio' ) }
-			>
+			<nav { ...useBlockProps() } aria-label={ heading }>
 				<p className="wp-block-leitvia-table-of-contents__title">
-					{ __( 'On this page', 'leitvia-studio' ) }
+					{ heading }
 				</p>
 				<p>
 					{ __(

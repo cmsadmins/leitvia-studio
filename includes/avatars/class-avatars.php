@@ -331,7 +331,9 @@ final class Avatars {
 	}
 
 	/**
-	 * Registers the pattern "Author card with profile picture". Runs on init.
+	 * Registers the pattern "Author card with profile picture": heading, picture beside the linked name, biography below.
+	 * The class leitvia-author-photo makes the theme Leitvia leave the picture out where the author has none of this
+	 * site, and show it also with show_avatars off. Runs on init.
 	 */
 	public static function register_pattern(): void {
 		register_block_pattern(
@@ -340,14 +342,18 @@ final class Avatars {
 				'title'      => __( 'Author card with profile picture', 'leitvia-studio' ),
 				'categories' => array( 'about' ),
 				'blockTypes' => array(),
-				'content'    => '<!-- wp:group {"layout":{"type":"flex","flexWrap":"nowrap","verticalAlignment":"top"}} -->
-<div class="wp-block-group"><!-- wp:avatar {"size":96} /-->
+				'content'    => '<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|xs"}},"layout":{"type":"default"}} -->
+<div class="wp-block-group"><!-- wp:heading {"fontSize":"heading-s"} -->
+<h2 class="wp-block-heading has-heading-s-font-size">' . esc_html__( 'About the author', 'leitvia-studio' ) . '</h2>
+<!-- /wp:heading -->
 
-<!-- wp:group {"layout":{"type":"flex","orientation":"vertical"}} -->
-<div class="wp-block-group"><!-- wp:post-author-name /-->
+<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|s"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
+<div class="wp-block-group"><!-- wp:avatar {"size":64,"isLink":true,"className":"leitvia-author-photo","style":{"border":{"radius":"var:preset|border-radius|pill"}}} /-->
 
-<!-- wp:post-author-biography /--></div>
-<!-- /wp:group --></div>
+<!-- wp:post-author-name {"isLink":true,"style":{"typography":{"fontWeight":"600"}}} /--></div>
+<!-- /wp:group -->
+
+<!-- wp:post-author-biography {"textColor":"ink-muted"} /--></div>
 <!-- /wp:group -->',
 			)
 		);

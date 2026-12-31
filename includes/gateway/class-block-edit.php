@@ -196,6 +196,12 @@ final class Block_Edit {
 				'type' => 'string',
 				'enum' => array( 'handle', 'menu' ),
 			),
+			// Lines and a magnifier on the menu button, for a menu that opens with a search field; not with hasIcon false
+			// (Mega_Menu::menu_text()).
+			'leitviaMenuIcon'        => array(
+				'type' => 'string',
+				'enum' => array( 'menu-search' ),
+			),
 			// Text and ground of the menu bar itself as roles, such as ink text in a header that sets its own.
 			'textColor'              => array(
 				'type'    => 'string',
@@ -380,6 +386,13 @@ final class Block_Edit {
 			'type'                 => 'object',
 			'additionalProperties' => $ids,
 		);
+		// The theme reads it (term_query_vars()): core lists the posts of a term without those of its child terms.
+		$own = array(
+			'leitviaChildTerms' => array(
+				'type'        => 'boolean',
+				'description' => __( 'With true the terms of taxQuery take their child terms along, such as a category with its subcategories.', 'leitvia-studio' ),
+			),
+		);
 		/**
 		 * Filters the keys an add-on reads from the query attribute of core/query, as JSON schema by key, so
 		 * leitvia/update-block and the edits of compose-page and insert-pattern take them; the keys of core and taxQuery
@@ -387,7 +400,7 @@ final class Block_Edit {
 		 *
 		 * @param array<string, array<string, mixed>> $keys JSON schema by key.
 		 */
-		$extra = array_filter( (array) apply_filters( 'leitvia_studio_query_attribute_keys', array() ), 'is_array' );
+		$extra = array_filter( (array) apply_filters( 'leitvia_studio_query_attribute_keys', $own ), 'is_array' );
 
 		$core['query']['properties'] += array(
 			'taxQuery' => array(
@@ -496,10 +509,11 @@ final class Block_Edit {
 	/**
 	 * Classes of the theme a block may name in className besides its block styles, which stay when the block styles
 	 * change: the lines between the cells of a grid (theme core--group.leitvia-grid-lines.css), so a new grid group
-	 * gets them on insert and leitvia-grid-lines is-style-unframed keeps them.
+	 * gets them on insert and leitvia-grid-lines is-style-unframed keeps them; and leitvia-hide-empty, a section that is
+	 * left out with its heading while no list in it has posts (theme inc/related-posts.php).
 	 */
 	public const STABLE_CLASSES = array(
-		'core/group' => array( 'leitvia-grid-lines' ),
+		'core/group' => array( 'leitvia-grid-lines', 'leitvia-hide-empty' ),
 	);
 
 	/**

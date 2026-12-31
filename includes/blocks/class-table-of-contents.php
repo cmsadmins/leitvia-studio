@@ -32,6 +32,12 @@ final class Table_Of_Contents {
 	public const COLLAPSE_FROM = 12;
 
 	/**
+	 * Class of a table of contents beside the text of a post that is one closed line while the columns of the theme
+	 * stack (below 64rem) and an open list from there, however long it is, see News\Aside::top().
+	 */
+	public const COLLAPSED = 'leitvia-toc-collapsed';
+
+	/**
 	 * Post whose content renders right now (core/post-content), 0 outside of it.
 	 *
 	 * @var int
@@ -68,7 +74,8 @@ final class Table_Of_Contents {
 
 	/**
 	 * Renders the block. Fewer than two entries render nothing, COLLAPSE_FROM entries or more render closed (details,
-	 * class __details, which add-ons may extend). Display companion adds the chapter button, see companion().
+	 * class __details, which add-ons may extend), with the class COLLAPSED always on small screens. Display companion
+	 * adds the chapter button, see companion().
 	 *
 	 * @param array<string, mixed> $attributes Block attributes.
 	 * @param \WP_Block|null       $block      Block instance.
@@ -108,7 +115,8 @@ final class Table_Of_Contents {
 
 		$title_id  = 'leitvia-toc-title'; // One instance per page: supports.multiple false, and one part renders at a time.
 		$companion = 'companion' === ( $attributes['display'] ?? 'inline' );
-		$title     = sprintf( '<h2 id="%1$s" class="wp-block-leitvia-table-of-contents__title">%2$s</h2>', esc_attr( $title_id ), esc_html__( 'On this page', 'leitvia-studio' ) );
+		$collapsed = in_array( self::COLLAPSED, explode( ' ', (string) ( $attributes['className'] ?? '' ) ), true );
+		$title     = sprintf( '<h2%1$s class="wp-block-leitvia-table-of-contents__title">%2$s</h2>', $collapsed ? '' : ' id="' . esc_attr( $title_id ) . '"', esc_html( self::heading() ) );
 		$count     = count( $entries );
 		$total     = esc_html(
 			/* translators: %d: number of sections listed in the table of contents. */
@@ -117,28 +125,64 @@ final class Table_Of_Contents {
 		// A long list starts closed: the title and the number of sections open it, the list works as before. In the
 		// place of a template (fill()) the title stays above: closed below 782 px, where the columns stack, and the
 		// same list open beside the text from there, by CSS alone (only one of the two is displayed).
-		$inline = $count < self::COLLAPSE_FROM ? $title . $list : ( self::$placing ? sprintf(
-			'%1$s<details class="wp-block-leitvia-table-of-contents__details is-narrow"><summary><span class="wp-block-leitvia-table-of-contents__total">%2$s</span></summary>%3$s</details>%3$s',
-			$title,
-			$total,
-			$list
-		) : sprintf(
+		$details = sprintf(
 			'<details class="wp-block-leitvia-table-of-contents__details"><summary>%1$s <span class="wp-block-leitvia-table-of-contents__total">%2$s</span></summary>%3$s</details>',
 			$title,
 			$total,
 			$list
-		) );
+		);
+		if ( $collapsed ) {
+			// Title and list twice as well, so the nav takes its name from a label: no id repeats.
+			$inline = $details . $title . $list;
+		} elseif ( $count < self::COLLAPSE_FROM ) {
+			$inline = $title . $list;
+		} else {
+			$inline = self::$placing ? sprintf(
+				'%1$s<details class="wp-block-leitvia-table-of-contents__details is-narrow"><summary><span class="wp-block-leitvia-table-of-contents__total">%2$s</span></summary>%3$s</details>%3$s',
+				$title,
+				$total,
+				$list
+			) : $details;
+		}
 		return sprintf(
 			'<nav %1$s>%2$s%3$s</nav>',
 			get_block_wrapper_attributes(
 				array(
-					'aria-labelledby' => $title_id,
-					'class'           => $companion ? 'is-display-companion' : '',
+					$collapsed ? 'aria-label' : 'aria-labelledby' => $collapsed ? self::heading() : $title_id,
+					'class' => $companion ? 'is-display-companion' : '',
 				)
 			),
 			$inline,
 			$companion ? self::companion( $list ) : ''
 		);
+	}
+
+	/**
+	 * A choice of the theme Leitvia for the single post (post_details(), leitvia/set-post-details), '' in other themes.
+	 *
+	 * @param string $key Key of post_details().
+	 */
+	public static function detail( string $key ): string {
+		return function_exists( 'Leitvia\post_details' ) ? ( \Leitvia\post_details()[ $key ] ?? '' ) : '';
+	}
+
+	/**
+	 * Name of every table of contents, not escaped: contents_heading of post_details() or On this page.
+	 */
+	private static function heading(): string {
+		$heading = self::detail( 'contents_heading' );
+		return '' === $heading ? __( 'On this page', 'leitvia-studio' ) : $heading;
+	}
+
+	/**
+	 * Hands the name to the preview in the editor as window.leitviaStudioContentsHeading, before the script of the
+	 * block. Runs on enqueue_block_editor_assets.
+	 */
+	public static function editor_data(): void {
+		$type = \WP_Block_Type_Registry::get_instance()->get_registered( self::BLOCK );
+		foreach ( $type ? $type->editor_script_handles : array() as $handle ) {
+			wp_add_inline_script( $handle, 'window.leitviaStudioContentsHeading = ' . wp_json_encode( self::heading(), JSON_HEX_TAG | JSON_HEX_AMP ) . ';', 'before' );
+		}
 	}
 
 	/**
@@ -283,7 +327,7 @@ final class Table_Of_Contents {
 			esc_attr__( 'Section %1$d of %2$d', 'leitvia-studio' ),
 			esc_html__( 'Chapters', 'leitvia-studio' ),
 			esc_attr__( 'Reading progress', 'leitvia-studio' ),
-			esc_html__( 'On this page', 'leitvia-studio' ),
+			esc_html( self::heading() ),
 			$links,
 			esc_html__( 'Close', 'leitvia-studio' ),
 			esc_attr( wp_unique_id( 'leitvia-toc-dialog-' ) )

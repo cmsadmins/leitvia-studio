@@ -40,13 +40,15 @@ final class Author_Name {
 	}
 
 	/**
-	 * Whether the display name of a user would show the login, or the user is an agent.
+	 * Whether the display name of a user would show the login, or the user is an agent. A name like the slug of the
+	 * author archive shows it only where the slug is the login (exposes_login()): a slug of its own is a public name.
 	 *
 	 * @param \WP_User $user User.
 	 */
 	public static function hides( \WP_User $user ): bool {
 		$name = strtolower( trim( $user->display_name ) );
-		return in_array( Gateway::ROLE, (array) $user->roles, true ) || in_array( $name, array( '', strtolower( $user->user_login ), strtolower( $user->user_nicename ) ), true );
+		return in_array( Gateway::ROLE, (array) $user->roles, true ) || in_array( $name, array( '', strtolower( $user->user_login ) ), true )
+			|| ( strtolower( $user->user_nicename ) === $name && self::exposes_login( $user ) );
 	}
 
 	/**

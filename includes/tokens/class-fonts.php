@@ -8,6 +8,7 @@
 
 namespace LeitviaStudio\Tokens;
 
+use LeitviaStudio\Gateway\Pipeline;
 use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
@@ -270,20 +271,18 @@ final class Fonts {
 			if ( ! $id ) {
 				return new WP_Error( 'leitvia_fonts_styles', __( 'The global styles of this site could not be read.', 'leitvia-studio' ), array( 'status' => 500 ) );
 			}
-			$data  = json_decode( (string) ( $post['post_content'] ?? '' ), true );
-			$data  = is_array( $data ) ? $data : array(
+			$data = json_decode( (string) ( $post['post_content'] ?? '' ), true );
+			$data = is_array( $data ) ? $data : array(
 				'version'                     => \WP_Theme_JSON::LATEST_SCHEMA,
 				'isGlobalStylesUserThemeJSON' => true,
 			);
-			$saved = wp_update_post(
-				wp_slash(
-					array(
-						'ID'           => $id,
-						'post_content' => (string) wp_json_encode( self::apply( $data, $set ) ),
-					)
-				),
-				true
-			);
+			// By origin, as the Site Editor writes them: from a user without unfiltered_html, such as the administrator of
+			// a site in a network, WordPress drops a plain list.
+			$families = (array) ( $data['settings']['typography']['fontFamilies'] ?? array() );
+			if ( array_is_list( $families ) ) {
+				$data['settings']['typography']['fontFamilies'] = array( 'custom' => $families );
+			}
+			$saved = Pipeline::save_global_styles( $id, self::apply( $data, $set ) );
 			if ( is_wp_error( $saved ) ) {
 				return $saved;
 			}

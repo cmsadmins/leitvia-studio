@@ -7,6 +7,7 @@
 
 namespace LeitviaStudio\Tokens;
 
+use LeitviaStudio\Gateway\Pipeline;
 use WP_Error;
 use WP_Theme_JSON_Resolver;
 
@@ -444,15 +445,7 @@ final class Compiler {
 		}
 		$post     = empty( $post['ID'] ) ? WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( wp_get_theme(), true ) : $post;
 		$settings = (array) Dtcg::to_settings( (array) self::document( $set_id ), leitvia_studio_contract() );
-		$saved    = wp_update_post(
-			wp_slash(
-				array(
-					'ID'           => (int) ( $post['ID'] ?? 0 ),
-					'post_content' => (string) wp_json_encode( $data ),
-				)
-			),
-			true
-		);
+		$saved    = Pipeline::save_global_styles( (int) ( $post['ID'] ?? 0 ), $data );
 		if ( is_wp_error( $saved ) ) {
 			return $saved;
 		}

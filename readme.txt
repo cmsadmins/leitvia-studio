@@ -4,7 +4,7 @@ Tags: ai agent, mcp, abilities api, design tokens, block theme
 Requires at least: 7.1
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.3.85
+Stable tag: 1.3.86
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -288,6 +288,18 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 
 == Changelog ==
 
+= 1.3.86 =
+* New: leitvia/set-post-details sets what posts, cards, the search and category pages show, such as the byline under the title, a photo of the author, results as cards or a lead post. Without a choice every site looks as before.
+* New: A taxonomy of the content model can label its posts (postLabel), so a paid post says so before its title in every list.
+* New: The table of contents of a post takes a name of its own and can start as one folded line above the text. The menu button can show lines and a magnifier in one icon (leitviaMenuIcon).
+* New: leitvia/import-post takes the caption of the featured image, the comment status and the date of the last change, and leitvia/set-alt-text sets captions in the media library.
+* New: leitvia/audit-site names saved templates that replace a file of the theme and therefore miss its updates.
+* Change: The author card has a heading and a round photo beside the name, and leaves the photo out while the site has none of its own.
+* Fix: leitvia/import-post keeps images and videos inside paragraphs, headings, lists and tables, lists inside lists, and the captions of tables, videos and classic images. The report names what no block can hold.
+* Fix: A token set an agent activates keeps its shadows. In a network the administrator of a site can choose fonts and activate a token set in full.
+* Fix: leitvia/verify returns its result on sites with a persistent object cache such as Redis.
+* Fix: A post with an author name of its own never shows the biography of the account that created it, and an author name that equals the address of the author page stays visible when the login is another one.
+
 = 1.3.85 =
 * New: The checks report marks readers take for machine-written text (leitvia/ai-tells): dashes as punctuation, arrows, emojis, stock phrases and missing umlauts. A write shows them as a warning that holds nothing back, leitvia/audit-site once per page. Legal texts and code are left out.
 * Change: The instructions of the MCP server ask an agent to follow these rules in every text and layout it makes, and to tell the person which marks it found and what it suggests.
@@ -313,11 +325,3 @@ Disclaimer: Leitvia Studio is free software under the GNU GPL, version 2 or late
 * New: The filter leitvia_studio_share_image sets the preview image of shared pages without an image of their own.
 * Fix: An excerpt of up to 160 characters is printed whole as meta description; it was cut at 155.
 * Change: The hidden summary of a form is no h2 in the source any more, so crawlers no longer read an error heading on every page with a form.
-
-= 1.3.81 =
-* New: Tools of other plugins can be offered to AI agents. They stay off until a person switches them on per plugin under Agents, Autonomy and checks; an agent cannot do that itself.
-* New: Post types of other plugins without pages of their own can be opened to agents (adoptedPostTypes) when they have a screen in the admin. A type that stays closed comes with the reason.
-* New: leitvia/list-blocks finds blocks by a word (search) and names the attributes core blocks take (core).
-* New: leitvia/import-post runs as a task, reports how many images are loaded and stops loading after about 25 seconds, so a slow source no longer ends in a timeout. The same call goes on where it stopped.
-* Change: A block edit with wrong attributes names all of them at once with what the block takes, and core/post-title takes its level.
-* Change: The argument limit works as per_page where a tool knows only that, and the other way round.

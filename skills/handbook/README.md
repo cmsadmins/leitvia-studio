@@ -1,6 +1,6 @@
 # Leitvia agent handbook
 
-Generated from Leitvia Studio 1.3.85. Do not edit.
+Generated from Leitvia Studio 1.3.86. Do not edit.
 
 The 85 abilities of a WordPress site with Leitvia Studio. Read this file before the first call, with Leitvia Pro also [pro.md](links.md#pro).
 
@@ -171,7 +171,7 @@ Content model, design tokens, style variation, template parts, navigation and re
 | [`leitvia/set-motion`](abilities/leitvia-set-motion.md) | Sets the motion of the whole site. |
 | [`leitvia/set-organization`](abilities/leitvia-set-organization.md) | Sets the details of the organization behind the site. |
 | [`leitvia/set-permalinks`](abilities/leitvia-set-permalinks.md) | Sets the permalink structure of posts and the bases of category and tag addresses, as in Settings, Permalinks, for a migration that keeps old addresses; page_tags lets pages take tags. |
-| [`leitvia/set-post-details`](abilities/leitvia-set-post-details.md) | Sets texts and choices of every single post in the theme Leitvia. |
+| [`leitvia/set-post-details`](abilities/leitvia-set-post-details.md) | Sets texts and choices of every single post in the theme Leitvia, of the post card, the search and category pages. |
 | [`leitvia/set-posts-page`](abilities/leitvia-set-posts-page.md) | Makes an existing page the posts page of the reading settings, the address that lists all posts; 0 clears it. |
 | [`leitvia/set-privacy-page`](abilities/leitvia-set-privacy-page.md) | Makes an existing page the privacy policy page of the site; 0 clears it. |
 | [`leitvia/set-redirects`](abilities/leitvia-set-redirects.md) | Sets the redirects of moved and removed addresses: rows of from, status and to. |

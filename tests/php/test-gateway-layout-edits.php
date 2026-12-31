@@ -105,6 +105,22 @@ class Test_Gateway_Layout_Edits extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An edit puts lines and a magnifier on the menu button, refuses another name and takes the icon away with null; a
+	 * new header without the attribute keeps it.
+	 */
+	public function test_icon_of_the_menu_button(): void {
+		$markup  = '<!-- wp:navigation {"overlayMenu":"always","ariaLabel":"Main"} /-->';
+		$content = Block_Edit::apply( $markup, 'p:0', array( 'attributes' => array( 'leitviaMenuIcon' => 'menu-search' ) ) );
+		$this->assertIsString( $content, is_wp_error( $content ) ? $content->get_error_message() : '' );
+		$this->assertSame( 'menu-search', parse_blocks( $content )[0]['attrs']['leitviaMenuIcon'] );
+		$this->assertWPError( Block_Edit::apply( $markup, 'p:0', array( 'attributes' => array( 'leitviaMenuIcon' => 'search' ) ) ) );
+		$this->assertSame( $markup, Block_Edit::apply( $content, 'p:0', array( 'attributes' => array( 'leitviaMenuIcon' => null ) ) ) );
+
+		$kept = \LeitviaStudio\Gateway\Abilities\Setup::keep_navigation( '<!-- wp:navigation {"ref":4711} /-->', $content );
+		$this->assertSame( 'menu-search', parse_blocks( $kept )[0]['attrs']['leitviaMenuIcon'] );
+	}
+
+	/**
 	 * The attribute width on a column writes the attribute and flex-basis, keeps other styles; null removes both; no other unit.
 	 */
 	public function test_width_of_a_column(): void {

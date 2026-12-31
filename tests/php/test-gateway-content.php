@@ -1029,6 +1029,14 @@ class Test_Gateway_Content extends WP_UnitTestCase {
 		// Format and size for the link text of a file to download.
 		$this->assertSame( array( 'image/png', wp_filesize( (string) get_attached_file( $image ) ) ), array( $item['mime'], $item['filesize'] ) );
 		$this->assertSame( array(), self::call( 'leitvia/list-media', array( 'mime' => 'video' ) )['items'] );
+		$this->assertSame( '', $item['caption'] );
+		wp_update_post(
+			array(
+				'ID'           => $image,
+				'post_excerpt' => 'Photo: <a href="https://example.org/">Studio</a>',
+			)
+		);
+		$this->assertSame( 'Photo: <a href="https://example.org/">Studio</a>', self::call( 'leitvia/list-media', array( 'include' => array( $image ) ) )['items'][0]['caption'] );
 	}
 
 	/**

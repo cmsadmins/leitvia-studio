@@ -7,6 +7,7 @@
 
 namespace LeitviaStudio\News;
 
+use LeitviaStudio\Blocks\Table_Of_Contents;
 use LeitviaStudio\Seo\Cluster;
 
 defined( 'ABSPATH' ) || exit;
@@ -15,7 +16,8 @@ defined( 'ABSPATH' ) || exit;
  * The template single of the theme Leitvia asks plugins for blocks through three filters: leitvia_post_aside (top of
  * the sidebar, before the details of the post), leitvia_post_aside_end (end of the sidebar) and leitvia_post_end (end of
  * the post, above the author box). Studio puts the table of contents ("On this page") at the top of the sidebar, where
- * it renders before the content and so gives the headings their ids (Blocks\Table_Of_Contents), and a card for the
+ * it renders before the content and so gives the headings their ids (Blocks\Table_Of_Contents; contents of
+ * leitvia/set-post-details closes it above the text on small screens), and a card for the
  * service the post is about: the hub of the post (leitvia/set-page-structure hub), in the sidebar on large screens and
  * at the end of the post on small ones (classes leitvia-wide-only, leitvia-narrow-only of the theme). Without a hub
  * there is no card. Entries with a page of their own and a hub, such as documentation pages, show the same card at the
@@ -25,12 +27,14 @@ defined( 'ABSPATH' ) || exit;
 final class Aside {
 
 	/**
-	 * Table of contents at the top of the sidebar. Runs on leitvia_post_aside.
+	 * Table of contents at the top of the sidebar, with the class for one closed line on small screens where contents of
+	 * leitvia/set-post-details is collapsed. Runs on leitvia_post_aside.
 	 *
 	 * @param mixed $blocks Block markup of earlier filters.
 	 */
 	public static function top( $blocks ): string {
-		return (string) $blocks . '<!-- wp:leitvia/table-of-contents /-->';
+		$attrs = 'collapsed' === Table_Of_Contents::detail( 'contents' ) ? array( 'className' => Table_Of_Contents::COLLAPSED ) : array();
+		return (string) $blocks . get_comment_delimited_block_content( Table_Of_Contents::BLOCK, $attrs, '' );
 	}
 
 	/**

@@ -312,7 +312,7 @@ final class Content {
 		Abilities::read(
 			'leitvia/list-media',
 			__( 'List media', 'leitvia-studio' ),
-			__( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size, alt text, whether it was made with AI, focal point, width, height, every size of the image and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order), search text, MIME type and upload date.', 'leitvia-studio' ),
+			__( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size, alt text, caption, whether it was made with AI, focal point, width, height, every size of the image and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order), search text, MIME type and upload date.', 'leitvia-studio' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(
@@ -339,7 +339,7 @@ final class Content {
 			),
 			$list,
 			static fn( $input ) => self::media( is_array( $input ) ? $input : array() ),
-			details: __( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size in bytes, alt text, whether it was made with AI (ai, see ai_generated of leitvia/add-media), focal (the focal point as "x y" from focal of leitvia/set-alt-text, empty for the middle), width, height, sizes (every file of the image with its size name for sizeSlug, width, height, MIME type, file size in bytes and URL, lightest first; a heavy PNG has full-webp, the whole image as WebP) and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order, for example the images of a gallery), by search text in title, caption and file name, MIME type (image, image/png or application/pdf) and uploaded after a date.', 'leitvia-studio' )
+			details: __( 'Lists the media library, newest first: ID, URL, file name, MIME type, file size in bytes, alt text, caption (with its links, empty for none), whether it was made with AI (ai, see ai_generated of leitvia/add-media), focal (the focal point as "x y" from focal of leitvia/set-alt-text, empty for the middle), width, height, sizes (every file of the image with its size name for sizeSlug, width, height, MIME type, file size in bytes and URL, lightest first; a heavy PNG has full-webp, the whole image as WebP) and hash (the base_hash for leitvia/set-alt-text). Filter by IDs (include, in their order, for example the images of a gallery), by search text in title, caption and file name, MIME type (image, image/png or application/pdf) and uploaded after a date.', 'leitvia-studio' )
 		);
 		Abilities::read(
 			'leitvia/get-site-health',
@@ -1641,6 +1641,7 @@ final class Content {
 				'mime'     => $post->post_mime_type,
 				'filesize' => (int) ( $meta['filesize'] ?? wp_filesize( (string) get_attached_file( $post->ID ) ) ),
 				'alt'      => (string) get_post_meta( $post->ID, '_wp_attachment_image_alt', true ),
+				'caption'  => $post->post_excerpt,
 				'ai'       => (bool) get_post_meta( $post->ID, self::AI_META, true ),
 				'focal'    => (string) get_post_meta( $post->ID, \LeitviaStudio\Media_Focal::META, true ),
 				'width'    => (int) ( $meta['width'] ?? 0 ),

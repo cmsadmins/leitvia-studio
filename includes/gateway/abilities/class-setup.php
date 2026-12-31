@@ -71,7 +71,26 @@ final class Setup {
 		'author'              => self::POST_DETAIL_SWITCH,
 		'reading_time'        => self::POST_DETAIL_SWITCH,
 		'author_box'          => self::POST_DETAIL_SWITCH,
+		'updated'             => self::POST_DETAIL_SWITCH,
+		'byline'              => array( 'sidebar', 'title' ),
+		'author_photo'        => self::POST_DETAIL_SWITCH,
+		'comments_count'      => self::POST_DETAIL_SWITCH,
+		'excerpt'             => self::POST_DETAIL_SWITCH,
+		'breadcrumb_title'    => self::POST_DETAIL_SWITCH,
+		'tags'                => self::POST_DETAIL_SWITCH,
+		'post_navigation'     => self::POST_DETAIL_SWITCH,
+		'contents'            => array( 'auto', 'collapsed' ),
+		'card_excerpt'        => self::POST_DETAIL_SWITCH,
+		'card_date'           => self::POST_DETAIL_SWITCH,
+		'card_read_more'      => self::POST_DETAIL_SWITCH,
+		'search_results'      => array( 'list', 'cards' ),
+		'category_chips'      => array( 'all', 'children' ),
 	);
+
+	/**
+	 * Values of set-post-details that are texts, by key; with POST_DETAILS_CHOICES all its fields.
+	 */
+	public const POST_DETAILS_TEXTS = array( 'published_label', 'updated_label', 'related_heading', 'contents_heading', 'category_lead' );
 
 	/**
 	 * Choices of the parts of a single post that set-post-details switches on and off: the author in byline and sidebar,
@@ -115,7 +134,7 @@ final class Setup {
 		);
 	}
 
-	public const NAVIGATION_KEEP = array( 'submenuVisibility', 'overlay', 'overlayMenu', 'overlayBackgroundColor', 'overlayTextColor', 'ariaLabel' );
+	public const NAVIGATION_KEEP = array( 'submenuVisibility', 'overlay', 'overlayMenu', 'overlayBackgroundColor', 'overlayTextColor', 'ariaLabel', 'leitviaMenuIcon' );
 
 	/**
 	 * Blocks a navigation may hold at its own level and inside submenus.
@@ -616,7 +635,7 @@ final class Setup {
 			'leitvia/set-post-details',
 			__( 'Set post details', 'leitvia-studio' ),
 			/* translators: %s stays as it is, the place of the date in the label. */
-			__( 'Sets texts and choices of every single post in the theme Leitvia: date labels, the heading and source of related posts, the aspect ratio and place of the featured image on posts and pages, and whether author, reading time and author box show. Only the fields you send change; "" brings back the default. leitvia/get-template with template single returns the values in effect. base_hash is empty; it waits in a change package for a person.', 'leitvia-studio' ),
+			__( 'Sets texts and choices of every single post in the theme Leitvia (date labels, related posts, featured image, author with photo, dates, excerpt, tags, table of contents), of the post card, the search and category pages. Only the fields you send change; "" brings back the default. leitvia/get-template with template single returns the values in effect. base_hash is empty; it waits in a change package for a person.', 'leitvia-studio' ),
 			'setup',
 			$replace,
 			array(
@@ -675,12 +694,93 @@ final class Setup {
 						'enum'        => self::POST_DETAIL_SWITCH,
 						'description' => __( 'The box About the author below a post and a page with the template page-article: shown (the default) or hidden.', 'leitvia-studio' ),
 					),
+					'updated'             => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['updated'],
+						'description' => __( 'The date of the last update in byline and sidebar: shown (the default) or hidden. The structured data keep it.', 'leitvia-studio' ),
+					),
+					'byline'              => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['byline'],
+						'description' => __( 'Where author and dates stand on large screens: sidebar (beside the text, the default) or title (one line under the title at every width).', 'leitvia-studio' ),
+					),
+					'author_photo'        => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['author_photo'],
+						'description' => __( 'The photo of the author from the media library in the byline, the box About the author and on the author page: hidden (the default) or shown. An author without a photo there shows none; nothing loads from Gravatar.', 'leitvia-studio' ),
+					),
+					'comments_count'      => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['comments_count'],
+						'description' => __( 'The number of comments with a link to them at the end of the byline: hidden (the default) or shown. Posts closed for comments show none.', 'leitvia-studio' ),
+					),
+					'excerpt'             => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['excerpt'],
+						'description' => __( 'The own excerpt under the title of a post: shown (the default) or hidden. Cards and search engines keep it.', 'leitvia-studio' ),
+					),
+					'breadcrumb_title'    => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['breadcrumb_title'],
+						'description' => __( 'The title of the post as the last step of its breadcrumbs: shown (the default) or hidden.', 'leitvia-studio' ),
+					),
+					'tags'                => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['tags'],
+						'description' => __( 'The tags below the text of a post: shown (the default) or hidden, such as when tags only pick posts for the start page.', 'leitvia-studio' ),
+					),
+					'post_navigation'     => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['post_navigation'],
+						'description' => __( 'The links to the previous and next post: shown (the default) or hidden.', 'leitvia-studio' ),
+					),
+					'contents'            => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['contents'],
+						'description' => __( 'The table of contents beside the text of a post: auto (the default, closed from 12 entries) or collapsed (one closed line above the text on small screens however short it is, always open beside the text on large ones).', 'leitvia-studio' ),
+					),
+					'contents_heading'    => array(
+						'type'        => 'string',
+						'maxLength'   => 40,
+						'description' => __( 'Name of every table of contents, such as Contents; "" for the default On this page.', 'leitvia-studio' ),
+					),
+					'card_excerpt'        => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['card_excerpt'],
+						'description' => __( 'The excerpt on the post card of archives, search and related posts: shown (the default) or hidden.', 'leitvia-studio' ),
+					),
+					'card_date'           => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['card_date'],
+						'description' => __( 'The date on that card: shown (the default) or hidden.', 'leitvia-studio' ),
+					),
+					'card_read_more'      => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['card_read_more'],
+						'description' => __( 'The line Continue reading on that card: shown (the default) or hidden. The title links the whole card either way.', 'leitvia-studio' ),
+					),
+					'search_results'      => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['search_results'],
+						'description' => __( 'How the search lists its results: list (the default, without images) or cards (the post card with its image).', 'leitvia-studio' ),
+					),
+					'category_chips'      => array(
+						'type'        => 'string',
+						'enum'        => self::POST_DETAILS_CHOICES['category_chips'],
+						'description' => __( 'The chips on a category page: all categories (the default) or only the children of the current one; a category without children shows none.', 'leitvia-studio' ),
+					),
+					'category_lead'       => array(
+						'type'        => 'string',
+						'maxLength'   => 120,
+						'pattern'     => '^$|^[a-z0-9_-]+:[^\\s:]+$',
+						'description' => __( 'A term as taxonomy:slug, such as format:test: its latest post in the category or below opens the category page as a large card and is left out of the list; "" for none (the default).', 'leitvia-studio' ),
+					),
 				),
 				'minProperties' => 1,
 			) + $object,
 			array( self::class, 'describe_set_post_details' ),
 			/* translators: %s stays as it is, the place of the date in the label. */
-			details: __( 'Sets texts and choices of every single post in the theme Leitvia: the labels before the publish and update date in byline and sidebar, such as "As of %s" for the date of the last update, the heading of the related posts below the post, where they come from (categories: all categories of the post, primary: its primary category from Yoast SEO or Rank Math, else its first, tags: its tags) the aspect ratio of the featured image above the text (auto keeps the ratio of each image) and where the featured image stands on the page of its post (featured_image) and of a page (page_featured_image): top where the template has it, after_first after the first block of the content (the lead or the first section), hidden for none; one post or page takes its own with featured_image_place of leitvia/update-content. author, reading_time and author_box (shown or hidden) switch the author in byline and sidebar, the reading time in the byline and the box About the author below the text, for posts that are no articles, such as the dates of a shop; the dates stay. Only the fields you send change; "" brings back the default of the theme. leitvia/get-template with template single returns the values in effect as post_details. Blocks after the text or in the sidebar go into the template parts post-after-content and post-aside (leitvia/update-template-part). base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' )
+			details: __( 'Sets texts and choices of every single post in the theme Leitvia: the labels before the publish and update date in byline and sidebar, such as "As of %s" for the date of the last update, the heading of the related posts below the post, where they come from (categories: all categories of the post, primary: its primary category from Yoast SEO or Rank Math, else its first, tags: its tags) the aspect ratio of the featured image above the text (auto keeps the ratio of each image) and where the featured image stands on the page of its post (featured_image) and of a page (page_featured_image): top where the template has it, after_first after the first block of the content (the lead or the first section), hidden for none; one post or page takes its own with featured_image_place of leitvia/update-content. author, reading_time and author_box (shown or hidden) switch the author in byline and sidebar, the reading time in the byline and the box About the author below the text, for posts that are no articles, such as the dates of a shop; the dates stay. updated, byline, author_photo, comments_count, excerpt, breadcrumb_title, tags, post_navigation, contents and contents_heading shape the rest of the post, card_excerpt, card_date and card_read_more the post card of archives, search_results the search, category_chips and category_lead the category pages: use them instead of a changed template, which gets no updates of the theme any more. Only the fields you send change; "" brings back the default of the theme. leitvia/get-template with template single returns the values in effect as post_details. Blocks before or after the text or in the sidebar go into the template parts post-before-content, post-after-content and post-aside, blocks above the list of a category page into category-intro; all four are empty at first (leitvia/update-template-part). base_hash is empty. Like every setting it waits in a change package for a person.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/set-motion',
@@ -862,7 +962,7 @@ final class Setup {
 				'required'   => array( 'declaration' ),
 			) + $object,
 			array( self::class, 'describe_define_content_type' ),
-			details: __( 'Adds entries to the content model (postTypes, taxonomies, relations, settings) and keeps the others. An entry that exists is merged: the input sets its own keys and fields, fields, repeaters and supports it does not name stay, and the postTypes of a taxonomy are joined; relations and settings are replaced whole. Nothing is removed through this ability: an entry, field, repeater or supports value can only be removed by a person on the Model screen. Read the declaration with leitvia/get-content-model first. The base hash is the hash of the content model. leitvia/get-content-model returns it as hash. showInAbilities stays a decision of a person: agents may not change it, but the declaration of leitvia/get-content-model may come back whole, with its showInAbilities and the unchanged entries declared in code. A new address (slug, or the key) that a published page or another public type already has is refused: the subpages of such a page would lead to a 404. With migration true a published page may keep the base while the type moves in: each address stays with its published page until an entry of the type with that path is published, and the archive follows once no published page has the base (set that page to draft, which keeps its subpages working; trash renames its slug). keepPages false on the type hands every address to it; hideKeptPages true on a type with keepPages, also one of a building block, leaves its kept pages out of the site search in every language. languageLabels on a type or taxonomy names it per Polylang language ({"de": {"label": "Dokumentation"}}) for breadcrumbs, archive title and structured data. adoptedPostTypes lists post types of other plugins with show_in_rest and a screen in the admin, such as news of a news plugin or its products without pages of their own: agents then list them and change their entries (leitvia/list-content, leitvia/update-content with content, SEO and template) and their templates single-<type> and archive-<type> (leitvia/update-template), while the type stays as its plugin registered it and new entries come from that plugin; posts, pages and types of the content model are no adopted types.', 'leitvia-studio' )
+			details: __( 'Adds entries to the content model (postTypes, taxonomies, relations, settings) and keeps the others. An entry that exists is merged: the input sets its own keys and fields, fields, repeaters and supports it does not name stay, and the postTypes of a taxonomy are joined; relations and settings are replaced whole. Nothing is removed through this ability: an entry, field, repeater or supports value can only be removed by a person on the Model screen. Read the declaration with leitvia/get-content-model first. The base hash is the hash of the content model. leitvia/get-content-model returns it as hash. showInAbilities stays a decision of a person: agents may not change it, but the declaration of leitvia/get-content-model may come back whole, with its showInAbilities and the unchanged entries declared in code. A new address (slug, or the key) that a published page or another public type already has is refused: the subpages of such a page would lead to a 404. With migration true a published page may keep the base while the type moves in: each address stays with its published page until an entry of the type with that path is published, and the archive follows once no published page has the base (set that page to draft, which keeps its subpages working; trash renames its slug). keepPages false on the type hands every address to it; hideKeptPages true on a type with keepPages, also one of a building block, leaves its kept pages out of the site search in every language. languageLabels on a type or taxonomy names it per Polylang language ({"de": {"label": "Dokumentation"}}) for breadcrumbs, archive title and structured data. postLabel true on a taxonomy marks its posts: the theme Leitvia shows their terms as plain text before the title in lists and at the top of the post, such as Advertisement for a paid one. adoptedPostTypes lists post types of other plugins with show_in_rest and a screen in the admin, such as news of a news plugin or its products without pages of their own: agents then list them and change their entries (leitvia/list-content, leitvia/update-content with content, SEO and template) and their templates single-<type> and archive-<type> (leitvia/update-template), while the type stays as its plugin registered it and new entries come from that plugin; posts, pages and types of the content model are no adopted types.', 'leitvia-studio' )
 		);
 		Abilities::write(
 			'leitvia/update-site-values',
@@ -1529,15 +1629,21 @@ final class Setup {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	public static function describe_set_post_details( array $input ) {
-		$fields = array_map( static fn( $value ): string => trim( (string) $value ), array_intersect_key( $input, array_flip( array( 'published_label', 'updated_label', 'related_heading', 'related_by', 'image_ratio', 'featured_image', 'page_featured_image', 'author', 'reading_time', 'author_box' ) ) ) );
+		$fields = array_map( static fn( $value ): string => trim( (string) $value ), array_intersect_key( $input, self::POST_DETAILS_CHOICES + array_flip( self::POST_DETAILS_TEXTS ) ) );
 		if ( ! $fields ) {
-			return Block_Edit::invalid( 'change', __( 'Name what to change: published_label, updated_label, related_heading, related_by, image_ratio, featured_image, page_featured_image, author, reading_time or author_box.', 'leitvia-studio' ), array() );
+			/* translators: %s: field names */
+			return Block_Edit::invalid( 'change', sprintf( __( 'Name what to change: %s.', 'leitvia-studio' ), implode( ', ', array_merge( self::POST_DETAILS_TEXTS, array_keys( self::POST_DETAILS_CHOICES ) ) ) ), array() );
 		}
 		foreach ( array( 'published_label', 'updated_label' ) as $key ) {
 			if ( '' !== ( $fields[ $key ] ?? '' ) && 1 !== substr_count( $fields[ $key ], '%s' ) ) {
 				/* translators: 1: field name, 2: the placeholder %s. */
 				return Block_Edit::invalid( $key, sprintf( __( '%1$s holds %2$s once, the place of the date.', 'leitvia-studio' ), $key, '%s' ), array() );
 			}
+		}
+		$lead = explode( ':', $fields['category_lead'] ?? '' );
+		if ( isset( $lead[1] ) && ! get_term_by( 'slug', $lead[1], $lead[0] ) ) {
+			/* translators: %s: taxonomy:slug */
+			return Block_Edit::invalid( 'category_lead', sprintf( __( 'There is no term %s. Write it as taxonomy:slug of a term of this site.', 'leitvia-studio' ), $fields['category_lead'] ), array() );
 		}
 		return array(
 			'area'      => 'structure',

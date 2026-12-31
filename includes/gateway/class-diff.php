@@ -252,6 +252,7 @@ final class Diff {
 			\LeitviaStudio\Media_Focal::META => __( 'Focal point', 'leitvia-studio' ),
 			'_thumbnail_id'                  => __( 'Featured image', 'leitvia-studio' ),
 			'_wp_page_template'              => __( 'Template', 'leitvia-studio' ),
+			Abilities\Import::MODIFIED_META  => __( 'Last change on the old site', 'leitvia-studio' ),
 		);
 		$field = array_shift( $path );
 		if ( 'meta_input' === $field && $path ) {

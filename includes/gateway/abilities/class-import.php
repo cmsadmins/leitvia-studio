@@ -13,6 +13,7 @@ use LeitviaStudio\Gateway\Abilities;
 use LeitviaStudio\Gateway\Hashes;
 use LeitviaStudio\Gateway\Outline;
 use LeitviaStudio\Gateway\Rejection;
+use LeitviaStudio\News\Modified;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -49,6 +50,11 @@ final class Import {
 	 * Meta key with the source address, on imported posts and images.
 	 */
 	public const SOURCE_META = '_leitvia_import_source';
+
+	/**
+	 * Meta key with the date of the last change on the old site, on imported posts; see keep_modified().
+	 */
+	public const MODIFIED_META = '_leitvia_import_modified';
 
 	/**
 	 * Option with the keep_absolute prefixes of every import: paths of a link plugin, never posts of the site.
@@ -141,6 +147,11 @@ final class Import {
 	 * Elements that are no text of the page.
 	 */
 	private const FOREIGN = array( 'script', 'style', 'noscript', 'form', 'input', 'select', 'textarea', 'button', 'object', 'embed', 'svg', 'canvas', 'audio', 'template' );
+
+	/**
+	 * Elements no text of a block holds, wherever the source has them: they become blocks of their own (split()).
+	 */
+	private const MEDIA = array( 'img', 'iframe', 'video', 'audio', 'object', 'embed', 'figure' );
 
 	/**
 	 * Shortcodes of the builders that are presentation only: spacing, icons, sharing buttons.
@@ -242,6 +253,20 @@ final class Import {
 	private array $anchors = array();
 
 	/**
+	 * Media lift() took out of a text that has no place for them, until lifted() turns them into blocks.
+	 *
+	 * @var \DOMElement[]
+	 */
+	private array $lifted = array();
+
+	/**
+	 * Elements that became a block or a line of the report: a nested table or a caption is read twice, its media come once.
+	 *
+	 * @var \SplObjectStorage<\DOMElement, true>
+	 */
+	private \SplObjectStorage $placed;
+
+	/**
 	 * A converter for one source.
 	 *
 	 * @param string                $source  Address of the source post.
@@ -251,12 +276,16 @@ final class Import {
 	 * @param bool                  $preview Whether images that are not loaded keep their source address (dry run).
 	 * @param string[]              $absolute Path prefixes on the source host whose links stay absolute (keep_absolute).
 	 */
-	public function __construct( private string $source, private array $hosts, private bool $fetch, private array $images = array(), private bool $preview = false, private array $absolute = array() ) {}
+	public function __construct( private string $source, private array $hosts, private bool $fetch, private array $images = array(), private bool $preview = false, private array $absolute = array() ) {
+		$this->placed = new \SplObjectStorage();
+	}
 
 	/**
 	 * Registers the ability. Runs on leitvia_studio_init.
 	 */
 	public static function register(): void {
+		// After Modified::keep(), which looks after published posts.
+		add_filter( 'wp_insert_post_data', array( self::class, 'keep_modified' ), 100, 2 );
 		$text = static fn( int $max, string $description = '' ): array => array(
 			'type'      => 'string',
 			'maxLength' => $max,
@@ -292,6 +321,10 @@ final class Import {
 								'pattern'   => '^(?:[a-z0-9_-]|%[0-9a-f]{2})+$',
 							),
 							'date'             => Content::date_schema(),
+							'modified'         => array(
+								'description' => __( 'Time of the last change on the old site, in the form of date and not in the future. A new post keeps it, also as a draft or in a change package, until its words change. It never lies before date: then the post shows date, and report.modified says so. To publish a draft later with both, send date again with the status. A second import leaves the time of the post alone.', 'leitvia-studio' ),
+							) + Content::date_schema(),
+							'comment_status'   => Content::comment_status_schema(),
 							'status'           => array(
 								'type' => 'string',
 								'enum' => array( 'draft', 'pending', 'publish' ),
@@ -332,13 +365,14 @@ final class Import {
 							'featured_image'   => array(
 								'type'                 => 'object',
 								'properties'           => array(
-									'url' => array(
+									'url'     => array(
 										'type'        => 'string',
 										'format'      => 'uri',
 										'maxLength'   => 2000,
 										'description' => __( 'Address of the image on the old site.', 'leitvia-studio' ),
 									),
-									'alt' => $text( 500 ),
+									'alt'     => $text( 500 ),
+									'caption' => $text( 1000, __( 'Caption of the image in the media library, such as a photo credit: text with a, em and strong. Only an image this call loads gets it; for one that is in the library already report.caption_kept names the text, and leitvia/set-alt-text sets it.', 'leitvia-studio' ) ),
 								),
 								'required'             => array( 'url' ),
 								'additionalProperties' => false,
@@ -411,7 +445,7 @@ final class Import {
 					'permission_callback' => array( Abilities::class, 'can_use' ),
 					'execute_callback'    => static fn( $input = null ) => self::execute( is_array( $input ) ? $input : array() ),
 					'meta'                => array(
-						'details'      => __( 'Imports one post, page or entry of the content model from another site for a migration: source is its old address, content its HTML. The HTML becomes core blocks; shortcodes of WPBakery and Impreza (vc_row, vc_column, vc_column_text, vc_single_image, vc_btn, us_text, us_btn and others with text) become blocks, every other shortcode leaves only its text. Only shortcodes count: those registered here, of core or of a known page builder or form plugin; any other text in square brackets stays, and inside pre and code nothing changes. Images of the source host (and of media_hosts) are loaded into the media library once, the featured image from featured_image.url too; links to the source host become paths of this site, links to an anchor (#part) stay, heading levels below the title close their gaps. A heading keeps its anchor as the attribute anchor: its id, or the id or name of an empty a right before it or in it; anchors no heading takes and links without an address are listed in report.unmapped. author takes a user ID, login or email of a user of this site; parent an ID or parent_source, the old address of an imported parent. A second call with the same source updates that post instead of creating a new one. The write follows leitvia/create-content or leitvia/update-content with their checks and autonomy. Script, style, noscript, template and form elements go with their content (report.removed counts them per tag); report lists the loaded images and everything that did not carry over. dry_run shows the block markup and the report without loading or writing anything; it refuses what the import refuses, such as a post type agents may not create.', 'leitvia-studio' ) . ' ' . __( 'The dry run runs every check of the import and gets the rejection the import would get, with report in its data.', 'leitvia-studio' ),
+						'details'      => __( 'Imports one post, page or entry of the content model from another site for a migration: source is its old address, content its HTML. The HTML becomes core blocks; shortcodes of WPBakery and Impreza (vc_row, vc_column, vc_column_text, vc_single_image, vc_btn, us_text, us_btn and others with text) become blocks, every other shortcode leaves only its text. Only shortcodes count: those registered here, of core or of a known page builder or form plugin; any other text in square brackets stays, and inside pre and code nothing changes. Images of the source host (and of media_hosts) are loaded into the media library once, the featured image from featured_image.url too; links to the source host become paths of this site, links to an anchor (#part) stay, heading levels below the title close their gaps. A heading keeps its anchor as the attribute anchor: its id, or the id or name of an empty a right before it or in it; anchors no heading takes and links without an address are listed in report.unmapped. author takes a user ID, login or email of a user of this site; parent an ID or parent_source, the old address of an imported parent. A second call with the same source updates that post instead of creating a new one. The write follows leitvia/create-content or leitvia/update-content with their checks and autonomy. Script, style, noscript, template and form elements go with their content (report.removed counts them per tag); report lists the loaded images and everything that did not carry over. dry_run shows the block markup and the report without loading or writing anything; it refuses what the import refuses, such as a post type agents may not create.', 'leitvia-studio' ) . ' ' . __( 'The dry run runs every check of the import and gets the rejection the import would get, with report in its data.', 'leitvia-studio' ) . ' ' . __( 'featured_image.caption gives an image this call loads its caption in the media library (report.caption_kept names the ones left as they are), comment_status opens or closes the comments, and modified keeps the date of the last change on the old site for a new post.', 'leitvia-studio' ),
 						'annotations'  => array(
 							'readonly'      => false,
 							'destructive'   => false,
@@ -497,16 +531,32 @@ final class Import {
 				$self->report['id']['warning'] = sprintf( __( 'The ID is close above the next ID of the site (%d): images and other writes may take it before this post is written, and the post then gets another ID. Apply the posts with such IDs alone and first.', 'leitvia-studio' ), $next );
 			}
 		}
+		$modified = isset( $input['modified'] ) ? self::moment( (string) $input['modified'] ) : '';
 		// The dry run refuses what the import would refuse: a kind on another type than page, a type agents may not create.
 		$invalid = match ( true ) {
 			'' !== $kind && 'page' !== ( $input['post_type'] ?? '' ) => Rejection::make( 'leitvia_invalid_input', __( 'Only pages have a kind.', 'leitvia-studio' ), 422, 'kind', array( 'post' => 0 ), '', 'never' ),
+			isset( $input['modified'] ) && ( '' === $modified || $modified > current_time( 'mysql' ) ) => Rejection::make( 'leitvia_invalid_input', __( 'modified must be a valid date and time of the site that is not in the future.', 'leitvia-studio' ), 422, 'modified', array( 'post' => 0 ), '', 'never' ),
 			$dry && ! $found => Content::invalid_type( (string) ( $input['post_type'] ?? '' ), array( 'post' => 0 ) ),
 			default => null,
 		};
 		if ( $invalid ) {
 			return Abilities::run( self::NAME, static fn() => $invalid, $input );
 		}
-		$write = array_intersect_key( $input, array_flip( array( 'title', 'excerpt', 'date', 'terms', 'primary_category', 'package' ) ) );
+		if ( '' !== $modified ) {
+			// Fixed codes as in report.id. Old sites hold posts changed before their date: scheduled ones.
+			$why = match ( true ) {
+				(bool) $found => 'update',
+				$modified < ( isset( $input['date'] ) ? self::moment( (string) $input['date'] ) : current_time( 'mysql' ) ) => 'before_date',
+				default       => '',
+			};
+			$self->report['modified'] = array(
+				'requested' => $modified,
+				'kept'      => '' === $why,
+				'reason'    => $why,
+			);
+			$modified                 = '' === $why ? $modified : '';
+		}
+		$write = array_intersect_key( $input, array_flip( array( 'title', 'excerpt', 'date', 'comment_status', 'terms', 'primary_category', 'package' ) ) );
 		if ( '' !== trim( $content ) ) {
 			$write['content'] = $content;
 		}
@@ -530,6 +580,7 @@ final class Import {
 			$alt   = trim( (string) ( $input['featured_image']['alt'] ?? '' ) );
 			$image = $self->media( (string) $input['featured_image']['url'], $alt );
 			if ( $image ) {
+				$self->add_caption( $image['id'], (string) ( $input['featured_image']['caption'] ?? '' ) );
 				$write['featured_image'] = array( 'id' => $image['id'] ) + ( '' === $alt && '' === trim( (string) get_post_meta( $image['id'], '_wp_attachment_image_alt', true ) ) ? array( 'decorative' => true ) : array() );
 			}
 		}
@@ -600,10 +651,10 @@ final class Import {
 			);
 			if ( is_array( $parts ) ) {
 				$inner           = $parts['change'];
-				$parts['change'] = static function ( array $state ) use ( $inner, $source, $keep ) {
+				$parts['change'] = static function ( array $state ) use ( $inner, $source, $keep, $modified ) {
 					$state = $inner( $state );
 					if ( is_array( $state ) ) {
-						$state['meta_input'] = array( self::SOURCE_META => $source ) + (array) ( $state['meta_input'] ?? array() );
+						$state['meta_input'] = array( self::SOURCE_META => $source ) + ( '' === $modified ? array() : array( self::MODIFIED_META => $modified ) ) + (array) ( $state['meta_input'] ?? array() );
 						if ( $keep ) {
 							$state['import_id'] = $keep; // wp_insert_post writes the post under this ID.
 						}
@@ -654,6 +705,46 @@ final class Import {
 			$result->add_data( array( 'media' => $loaded ) + (array) $result->get_error_data() );
 		}
 		return $result;
+	}
+
+	/**
+	 * Gives an imported post the date of the last change it had on the old site: when it is created, and as long as it
+	 * is not published and keeps its words, so a draft published later still shows it. Filter wp_insert_post_data, where
+	 * the data is slashed.
+	 *
+	 * @param mixed $data    Post data to save.
+	 * @param mixed $postarr Data of the call, with ID on an update.
+	 * @return mixed
+	 */
+	public static function keep_modified( $data, $postarr ) {
+		if ( ! is_array( $data ) || ! is_array( $postarr ) ) {
+			return $data;
+		}
+		$old  = empty( $postarr['ID'] ) ? null : get_post( (int) $postarr['ID'] );
+		$date = (string) ( $old ? get_post_meta( $old->ID, self::MODIFIED_META, true ) : ( $postarr['meta_input'][ self::MODIFIED_META ] ?? '' ) );
+		// Once the date moved on, by a change of the words or a later publication, it stays with WordPress.
+		if ( '' === $date || $date < (string) ( $data['post_date'] ?? '' ) || ( $old && ( 'publish' === $old->post_status || $date !== $old->post_modified ) ) ) {
+			return $data;
+		}
+		foreach ( array( 'post_title', 'post_excerpt', 'post_content' ) as $field ) {
+			if ( $old && Modified::words( (string) $old->$field ) !== Modified::words( wp_unslash( (string) ( $data[ $field ] ?? '' ) ) ) ) {
+				return $data;
+			}
+		}
+		$data['post_modified']     = $date;
+		$data['post_modified_gmt'] = get_gmt_from_date( $date );
+		return $data;
+	}
+
+	/**
+	 * A date of the input as Y-m-d H:i:s in the time zone of the site, '' for a day or time that does not exist.
+	 *
+	 * @param string $value Date as in Content::date_schema().
+	 */
+	private static function moment( string $value ): string {
+		$date = date_create_immutable( $value, wp_timezone() );
+		$text = $date ? $date->format( 'Y-m-d H:i:s' ) : '';
+		return str_starts_with( $text, str_replace( 'T', ' ', $value ) ) ? $text : '';
 	}
 
 	/**
@@ -944,16 +1035,69 @@ final class Import {
 		if ( ! $body ) {
 			return '';
 		}
+		$path  = new \DOMXPath( $doc );
+		$named = $path->query( '//body//*[@id] | //body//a[@name]' );
+		$named = $named ? iterator_to_array( $named ) : array();
+		self::captions( $path );
 		$blocks = $this->children( $body );
 		// Every anchor of the source that no heading took is gone; a link to it from another page then misses.
-		$named = ( new \DOMXPath( $doc ) )->query( '//body//*[@id] | //body//a[@name]' );
-		foreach ( $named ? iterator_to_array( $named ) : array() as $node ) {
+		foreach ( $named as $node ) {
 			$name = $node instanceof \DOMElement ? self::anchor_name( $node ) : '';
 			if ( '' !== $name && ! isset( $this->anchors[ self::slug_anchor( $name ) ] ) ) {
 				$this->unmapped( 'anchor', strtolower( $node->tagName ), '#' . $name );
 			}
 		}
+		// Images are counted (report.images); a film or sound no block took, such as the second one of a figure, is named here.
+		$media = $path->query( '//body//*[self::iframe or self::video or self::audio or self::object or self::embed][not(ancestor::video or ancestor::audio or ancestor::object)]' );
+		foreach ( $media ? iterator_to_array( $media ) : array() as $node ) {
+			if ( $node instanceof \DOMElement && ! isset( $this->placed[ $node ] ) ) {
+				$this->unmapped( 'element', strtolower( $node->tagName ), self::address( $node ) );
+			}
+		}
 		return $blocks;
+	}
+
+	/**
+	 * Puts each classic caption (.wp-caption-text) with the image or video right before it into a figure, the form the
+	 * block editor writes; a caption with other text before it stays text.
+	 *
+	 * @param \DOMXPath $path Document.
+	 */
+	private static function captions( \DOMXPath $path ): void {
+		$nearest  = static function ( string $query, \DOMNode $node ) use ( $path ): ?\DOMNode {
+			$found = $path->query( $query . '[1]', $node );
+			$first = $found ? $found->item( 0 ) : null;
+			return $first instanceof \DOMNode ? $first : null;
+		};
+		$captions = $path->query( '//body//*[contains(concat(" ", normalize-space(@class), " "), " wp-caption-text ")][not(self::figcaption[ancestor::figure])]' );
+		foreach ( $captions ? iterator_to_array( $captions ) : array() as $el ) {
+			if ( ! $el instanceof \DOMElement ) {
+				continue;
+			}
+			$media = $nearest( 'preceding::*[self::img or self::iframe or self::video]', $el );
+			$text  = 'preceding::text()[normalize-space()]';
+			if ( ! $media || $nearest( $text, $media ) !== $nearest( $text, $el ) ) {
+				continue;
+			}
+			$link    = $media->parentNode;
+			$media   = $link && 'a' === $link->nodeName && '' === trim( (string) $link->textContent ) ? $link : $media;
+			$figure  = $path->document->createElement( 'figure' );
+			$caption = $path->document->createElement( 'figcaption' );
+			$media->parentNode?->replaceChild( $figure, $media );
+			$caption->append( ...iterator_to_array( $el->childNodes ) );
+			$figure->append( $media, $caption );
+			$el->parentNode?->removeChild( $el );
+		}
+	}
+
+	/**
+	 * Address of a media element for the report: its src, else its HTML, which shows the address wherever it stands.
+	 *
+	 * @param \DOMElement $el Element.
+	 */
+	private static function address( \DOMElement $el ): string {
+		$src = trim( $el->getAttribute( 'src' ) );
+		return '' === $src ? (string) $el->ownerDocument?->saveHTML( $el ) : $src;
 	}
 
 	/**
@@ -973,7 +1117,7 @@ final class Import {
 	 * @param \DOMNode $node Node.
 	 */
 	private static function empty_anchor( \DOMNode $node ): string {
-		if ( ! $node instanceof \DOMElement || ! in_array( strtolower( $node->tagName ), array( 'a', 'p', 'span', 'div' ), true ) || '' !== trim( (string) $node->textContent ) || $node->getElementsByTagName( 'img' )->length || $node->getElementsByTagName( 'iframe' )->length ) {
+		if ( ! $node instanceof \DOMElement || ! in_array( strtolower( $node->tagName ), array( 'a', 'p', 'span', 'div' ), true ) || '' !== trim( (string) $node->textContent ) || count( self::split( array( $node ) ) ) > 1 ) {
 			return '';
 		}
 		$name = self::anchor_name( $node );
@@ -1165,6 +1309,12 @@ final class Import {
 				return '' === $link ? '' : $block( '<figure data-lv-embed="' . esc_url( $link ) . '"></figure>' );
 			case 'vc_raw_html':
 				return $this->unmapped( 'shortcode', $tag, '' );
+			case 'caption':
+			case 'wp_caption':
+				// As img_caption_shortcode(): the text after the image, in old posts the attribute caption.
+				if ( preg_match( '#^\s*((?:<a\s[^>]+>\s*)?<img\s[^>]+>(?:\s*</a>)?)(.*)$#is', $this->shortcodes( $inner ), $image ) ) {
+					return $block( '<figure>' . $image[1] . '<figcaption>' . ( '' === trim( $image[2] ) ? $att( 'caption' ) : trim( $image[2] ) ) . '</figcaption></figure>' );
+				}
 		}
 		if ( in_array( $tag, self::DROPPED, true ) ) {
 			$this->report['dropped'][ $tag ] = (int) ( $this->report['dropped'][ $tag ] ?? 0 ) + 1;
@@ -1250,7 +1400,65 @@ final class Import {
 	}
 
 	/**
-	 * Blocks of the children of an element; runs of inline content become paragraphs.
+	 * Names the caption of an image, video or table that stays out, except while a later call still loads it; returns ''.
+	 *
+	 * @param string $caption Caption, inline HTML.
+	 */
+	private function lone_caption( string $caption ): string {
+		return '' === $caption || $this->deferred ? '' : $this->unmapped( 'element', 'figcaption', wp_strip_all_tags( $caption ) );
+	}
+
+	/**
+	 * Nodes as HTML and the MEDIA in it, in the order of the source: a string first, last and between two elements. Markup
+	 * around an element, such as a link, closes before it and opens again after it.
+	 *
+	 * @param \DOMNode[] $nodes Nodes.
+	 * @return array<int, string|\DOMElement>
+	 */
+	private static function split( array $nodes ): array {
+		$parts = array( '' );
+		foreach ( $nodes as $node ) {
+			if ( $node instanceof \DOMElement && in_array( strtolower( $node->tagName ), self::MEDIA, true ) ) {
+				array_push( $parts, $node, '' );
+				continue;
+			}
+			$inner = self::split( iterator_to_array( $node->childNodes ) );
+			if ( 1 === count( $inner ) ) {
+				$inner = array( (string) $node->ownerDocument?->saveHTML( $node ) );
+			} else {
+				$shell = (string) $node->ownerDocument?->saveHTML( $node->cloneNode( false ) );
+				$inner = array_map( static fn( $part ) => is_string( $part ) && '' !== trim( wp_strip_all_tags( $part ) ) ? substr_replace( $shell, $part, (int) strrpos( $shell, '</' ), 0 ) : $part, $inner );
+			}
+			$parts[ count( $parts ) - 1 ] .= array_shift( $inner );
+			array_push( $parts, ...$inner );
+		}
+		return $parts;
+	}
+
+	/**
+	 * HTML of nodes for a text that holds no block: the MEDIA in it leave a space and wait for lifted().
+	 *
+	 * @param \DOMNode[] $nodes Nodes.
+	 */
+	private function lift( array $nodes ): string {
+		$parts = self::split( $nodes );
+		array_push( $this->lifted, ...array_filter( $parts, 'is_object' ) );
+		return implode( ' ', array_filter( $parts, 'is_string' ) );
+	}
+
+	/**
+	 * Blocks of the media lift() took out since the last call.
+	 *
+	 * @return string[]
+	 */
+	private function lifted(): array {
+		$nodes        = $this->lifted;
+		$this->lifted = array();
+		return array_filter( array_map( array( $this, 'element' ), $nodes ) );
+	}
+
+	/**
+	 * Blocks of the children of an element; runs of inline content become paragraphs, MEDIA in them blocks at their place.
 	 *
 	 * @param \DOMNode $element Element.
 	 */
@@ -1265,31 +1473,32 @@ final class Import {
 			}
 			$inline = '';
 		};
+		// Only media end the text of a paragraph, no anchor and no other element.
+		$paragraph = 'p' === strtolower( $element->nodeName );
 		foreach ( iterator_to_array( $element->childNodes ) as $node ) {
-			$name = self::empty_anchor( $node );
+			$name = $paragraph ? '' : self::empty_anchor( $node );
 			if ( '' !== $name ) {
 				// An empty anchor before a heading becomes the anchor of that heading; text in between leaves it out.
 				$flush();
 				$this->anchor = $name;
-			} elseif ( $node instanceof \DOMElement && ! in_array( strtolower( $node->tagName ), self::INLINE_TAGS, true ) && 'img' !== strtolower( $node->tagName ) ) {
+			} elseif ( ! $paragraph && $node instanceof \DOMElement && ! in_array( strtolower( $node->tagName ), self::INLINE_TAGS, true ) && 'img' !== strtolower( $node->tagName ) ) {
 				$flush();
 				$block    = $this->element( $node );
 				$blocks[] = $block;
 				if ( '' !== $block ) {
 					$this->anchor = '';
 				}
-			} elseif ( $node instanceof \DOMElement && 'img' === strtolower( $node->tagName ) ) {
-				$flush();
-				$blocks[] = $this->image_element( $node, '', '' );
-			} elseif ( $node instanceof \DOMElement && $node->getElementsByTagName( 'img' )->length ) {
-				// An image inside a link or a span, as classic galleries write it: its text stays, the image follows.
-				$inline .= (string) $node->ownerDocument?->saveHTML( $node );
-				$flush();
-				foreach ( iterator_to_array( $node->getElementsByTagName( 'img' ) ) as $img ) {
-					$blocks[] = $this->image_element( $img, '', $img->parentNode instanceof \DOMElement && 'a' === strtolower( $img->parentNode->tagName ) ? $img->parentNode->getAttribute( 'href' ) : '' );
-				}
 			} else {
-				$inline .= (string) $node->ownerDocument?->saveHTML( $node );
+				foreach ( self::split( array( $node ) ) as $part ) {
+					$block = is_string( $part ) ? '' : $this->element( $part );
+					if ( '' !== $block ) {
+						$flush();
+						$blocks[] = $block;
+					} else {
+						// Media that stay out (report.unmapped) do not end the text, and leave a space between its words.
+						$inline .= is_string( $part ) ? $part : ' ';
+					}
+				}
 			}
 		}
 		$flush();
@@ -1297,11 +1506,25 @@ final class Import {
 	}
 
 	/**
-	 * Blocks of one block-level element.
+	 * Blocks of one element: its own, then the media its texts could not hold (a heading, a cell, a caption). '' for one
+	 * that has its place already.
 	 *
 	 * @param \DOMElement $el Element.
 	 */
 	private function element( \DOMElement $el ): string {
+		if ( isset( $this->placed[ $el ] ) ) {
+			return '';
+		}
+		$this->placed[ $el ] = true;
+		return implode( "\n\n", array_filter( array( $this->block_level( $el ), ...$this->lifted() ) ) );
+	}
+
+	/**
+	 * Blocks of one block-level or media element.
+	 *
+	 * @param \DOMElement $el Element.
+	 */
+	private function block_level( \DOMElement $el ): string {
 		$tag = strtolower( $el->tagName );
 		if ( $el->hasAttribute( 'data-lv-columns' ) ) {
 			return $this->columns( $el );
@@ -1316,7 +1539,8 @@ final class Import {
 			return $this->video( $el, '' );
 		}
 		if ( in_array( $tag, self::FOREIGN, true ) ) {
-			return $this->unmapped( 'element', $tag, (string) $el->textContent );
+			$text = trim( (string) $el->textContent );
+			return $this->unmapped( 'element', $tag, '' === $text && in_array( $tag, self::MEDIA, true ) ? self::address( $el ) : $text );
 		}
 		if ( 'div' === $tag && in_array( 'wp-block-buttons', self::classes( $el ), true ) ) {
 			$buttons = $this->rendered_buttons( $el );
@@ -1325,11 +1549,10 @@ final class Import {
 			}
 		}
 		// A gallery of the block editor, of the classic editor or a figure with several images stays a gallery.
-		if ( ( 'figure' === $tag || preg_match( '/(?:^|\s)(?:wp-block-)?gallery(?:\s|$)/', $el->getAttribute( 'class' ) ) ) && $el->getElementsByTagName( 'img' )->length > 1 ) {
+		if ( ( ( 'figure' === $tag && ! $el->getElementsByTagName( 'table' )->length ) || preg_match( '/(?:^|\s)(?:wp-block-)?gallery(?:\s|$)/', $el->getAttribute( 'class' ) ) ) && $el->getElementsByTagName( 'img' )->length > 1 ) {
 			return $this->gallery( $el );
 		}
 		return match ( $tag ) {
-			'p'                                  => $this->paragraph( $el ),
 			'h1', 'h2', 'h3', 'h4', 'h5', 'h6' => $this->heading( (int) $tag[1], $this->inline( $el ), $el ),
 			'ul', 'ol'                           => $this->list_block( $el ),
 			'blockquote'                         => $this->quote( $el ),
@@ -1337,30 +1560,10 @@ final class Import {
 			'table'                              => $this->table( $el ),
 			'pre'                                => '' === trim( (string) $el->textContent ) ? '' : self::block( 'code', array(), '<pre class="wp-block-code"><code>' . esc_html( (string) $el->textContent ) . '</code></pre>' ),
 			'hr'                                 => self::block( 'separator', array(), '<hr class="wp-block-separator has-alpha-channel-opacity"/>' ),
+			'img'                                => $this->image_element( $el, '' ),
 			'iframe'                             => $this->embed( $el->getAttribute( 'src' ) ),
 			default                              => $this->children( $el ),
 		};
-	}
-
-	/**
-	 * A paragraph; images and videos in it (wpautop() wraps a video of classic content in one) follow as their blocks.
-	 *
-	 * @param \DOMElement $el Paragraph.
-	 */
-	private function paragraph( \DOMElement $el ): string {
-		$blocks = array();
-		$text   = $this->inline( $el );
-		if ( '' !== $text ) {
-			$blocks[] = self::block( 'paragraph', array(), '<p>' . $text . '</p>' );
-		}
-		foreach ( iterator_to_array( $el->getElementsByTagName( 'img' ) ) as $img ) {
-			$link     = $img->parentNode instanceof \DOMElement && 'a' === strtolower( $img->parentNode->tagName ) ? $img->parentNode->getAttribute( 'href' ) : '';
-			$blocks[] = $this->image_element( $img, '', $link );
-		}
-		foreach ( iterator_to_array( $el->getElementsByTagName( 'video' ) ) as $video ) {
-			$blocks[] = $this->video( $video, '' );
-		}
-		return implode( "\n\n", array_filter( $blocks ) );
 	}
 
 	/**
@@ -1418,21 +1621,22 @@ final class Import {
 	}
 
 	/**
-	 * A list with its items; nested lists stay inside their item. A list item holds no image block, so the images of an
-	 * item (and of the lists in it) follow the item, and the list goes on after them, an ordered one with its next number.
+	 * A list with its items; nested lists stay inside their item. A list item holds no other block, so the media of an item
+	 * (and of the lists in it) follow the item, and the list goes on after them, an ordered one with its next number.
 	 *
 	 * @param \DOMElement $el     ul or ol.
-	 * @param bool        $nested Whether the list sits in an item, whose top-level list places its images.
+	 * @param bool        $nested Whether the list sits in an item, whose top-level list places its media.
 	 */
 	private function list_block( \DOMElement $el, bool $nested = false ): string {
 		$ordered = 'ol' === strtolower( $el->tagName );
 		$number  = max( 1, (int) $el->getAttribute( 'start' ) );
 		$first   = $number;
-		$items   = '';
+		$items   = array();
 		$blocks  = array();
-		$list    = static function ( string $items, int $first ) use ( $ordered ): string {
+		$list    = static function ( array $items, int $first ) use ( $ordered ): string {
 			$start = $ordered && $first > 1 ? $first : 0;
-			return '' === $items ? '' : self::block(
+			$html  = implode( '', array_map( static fn( string $item ): string => self::block( 'list-item', array(), '<li>' . $item . '</li>' ), $items ) );
+			return '' === $html ? '' : self::block(
 				'list',
 				array_filter(
 					array(
@@ -1440,39 +1644,44 @@ final class Import {
 						'start'   => $start,
 					)
 				),
-				sprintf( '<%1$s%3$s class="wp-block-list">%2$s</%1$s>', $ordered ? 'ol' : 'ul', $items, $start ? ' start="' . $start . '"' : '' )
+				sprintf( '<%1$s%3$s class="wp-block-list">%2$s</%1$s>', $ordered ? 'ol' : 'ul', $html, $start ? ' start="' . $start . '"' : '' )
 			);
 		};
-		foreach ( iterator_to_array( $el->childNodes ) as $li ) {
-			if ( ! $li instanceof \DOMElement || 'li' !== strtolower( $li->tagName ) ) {
-				continue;
-			}
-			$inner = '';
-			$text  = '';
-			foreach ( iterator_to_array( $li->childNodes ) as $child ) {
-				if ( $child instanceof \DOMElement && in_array( strtolower( $child->tagName ), array( 'ul', 'ol' ), true ) ) {
-					$inner .= $this->list_block( $child, true );
+		$is_list = static fn( \DOMNode $node ): bool => $node instanceof \DOMElement && in_array( strtolower( $node->tagName ), array( 'ul', 'ol' ), true );
+		foreach ( iterator_to_array( $el->childNodes ) as $child ) {
+			if ( $child instanceof \DOMElement && $is_list( $child ) ) {
+				// Old HTML writes a list right into a list: it belongs to the item before it, without one it stands alone.
+				if ( $items ) {
+					$items[ count( $items ) - 1 ] .= $this->list_block( $child, true );
 				} else {
-					$text .= (string) $child->ownerDocument?->saveHTML( $child );
+					$blocks[] = $this->list_block( $child, $nested );
+				}
+			} else {
+				$inner = '';
+				$text  = '';
+				// Anything else between the items, such as a paragraph, is an item too.
+				foreach ( 'li' === strtolower( $child->nodeName ) ? iterator_to_array( $child->childNodes ) : array( $child ) as $node ) {
+					if ( $node instanceof \DOMElement && $is_list( $node ) ) {
+						$inner .= $this->list_block( $node, true );
+					} else {
+						$text .= $this->lift( array( $node ) );
+					}
+				}
+				$text = $this->inline_html( $text );
+				if ( '' !== $text || '' !== $inner ) {
+					$items[] = $text . $inner;
+					++$number;
 				}
 			}
-			$text = $this->inline_html( $text );
-			if ( '' !== $text || '' !== $inner ) {
-				$items .= self::block( 'list-item', array(), '<li>' . $text . $inner . '</li>' );
-				++$number;
-			}
-			$images = $nested ? array() : iterator_to_array( $li->getElementsByTagName( 'img' ) );
-			if ( $images ) {
-				$blocks[] = $list( $items, $first );
-				$items    = '';
-				$first    = $number;
-				foreach ( $images as $img ) {
-					$blocks[] = $this->image_element( $img, '', $img->parentNode instanceof \DOMElement && 'a' === strtolower( $img->parentNode->tagName ) ? $img->parentNode->getAttribute( 'href' ) : '' );
-				}
+			$media = $nested ? array() : $this->lifted();
+			if ( $media ) {
+				$blocks = array( ...$blocks, $list( $items, $first ), ...$media );
+				$items  = array();
+				$first  = $number;
 			}
 		}
 		$blocks[] = $list( $items, $first );
-		return implode( "\n\n", array_filter( $blocks ) );
+		return implode( $nested ? '' : "\n\n", array_filter( $blocks ) );
 	}
 
 	/**
@@ -1486,28 +1695,41 @@ final class Import {
 	}
 
 	/**
-	 * A figure: an image or a video with its caption, a table or an embed.
+	 * A figure: a table, an image, a video or an embed with its caption.
 	 *
 	 * @param \DOMElement $el figure.
 	 */
 	private function figure( \DOMElement $el ): string {
-		$caption = $el->getElementsByTagName( 'figcaption' )->item( 0 );
+		$first   = function ( string $tag ) use ( $el ): ?\DOMElement {
+			foreach ( iterator_to_array( $el->getElementsByTagName( $tag ) ) as $node ) {
+				// The media in the caption are lifted out of it by then and follow the block.
+				if ( ! in_array( $node, $this->lifted, true ) ) {
+					return $node;
+				}
+			}
+			return null;
+		};
+		$caption = $first( 'figcaption' );
 		$text    = $caption ? $this->inline( $caption ) : '';
-		$video   = $el->getElementsByTagName( 'video' )->item( 0 );
+		// The table first: images and videos in its cells follow it.
+		$table = $first( 'table' );
+		if ( $table ) {
+			return $this->table( $table, $text );
+		}
+		$video = $first( 'video' );
 		if ( $video ) {
 			return $this->video( $video, $text );
 		}
-		$img = $el->getElementsByTagName( 'img' )->item( 0 );
+		$img = $first( 'img' );
 		if ( $img ) {
-			$link = $img->parentNode instanceof \DOMElement && 'a' === strtolower( $img->parentNode->tagName ) ? $img->parentNode->getAttribute( 'href' ) : '';
-			return $this->image_element( $img, $text, $link );
+			return $this->image_element( $img, $text );
 		}
-		$table = $el->getElementsByTagName( 'table' )->item( 0 );
-		if ( $table ) {
-			return $this->table( $table );
+		$frame = $first( 'iframe' );
+		if ( $frame ) {
+			$this->placed[ $frame ] = true;
+			return $this->embed( $frame->getAttribute( 'src' ), $text );
 		}
-		$frame = $el->getElementsByTagName( 'iframe' )->item( 0 );
-		return $frame ? $this->embed( $frame->getAttribute( 'src' ) ) : $this->children( $el );
+		return $this->children( $el );
 	}
 
 	/**
@@ -1518,15 +1740,17 @@ final class Import {
 	 * @param string      $caption Caption, inline HTML.
 	 */
 	private function video( \DOMElement $video, string $caption ): string {
+		$this->placed[ $video ] = true;
+
 		$src    = trim( $video->getAttribute( 'src' ) );
 		$source = $video->getElementsByTagName( 'source' )->item( 0 );
 		$src    = '' === $src && $source ? trim( $source->getAttribute( 'src' ) ) : $src;
 		if ( '' === $src ) {
-			return $this->unmapped( 'video', 'video', __( 'Video without an address (no src).', 'leitvia-studio' ) );
+			return $this->unmapped( 'video', 'video', __( 'Video without an address (no src).', 'leitvia-studio' ) ) . $this->lone_caption( $caption );
 		}
 		$file = $this->media( $src, '', 'video' );
 		if ( ! $file && ! $this->preview ) {
-			return '';
+			return $this->lone_caption( $caption );
 		}
 		return self::block(
 			'video',
@@ -1549,8 +1773,7 @@ final class Import {
 				$item = $item->parentNode;
 			}
 			$caption = $item instanceof \DOMElement && $item !== $el ? ( $item->getElementsByTagName( 'figcaption' )->item( 0 ) ?? $item->getElementsByTagName( 'dd' )->item( 0 ) ) : null;
-			$link    = $img->parentNode instanceof \DOMElement && 'a' === strtolower( $img->parentNode->tagName ) ? $img->parentNode->getAttribute( 'href' ) : '';
-			$images .= $this->image_element( $img, $caption ? $this->inline( $caption ) : '', $link );
+			$images .= $this->image_element( $img, $caption ? $this->inline( $caption ) : '' );
 		}
 		$caption = '';
 		foreach ( iterator_to_array( $el->childNodes ) as $child ) {
@@ -1562,7 +1785,7 @@ final class Import {
 		if ( '' !== $anchor ) {
 			$this->anchors[ $anchor ] = true;
 		}
-		return '' === $images ? '' : self::block( 'gallery', array( 'linkTo' => 'none' ), '<figure' . ( '' === $anchor ? '' : ' id="' . esc_attr( $anchor ) . '"' ) . ' class="wp-block-gallery has-nested-images columns-default is-cropped">' . $images . ( '' === $caption ? '' : '<figcaption class="blocks-gallery-caption wp-element-caption">' . $caption . '</figcaption>' ) . '</figure>' );
+		return '' === $images ? $this->lone_caption( $caption ) : self::block( 'gallery', array( 'linkTo' => 'none' ), '<figure' . ( '' === $anchor ? '' : ' id="' . esc_attr( $anchor ) . '"' ) . ' class="wp-block-gallery has-nested-images columns-default is-cropped">' . $images . ( '' === $caption ? '' : '<figcaption class="blocks-gallery-caption wp-element-caption">' . $caption . '</figcaption>' ) . '</figure>' );
 	}
 
 	/**
@@ -1570,17 +1793,19 @@ final class Import {
 	 *
 	 * @param \DOMElement $img     img.
 	 * @param string      $caption Caption, inline HTML.
-	 * @param string      $link    Link around the image.
 	 */
-	private function image_element( \DOMElement $img, string $caption, string $link ): string {
-		$src = trim( $img->getAttribute( 'src' ) );
+	private function image_element( \DOMElement $img, string $caption ): string {
+		$this->placed[ $img ] = true;
+
+		$caption = '' === $caption ? '' : '<figcaption class="wp-element-caption">' . $caption . '</figcaption>';
+		$src     = trim( $img->getAttribute( 'src' ) );
 		// A lazy-load plugin keeps the address in a data attribute and a placeholder in src.
 		foreach ( array( 'data-src', 'data-lazy-src', 'data-orig-file' ) as $lazy ) {
 			$src = ( '' === $src || str_starts_with( $src, 'data:' ) ) && '' !== trim( $img->getAttribute( $lazy ) ) ? trim( $img->getAttribute( $lazy ) ) : $src;
 		}
 		if ( '' === $src ) {
 			++$this->no_address;
-			return $this->unmapped( 'image', 'img', __( 'Image without an address (no src or data-src).', 'leitvia-studio' ) );
+			return $this->unmapped( 'image', 'img', __( 'Image without an address (no src or data-src).', 'leitvia-studio' ) ) . $this->lone_caption( $caption );
 		}
 		$alt = $img->hasAttribute( 'alt' ) ? trim( $img->getAttribute( 'alt' ) ) : null;
 		// A file name is no alt text; the check of Studio refuses it.
@@ -1589,7 +1814,7 @@ final class Import {
 		}
 		$image = $this->media( $src, (string) $alt );
 		if ( ! $image ) {
-			return ! $this->preview ? '' : self::block( 'image', array(), sprintf( '<figure class="wp-block-image"><img src="%1$s" alt="%2$s"/></figure>', esc_url( $src ), esc_attr( (string) $alt ) ) );
+			return ! $this->preview ? $this->lone_caption( $caption ) : self::block( 'image', array(), sprintf( '<figure class="wp-block-image"><img src="%1$s" alt="%2$s"/>%3$s</figure>', esc_url( $src ), esc_attr( (string) $alt ), $caption ) );
 		}
 		$alt = '' !== (string) $alt ? (string) $alt : trim( (string) get_post_meta( $image['id'], '_wp_attachment_image_alt', true ) );
 		if ( '' === $alt ) {
@@ -1602,7 +1827,7 @@ final class Import {
 			$a = $a->parentNode;
 		}
 		$a    = $a instanceof \DOMElement ? $a : null;
-		$link = $this->local( '' === $link && $a ? $a->getAttribute( 'href' ) : $link );
+		$link = $this->local( $a ? $a->getAttribute( 'href' ) : '' );
 		$rel  = '' !== $link && $a ? self::rel( $a->getAttribute( 'rel' ) ) : '';
 		// A linked image without alt text is a link without text (WCAG 2.4.4): the image comes without its link, and the
 		// report names the place and what to do, instead of the whole import failing on the check.
@@ -1629,20 +1854,24 @@ final class Import {
 			sprintf(
 				'<figure class="wp-block-image size-full">%1$s%2$s</figure>',
 				'' === $link ? $img : '<a href="' . esc_url( $link ) . '"' . ( '' === $rel ? '' : ' rel="' . esc_attr( $rel ) . '"' ) . '>' . $img . '</a>',
-				'' === $caption ? '' : '<figcaption class="wp-element-caption">' . $caption . '</figcaption>'
+				$caption
 			)
 		);
 	}
 
 	/**
-	 * A table with its head and body; cells keep inline markup.
+	 * A table with its head, its body and its caption (caption, figcaption); cells keep inline markup.
 	 *
-	 * @param \DOMNode $el table.
+	 * @param \DOMElement $el      table.
+	 * @param string      $caption Caption of the figure around it, inline HTML.
 	 */
-	private function table( \DOMNode $el ): string {
+	private function table( \DOMElement $el, string $caption = '' ): string {
 		$head = '';
 		$body = '';
-		foreach ( iterator_to_array( $el instanceof \DOMElement ? $el->getElementsByTagName( 'tr' ) : array() ) as $i => $tr ) {
+		foreach ( iterator_to_array( $el->childNodes ) as $child ) {
+			$caption = 'caption' === strtolower( $child->nodeName ) ? trim( $this->inline( $child ) . ' ' . $caption ) : $caption;
+		}
+		foreach ( iterator_to_array( $el->getElementsByTagName( 'tr' ) ) as $i => $tr ) {
 			$cells = '';
 			$th    = true;
 			foreach ( iterator_to_array( $tr->childNodes ) as $cell ) {
@@ -1658,13 +1887,14 @@ final class Import {
 				$body .= '<tr>' . $cells . '</tr>';
 			}
 		}
-		if ( '' === $head . $body ) {
-			return '';
+		// A table that only laid out images, which follow, leaves no empty cells.
+		if ( '' === $head . $body || ( $this->lifted && '' === trim( wp_strip_all_tags( $head . $body . $caption ) ) ) ) {
+			return $this->lone_caption( $caption );
 		}
 		return self::block(
 			'table',
 			array( 'hasFixedLayout' => false ),
-			'<figure class="wp-block-table"><table>' . ( '' === $head ? '' : '<thead>' . $head . '</thead>' ) . ( '' === $body ? '' : '<tbody>' . $body . '</tbody>' ) . '</table></figure>'
+			'<figure class="wp-block-table"><table>' . ( '' === $head ? '' : '<thead>' . $head . '</thead>' ) . ( '' === $body ? '' : '<tbody>' . $body . '</tbody>' ) . '</table>' . ( '' === $caption ? '' : '<figcaption class="wp-element-caption">' . $caption . '</figcaption>' ) . '</figure>'
 		);
 	}
 
@@ -1758,9 +1988,10 @@ final class Import {
 	/**
 	 * An embed of YouTube or Vimeo; another address stays as a link and is reported.
 	 *
-	 * @param string $src Address of the player or the video.
+	 * @param string $src     Address of the player or the video.
+	 * @param string $caption Caption, inline HTML.
 	 */
-	private function embed( string $src ): string {
+	private function embed( string $src, string $caption = '' ): string {
 		$src = html_entity_decode( trim( $src ), ENT_QUOTES, 'UTF-8' );
 		if ( preg_match( '#(?:youtube(?:-nocookie)?\.com/(?:embed/|watch\?v=)|youtu\.be/)([\w-]{6,})#', $src, $m ) ) {
 			$url      = 'https://www.youtube.com/watch?v=' . $m[1];
@@ -1770,7 +2001,8 @@ final class Import {
 			$provider = 'vimeo';
 		} else {
 			$this->unmapped( 'element', 'iframe', $src );
-			return preg_match( '#^https?://#', $src ) ? self::block( 'paragraph', array(), '<p><a href="' . esc_url( $src ) . '">' . esc_html( $src ) . '</a></p>' ) : '';
+			$link = preg_match( '#^https?://#', $src ) ? self::block( 'paragraph', array(), '<p><a href="' . esc_url( $src ) . '">' . esc_html( $src ) . '</a></p>' ) : '';
+			return implode( "\n\n", array_filter( array( $link, '' === $caption ? '' : self::block( 'paragraph', array(), '<p>' . $caption . '</p>' ) ) ) );
 		}
 		$class = 'wp-embed-aspect-16-9 wp-has-aspect-ratio';
 		return self::block(
@@ -1782,21 +2014,17 @@ final class Import {
 				'responsive'       => true,
 				'className'        => $class,
 			),
-			sprintf( '<figure class="wp-block-embed is-type-video is-provider-%1$s wp-block-embed-%1$s %2$s"><div class="wp-block-embed__wrapper">' . "\n" . '%3$s' . "\n" . '</div></figure>', $provider, $class, esc_url( $url ) )
+			sprintf( '<figure class="wp-block-embed is-type-video is-provider-%1$s wp-block-embed-%1$s %2$s"><div class="wp-block-embed__wrapper">' . "\n" . '%3$s' . "\n" . '</div>%4$s</figure>', $provider, $class, esc_url( $url ), '' === $caption ? '' : '<figcaption class="wp-element-caption">' . $caption . '</figcaption>' )
 		);
 	}
 
 	/**
-	 * Inline HTML of the children of an element.
+	 * Inline HTML of the children of an element; the media in it follow the block (lift()).
 	 *
 	 * @param \DOMNode $el Element.
 	 */
 	private function inline( \DOMNode $el ): string {
-		$html = '';
-		foreach ( iterator_to_array( $el->childNodes ) as $child ) {
-			$html .= (string) $child->ownerDocument?->saveHTML( $child );
-		}
-		return $this->inline_html( $html );
+		return $this->inline_html( $this->lift( iterator_to_array( $el->childNodes ) ) );
 	}
 
 	/**
@@ -2057,6 +2285,66 @@ final class Import {
 		return array(
 			'id'  => $id,
 			'url' => (string) wp_get_attachment_url( $id ),
+		);
+	}
+
+	/**
+	 * Caption of an image in the media library: text with simple links, em and strong. Also used by
+	 * leitvia/set-alt-text.
+	 *
+	 * @param string $html Caption.
+	 */
+	public static function caption( string $html ): string {
+		return trim(
+			wp_kses(
+				$html,
+				array(
+					'a'      => array(
+						'href' => true,
+						'rel'  => true,
+					),
+					'em'     => array(),
+					'strong' => array(),
+				)
+			)
+		);
+	}
+
+	/**
+	 * Gives an image this call loaded the caption of the old site. An image that was in the library before stays as it
+	 * is, since published posts may show it while this import ends as a draft or is refused; so does one with another
+	 * caption or one the user may not edit. report.caption_kept names the text, leitvia/set-alt-text sets it.
+	 *
+	 * @param int    $id   Attachment ID.
+	 * @param string $html Caption of the source.
+	 */
+	private function add_caption( int $id, string $html ): void {
+		$caption = self::caption( $this->inline_html( $html ) );
+		$stored  = (string) get_post_field( 'post_excerpt', $id, 'raw' );
+		if ( '' === $caption || $caption === $stored ) {
+			return;
+		}
+		$loaded = wp_list_filter(
+			$this->report['media'],
+			array(
+				'id'     => $id,
+				'reused' => false,
+			)
+		);
+		if ( ! $loaded || '' !== $stored || ! current_user_can( 'edit_post', $id ) ) {
+			$this->report['caption_kept'][] = array(
+				'id'      => $id,
+				'caption' => $caption,
+			);
+			return;
+		}
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => $id,
+					'post_excerpt' => $caption,
+				)
+			)
 		);
 	}
 
